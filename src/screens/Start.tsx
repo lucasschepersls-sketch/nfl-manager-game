@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useGame, loadSave } from '../state/store';
+import { useGame } from '../state/store';
+import { SavesPanel } from '../components/SavesPanel';
 import { newGame } from '../game/generate';
 import { teamStrength, capUsed, playersOf } from '../game/season';
 import { teamStage } from '../game/franchise';
@@ -11,7 +12,6 @@ export default function StartScreen() {
   const { dispatch } = useGame();
   const [sel, setSel] = useState('kc');
   const [ready, setReady] = useState(false);
-  const save = useMemo(() => loadSave(), []);
 
   useEffect(() => { const t = setTimeout(() => setReady(true), 60); return () => clearTimeout(t); }, []);
 
@@ -124,17 +124,7 @@ export default function StartScreen() {
               </div>
             )}
 
-            {save && (
-              <div className="panel mt-4 p-4">
-                <div className="font-disp text-[14px] font-bold text-grass">Save detectado</div>
-                <div className="mt-1 font-mono text-[11.5px] text-dim">
-                  Temporada {save.settings.temporada} · {save.teams.find(t => t.id === save.userTeam)?.sigla}
-                </div>
-                <button className="btn mt-3 w-full" onClick={() => dispatch({ type: 'LOAD_SAVE', game: save })}>
-                  Continuar carreira »
-                </button>
-              </div>
-            )}
+            <SavesPanel />
           </div>
         </div>
       </div>

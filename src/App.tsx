@@ -23,6 +23,7 @@ import StartScreen from './screens/Start';
 import { ClubHomeScreen } from './screens/Club';
 import { unreadCount } from './game/messaging';
 import { PlayerCard } from './components/PlayerCard';
+import { exportSave, writeSlot } from './state/saves';
 import { currentTheme, followSystemTheme, setTeamPalette, teamDarkPalette } from './theme';
 
 /* As demais telas carregam sob demanda: a abertura do jogo baixa só o necessário. */
@@ -224,10 +225,24 @@ function Sidebar() {
   return (
     <aside className="sticky top-[61px] hidden h-[calc(100vh-61px)] w-[218px] shrink-0 overflow-y-auto border-r border-line bg-pitcho/80 py-3 md:block">
       <NavigationGroups />
-      {st.saveOk === false
-        ? <div className="mt-5 px-4 text-center font-mono text-[11.5px] font-semibold text-blood" role="status">Save automático falhou: sem espaço no navegador</div>
-        : <div className="mt-5 px-4 text-center font-mono text-[11.5px] text-faint">autosave ativo ✓</div>}
+      <SaveActions />
     </aside>
+  );
+}
+
+function SaveActions() {
+  const { st, dispatch } = useGame();
+  const g = st.game!;
+  return (
+    <div className="mt-5 space-y-2 px-4 text-center">
+      {st.saveOk === false
+        ? <div className="font-mono text-[11.5px] font-semibold text-blood" role="status">Save automático falhou: sem espaço no navegador. Exporte o save.</div>
+        : <div className="font-mono text-[11.5px] text-faint">Salvo automaticamente ✓</div>}
+      <div className="flex justify-center gap-1.5">
+        <button className="btn btn-ghost btn-sm" onClick={() => exportSave(g, `tagm-${g.userTeam}-${g.settings.temporada}`)} title="Baixar arquivo do save">Exportar</button>
+        <button className="btn btn-ghost btn-sm" onClick={async () => { if (st.slotId) await writeSlot(st.slotId, g); dispatch({ type: 'QUIT' }); }} title="Voltar à escolha de carreira">Menu inicial</button>
+      </div>
+    </div>
   );
 }
 
@@ -242,6 +257,7 @@ function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
           <button className="btn btn-sm btn-ghost" onClick={onClose}>Fechar ×</button>
         </div>
         <NavigationGroups onNavigate={onClose} />
+        <SaveActions />
       </aside>
     </div>
   );

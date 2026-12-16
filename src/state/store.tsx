@@ -13,20 +13,18 @@ import { restructureContract } from '../game/contracts';
 import { setPlayerOvr } from '../game/realRosters';
 import { autoStarters, setFormation } from '../game/formations';
 import { DEF_FORMS, OFF_FORMS } from '../game/data';
+import { newSlotId, writeSlot } from './saves';
 import { executeProposal } from '../game/trades';
 import { castCoachVote, castFanVote, recalculateWeightedVotes } from '../game/probowl';
 import { investigate, studyOpponent, toggleBoard } from '../game/scouting';
 import { initializeOwnerGoals } from '../game/ownership';
 import { answerJobInterview, answerPressResponse, markRead, toggleStar, toggleArchive, removeMessage, markAllRead, applyToJob, publishNews } from '../game/messaging';
 
-const SAVE_KEY = 'gridiron-nfl-save-v1';
 
-export function loadSave(): GameState | null {
+/** Completa campos que saves de versões antigas não têm. Devolve null se não for um save válido. */
+export function normalizeSave(s: GameState | null): GameState | null {
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
-    if (!raw) return null;
-    const s = JSON.parse(raw) as GameState;
-    if (!s.teams || !s.players || !s.settings) return null;
+    if (!s || !s.teams || !s.players || !s.settings) return null;
     if (!Array.isArray(s.news)) s.news = [];
     if (!Array.isArray(s.hallOfFame)) s.hallOfFame = [];
     if (!Array.isArray(s.seasonStorylines)) s.seasonStorylines = [];
@@ -161,7 +159,8 @@ export type Action =
   | { type: 'NEW_GAME'; teamId: string }
   | { type: 'OPEN_CARD'; playerId: string }
   | { type: 'CLOSE_CARD' }
-  | { type: 'LOAD_SAVE'; game: GameState }
+  | { type: 'LOAD_SAVE'; game: GameState; slotId: string }
+  | { type: 'QUIT' }
   | { type: 'CONTINUE' }
   | { type: 'DISMISS_RESULT' }
   | { type: 'SCREEN'; screen: Screen }
@@ -208,7 +207,8 @@ export type Action =
 interface StoreState {
   game: GameState | null;
   screen: Screen;
-  saveExists: boolean;
+  /** Slot onde o autosave grava o jogo aberto. */
+  slotId: string | null;
   toast: string | null;
   /** false quando o navegador recusou o último autosave (ex.: sem espaço). */
   saveOk?: boolean;
@@ -221,10 +221,15 @@ function reducerCore(st: StoreState, a: Action): StoreState {
     case 'NEW_GAME': {
       const game = newGame(a.teamId, newSeed());
       enforceAllCompliance(game);
-      return { game, screen: 'home', saveExists: true, toast: null };
+      return { game, screen: 'home', slotId: newSlotId(), toast: null };
     }
-    case 'LOAD_SAVE':
-      return { game: a.game, screen: 'home', saveExists: true, toast: null };
+    case 'LOAD_SAVE': {
+      const game = normalizeSave(a.game);
+      if (!game) return { ...st, toast: 'Este save não pôde ser aberto.' };
+      return { game, screen: 'home', slotId: a.slotId, toast: null };
+    }
+    case 'QUIT':
+      return { game: null, screen: 'home', slotId: null, toast: null };
     case 'CONTINUE': {
       if (!st.game) return st;
       const { state, trainingResults } = advance(st.game);
@@ -513,21 +518,19 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const [st, dispatch] = useReducer(reducer, null, (): StoreState => ({
     game: null,
     screen: 'home',
-    saveExists: loadSave() !== null,
+    slotId: null,
     toast: null,
   }));
 
   // autosave: agrupa cliques seguidos e avisa se o navegador recusar (cota cheia)
   useEffect(() => {
-    if (!st.game) return;
-    const game = st.game;
+    if (!st.game || !st.slotId) return;
+    const game = st.game, slot = st.slotId;
     const t = setTimeout(() => {
-      let ok = true;
-      try { localStorage.setItem(SAVE_KEY, JSON.stringify(game)); } catch { ok = false; }
-      dispatch({ type: 'SAVE_STATUS', ok });
-    }, 400);
+      writeSlot(slot, game).then(ok => dispatch({ type: 'SAVE_STATUS', ok }));
+    }, 500);
     return () => clearTimeout(t);
-  }, [st.game]);
+  }, [st.game, st.slotId]);
 
   // auto-dismiss toast
   useEffect(() => {
