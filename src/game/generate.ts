@@ -18,6 +18,7 @@ import { createWelcomeMessage } from './messaging';
 import { initialPickOwners } from './trades';
 import { balanceElite } from './scouting';
 import { initializeOwnerGoals } from './ownership';
+import { buildRealFreeAgents, buildRealRoster, hasRealRosters } from './realRosters';
 
 export function buildRivalries(teams: Team[]): Rivalry[] {
   const rivalries: Rivalry[] = [];
@@ -188,8 +189,9 @@ export function newGame(userTeamId: string, seed: number): GameState {
 
   const players: Player[] = [];
   const staff: Staff[] = [];
+  const real = hasRealRosters();
   TEAMS_DEF.forEach((d, i) => {
-    players.push(...buildRoster(teams[i], d.forca, rng));
+    players.push(...((real && buildRealRoster(d.sigla, teams[i].id, rng)) || buildRoster(teams[i], d.forca, rng)));
     staff.push(...buildStaff(teams[i], rng));
   });
   const humanCoach = staff.find(member => member.teamId === userTeamId && member.funcao === 'Técnico Principal');
@@ -223,7 +225,7 @@ export function newGame(userTeamId: string, seed: number): GameState {
     },
     teams, staff, players,
     rivalries: buildRivalries(teams),
-    faPool: buildFaPool(rng),
+    faPool: real ? buildRealFreeAgents(rng) : buildFaPool(rng),
     draftClass: buildDraftClass(rng),
     draftState: null,
     matches,
