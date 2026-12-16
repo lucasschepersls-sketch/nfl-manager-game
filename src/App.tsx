@@ -1,7 +1,7 @@
-import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from 'react';
+import { Component, Suspense, lazy, useEffect, useState, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
 import { GameProvider, useGame } from './state/store';
 import { teamById } from './game/season';
-import { Icons, TeamCrest } from './components/ui';
+import { Icons, TeamCrest, ThemeToggle } from './components/ui';
 import type { Screen } from './game/types';
 
 /* ---------- ícones SVG desenhados (envelope e maleta) ---------- */
@@ -20,25 +20,41 @@ const JobsIcon = (
 );
 
 import StartScreen from './screens/Start';
-import MatchScreen from './screens/Match';
-import StatsScreen from './screens/Stats';
 import { ClubHomeScreen } from './screens/Club';
-import { RosterScreen, TacticsScreen, MedicalScreen, LeagueRostersScreen, PlanningScreen } from './screens/Team';
-import { ScheduleScreen, FinanceScreen, RivalriesScreen, TeamComparatorScreen, PowerRankingsScreen, StorylinesScreen } from './screens/League';
-import { MarketScreen } from './screens/Market';
-import { DraftScreen } from './screens/Draft';
-import { OffseasonScreen } from './screens/Offseason';
-import { ScoutingScreen } from './screens/Scouting';
-import { NegotiationsScreen } from './screens/Negotiations';
-import { TradesScreen } from './screens/Trades';
-import { InboxScreen, JobsScreen } from './screens/Inbox';
-import { StandingsScreen } from './screens/Standings';
 import { unreadCount } from './game/messaging';
-import { WeekLeagueScreen } from './screens/WeekLeague';
-import { ProBowlScreen } from './screens/ProBowl';
-import { HallOfFameScreen } from './screens/HallOfFame';
-import HistoryScreen from './screens/History';
-import ForecastsScreen from './screens/Forecasts';
+
+/* As demais telas carregam sob demanda: a abertura do jogo baixa só o necessário. */
+type Mod = Record<string, unknown>;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const L = (load: () => Promise<Mod>, name = 'default') => lazy(() => load().then(m => ({ default: m[name] as ComponentType<any> })));
+const MatchScreen = L(() => import('./screens/Match'));
+const StatsScreen = L(() => import('./screens/Stats'));
+const RosterScreen = L(() => import('./screens/Team'), 'RosterScreen');
+const TacticsScreen = L(() => import('./screens/Team'), 'TacticsScreen');
+const MedicalScreen = L(() => import('./screens/Team'), 'MedicalScreen');
+const LeagueRostersScreen = L(() => import('./screens/Team'), 'LeagueRostersScreen');
+const PlanningScreen = L(() => import('./screens/Team'), 'PlanningScreen');
+const DepthChartScreen = L(() => import('./screens/DepthChart'), 'DepthChartScreen');
+const ScheduleScreen = L(() => import('./screens/League'), 'ScheduleScreen');
+const FinanceScreen = L(() => import('./screens/League'), 'FinanceScreen');
+const RivalriesScreen = L(() => import('./screens/League'), 'RivalriesScreen');
+const TeamComparatorScreen = L(() => import('./screens/League'), 'TeamComparatorScreen');
+const PowerRankingsScreen = L(() => import('./screens/League'), 'PowerRankingsScreen');
+const StorylinesScreen = L(() => import('./screens/League'), 'StorylinesScreen');
+const MarketScreen = L(() => import('./screens/Market'), 'MarketScreen');
+const DraftScreen = L(() => import('./screens/Draft'), 'DraftScreen');
+const OffseasonScreen = L(() => import('./screens/Offseason'), 'OffseasonScreen');
+const ScoutingScreen = L(() => import('./screens/Scouting'), 'ScoutingScreen');
+const NegotiationsScreen = L(() => import('./screens/Negotiations'), 'NegotiationsScreen');
+const TradesScreen = L(() => import('./screens/Trades'), 'TradesScreen');
+const InboxScreen = L(() => import('./screens/Inbox'), 'InboxScreen');
+const JobsScreen = L(() => import('./screens/Inbox'), 'JobsScreen');
+const StandingsScreen = L(() => import('./screens/Standings'), 'StandingsScreen');
+const WeekLeagueScreen = L(() => import('./screens/WeekLeague'), 'WeekLeagueScreen');
+const ProBowlScreen = L(() => import('./screens/ProBowl'), 'ProBowlScreen');
+const HallOfFameScreen = L(() => import('./screens/HallOfFame'), 'HallOfFameScreen');
+const HistoryScreen = L(() => import('./screens/History'));
+const ForecastsScreen = L(() => import('./screens/Forecasts'));
 
 /* ---------- navegação ---------- */
 const NAV: { s: Screen; label: string; glyph: ReactNode; grupo: string }[] = [
@@ -47,6 +63,7 @@ const NAV: { s: Screen; label: string; glyph: ReactNode; grupo: string }[] = [
   { s: 'jobs', label: 'Carreira', glyph: JobsIcon, grupo: 'Clube' },
   { s: 'offseason', label: 'Offseason', glyph: Icons.offseason, grupo: 'Clube' },
   { s: 'elenco', label: 'Elenco', glyph: Icons.roster, grupo: 'Gestão' },
+  { s: 'depth', label: 'Depth chart', glyph: Icons.tactics, grupo: 'Gestão' },
   { s: 'planejamento', label: 'Planejamento & Cap', glyph: Icons.money, grupo: 'Gestão' },
   { s: 'taticas', label: 'Táticas & Treino', glyph: Icons.tactics, grupo: 'Gestão' },
   { s: 'dm', label: 'Depto. Médico', glyph: Icons.medical, grupo: 'Gestão' },
@@ -126,6 +143,7 @@ function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
         </span>
 
         <div className="ml-auto flex items-center gap-2">
+          <ThemeToggle />
           <span className="hidden font-mono text-[12px] text-dim md:block">
             Caixa <b className="text-goldhi">${t.dinheiro}M</b> · Moral <b className="text-ink">{t.moral}</b>
           </span>
@@ -229,10 +247,19 @@ function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
 
 /* ---------- roteador de telas ---------- */
 function Content() {
+  return (
+    <Suspense fallback={<div className="px-2 py-10 text-center text-[13px] text-faint" role="status">Abrindo…</div>}>
+      <ScreenView />
+    </Suspense>
+  );
+}
+
+function ScreenView() {
   const { st } = useGame();
   switch (st.screen) {
     case 'partida': return <MatchScreen />;
     case 'elenco': return <RosterScreen />;
+    case 'depth': return <DepthChartScreen />;
     case 'planejamento': return <PlanningScreen />;
     case 'taticas': return <TacticsScreen />;
     case 'dm': return <MedicalScreen />;
@@ -271,7 +298,7 @@ function Toast() {
   if (!st.toast) return null;
   return (
     <button
-      className="toast-anim fixed bottom-6 left-1/2 z-50 max-w-[620px] -translate-x-1/2 border border-gold/60 bg-panel px-5 py-3 text-left shadow-[0_14px_40px_rgba(22,34,58,0.14)]"
+      className="toast-anim fixed bottom-6 left-1/2 z-50 max-w-[620px] -translate-x-1/2 border border-gold/60 bg-panel px-5 py-3 text-left shadow-[0_14px_40px_rgb(var(--ink-rgb)_/_0.14)]"
       onClick={() => dispatch({ type: 'TOAST_CLEAR' })}
       title="Clique para fechar"
     >

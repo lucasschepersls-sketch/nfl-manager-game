@@ -5,7 +5,7 @@ import { teamStrength, capUsed, playersOf } from '../game/season';
 import { teamStage } from '../game/franchise';
 import { TEAMS_DEF, DIV_NAMES, CONF_LABEL } from '../game/data';
 import type { Conf } from '../game/types';
-import { TeamCrest, Bar } from '../components/ui';
+import { TeamCrest, Bar, ThemeToggle } from '../components/ui';
 
 export default function StartScreen() {
   const { dispatch } = useGame();
@@ -63,6 +63,7 @@ export default function StartScreen() {
   return (
     <div className="min-h-screen px-6 py-10">
       <div className="mx-auto max-w-[1100px]">
+        <div className="-mt-4 mb-2 flex justify-end"><ThemeToggle /></div>
         <div className={`mb-10 flex flex-wrap items-center justify-between gap-6 transition-all duration-700 ${ready ? 'translate-y-0 opacity-100' : 'translate-y-4 opacity-0'}`}>
           <div className="max-w-[560px]">
             <h1 className="font-hand text-[44px] leading-[0.95] text-ink sm:text-[72px]">
@@ -143,9 +144,9 @@ export default function StartScreen() {
 
 /** Jogada desenhada no quadro: ataque em O, defesa em X, rotas em caneta azul e blitz em vermelho. */
 function PlayDiagram({ play }: { play: boolean }) {
-  const O = (x: number, y: number, k: string) => <circle key={k} cx={x} cy={y} r="8" fill="none" stroke="#16223a" strokeWidth="2.4" />;
+  const O = (x: number, y: number, k: string) => <circle key={k} cx={x} cy={y} r="8" fill="none" stroke="var(--color-ink)" strokeWidth="2.4" />;
   const X = (x: number, y: number, k: string) => (
-    <path key={k} d={`M${x - 7} ${y - 7} L${x + 7} ${y + 7} M${x + 7} ${y - 7} L${x - 7} ${y + 7}`} stroke="#16223a" strokeWidth="2.4" strokeLinecap="round" />
+    <path key={k} d={`M${x - 7} ${y - 7} L${x + 7} ${y + 7} M${x + 7} ${y - 7} L${x - 7} ${y + 7}`} stroke="var(--color-ink)" strokeWidth="2.4" strokeLinecap="round" />
   );
   const line = [130, 152, 174, 196, 218];
   return (
@@ -153,14 +154,14 @@ function PlayDiagram({ play }: { play: boolean }) {
       aria-label="Diagrama de jogada: quarterback lança para o recebedor em rota profunda">
       <defs>
         <marker id="arw" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M1 1 L8 5 L1 9" fill="none" stroke="#2457d6" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M1 1 L8 5 L1 9" fill="none" stroke="var(--color-gold)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
         </marker>
         <marker id="arwr" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-          <path d="M1 1 L8 5 L1 9" fill="none" stroke="#d21f3c" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M1 1 L8 5 L1 9" fill="none" stroke="var(--color-blood)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
         </marker>
       </defs>
       {/* linha de scrimmage */}
-      <path d="M14 128 C90 126 260 130 346 127" fill="none" stroke="#67758c" strokeWidth="1.6" strokeDasharray="2 6" strokeLinecap="round" />
+      <path d="M14 128 C90 126 260 130 346 127" fill="none" stroke="var(--color-faint)" strokeWidth="1.6" strokeDasharray="2 6" strokeLinecap="round" />
       {line.map((x, i) => O(x, 142, `ol${i}`))}
       {O(174, 172, 'qb')}
       {O(40, 142, 'wr1')}
@@ -168,12 +169,12 @@ function PlayDiagram({ play }: { play: boolean }) {
       {O(248, 150, 'te')}
       {X(150, 108, 'd1')}{X(198, 108, 'd2')}{X(174, 82, 'lb')}{X(44, 96, 'cb1')}{X(312, 96, 'cb2')}{X(240, 60, 's')}
       {/* rotas */}
-      <path className="route" d="M40 132 C42 92 44 64 58 34 C64 22 82 18 96 22" fill="none" stroke="#2457d6" strokeWidth="2.6" strokeLinecap="round" markerEnd="url(#arw)" />
-      <path className="route" d="M318 132 C316 104 312 86 300 74 C288 62 270 62 254 70" fill="none" stroke="#2457d6" strokeWidth="2.6" strokeLinecap="round" markerEnd="url(#arw)" />
-      <path className="route" d="M252 140 C266 122 286 116 304 118" fill="none" stroke="#2457d6" strokeWidth="2.6" strokeLinecap="round" markerEnd="url(#arw)" />
-      <path className="route route-blitz" d="M174 90 C176 112 178 136 180 158" fill="none" stroke="#d21f3c" strokeWidth="2.4" strokeDasharray="5 5" strokeLinecap="round" markerEnd="url(#arwr)" />
+      <path className="route" d="M40 132 C42 92 44 64 58 34 C64 22 82 18 96 22" fill="none" stroke="var(--color-gold)" strokeWidth="2.6" strokeLinecap="round" markerEnd="url(#arw)" />
+      <path className="route" d="M318 132 C316 104 312 86 300 74 C288 62 270 62 254 70" fill="none" stroke="var(--color-gold)" strokeWidth="2.6" strokeLinecap="round" markerEnd="url(#arw)" />
+      <path className="route" d="M252 140 C266 122 286 116 304 118" fill="none" stroke="var(--color-gold)" strokeWidth="2.6" strokeLinecap="round" markerEnd="url(#arw)" />
+      <path className="route route-blitz" d="M174 90 C176 112 178 136 180 158" fill="none" stroke="var(--color-blood)" strokeWidth="2.4" strokeDasharray="5 5" strokeLinecap="round" markerEnd="url(#arwr)" />
       {/* passe */}
-      <path className="route route-pass" d="M168 166 C120 110 100 60 92 30" fill="none" stroke="#2457d6" strokeWidth="1.6" strokeDasharray="1 6" strokeLinecap="round" />
+      <path className="route route-pass" d="M168 166 C120 110 100 60 92 30" fill="none" stroke="var(--color-gold)" strokeWidth="1.6" strokeDasharray="1 6" strokeLinecap="round" />
     </svg>
   );
 }

@@ -1,4 +1,4 @@
-import type { AttrKey, Attrs, Conf, Pos, Unit } from './types';
+import type { AttrKey, Attrs, Conf, DefForm, OffForm, Pos, Unit } from './types';
 import { Rng, clamp } from './rng';
 
 export const POS_ORDER: Pos[] = ['QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'CB', 'S', 'K', 'P'];
@@ -139,3 +139,18 @@ export const ROSTER_COUNTS: [Pos, number][] = [
 export const STARTER_SLOTS: Partial<Record<Pos, number>> = {
   QB: 1, RB: 1, WR: 3, TE: 1, OL: 5, DL: 4, LB: 3, CB: 2, S: 2, K: 1, P: 1,
 };
+
+/** Formações base: definem quantos titulares cada posição tem no depth chart. */
+export const OFF_FORMS: Record<OffForm, { label: string; desc: string; slots: Partial<Record<Pos, number>> }> = {
+  '11': { label: '11 personnel', desc: '1 RB, 1 TE, 3 WR. Espaça o campo para o passe.', slots: { RB: 1, TE: 1, WR: 3 } },
+  '12': { label: '12 personnel', desc: '1 RB, 2 TE, 2 WR. Mais proteção, ainda ameaça no passe.', slots: { RB: 1, TE: 2, WR: 2 } },
+  '21': { label: '21 personnel', desc: '2 RB (com fullback), 1 TE, 2 WR. Feita para correr.', slots: { RB: 2, TE: 1, WR: 2 } },
+};
+export const DEF_FORMS: Record<DefForm, { label: string; desc: string; slots: Partial<Record<Pos, number>> }> = {
+  '43': { label: '4-3', desc: '4 DL, 3 LB, 2 CB. Equilíbrio contra corrida e passe.', slots: { DL: 4, LB: 3, CB: 2 } },
+  '34': { label: '3-4', desc: '3 DL, 4 LB, 2 CB. Pressão vinda dos linebackers.', slots: { DL: 3, LB: 4, CB: 2 } },
+  nickel: { label: 'Nickel', desc: '4 DL, 2 LB, 3 CB. Fecha o passe, cede na corrida.', slots: { DL: 4, LB: 2, CB: 3 } },
+};
+export function startersFor(t?: { ataque?: OffForm; defesa?: DefForm }): Partial<Record<Pos, number>> {
+  return { ...STARTER_SLOTS, ...OFF_FORMS[t?.ataque ?? '11'].slots, ...DEF_FORMS[t?.defesa ?? '43'].slots };
+}

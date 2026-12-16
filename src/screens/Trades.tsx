@@ -30,7 +30,7 @@ function PlayerChip({ p, sel, accent, onClick }: { p: Player; sel: boolean; acce
       style={{
         borderColor: sel ? accent : 'var(--color-line2)',
         background: sel ? 'rgba(36,87,214,0.06)' : 'transparent',
-        boxShadow: sel ? `0 0 0 1px ${accent}, 0 4px 12px rgba(22,34,58,0.14)` : undefined,
+        boxShadow: sel ? `0 0 0 1px ${accent}, 0 4px 12px rgb(var(--ink-rgb) / 0.14)` : undefined,
       }}
     >
       <PosBadge pos={p.pos} />
@@ -52,7 +52,7 @@ function PickChip({ label, value, sel, accent, onClick }: { label: string; value
         borderColor: sel ? accent : 'var(--color-line2)',
         color: sel ? accent : 'var(--color-dim)',
         background: sel ? 'rgba(36,87,214,0.06)' : 'transparent',
-        boxShadow: sel ? `0 0 0 1px ${accent}, 0 4px 12px rgba(22,34,58,0.14)` : undefined,
+        boxShadow: sel ? `0 0 0 1px ${accent}, 0 4px 12px rgb(var(--ink-rgb) / 0.14)` : undefined,
       }}
     >
       🏈 {label}

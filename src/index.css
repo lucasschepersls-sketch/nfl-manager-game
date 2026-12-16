@@ -35,10 +35,51 @@
   --color-ice: #0b7a99;
 }
 
-* { scrollbar-width: thin; scrollbar-color: #c6d0dc transparent; }
+:root { --ink-rgb: 22 34 58; --scroll: #c6d0dc; color-scheme: light; }
+
+/* prancheta escura: quadro de vidro fosco à noite, mesma lógica de cores */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ink-rgb: 222 230 242;
+  --scroll: #34425b;
+  --color-pitch: #0e1522;
+  --color-pitcho: #141d2d;
+  --color-panel: #172133;
+  --color-panel2: #1b263a;
+  --color-raise: #22304a;
+  --color-line: #34425b;
+  --color-line2: #263349;
+  --color-ink: #e6ebf3;
+  --color-dim: #aeb9cb;
+  --color-faint: #8d9ab0;
+  --color-gold: #7ea2ff;
+  --color-goldhi: #a3bdff;
+  --color-grass: #45d398;
+  --color-blood: #ff7487;
+  --color-ice: #5ccbe6;
+}
+[data-theme="dark"] body::before {
+  background:
+    linear-gradient(115deg, rgba(126, 162, 255, 0.05) 0%, rgba(126, 162, 255, 0) 38%),
+    radial-gradient(520px 140px at 78% 22%, rgba(126, 162, 255, 0.04), transparent 70%);
+}
+[data-theme="dark"] .btn-gold { background: #3a68e8; border-color: #3a68e8; box-shadow: 0 2px 0 #1b3a99; }
+[data-theme="dark"] .btn-gold:hover { background: #2f5bd6; border-color: #1b3a99; }
+[data-theme="dark"] .btn-danger { background: #c8243e; border-color: #c8243e; box-shadow: 0 2px 0 #7a0f20; }
+[data-theme="dark"] .btn-ghost { border-color: #4a5a76; }
+[data-theme="dark"] .pos-of { color: #a3bdff; border-color: #3b5aa8; background: #1a2a4c; }
+[data-theme="dark"] .pos-df { color: #ff9aa8; border-color: #8a3646; background: #3a1c25; }
+[data-theme="dark"] .pos-st { color: #7fdcf0; border-color: #2f6f80; background: #15303a; }
+[data-theme="dark"] .medal-1 { color: #f0be4a; }
+[data-theme="dark"] .medal-2 { color: #b9c4d4; }
+[data-theme="dark"] .medal-3 { color: #e09a5e; }
+[data-theme="dark"] .stage-track { background: linear-gradient(90deg, #1d2f57 0%, #1e2738 50%, #4a1f2b 100%); }
+[data-theme="dark"] img.crest-img { filter: drop-shadow(0 0 0.6px rgba(255, 255, 255, 0.85)) drop-shadow(0 0 3px rgba(255, 255, 255, 0.18)); }
+
+* { scrollbar-width: thin; scrollbar-color: var(--scroll) transparent; }
 *::-webkit-scrollbar { width: 10px; height: 10px; }
 *::-webkit-scrollbar-track { background: transparent; }
-*::-webkit-scrollbar-thumb { background: #c6d0dc; border: 3px solid var(--color-pitch); border-radius: 6px; }
+*::-webkit-scrollbar-thumb { background: var(--scroll); border: 3px solid var(--color-pitch); border-radius: 6px; }
 
 html, body { margin: 0; min-height: 100%; }
 
@@ -268,7 +309,7 @@ body::before {
   background: none; border-right: none; border-top: none; border-bottom: none;
   width: 100%; text-align: left;
 }
-.nav-item:hover { color: var(--color-ink); background: rgba(22, 34, 58, 0.04); }
+.nav-item:hover { color: var(--color-ink); background: rgb(var(--ink-rgb) / 0.05); }
 .nav-item.on {
   color: var(--color-goldhi);
   font-weight: 700;
@@ -337,7 +378,7 @@ input[type="range"] { accent-color: var(--color-gold); }
   border-radius: 3px;
   overflow: visible;
 }
-.stage-tick { position: absolute; top: -4px; bottom: -4px; width: 1px; background: rgba(22, 34, 58, 0.3); }
+.stage-tick { position: absolute; top: -4px; bottom: -4px; width: 1px; background: rgb(var(--ink-rgb) / 0.3); }
 .stage-zone-label {
   position: absolute; top: -18px; transform: translateX(-50%);
   font-family: var(--font-body); font-size: 11px; font-weight: 600;
@@ -378,3 +419,11 @@ input[type="range"] { accent-color: var(--color-gold); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+
+/* depth chart: campo de prancheta com os 11 em formação */
+.depth-field{background:var(--color-panel2);border:1px solid var(--color-line2);border-radius:10px;
+  background-image:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),rgba(36,87,214,.08) calc(10% - 1px) 10%)}
+.depth-spot{width:76px;padding:4px 6px;background:var(--color-panel);border:1px solid var(--color-line);border-radius:7px;
+  box-shadow:0 1px 2px rgba(22,34,58,.08)}
+
+[data-theme="dark"] .panel-hd h2::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 140 7' preserveAspectRatio='none'%3E%3Cpath d='M2 4.6C30 2.2 62 2.8 92 3.4c17 .3 31 .9 46 2' fill='none' stroke='%237ea2ff' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E"); }

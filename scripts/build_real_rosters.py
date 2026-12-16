@@ -38,6 +38,7 @@ def fetch(path, name):
 roster = fetch(f'rosters/roster_{YEAR}.csv', f'roster_{YEAR}.csv')
 snaps_now = fetch(f'snap_counts/snap_counts_{YEAR}.csv', f'snaps_{YEAR}.csv')
 snaps_prev = fetch(f'snap_counts/snap_counts_{YEAR - 1}.csv', f'snaps_{YEAR - 1}.csv')
+snaps_prev2 = fetch(f'snap_counts/snap_counts_{YEAR - 2}.csv', f'snaps_{YEAR - 2}.csv')
 stats_prev = fetch(f'stats_player/stats_player_reg_{YEAR - 1}.csv', f'stats_{YEAR - 1}.csv')
 def fetch_contracts():
     dst = os.path.join(CACHE, 'contracts.parquet')
@@ -46,14 +47,17 @@ def fetch_contracts():
         urllib.request.urlretrieve(f'{BASE}/contracts/historical_contracts.parquet', dst)
     import pandas as pd
     d = pd.read_parquet(dst)
-    d = d[(d['is_active'] == True) & d['gsis_id'].notna()]
+    d = d[d['gsis_id'].notna()]
+    # maior fatia do teto que o jogador já recebeu na carreira: memória do mercado
+    peak = d.groupby('gsis_id')['apy_cap_pct'].max().to_dict()
+    d = d[d['is_active'] == True]
     out = {}
     for r in d.itertuples():
         # o contrato mais recente do jogador vale
         if r.gsis_id in out and out[r.gsis_id]['signed'] >= r.year_signed: continue
         out[r.gsis_id] = dict(signed=int(r.year_signed), years=int(r.years or 1), apy=float(r.apy or 0),
                               cap_pct=float(r.apy_cap_pct or 0), guaranteed=float(r.guaranteed or 0),
-                              rookie_deal=(r.draft_year == r.year_signed))
+                              rookie_deal=(r.draft_year == r.year_signed), peak=float(peak.get(r.gsis_id) or 0))
     return out
 
 contracts = fetch_contracts()
@@ -86,7 +90,7 @@ def snap_share(rows):
     weeks = max((len(w) for w in games.values()), default=17)
     return {k: v / weeks for k, v in tot.items()}
 
-share_now, share_prev = snap_share(snaps_now), snap_share(snaps_prev)
+share_now, share_prev, share_prev2 = snap_share(snaps_now), snap_share(snaps_prev), snap_share(snaps_prev2)
 
 # ---------- produção da temporada anterior, por posição ----------
 st = {r['player_id']: r for r in stats_prev}
@@ -98,7 +102,10 @@ def production(pos, gsis):
     if pos == 'RB': return g('rushing_yards') + g('receiving_yards') + 60 * (g('rushing_tds') + g('receiving_tds'))
     if pos in ('WR', 'TE'): return g('receiving_yards') + 60 * g('receiving_tds')
     if pos == 'DL': return 25 * g('def_sacks') + 8 * g('def_qb_hits') + 10 * g('def_tackles_for_loss') + g('def_tackles_solo')
-    if pos == 'LB': return g('def_tackles_solo') + 0.5 * g('def_tackle_assists') + 20 * g('def_sacks') + 25 * g('def_interceptions') + 6 * g('def_pass_defended')
+    if pos == 'LB':  # linebacker de cobertura ou de pressão (edge): vale o melhor dos dois perfis
+        cobertura = g('def_tackles_solo') + 0.5 * g('def_tackle_assists') + 20 * g('def_sacks') + 25 * g('def_interceptions') + 6 * g('def_pass_defended')
+        pressao = 25 * g('def_sacks') + 8 * g('def_qb_hits') + 10 * g('def_tackles_for_loss') + g('def_tackles_solo')
+        return max(cobertura, pressao)
     if pos in ('CB', 'S'): return 12 * g('def_pass_defended') + 30 * g('def_interceptions') + g('def_tackles_solo')
     if pos == 'K': return g('fg_made') * (g('fg_pct') or 0) + g('fg_made_50_59') * 2
     if pos == 'P': return (g('pt_net_yards') / g('pt_att')) if g('pt_att') else None
@@ -115,7 +122,7 @@ def age_of(birth):
 players = []
 for r in roster:
     pos = game_pos(r)
-    if not pos or r['status'] not in ('ACT', 'DEV', 'CUT'): continue
+    if not pos or r['status'] not in ('ACT', 'RES', 'DEV', 'CUT'): continue
     exp = int(fnum(r['years_exp']))
     pick = int(fnum(r['draft_number'])) or None
     age = age_of(r['birth_date']) or (22 + exp)
@@ -123,7 +130,7 @@ for r in roster:
         nome=r['full_name'], pos=pos, team=TEAM_FIX.get(r['team'], r['team']), status=r['status'],
         idade=age, exp=exp, pick=pick, college=(r['college'] or '').split(';')[0].strip(),
         jersey=int(fnum(r['jersey_number'])) or None,
-        now=share_now.get(r['pfr_id'], 0.0), prev=share_prev.get(r['pfr_id'], 0.0),
+        now=share_now.get(r['pfr_id'], 0.0), prev=share_prev.get(r['pfr_id'], 0.0), prev2=share_prev2.get(r['pfr_id'], 0.0),
         prod=production(pos, r['gsis_id']),
         contract=contracts.get(r['gsis_id']),
     ))
@@ -145,26 +152,37 @@ for p in players:
     if c and not c['rookie_deal']: pay[p['pos']].append(c['cap_pct'])
 for vals in pay.values(): vals.sort()
 
+# lesionados (lista RES) jogaram pouco este ano por causa da lesão, não por falta de nível:
+# para eles a participação atual vale a melhor das duas temporadas
+for p in players:
+    if p['status'] == 'RES': p['now'] = max(p['now'], p['prev'])
+
 for p in players:
     prod = pct_of(by_pos[p['pos']], p['prod'])
     c = p['contract']
     market = pct_of(pay[p['pos']], c['cap_pct']) if c and not c['rookie_deal'] else None
+    if c and c.get('peak'):  # um contrato de elite no passado também conta, com desconto
+        hist = 0.85 * pct_of(pay[p['pos']], c['peak'])
+        market = hist if market is None else max(market, hist)
     draft = (1 - math.log(p['pick']) / math.log(262)) if p['pick'] else 0.0
     young = max(0.0, 1 - p['exp'] / 5)  # o draft pesa mais nos primeiros anos
     age_pen = max(0, p['idade'] - 31) * 0.035
     if p['pos'] in ('K', 'P'):
-        score = 0.55 * prod + 0.3 * min(1, p['now'] * 1.5 + p['prev']) + 0.15 * min(1, p['exp'] / 8)
+        score = 0.55 * prod + 0.3 * min(1, p['now'] * 1.5 + p['prev'] + 0.5 * p['prev2']) + 0.15 * min(1, p['exp'] / 8)
     else:
-        score = (0.46 * min(1, p['now']) + 0.22 * min(1, p['prev']) + 0.20 * prod
-                 + 0.12 * draft * (0.4 + 0.6 * young) + 0.04 * min(1, p['exp'] / 6))
+        # três temporadas de participação: a atual pesa mais, a carreira amortece lesões e quedas pontuais
+        score = (0.38 * min(1, p['now']) + 0.20 * min(1, p['prev']) + 0.10 * min(1, p['prev2']) + 0.18 * prod
+                 + 0.10 * draft * (0.4 + 0.6 * young) + 0.04 * min(1, p['exp'] / 6))
         if market is not None:  # quem o mercado paga caro tende a ser bom
-            score = 0.72 * score + 0.28 * market
+            score = 0.66 * score + 0.34 * market
     p['score'] = score - age_pen
 
 # ---------- elencos: 53 ativos + até 10 no practice squad ----------
 teams = defaultdict(lambda: {'ACT': [], 'DEV': []})
 for p in players:
-    if p['status'] in ('ACT', 'DEV'): teams[p['team']][p['status']].append(p)
+    # o jogo começa na pré-temporada: quem está lesionado hoje volta ao elenco ativo
+    if p['status'] in ('ACT', 'RES'): teams[p['team']]['ACT'].append(p)
+    elif p['status'] == 'DEV': teams[p['team']]['DEV'].append(p)
 
 NEED = {'QB': 2, 'K': 1, 'P': 1}
 for t, g in teams.items():
@@ -177,9 +195,14 @@ for t, g in teams.items():
             dev.remove(cand); act.append(cand)
     while len(act) < 53 and dev:  # vaga de long snapper vira promoção do PS
         act.append(dev.pop(0))
+    MINP = {'QB': 2, 'RB': 2, 'WR': 4, 'TE': 2, 'OL': 7, 'DL': 6, 'LB': 4, 'CB': 4, 'S': 3, 'K': 1, 'P': 1}
+    MAXP = {'QB': 3, 'RB': 4, 'TE': 4, 'K': 1, 'P': 1}
+    cnt = lambda pos: sum(1 for q in act if q['pos'] == pos)
     while len(act) > 53:
         act.sort(key=lambda p: -p['score'])
-        out = next(p for p in reversed(act) if sum(1 for q in act if q['pos'] == p['pos']) > NEED.get(p['pos'], 1))
+        # primeiro o excesso em posições que não carregam muitos (3º kicker, 4º QB), depois o mais fraco
+        out = next((p for p in reversed(act) if cnt(p['pos']) > MAXP.get(p['pos'], 99)), None) \
+            or next(p for p in reversed(act) if cnt(p['pos']) > MINP.get(p['pos'], 1))
         act.remove(out); dev.insert(0, out)
     g['ACT'], g['DEV'] = act, sorted(dev, key=lambda p: -p['score'])[:10]
 

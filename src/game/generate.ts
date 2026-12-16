@@ -18,6 +18,7 @@ import { createWelcomeMessage } from './messaging';
 import { initialPickOwners } from './trades';
 import { balanceElite } from './scouting';
 import { initializeOwnerGoals } from './ownership';
+import { autoStarters, bestFormations } from './formations';
 import { buildRealFreeAgents, buildRealRoster, hasRealRosters } from './realRosters';
 
 export function buildRivalries(teams: Team[]): Rivalry[] {
@@ -208,7 +209,18 @@ export function newGame(userTeamId: string, seed: number): GameState {
     const total = roster.reduce((s, p) => s + p.salario, 0);
     if (total > CAP_BASE * TARGET) {
       const f = (CAP_BASE * TARGET) / total;
-      for (const p of roster) p.salario = Math.max(0.6, Math.round(p.salario * f * 10) / 10);
+      const r1 = (v: number) => Math.round(v * f * 10) / 10;
+      for (const p of roster) {
+        p.salario = Math.max(0.6, r1(p.salario));
+        const c = p.contract;
+        if (c) {  // contrato real acompanha a escala: cap hits, bônus e garantias
+          c.capHits = c.capHits.map(() => p.salario);
+          c.total = Math.round(p.salario * c.capHits.length * 10) / 10;
+          c.bonus = r1(c.bonus); c.bonusPerYear = r1(c.bonusPerYear ?? 0); c.bonusRemaining = r1(c.bonusRemaining ?? 0);
+          c.guaranteedSalaryByYear = (c.guaranteedSalaryByYear ?? []).map(r1);
+          c.guaranteed = r1(c.guaranteed);
+        }
+      }
     }
   }
 
@@ -259,5 +271,6 @@ export function newGame(userTeamId: string, seed: number): GameState {
     probowl: emptyProBowl(2026),
   };
   initializeOwnerGoals(game, rng);
+  for (const t of game.teams) { t.tactics = { ...t.tactics, ...bestFormations(game, t.id) }; autoStarters(game, t.id); }
   return game;
 }

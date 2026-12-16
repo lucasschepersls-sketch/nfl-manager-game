@@ -10,6 +10,9 @@ import {
 } from '../game/season';
 import { newSeed, Rng } from '../game/rng';
 import { restructureContract } from '../game/contracts';
+import { setPlayerOvr } from '../game/realRosters';
+import { autoStarters, setFormation } from '../game/formations';
+import { DEF_FORMS, OFF_FORMS } from '../game/data';
 import { executeProposal } from '../game/trades';
 import { castCoachVote, castFanVote, recalculateWeightedVotes } from '../game/probowl';
 import { investigate, studyOpponent, toggleBoard } from '../game/scouting';
@@ -168,6 +171,8 @@ export type Action =
   | { type: 'SET_STATUS'; playerId: string; status: PStatus }
   | { type: 'TACTICS'; corrida: number; agressividade: number }
   | { type: 'PLAYBOOK'; playbook: import('../game/types').PlaybookStyle }
+  | { type: 'FORMATION'; ataque?: import('../game/types').OffForm; defesa?: import('../game/types').DefForm }
+  | { type: 'AUTO_DEPTH' }
   | { type: 'UPGRADE'; kind: 'estadio' | 'centroTreino' }
   | { type: 'FOCUS'; focus: Focus }
   | { type: 'TRAINING_INTENSITY'; intensity: 'LEVE' | 'NORMAL' | 'INTENSO' }
@@ -187,6 +192,7 @@ export type Action =
   | { type: 'HIRE_SCOUT' }
   | { type: 'PROBOWL_VOTE'; playerId: string }
   | { type: 'TOAST_CLEAR' }
+  | { type: 'EDIT_OVR'; playerId: string; ovr: number }
   | { type: 'SAVE_STATUS'; ok: boolean }
   | { type: 'MSG_READ'; id: number }
   | { type: 'MSG_STAR'; id: number }
@@ -286,6 +292,20 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       const team = g.teams.find(t => t.id === g.userTeam);
       if (team) team.tactics.playbook = a.playbook;
       return { ...st, game: g, toast: `Playbook: ${a.playbook.replace('_', ' ')}.` };
+    }
+    case 'FORMATION': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game);
+      setFormation(g, a.ataque, a.defesa);
+      autoStarters(g, g.userTeam);
+      const nome = a.ataque ? OFF_FORMS[a.ataque].label : a.defesa ? DEF_FORMS[a.defesa].label : '';
+      return { ...st, game: g, toast: `Formação ${nome}: titulares redefinidos.` };
+    }
+    case 'AUTO_DEPTH': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game);
+      autoStarters(g, g.userTeam);
+      return { ...st, game: g, toast: 'Depth chart montado com os melhores saudáveis.' };
     }
     case 'UPGRADE': {
       if (!st.game) return st;
@@ -450,6 +470,15 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       const g = structuredClone(st.game);
       const r = answerJobInterview(g, a.jobId, a.response, new Rng(newSeed()));
       return { ...st, game: g, toast: r.msg, screen: r.ok && g.userTeam !== st.game.userTeam ? 'home' : st.screen };
+    }
+    case 'EDIT_OVR': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game);
+      const p = [...g.players, ...g.faPool, ...g.draftClass].find(x => x.id === a.playerId);
+      if (!p) return st;
+      const antes = p.ovr;
+      setPlayerOvr(p, a.ovr);
+      return { ...st, game: g, toast: antes === p.ovr ? null : `Nota de ${p.nome}: ${antes} → ${p.ovr}.` };
     }
     case 'SAVE_STATUS':
       if ((st.saveOk ?? true) === a.ok) return st;

@@ -12,7 +12,7 @@ export type PStatus = 'TIT' | 'RES' | 'PS';
 export type Focus = 'CORRIDA' | 'PASSE' | 'DEFESA' | 'FISICO';
 
 export type Screen =
-  | 'home' | 'elenco' | 'planejamento' | 'taticas' | 'calendario' | 'classificacao' | 'previsoes'
+  | 'home' | 'elenco' | 'depth' | 'planejamento' | 'taticas' | 'calendario' | 'classificacao' | 'previsoes'
   | 'mercado' | 'draft' | 'financas' | 'dm' | 'partida' | 'scouting'
   | 'offseason' | 'staff' | 'negociacoes' | 'trades' | 'calendario-liga'
   | 'stats-teams' | 'stats-off' | 'stats-def' | 'stats-st' | 'probowl' | 'hall-of-fame' | 'history' | 'rivalidades' | 'elencos-liga' | 'comparador' | 'power-rankings' | 'storylines' | 'inbox' | 'jobs';
@@ -115,7 +115,9 @@ export interface Player {
 }
 
 export type PlaybookStyle = 'pass_heavy' | 'run_heavy' | 'balanced' | 'west_coast';
-export interface Tactics { corrida: number; agressividade: number; playbook: PlaybookStyle; }
+export type OffForm = '11' | '12' | '21';
+export type DefForm = '43' | '34' | 'nickel';
+export interface Tactics { corrida: number; agressividade: number; playbook: PlaybookStyle; ataque?: OffForm; defesa?: DefForm; }
 
 export interface Team {
   id: string;

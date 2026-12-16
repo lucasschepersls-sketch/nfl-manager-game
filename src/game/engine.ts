@@ -8,7 +8,7 @@ import type {
   PlayerLine, PlayerStats, Pos, RichBox, Rivalry, Staff, Team, TeamBox,
 } from './types';
 import { Rng, clamp } from './rng';
-import { INJ_TYPES, STARTER_SLOTS } from './data';
+import { INJ_TYPES, startersFor } from './data';
 
 export interface Side { team: Team; players: Player[]; staff: Staff[]; pressao: number; }
 
@@ -62,7 +62,8 @@ function buildUnit(side: Side): Unit {
     side.players
       .filter(p => p.pos === pos && p.lesao === 0 && p.status !== 'PS')
       .sort((a, b) => (a.status === b.status ? b.ovr - a.ovr : a.status === 'TIT' ? -1 : 1));
-  const slots = (pos: Pos) => pickPos(pos).slice(0, STARTER_SLOTS[pos] ?? 1);
+  const SL = startersFor(side.team.tactics);
+  const slots = (pos: Pos) => pickPos(pos).slice(0, SL[pos] ?? 1);
   const all = (pos: Pos) => pickPos(pos);
 
   const qbs = all('QB');
@@ -81,8 +82,8 @@ function buildUnit(side: Side): Unit {
   const qbBackup = !!qb && qb.status !== 'TIT';
   const te = tes[0] ?? null;
   const olBlo = avg(ol, 'bloqueio');
-  const wrRec = avg(wrs, 'recepcao', 3);
-  const teRec = te ? te.attrs.recepcao : 55;
+  const wrRec = avg(wrs, 'recepcao', SL.WR ?? 3);
+  const teRec = te ? avg(tes, 'recepcao', SL.TE ?? 1) : 55;
   const rbCor = avg(rbs, 'corrida', 2);
   const rbBlo = avg(rbs, 'bloqueio', 2);
   const db = (ps: Player[]) => ps.map(x => x.attrs.tackle * 0.45 + x.attrs.velocidade * 0.3 + x.attrs.recepcao * 0.25);
@@ -91,7 +92,7 @@ function buildUnit(side: Side): Unit {
     team: side.team, qb, qbBackup, qbs, rbs, wrs, te, ol, k, p, dl, lb, cb, s,
     passOff: qb ? qb.attrs.passe * 0.5 + wrRec * 0.22 + teRec * 0.1 + olBlo * 0.18 : 25,
     runOff: rbCor * 0.55 + olBlo * 0.35 + (qb ? qb.attrs.corrida * 0.1 : 0),
-    passProt: olBlo * 0.62 + (te ? te.attrs.bloqueio * 0.18 : 10) + rbBlo * 0.2,
+    passProt: olBlo * 0.62 + (te ? avg(tes, 'bloqueio', SL.TE ?? 1) * 0.18 : 10) + rbBlo * 0.2,
     runDef: avg(dl, 'tackle') * 0.5 + avg(lb, 'tackle') * 0.5,
     passRush: avg(dl, 'tackle') * 0.6 + avg(lb, 'tackle') * 0.4,
     coverage: (cb.length ? db(cb.slice(0, 3)).reduce((a, b) => a + b, 0) / Math.min(3, cb.length) : 45) * 0.6
@@ -332,6 +333,13 @@ export class NFLMatchEngine {
     if (playbook === 'pass_heavy') { u.passOff *= 1.10; u.runOff *= 0.95; }
     if (playbook === 'run_heavy') { u.runOff *= 1.10; u.passOff *= 0.95; }
     if (playbook === 'west_coast') { u.passOff *= 1.05; u.passProt *= 1.03; }
+    // formações base (11 e 4-3 são o padrão neutro): trocam um ponto forte por outro
+    const ataque = side.team.tactics.ataque ?? '11';
+    if (ataque === '12') { u.passProt *= 1.04; u.runOff *= 1.02; u.passOff *= 0.98; }
+    if (ataque === '21') { u.runOff *= 1.05; u.passProt *= 1.02; u.passOff *= 0.95; }
+    const defesa = side.team.tactics.defesa ?? '43';
+    if (defesa === '34') { u.passRush *= 1.03; u.runDef *= 0.98; }
+    if (defesa === 'nickel') { u.coverage *= 1.04; u.runDef *= 0.95; }
     if (this.opts?.rivalry && side.players.some(p => p.idade >= 28 && p.lesao === 0)) {
       u.passOff *= 1.03; u.runOff *= 1.03; u.passProt *= 1.03;
       u.runDef *= 1.03; u.passRush *= 1.03; u.coverage *= 1.03;

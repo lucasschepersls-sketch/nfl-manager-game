@@ -9,7 +9,9 @@ import type {
 } from './types';
 import { zeroStats, zeroTeamStats } from './types';
 import { Rng, clamp, newSeed } from './rng';
-import { computeOvr, genName, POS_ORDER, PS_MAX, STARTER_SLOTS, rookieSalary, salaryFor } from './data';
+import { computeOvr, genName, POS_ORDER, PS_MAX, rookieSalary, salaryFor, startersFor } from './data';
+import { bestFormations } from './formations';
+export { autoStarters, bestFormations, setFormation } from './formations';
 import type { Side } from './engine';
 import { NFLMatchEngine } from './engine';
 import { applyDraftSurprise, resetScouting, scoutBudgetMaxFor } from './scouting';
@@ -1821,7 +1823,7 @@ export function fillRoster(s: GameState, teamId: string, rng: Rng, opts: { setSt
   if (opts.setStarters) {
     const lista = ativos();
     for (const p of lista) if (p.status === 'TIT') p.status = 'RES';
-    for (const [pos, n] of Object.entries(STARTER_SLOTS) as [Pos, number][])
+    for (const [pos, n] of Object.entries(startersFor(teamById(s, teamId).tactics)) as [Pos, number][])
       lista.filter(p => p.pos === pos && !p.holdout).sort((a, b) => b.ovr - a.ovr).slice(0, n).forEach(p => { p.status = 'TIT'; });
   }
   return feitas;
@@ -2072,6 +2074,8 @@ export function newSeason(prev: GameState, buildWorld: (s: GameState, rng: Rng, 
   for (const t of s.teams) {
     if (t.id === s.userTeam) continue;
     enforceCapCompliance(s, t.id);
+    fillRoster(s, t.id, rng, { setStarters: false });
+    t.tactics = { ...t.tactics, ...bestFormations(s, t.id) };
     fillRoster(s, t.id, rng, { setStarters: true });
   }
   pruneFaPool(s);

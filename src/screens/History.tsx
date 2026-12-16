@@ -35,7 +35,7 @@ export default function HistoryScreen() {
   return (
     <div className="space-y-5">
       {/* cabeçalho */}
-      <div className="relative overflow-hidden border-2 border-gold/40 bg-pitcho px-5 py-4" style={{ boxShadow: '6px 6px 0 rgba(22,34,58,0.14)' }}>
+      <div className="relative overflow-hidden border-2 border-gold/40 bg-pitcho px-5 py-4" style={{ boxShadow: '6px 6px 0 rgb(var(--ink-rgb) / 0.14)' }}>
         <div className="relative flex flex-wrap items-center gap-x-6 gap-y-2">
           <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={46} />
           <div>

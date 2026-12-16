@@ -8,6 +8,31 @@ import type { AttrKey, Focus, Player, PlaybookStyle, Pos, Unit } from '../game/t
 
 type SortKey = 'pos' | 'nome' | 'idade' | 'ovr' | 'salario' | 'contrato' | AttrKey;
 
+
+/** Nota editável: clique para corrigir a avaliação de um jogador (Enter salva, Esc cancela). */
+function OvrEdit({ p, pot }: { p: Player; pot?: number }) {
+  const { dispatch } = useGame();
+  const [editing, setEditing] = useState(false);
+  const [v, setV] = useState(String(p.ovr));
+  if (!editing) return (
+    <button type="button" className="cursor-pointer rounded-[2px] px-1 hover:bg-raise" title={`Editar a nota de ${p.nome}`}
+      onClick={e => { e.stopPropagation(); setV(String(p.ovr)); setEditing(true); }}>
+      <Ovr v={p.ovr} pot={pot} />
+    </button>
+  );
+  const commit = () => {
+    const n = Number(v);
+    if (Number.isFinite(n) && n !== p.ovr) dispatch({ type: 'EDIT_OVR', playerId: p.id, ovr: n });
+    setEditing(false);
+  };
+  return (
+    <input autoFocus type="number" min={30} max={99} value={v} aria-label={`Nota de ${p.nome}`}
+      className="w-[54px] rounded-[2px] border border-gold bg-panel px-1 py-0.5 text-right text-[13px] font-bold text-ink"
+      onClick={e => e.stopPropagation()} onChange={e => setV(e.target.value)} onBlur={commit}
+      onKeyDown={e => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') setEditing(false); }} />
+  );
+}
+
 export function RosterScreen() {
   const { st, dispatch } = useGame();
   const g = st.game!;
@@ -131,7 +156,7 @@ export function RosterScreen() {
                     {p.tag && <span className="tag ml-2 border-ice/60 text-ice" title="Franchise tag">TAG</span>}
                   </td>
                   <td className="num">{p.idade}</td>
-                  <td className="num"><Ovr v={p.ovr} pot={p.rookie ? p.pot : undefined} /></td>
+                  <td className="num"><OvrEdit p={p} pot={p.rookie ? p.pot : undefined} /></td>
                   <td className={`num font-bold ${p.clutchRating >= 80 ? 'text-grass' : p.clutchRating <= 40 ? 'text-blood' : 'text-goldhi'}`}>{p.clutchRating}</td>
                   {ATTR_KEYS.map(a => <td key={a.k} className="num"><AttrCell v={p.attrs[a.k]} /></td>)}
                   <td className="num text-goldhi">{fmtM(p.salario)}</td>
@@ -494,7 +519,7 @@ export function LeagueRostersScreen() {
               <td><PosBadge pos={player.pos} /></td>
               <td><b>{player.nome}</b>{player.status === 'TIT' && <span className="tag ml-2 border-grass/60 text-grass">TIT</span>}</td>
               <td className="num">{player.idade}</td>
-              <td className="num"><Ovr v={player.ovr} /></td>
+              <td className="num"><OvrEdit p={player} /></td>
               <td><span className="font-mono text-ink">{player.contrato} ano{player.contrato === 1 ? '' : 's'}</span><span className="ml-2 font-mono text-[11px] text-goldhi">{fmtM(player.salario)}</span></td>
               <td className="font-mono text-[11.5px] text-dim">{stats(player)}</td>
               <td>{player.lesao > 0 ? <span className="tag border-blood/60 text-blood">Lesionado · {player.lesao} sem.</span> : <span className="tag border-grass/60 text-grass">Saudável</span>}</td>

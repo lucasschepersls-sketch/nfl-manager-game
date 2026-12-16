@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { applyTheme, currentTheme, followSystemTheme, type Theme } from '../theme';
 import type { Conf, Pos } from '../game/types';
 import { UNIT_OF } from '../game/data';
 
@@ -66,7 +67,7 @@ export function Bar({ pct, color = 'var(--color-grass)', h }: { pct: number; col
 }
 
 export function TeamDot({ cor, size = 10 }: { cor: string; size?: number }) {
-  return <span className="inline-block shrink-0" style={{ width: size, height: size, background: cor, border: '1px solid rgba(22,34,58,0.14)' }} />;
+  return <span className="inline-block shrink-0" style={{ width: size, height: size, background: cor, border: '1px solid rgb(var(--ink-rgb) / 0.14)' }} />;
 }
 
 /** Contraste automático pela luminância da cor de fundo. */
@@ -138,6 +139,7 @@ export function TeamCrest({ cor, cor2, sigla, conf, size = 24 }: {
       loading="lazy"
       decoding="async"
       onError={() => setFailed(true)}
+      className="crest-img"
       style={{ width: size, height: size, objectFit: 'contain', flexShrink: 0 }}
     />
   );
@@ -192,3 +194,21 @@ export const Icons = {
   offseason: ic('M20 12 a8 8 0 1 1 -2.3 -5.7 M20 3 V9 H14'),
   out: ic('M14 4 H5 V20 H14 M10 12 H21 M18 8 L22 12 L18 16'),
 };
+
+/** Alterna entre prancheta clara e escura; a escolha fica salva no navegador. */
+export function ThemeToggle({ className = '' }: { className?: string }) {
+  const [t, setT] = useState<Theme>(currentTheme);
+  useEffect(() => followSystemTheme(setT), []);
+  const next: Theme = t === 'dark' ? 'light' : 'dark';
+  return (
+    <button type="button" className={`btn btn-ghost btn-sm theme-toggle ${className}`}
+      onClick={() => { applyTheme(next); setT(next); }}
+      aria-label={next === 'dark' ? 'Usar tema escuro' : 'Usar tema claro'}
+      title={next === 'dark' ? 'Tema escuro' : 'Tema claro'}>
+      {t === 'dark'
+        ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5" /><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" /></svg>
+        : <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" /></svg>}
+      <span className="hidden lg:inline">{next === 'dark' ? 'Escuro' : 'Claro'}</span>
+    </button>
+  );
+}

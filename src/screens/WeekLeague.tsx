@@ -245,7 +245,7 @@ function MatchCard({ m, g, seedOf, isPO }: {
 
   return (
     <div
-      className={`border p-4 transition-all hover:-translate-y-0.5 hover:shadow-[0_6px_18px_rgba(22,34,58,0.14)] ${
+      className={`border p-4 transition-all hover:-translate-y-0.5 hover:shadow-[0_6px_18px_rgb(var(--ink-rgb)_/_0.14)] ${
         isMine ? 'border-gold shadow-[0_0_16px_rgba(36,87,214,0.18)]' : isPO ? 'border-blood/40' : 'border-line'
       }`}
     >

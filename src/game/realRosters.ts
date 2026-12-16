@@ -4,7 +4,7 @@
  * do OverTheCap). As notas são estimadas a partir desses dados.
  * ============================================================ */
 
-import type { Attrs, Player, Pos } from './types';
+import type { Attrs, Player, PlayerContract, Pos } from './types';
 import { zeroStats } from './types';
 import { Rng, clamp } from './rng';
 import { CAP_BASE, OVR_WEIGHTS, STARTER_SLOTS, computeOvr, rookieSalary, salaryFor } from './data';
@@ -32,21 +32,46 @@ export function attrsForOvr(pos: Pos, ovr: number, rng: Rng): Attrs {
   return a;
 }
 
+/**
+ * Contrato a partir dos dados reais: cap hit igual em cada ano restante e a fração garantida
+ * do OverTheCap virando dead cap (40% como bônus de assinatura, 60% como salário garantido
+ * nos primeiros anos que faltam), como costuma ser na NFL.
+ */
+export function realContract(salario: number, anos: number, garantidoPorAno: number): PlayerContract {
+  const years = Math.max(1, anos);
+  const ratio = clamp(garantidoPorAno, 0, 1);
+  const garantido = Math.round(salario * years * ratio * 10) / 10;
+  const bonus = Math.round(garantido * 0.4 * 10) / 10;
+  const bonusPerYear = Math.round((bonus / years) * 10) / 10;
+  let restante = garantido - bonus;
+  const guaranteedSalaryByYear = Array.from({ length: years }, () => {
+    const v = Math.min(restante, Math.max(0, salario - bonusPerYear));
+    restante -= v;
+    return Math.round(v * 10) / 10;
+  });
+  return {
+    years, total: Math.round(salario * years * 10) / 10, bonus, bonusPerYear, bonusRemaining: bonus,
+    guaranteedSalaryByYear, structure: 'BALANCED', capHits: Array(years).fill(salario), guaranteed: garantido,
+  };
+}
+
 let rid = 0;
 function toPlayer(r: Row, teamId: string | null, rng: Rng): Player {
-  const [nome, pos, idade, exp, pick, , , ovr, capPct, anos] = r;
+  const [nome, pos, idade, exp, pick, , , ovr, capPct, anos, garantidoPorAno] = r;
   const attrs = attrsForOvr(pos, ovr, rng);
   const real = computeOvr(pos, attrs);
   const rookieDeal = exp <= 3 && pick != null;
   const salario = capPct != null && capPct > 0
     ? Math.max(0.6, Math.round(capPct * CAP_BASE * 10) / 10)
     : rookieDeal ? rookieSalary(real) : Math.max(0.6, salaryFor(real, rng));
+  const contrato = anos ?? (rookieDeal ? Math.max(1, 4 - exp) : rng.weighted([1, 2], [65, 35]));
   return {
     id: `r${++rid}`, teamId, nome, pos, idade,
+    contract: capPct != null && garantidoPorAno != null ? realContract(salario, contrato, garantidoPorAno) : undefined,
     attrs, ovr: real,
     pot: Math.min(97, real + rng.int(idade < 25 ? 4 : 0, idade < 25 ? 18 : 5)),
     salario,
-    contrato: anos ?? (rookieDeal ? Math.max(1, 4 - exp) : rng.weighted([1, 2], [65, 35])),
+    contrato,
     status: r[11] === 'PS' ? 'PS' : 'RES',
     lesao: 0, lesaoTipo: null, lesaoTotal: 0,
     moral: rng.int(58, 80),
@@ -73,4 +98,17 @@ export function buildRealRoster(sigla: string, teamId: string, rng: Rng): Player
 
 export function buildRealFreeAgents(rng: Rng): Player[] {
   return DATA.freeAgents.map(r => toPlayer(r, null, rng));
+}
+
+/** Ajusta a nota de um jogador mexendo só nos atributos que pesam na posição. */
+export function setPlayerOvr(p: Player, target: number): void {
+  const alvo = clamp(Math.round(target), 30, 99);
+  const keys = OVR_WEIGHTS[p.pos].map(([k]) => k);
+  for (let i = 0; i < 12; i++) {
+    const d = alvo - computeOvr(p.pos, p.attrs);
+    if (d === 0) break;
+    for (const k of keys) p.attrs[k] = clamp(p.attrs[k] + Math.sign(d) * Math.max(1, Math.abs(d)), 25, 99);
+  }
+  p.ovr = computeOvr(p.pos, p.attrs);
+  if (p.pot < p.ovr) p.pot = p.ovr;
 }

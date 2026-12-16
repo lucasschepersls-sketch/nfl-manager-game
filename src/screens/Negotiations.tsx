@@ -196,7 +196,7 @@ export function NegotiationsScreen() {
                       return (
                         <button key={st2} onClick={() => setStructure(st2)}
                           className={`border px-2.5 py-2.5 text-left transition-all ${on ? 'border-gold bg-raise' : 'border-line hover:border-line/70 hover:bg-raise/40'}`}
-                          style={on ? { boxShadow: '3px 3px 0 rgba(22,34,58,0.14)' } : undefined}>
+                          style={on ? { boxShadow: '3px 3px 0 rgb(var(--ink-rgb) / 0.14)' } : undefined}>
                           <span className={`block font-disp text-[14px] font-bold leading-none ${on ? 'text-goldhi' : 'text-ink'}`}>
                             {STRUCT_LABEL[st2]}{pref && <span className="ml-1 text-grass">✓</span>}
                           </span>

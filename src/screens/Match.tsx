@@ -87,9 +87,9 @@ function Field({ st, casa, fora }: { st: FieldState; casa: Team; fora: Team }) {
 
       <div className="relative">
         <svg viewBox="0 0 1000 240" className="block w-full" aria-hidden>
-          <rect x="0" y="0" width="1000" height="240" fill="#ffffff" />
+          <rect x="0" y="0" width="1000" height="240" fill="var(--color-panel)" />
           {[...Array(10)].map((_, i) => i % 2 === 0 && (
-            <rect key={i} x={80 + i * 84} y="0" width="84" height="240" fill="#f6f8fb" />
+            <rect key={i} x={80 + i * 84} y="0" width="84" height="240" fill="var(--color-panel2)" />
           ))}
           <rect x="0" y="0" width="80" height="240" fill={casa.cor} opacity="0.14" />
           <rect x="920" y="0" width="80" height="240" fill={fora.cor} opacity="0.14" />
@@ -105,8 +105,8 @@ function Field({ st, casa, fora }: { st: FieldState; casa: Team; fora: Team }) {
                 <line x1={x} y1="0" x2={x} y2="240" stroke="rgba(36,87,214,0.45)" strokeWidth={i === 5 || i === 0 || i === 10 ? 2.4 : 1.4} strokeLinecap="round" />
                 {i > 0 && i < 10 && (
                   <>
-                    <text x={x} y="52" textAnchor="middle" fontFamily="Kalam" fontWeight="700" fontSize="26" fill="rgba(22,34,58,0.38)">{num}</text>
-                    <text x={x} y="208" textAnchor="middle" fontFamily="Kalam" fontWeight="700" fontSize="26" fill="rgba(22,34,58,0.38)">{num}</text>
+                    <text x={x} y="52" textAnchor="middle" fontFamily="Kalam" fontWeight="700" fontSize="26" fill="rgb(var(--ink-rgb) / 0.38)">{num}</text>
+                    <text x={x} y="208" textAnchor="middle" fontFamily="Kalam" fontWeight="700" fontSize="26" fill="rgb(var(--ink-rgb) / 0.38)">{num}</text>
                   </>
                 )}
               </g>
@@ -136,7 +136,7 @@ function Field({ st, casa, fora }: { st: FieldState; casa: Team; fora: Team }) {
           <div className="relative -translate-x-1/2">
             <div className="h-[15px] w-[26px] rounded-[50%] border border-[#f3ead8]/70" style={{
               background: 'radial-gradient(circle at 35% 30%, #a8622f, #6f3a14)',
-              boxShadow: '0 1px 0 rgba(22,34,58,0.3)',
+              boxShadow: '0 1px 0 rgb(var(--ink-rgb) / 0.3)',
             }}>
               <div className="absolute left-1/2 top-1/2 h-[2px] w-[12px] -translate-x-1/2 -translate-y-1/2 bg-[#f3ead8]" />
             </div>
@@ -362,10 +362,10 @@ function GameFlowChart({ casa, fora, events }: { casa: Team; fora: Team; events:
     <div className="overflow-x-auto">
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Momentum e probabilidade de vitória de ${casa.sigla} durante a partida`} className="block min-w-[520px] w-full">
         {ticks.map(tick => { const yy = y(tick.value * 2 - 100); return <g key={tick.label}>
-          <line x1={left} y1={yy} x2={W - right} y2={yy} stroke={tick.value === 50 ? 'rgba(22,34,58,.32)' : 'rgba(22,34,58,.10)'} strokeDasharray={tick.value === 50 ? '4 4' : undefined} />
-          <text x={left - 8} y={yy + 4} textAnchor="end" fill={tick.value === 50 ? 'rgba(22,34,58,.75)' : 'rgba(22,34,58,.5)'} fontSize="10">{tick.label}</text>
+          <line x1={left} y1={yy} x2={W - right} y2={yy} stroke={tick.value === 50 ? 'rgb(var(--ink-rgb) / .32)' : 'rgb(var(--ink-rgb) / .10)'} strokeDasharray={tick.value === 50 ? '4 4' : undefined} />
+          <text x={left - 8} y={yy + 4} textAnchor="end" fill={tick.value === 50 ? 'rgb(var(--ink-rgb) / .75)' : 'rgb(var(--ink-rgb) / .5)'} fontSize="10">{tick.label}</text>
         </g>; })}
-        {quarterMarkers.map(i => <line key={`q${i}`} x1={x(i)} y1={top} x2={x(i)} y2={H - bottom} stroke="rgba(22,34,58,.22)" strokeDasharray="3 5" />)}
+        {quarterMarkers.map(i => <line key={`q${i}`} x1={x(i)} y1={top} x2={x(i)} y2={H - bottom} stroke="rgb(var(--ink-rgb) / .22)" strokeDasharray="3 5" />)}
         {events.length > 0 && <>
           <path d={path('momentumCasa')} fill="none" stroke="var(--color-goldhi)" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
           <path d={path('winProbCasa')} fill="none" stroke="var(--color-ice)" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
@@ -373,8 +373,8 @@ function GameFlowChart({ casa, fora, events }: { casa: Team; fora: Team; events:
         {eventMarkers.map(({ event, i }) => <circle key={`m${i}`} cx={x(i)} cy={y((event.winProbCasa ?? 50) * 2 - 100)} r="3.5" fill={event.kind === 'turnover' ? 'var(--color-blood)' : event.kind === 'score' ? 'var(--color-grass)' : 'var(--color-gold)'}>
           <title>{event.kind === 'score' ? 'Pontuação' : event.kind === 'turnover' ? 'Turnover' : 'Fim de campanha'} · {event.texto}</title>
         </circle>)}
-        <text x={left} y={H - 5} fill="rgba(22,34,58,.55)" fontSize="10">Início</text>
-        <text x={W - right} y={H - 5} textAnchor="end" fill="rgba(22,34,58,.55)" fontSize="10">Fim</text>
+        <text x={left} y={H - 5} fill="rgb(var(--ink-rgb) / .55)" fontSize="10">Início</text>
+        <text x={W - right} y={H - 5} textAnchor="end" fill="rgb(var(--ink-rgb) / .55)" fontSize="10">Fim</text>
       </svg>
     </div>
     <div className="mt-1 flex flex-wrap items-center gap-4 font-mono text-[11.5px] text-faint">
