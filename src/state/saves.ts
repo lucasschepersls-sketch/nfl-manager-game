@@ -44,8 +44,28 @@ export const metaOf = (id: string, g: GameState): SaveMeta => ({
 
 export const newSlotId = () => `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
-export async function writeSlot(id: string, g: GameState): Promise<boolean> {
-  const meta = metaOf(id, g);
+/** Remove os zeros das estatísticas (normalizeSave os repõe): o save fica bem menor. */
+type Stats = Record<string, number>;
+const slim = (st: Stats | undefined) => {
+  if (!st) return st;
+  const o: Stats = {};
+  for (const k in st) if (st[k]) o[k] = st[k];
+  return o;
+};
+const slimPlayers = <T extends { stats?: unknown; careerStats?: unknown }>(ps: T[]): T[] =>
+  ps.map(p => ({ ...p, stats: slim(p.stats as Stats), careerStats: slim(p.careerStats as Stats) }));
+export function compactSave(g: GameState): GameState {
+  return {
+    ...g,
+    players: slimPlayers(g.players),
+    faPool: slimPlayers(g.faPool ?? []),
+    draftClass: slimPlayers(g.draftClass ?? []),
+  };
+}
+
+export async function writeSlot(id: string, g0: GameState): Promise<boolean> {
+  const meta = metaOf(id, g0);
+  const g = compactSave(g0);
   const d = await db();
   try {
     if (d) { await tx(d, 'readwrite', s => s.put({ meta, data: g })); return true; }
@@ -109,7 +129,7 @@ async function migrateLegacy() {
 
 /** Arquivo .json para guardar ou levar o save para outro navegador. */
 export function exportSave(g: GameState, nome: string) {
-  const blob = new Blob([JSON.stringify({ format: 'tagm-save', version: 1, game: g })], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ format: 'tagm-save', version: 1, game: compactSave(g) })], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url; a.download = `${nome}.json`;

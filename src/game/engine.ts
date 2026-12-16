@@ -735,7 +735,7 @@ export class NFLMatchEngine {
       return res;
     }
 
-    let runProb = t.tactics.corrida / 100;
+    let runProb = t.tactics.corrida / 100 + 0.03;
     const script = this.gameScript(off);
     if (script === 'conservative') runProb += 0.18;
     if (script === 'aggressive') runProb -= 0.18;
@@ -856,8 +856,6 @@ export class NFLMatchEngine {
     const qb = off.qb;
     if (!qb) { this.playRun(off, def, dn, spot, res, nerv); return; }
     this.snap(qb);
-    this.line(qb).att = (this.line(qb).att ?? 0) + 1;
-    this.addStat(qb.id, 'att', 1);
     const qn = clamp((off.passOff - def.coverage) / 35, -1, 1);
     const pressure = clamp((def.passRush - off.passProt) / 10, -2, 2.7);
     const script = this.gameScript(off);
@@ -865,8 +863,8 @@ export class NFLMatchEngine {
     const comebackBoost = script === 'aggressive' ? 0.06 : 0;
     // passe curto: mais certo e ganho menor; bomba: arrisca mais por jardas grandes
     const callAdj = this.forced === 'short' ? 0.09 : this.forced === 'deep' ? -0.17 : 0;
-    const complP = clamp(0.60 + qn * 0.08 - pressure * 0.04 + this.clima.pass * 0.004 - nerv * 0.06 + (clutch - 1) * 0.15 + comebackBoost + callAdj, 0.3, 0.8);
-    const sackP = clamp(0.06 + pressure * 0.025 - qn * 0.008 - qb.attrs.velocidade * 0.0003, 0.02, 0.15);
+    const complP = clamp(0.645 + qn * 0.08 - pressure * 0.04 + this.clima.pass * 0.004 - nerv * 0.06 + (clutch - 1) * 0.15 + comebackBoost + callAdj, 0.3, 0.8);
+    const sackP = clamp(0.075 + pressure * 0.025 - qn * 0.008 - qb.attrs.velocidade * 0.0003, 0.02, 0.15);
     const intP = clamp(0.015 + pressure * 0.0045 - qn * 0.005 + nerv * 0.007
       + (script === 'aggressive' ? 0.004 : script === 'conservative' ? -0.006 : 0)
       + (this.forced === 'deep' ? 0.02 : this.forced === 'short' ? -0.005 : 0), 0.006, 0.14);
@@ -889,6 +887,9 @@ export class NFLMatchEngine {
       this.maybeInjury(off, def, 0.02);
       return;
     }
+    // Sack não conta como tentativa de passe (como na NFL).
+    this.line(qb).att = (this.line(qb).att ?? 0) + 1;
+    this.addStat(qb.id, 'att', 1);
     if (this.rng.chance(intP)) {
       const db = this.rng.chance(0.65) ? this.rng.pick(def.cb) : this.rng.pick(def.s);
       this.log(`${dn}, ${spot} — ${shortName(qb.nome)} força o passe e ${db ? shortName(db.nome) : 'o defensor'} INTERCEPTA! Bola do ${def.team.sigla}.`, 'turn');
@@ -929,7 +930,7 @@ export class NFLMatchEngine {
       const tackleLine = this.line(tackler);
       tackleLine.tackles = (tackleLine.tackles ?? 0) + 1;
     }
-    const weights = [14, 24, 26, 18 + qn * 4, 10 + qn * 4, 5 + qn * 3, 2 + qn * 2, 1 + qn];
+    const weights = [16, 26, 26, 17 + qn * 4, 9 + qn * 4, 4.5 + qn * 3, 2 + qn * 2, 1 + qn];
     if (script === 'aggressive') {
       weights[5] += 8; weights[6] += 5; weights[7] += 3;
     }

@@ -14,7 +14,7 @@ import { newSeed, Rng } from '../game/rng';
 import { restructureContract } from '../game/contracts';
 import { setPlayerOvr } from '../game/realRosters';
 import { autoStarters, setFormation } from '../game/formations';
-import { DEF_FORMS, OFF_FORMS } from '../game/data';
+import { DEF_FORMS, OFF_FORMS, TEAMS_DEF } from '../game/data';
 import { newSlotId, writeSlot } from './saves';
 import { runCombine } from '../game/combine';
 import { executeProposal } from '../game/trades';
@@ -42,6 +42,11 @@ export function normalizeSave(s: GameState | null): GameState | null {
     if (!Array.isArray(s.narrativas)) s.narrativas = [];
     if (!Array.isArray(s.campeoes)) s.campeoes = [];
     if (!s.historico) s.historico = {};
+    for (const p of [...s.players, ...(s.faPool ?? []), ...(s.draftClass ?? [])]) {
+      p.stats = { ...zeroStats(), ...p.stats };
+      p.careerStats = { ...zeroStats(), ...p.careerStats };
+    }
+    for (const t of s.teams) { const d = TEAMS_DEF.find(x => x.sigla === t.sigla); if (d) { t.cor = d.cor; t.cor2 = d.cor2; } }
     if (s.settings.fase === 'OFF' && (s.offPhase ?? 0) >= 2 && s.draftClass?.length && !s.draftClass.some(p => p.scout?.combine)) runCombine(s, new Rng(newSeed()));
     for (const history of Object.values(s.historico)) {
       history.superBowls ??= 0;

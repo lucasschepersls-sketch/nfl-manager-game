@@ -97,7 +97,6 @@ function Field({ st, casa, fora }: { st: FieldState; casa: Team; fora: Team }) {
   // Use a mesma coordenada global da bola para evitar inverter o first down visitante.
   const chainAbs = isHome ? Math.min(abs + st.toGo, 100) : Math.max(abs - st.toGo, 0);
   const chainX = (80 + chainAbs * 8.4) / 10;
-  const scrimmage = abs <= 50 ? Math.round(abs) : Math.round(100 - abs);
   const yardLabel = abs <= 50 ? `${Math.round(abs)} do ${casa.sigla}` : `${Math.round(100 - abs)} do ${fora.sigla}`;
 
   return (
@@ -167,9 +166,6 @@ function Field({ st, casa, fora }: { st: FieldState; casa: Team; fora: Team }) {
             <path d="M2 8 H18 M12 2 L20 8 L12 14" fill="none" stroke={off.cor} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </div>
-        <div className="absolute bottom-1 left-1/2 -translate-x-1/2 font-disp text-[12px] font-bold text-goldhi">
-          linha de {scrimmage}
-        </div>
       </div>
     </div>
   );
@@ -189,7 +185,11 @@ export default function MatchScreen() {
   const pending = preview?.status === 'need' ? preview.point : null;
 
   const [idx, setIdx] = useState(() => (!plan && st.watched ? live.length : 0));
-  const [speedIdx, setSpeedIdx] = useState(2);
+  const [speedIdx, setSpeedIdxRaw] = useState(() => {
+    const v = Number(localStorage.getItem('tagm-speed'));
+    return Number.isInteger(v) && v >= 0 && v < SPEEDS.length ? v : 2;
+  });
+  const setSpeedIdx = (i: number) => { setSpeedIdxRaw(i); try { localStorage.setItem('tagm-speed', String(i)); } catch { /* sem storage */ } };
   const [tab, setTab] = useState<'narracao' | 'stats' | 'box'>('narracao');
   const feedRef = useRef<HTMLDivElement>(null);
   const atEnd = idx >= live.length;
@@ -320,12 +320,12 @@ export default function MatchScreen() {
             <span key={i} className="tabular-nums">{i < 4 ? `${i + 1}ºQ` : `OT${i - 3}`}: <b className="text-ink">{r.box.quartos.casa[i] ?? 0}</b>–<b className="text-ink">{r.box.quartos.fora[i] ?? 0}</b></span>
           ))}
           <div className="ml-auto flex gap-2">
-            {!done && !(pending && atEnd) && (
+            {!done && (
               <div className="flex flex-wrap gap-1">
                 {SPEEDS.map((sp, i) => (
-                  <button key={sp.label} className={`btn btn-sm ${speedIdx === i ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setSpeedIdx(i)}>{sp.label}</button>
+                  <button key={sp.label} className={`btn btn-sm ${speedIdx === i ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={speedIdx === i} onClick={() => setSpeedIdx(i)}>{sp.label}</button>
                 ))}
-                <button className="btn btn-sm btn-gold" onClick={() => setIdx(live.length)}>{pending ? 'Pular até a decisão »' : 'Placar final »'}</button>
+                {!(pending && atEnd) && <button className="btn btn-sm btn-gold" onClick={() => setIdx(live.length)}>{pending ? 'Pular até a decisão »' : 'Placar final »'}</button>}
               </div>
             )}
             {done && plan && <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'LIVE_COMMIT' })}>Encerrar e ver o pós-jogo »</button>}
