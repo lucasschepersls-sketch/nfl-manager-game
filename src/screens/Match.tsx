@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useGame } from '../state/store';
 import { teamById, crowdPressure } from '../game/season';
 import { Panel, TeamCrest, PosBadge } from '../components/ui';
+import { PlayerLink } from '../components/PlayerCard';
 import type { GameState, LineTipo, LiveEvent, PlayerLine, Team } from '../game/types';
 
 const LINE_STYLE: Record<LineTipo, string> = {
@@ -592,7 +593,7 @@ function BoxScoreView({ r, casa, fora, done }: {
           <tbody>{rich.lines.filter(l => (l.tackles ?? 0) + (l.sacks ?? 0) + (l.intDef ?? 0) + (l.passesDefended ?? 0) + (l.ff ?? 0) + (l.fumbleRec ?? 0) + (l.safeties ?? 0) > 0)
             .sort((a, b) => ((b.tackles ?? 0) + (b.sacks ?? 0) * 3 + (b.intDef ?? 0) * 3) - ((a.tackles ?? 0) + (a.sacks ?? 0) * 3 + (a.intDef ?? 0) * 3))
             .map(l => { const t = l.teamId === casa.id ? casa : fora; return <tr key={l.id}>
-              <td>{t.sigla}</td><td className="font-semibold text-ink">{l.nome}</td><td><PosBadge pos={l.pos} /></td>
+              <td>{t.sigla}</td><td className="font-semibold text-ink"><PlayerLink p={l} /></td><td><PosBadge pos={l.pos} /></td>
               <td className="num">{l.tackles ?? 0}</td><td className="num">{l.sacks ?? 0}</td><td className="num">{l.intDef ?? 0}</td><td className="num">{l.passesDefended ?? 0}</td><td className="num">{l.ff ?? 0}</td><td className="num">{l.fumbleRec ?? 0}</td><td className="num">{l.safeties ?? 0}</td>
             </tr>; })}</tbody>
         </table></div>
@@ -603,7 +604,7 @@ function BoxScoreView({ r, casa, fora, done }: {
         <div className="overflow-x-auto"><table className="tbl min-w-[640px]"><thead><tr><th>Equipe</th><th>Jogador</th><th>Pos.</th><th className="num">FG</th><th className="num">Punts</th><th className="num">Jd/Punt</th><th className="num">Ret. Kick</th><th className="num">Jd</th><th className="num">Ret. Punt</th><th className="num">Jd</th></tr></thead>
           <tbody>{rich.lines.filter(l => (l.fgT ?? 0) + (l.punts ?? 0) + (l.kickReturns ?? 0) + (l.puntReturns ?? 0) + (l.extraPointsAttempted ?? 0) > 0)
             .map(l => { const t = l.teamId === casa.id ? casa : fora; return <tr key={l.id}>
-              <td>{t.sigla}</td><td className="font-semibold text-ink">{l.nome}</td><td><PosBadge pos={l.pos} /></td>
+              <td>{t.sigla}</td><td className="font-semibold text-ink"><PlayerLink p={l} /></td><td><PosBadge pos={l.pos} /></td>
               <td className="num">{l.fgM ?? 0}/{l.fgT ?? 0}{(l.extraPointsAttempted ?? 0) > 0 ? ` · XP ${l.extraPointsMade ?? 0}/${l.extraPointsAttempted}` : ''}</td>
               <td className="num">{l.punts ?? 0}</td><td className="num">{l.punts ? Math.round((l.puntYds ?? 0) / l.punts) : '—'}</td>
               <td className="num">{l.kickReturns ?? 0}</td><td className="num">{l.kickReturnYds ?? 0}</td><td className="num">{l.puntReturns ?? 0}</td><td className="num">{l.puntReturnYds ?? 0}</td>

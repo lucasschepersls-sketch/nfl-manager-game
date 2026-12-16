@@ -2,6 +2,7 @@ import { useGame } from '../state/store';
 import { playersOf, teamById } from '../game/season';
 import { DEF_FORMS, OFF_FORMS, startersFor } from '../game/data';
 import { Panel, PosBadge, Ovr } from '../components/ui';
+import { PlayerLink } from '../components/PlayerCard';
 import type { DefForm, OffForm, Player, Pos } from '../game/types';
 
 type Spot = [Pos, number, number, number]; // posição, índice no depth chart, x%, y%
@@ -80,7 +81,7 @@ export function DepthChartScreen() {
               {lista.map((p, i) => (
                 <li key={p.id} className={`flex items-center gap-2 text-[12.5px] ${i < vagas ? 'font-semibold text-ink' : 'text-dim'}`}>
                   <span className="w-4 text-right font-mono text-faint">{i + 1}</span>
-                  <span className={`flex-1 truncate ${p.lesao ? 'text-blood' : ''}`}>{p.nome}{p.lesao ? ` (${p.lesao} sem.)` : ''}</span>
+                  <span className={`flex-1 truncate ${p.lesao ? 'text-blood' : ''}`}><PlayerLink p={p} />{p.lesao ? ` (${p.lesao} sem.)` : ''}</span>
                   <Ovr v={p.ovr} />
                   {p.status !== 'TIT' && !p.lesao
                     ? <button className="btn btn-ghost !px-2 !py-0.5 text-[11px]" onClick={() => promote(p)} aria-label={`Promover ${p.nome} a titular`}>Subir</button>

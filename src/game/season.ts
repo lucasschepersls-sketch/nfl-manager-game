@@ -9,7 +9,7 @@ import type {
 } from './types';
 import { zeroStats, zeroTeamStats } from './types';
 import { Rng, clamp, newSeed } from './rng';
-import { computeOvr, genName, POS_ORDER, PS_MAX, rookieSalary, salaryFor, startersFor } from './data';
+import { computeOvr, genName, POS_ORDER, POS_STATS, PS_MAX, rookieSalary, salaryFor, startersFor } from './data';
 import { bestFormations } from './formations';
 export { autoStarters, bestFormations, setFormation } from './formations';
 import type { Side } from './engine';
@@ -1324,6 +1324,10 @@ function endSeason(s: GameState, rng: Rng) {
   resolveConditionalPicks(s);
   const aposentados: string[] = [];
   for (const p of [...s.players]) {
+    if (p.teamId) {
+      const [a, b, c] = POS_STATS[p.pos];
+      (p.hist ??= []).push([s.settings.temporada, p.teamId, p.ovr, p.stats.jogos, p.stats[a.k], p.stats[b.k], p.stats[c.k]]);
+    }
     const career = p.careerStats ?? zeroStats();
     for (const key of Object.keys(p.stats) as (keyof typeof p.stats)[]) career[key] += p.stats[key];
     p.careerStats = career;

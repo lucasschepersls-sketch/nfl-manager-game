@@ -5,6 +5,7 @@ import {
 } from '../game/season';
 import { calcExpectations, STRUCT_LABEL } from '../game/contracts';
 import { Panel, Bar, PosBadge, Ovr, TeamCrest } from '../components/ui';
+import { PlayerLink } from '../components/PlayerCard';
 import type { Screen } from '../game/types';
 
 const PHASE_ICON = ['✍️', '🤝', '🎓', '✅'];
@@ -147,7 +148,7 @@ function FaseFA({ g, fa, espaco, irPara }: any) {
               return (
                 <tr key={p.id}>
                   <td><PosBadge pos={p.pos} /></td>
-                  <td>{p.nome}</td>
+                  <td><PlayerLink p={p} /></td>
                   <td>
                     {origem
                       ? <span className="flex items-center gap-1.5"><TeamCrest {...origem} size={16} />{origem.sigla}</span>
@@ -226,7 +227,7 @@ function FaseRenov({ g, renovaveis, irPara }: any) {
               return (
                 <tr key={p.id}>
                   <td><PosBadge pos={p.pos} /></td>
-                  <td>{p.nome}</td>
+                  <td><PlayerLink p={p} /></td>
                   <td className="num">{p.idade}</td>
                   <td className="num"><Ovr v={p.ovr} /></td>
                   <td>

@@ -1,4 +1,4 @@
-import type { AttrKey, Attrs, Conf, DefForm, OffForm, Pos, Unit } from './types';
+import type { AttrKey, Attrs, Conf, DefForm, OffForm, PlayerStats, Pos, Unit } from './types';
 import { Rng, clamp } from './rng';
 
 export const POS_ORDER: Pos[] = ['QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'CB', 'S', 'K', 'P'];
@@ -154,3 +154,18 @@ export const DEF_FORMS: Record<DefForm, { label: string; desc: string; slots: Pa
 export function startersFor(t?: { ataque?: OffForm; defesa?: DefForm }): Partial<Record<Pos, number>> {
   return { ...STARTER_SLOTS, ...OFF_FORMS[t?.ataque ?? '11'].slots, ...DEF_FORMS[t?.defesa ?? '43'].slots };
 }
+
+/** As três estatísticas que definem a temporada de cada posição (cartão do jogador e histórico). */
+export const POS_STATS: Record<Pos, { k: keyof PlayerStats; label: string }[]> = {
+  QB: [{ k: 'py', label: 'Jardas passe' }, { k: 'ptd', label: 'TD passe' }, { k: 'int', label: 'INT' }],
+  RB: [{ k: 'ry', label: 'Jardas corrida' }, { k: 'rtd', label: 'TD corrida' }, { k: 'recYds', label: 'Jardas recepção' }],
+  WR: [{ k: 'rec', label: 'Recepções' }, { k: 'recYds', label: 'Jardas' }, { k: 'recTD', label: 'TD' }],
+  TE: [{ k: 'rec', label: 'Recepções' }, { k: 'recYds', label: 'Jardas' }, { k: 'recTD', label: 'TD' }],
+  OL: [{ k: 'jogos', label: 'Jogos' }, { k: 'jogos', label: 'Jogos' }, { k: 'jogos', label: 'Jogos' }],
+  DL: [{ k: 'tackles', label: 'Tackles' }, { k: 'sacks', label: 'Sacks' }, { k: 'ff', label: 'Fumbles forçados' }],
+  LB: [{ k: 'tackles', label: 'Tackles' }, { k: 'sacks', label: 'Sacks' }, { k: 'intDef', label: 'INT' }],
+  CB: [{ k: 'tackles', label: 'Tackles' }, { k: 'intDef', label: 'INT' }, { k: 'passesDefended', label: 'Passes defendidos' }],
+  S: [{ k: 'tackles', label: 'Tackles' }, { k: 'intDef', label: 'INT' }, { k: 'passesDefended', label: 'Passes defendidos' }],
+  K: [{ k: 'fgM', label: 'FG certos' }, { k: 'fgT', label: 'FG tentados' }, { k: 'extraPointsMade', label: 'Extra points' }],
+  P: [{ k: 'punts', label: 'Punts' }, { k: 'puntYds', label: 'Jardas' }, { k: 'jogos', label: 'Jogos' }],
+};

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useGame } from '../state/store';
 import { PROBOWL_POSITIONS, voteTeam, votePlayer, fmtVotes, proBowlRoster } from '../game/probowl';
 import { Panel, PosBadge, Ovr, TeamDot } from '../components/ui';
+import { PlayerLink } from '../components/PlayerCard';
 import type { Pos } from '../game/types';
 
 export function ProBowlScreen() {
@@ -52,7 +53,7 @@ export function ProBowlScreen() {
                     return (
                       <tr key={x.playerId}>
                         <td><PosBadge pos={p.pos} /></td>
-                        <td>{p.nome}</td>
+                        <td><PlayerLink p={p} /></td>
                         <td>{t && <span className="inline-flex items-center gap-1.5"><TeamDot cor={t.cor} />{t.sigla}</span>}</td>
                         <td className="num text-goldhi">{x.totalWeighted.toFixed(1)}%</td>
                         <td>{x.isStarter ? <span className="tag border-gold/60 text-gold">TITULAR</span> : <span className="tag border-line text-dim">RESERVA</span>}</td>

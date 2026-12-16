@@ -3,6 +3,7 @@ import { useGame } from '../state/store';
 import { teamById, playersOf, staffOf, capUsed, fmtM } from '../game/season';
 import { ATTR_KEYS, ATTR_FULL, UNIT_OF, POS_LABEL } from '../game/data';
 import { Panel, PosBadge, Ovr, Bar, AttrCell } from '../components/ui';
+import { PlayerLink } from '../components/PlayerCard';
 import { deadCapIfCut } from '../game/contracts';
 import type { AttrKey, Focus, Player, PlaybookStyle, Pos, Unit } from '../game/types';
 
@@ -151,7 +152,7 @@ export function RosterScreen() {
                 <tr key={p.id} className={p.lesao > 0 ? 'opacity-60' : ''}>
                   <td><PosBadge pos={p.pos} /></td>
                   <td className="max-w-[190px] truncate">
-                    {p.nome}
+                    <PlayerLink p={p} />
                     {p.rookie && <span className="tag ml-2 border-gold/50 text-gold" title="Novato">R</span>}
                     {p.tag && <span className="tag ml-2 border-ice/60 text-ice" title="Franchise tag">TAG</span>}
                   </td>
@@ -275,7 +276,7 @@ export function PlanningScreen() {
         {rows.map(p => {
           const hits = p.contract?.capHits?.length ? p.contract.capHits : [p.salario];
           const dead = deadCapIfCut(p);
-          return <tr key={p.id}><td><PosBadge pos={p.pos} /></td><td>{p.nome}</td><td className="num"><Ovr v={p.ovr} /></td><td className="num text-goldhi">{fmtM(hits[0])}</td><td className="num">{p.contrato}</td><td className="num">{g.settings.temporada + p.contrato - 1}</td><td className="num text-blood">{fmtM(dead)}</td><td className="font-mono text-[11.5px] text-dim">{hits.map((hit, i) => <span key={i} className="mr-2 inline-block whitespace-nowrap">{g.settings.temporada + i}: {fmtM(hit)} <span className="text-faint">/ corte {fmtM(deadCapIfCut(p, i))}</span></span>)}</td></tr>;
+          return <tr key={p.id}><td><PosBadge pos={p.pos} /></td><td><PlayerLink p={p} /></td><td className="num"><Ovr v={p.ovr} /></td><td className="num text-goldhi">{fmtM(hits[0])}</td><td className="num">{p.contrato}</td><td className="num">{g.settings.temporada + p.contrato - 1}</td><td className="num text-blood">{fmtM(dead)}</td><td className="font-mono text-[11.5px] text-dim">{hits.map((hit, i) => <span key={i} className="mr-2 inline-block whitespace-nowrap">{g.settings.temporada + i}: {fmtM(hit)} <span className="text-faint">/ corte {fmtM(deadCapIfCut(p, i))}</span></span>)}</td></tr>;
         })}
         {!rows.length && <tr><td colSpan={8} className="py-6 text-center text-faint">Nenhum contrato nesta posição.</td></tr>}
       </tbody></table></div>
@@ -434,7 +435,7 @@ export function MedicalScreen() {
               {dm.map(p => (
                 <tr key={p.id}>
                   <td><PosBadge pos={p.pos} /></td>
-                  <td>{p.nome}{p.status === 'TIT' && <span className="tag ml-2 border-grass/60 text-grass">TIT</span>}</td>
+                  <td><PlayerLink p={p} />{p.status === 'TIT' && <span className="tag ml-2 border-grass/60 text-grass">TIT</span>}</td>
                   <td className="text-blood">{p.lesaoTipo}</td>
                   <td className="num font-bold text-goldhi">{p.lesao} sem.</td>
                   <td className="min-w-[150px]">
@@ -517,7 +518,7 @@ export function LeagueRostersScreen() {
             <thead><tr><th>POS</th><th>Jogador</th><th className="num">Idade</th><th className="num">OVR</th><th>Contrato</th><th>Stats da temporada</th><th>Status</th></tr></thead>
             <tbody>{roster.map(player => <tr key={player.id} className={player.lesao > 0 ? 'opacity-65' : undefined}>
               <td><PosBadge pos={player.pos} /></td>
-              <td><b>{player.nome}</b>{player.status === 'TIT' && <span className="tag ml-2 border-grass/60 text-grass">TIT</span>}</td>
+              <td><b><PlayerLink p={player} /></b>{player.status === 'TIT' && <span className="tag ml-2 border-grass/60 text-grass">TIT</span>}</td>
               <td className="num">{player.idade}</td>
               <td className="num"><OvrEdit p={player} /></td>
               <td><span className="font-mono text-ink">{player.contrato} ano{player.contrato === 1 ? '' : 's'}</span><span className="ml-2 font-mono text-[11px] text-goldhi">{fmtM(player.salario)}</span></td>

@@ -4,6 +4,7 @@ import { playersOf, teamById, SCOUT_HIRE_COST, fmtM } from '../game/season';
 import { accuracyRange, estimateAspect, GRADE_MEANING, needGradeFor } from '../game/scouting';
 import { COLLEGES } from '../game/generate';
 import { Panel, PosBadge, GradeBadge, Bar, Icons } from '../components/ui';
+import { PlayerLink } from '../components/PlayerCard';
 import type { GradeLetter, Pos } from '../game/types';
 
 const GRADE_RANK: Record<GradeLetter, number> = {
@@ -128,7 +129,7 @@ export function ScoutingScreen() {
                     >
                       <td><PosBadge pos={p.pos} /></td>
                       <td>
-                        {p.nome}
+                        <PlayerLink p={p} />
                         {isElite && <span className="tag ml-2 border-goldhi/70 text-goldhi" title="Franchise player (A+)">★ A+</span>}
                         {sc.onBoard && <span className="ml-1.5 text-grass" title="No board">📌</span>}
                       </td>

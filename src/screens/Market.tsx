@@ -3,6 +3,7 @@ import { useGame } from '../state/store';
 import { canSign, capUsed, fmtM, teamById } from '../game/season';
 import { marketValue, playerExpectations, playerHappiness, makeContract, STRUCT_LABEL } from '../game/negotiations';
 import { Panel, PosBadge, Ovr, AttrCell, Bar } from '../components/ui';
+import { PlayerLink } from '../components/PlayerCard';
 import { ATTR_KEYS } from '../game/data';
 import type { ContractOffer, ContractStructure, Player } from '../game/types';
 import type { Pos } from '../game/types';
@@ -92,7 +93,7 @@ export function MarketScreen() {
                   return (
                     <tr key={p.id}>
                       <td><PosBadge pos={p.pos} /></td>
-                      <td>{p.nome}</td>
+                      <td><PlayerLink p={p} /></td>
                       <td className="num">{p.idade}</td>
                       <td className="num"><Ovr v={p.ovr} /></td>
                       <td className="num">

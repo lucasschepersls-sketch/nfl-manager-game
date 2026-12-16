@@ -111,6 +111,23 @@ def production(pos, gsis):
     if pos == 'P': return (g('pt_net_yards') / g('pt_att')) if g('pt_att') else None
     return None
 
+# linha da temporada anterior para o histórico do cartão: [jogos, stat1, stat2, stat3, time]
+STAT_COLS = {
+    'QB': ('passing_yards', 'passing_tds', 'passing_interceptions'),
+    'RB': ('rushing_yards', 'rushing_tds', 'receiving_yards'),
+    'WR': ('receptions', 'receiving_yards', 'receiving_tds'), 'TE': ('receptions', 'receiving_yards', 'receiving_tds'),
+    'OL': ('games', 'games', 'games'),
+    'DL': ('TACKLES', 'def_sacks', 'def_fumbles_forced'), 'LB': ('TACKLES', 'def_sacks', 'def_interceptions'),
+    'CB': ('TACKLES', 'def_interceptions', 'def_pass_defended'), 'S': ('TACKLES', 'def_interceptions', 'def_pass_defended'),
+    'K': ('fg_made', 'fg_att', 'pat_made'), 'P': ('pt_att', 'pt_yards', 'games'),
+}
+def season_line(pos, gsis):
+    s = st.get(gsis)
+    if not s or not fnum(s.get('games')): return None
+    g = lambda k: fnum(s.get('def_tackles_solo')) + fnum(s.get('def_tackle_assists')) if k == 'TACKLES' else fnum(s.get(k))
+    team = TEAM_FIX.get(s.get('recent_team'), s.get('recent_team'))
+    return [int(g('games'))] + [int(round(g(k))) for k in STAT_COLS[pos]] + [team]
+
 def age_of(birth):
     try:
         y, m, d = map(int, birth.split('-'))
@@ -132,6 +149,7 @@ for r in roster:
         jersey=int(fnum(r['jersey_number'])) or None,
         now=share_now.get(r['pfr_id'], 0.0), prev=share_prev.get(r['pfr_id'], 0.0), prev2=share_prev2.get(r['pfr_id'], 0.0),
         prod=production(pos, r['gsis_id']),
+        h=season_line(pos, r['gsis_id']),
         contract=contracts.get(r['gsis_id']),
     ))
 
@@ -238,11 +256,11 @@ def contract_fields(p):
     return [round(c['cap_pct'], 4), left, round(c['guaranteed'] / max(1, c['years']) / max(c['apy'], 0.01), 3) if c['apy'] else 0]
 
 KEYS = ['nome', 'pos', 'idade', 'exp', 'pick', 'college', 'jersey', 'ovr']
-def pack(p, status): return [p[k] for k in KEYS] + contract_fields(p) + [status]
+def pack(p, status): return [p[k] for k in KEYS] + contract_fields(p) + [status, p.get('h')]
 out = {
     'season': YEAR,
     'source': 'nflverse-data (rosters, snap_counts, stats_player)',
-    'fields': KEYS + ['capPct', 'anosRestantes', 'garantidoPorAno', 'status'],
+    'fields': KEYS + ['capPct', 'anosRestantes', 'garantidoPorAno', 'status', 'temporadaAnterior'],
     'teams': {t: [pack(p, 'A') for p in g['ACT']] + [pack(p, 'PS') for p in g['DEV']] for t, g in sorted(teams.items())},
     'freeAgents': [pack(p, 'FA') for p in fa],
 }

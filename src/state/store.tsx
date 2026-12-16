@@ -159,6 +159,8 @@ export function loadSave(): GameState | null {
 
 export type Action =
   | { type: 'NEW_GAME'; teamId: string }
+  | { type: 'OPEN_CARD'; playerId: string }
+  | { type: 'CLOSE_CARD' }
   | { type: 'LOAD_SAVE'; game: GameState }
   | { type: 'CONTINUE' }
   | { type: 'DISMISS_RESULT' }
@@ -210,6 +212,8 @@ interface StoreState {
   toast: string | null;
   /** false quando o navegador recusou o último autosave (ex.: sem espaço). */
   saveOk?: boolean;
+  /** Jogador com o cartão aberto. */
+  cardId?: string | null;
 }
 
 function reducerCore(st: StoreState, a: Action): StoreState {
@@ -483,6 +487,10 @@ function reducerCore(st: StoreState, a: Action): StoreState {
     case 'SAVE_STATUS':
       if ((st.saveOk ?? true) === a.ok) return st;
       return { ...st, saveOk: a.ok, toast: a.ok ? 'Save automático voltou a funcionar.' : 'O navegador recusou o save automático (sem espaço). Seu progresso desde então não está salvo.' };
+    case 'OPEN_CARD':
+      return { ...st, cardId: a.playerId };
+    case 'CLOSE_CARD':
+      return { ...st, cardId: null };
     case 'TOAST_CLEAR':
       return { ...st, toast: null };
     default:

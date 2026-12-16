@@ -6,6 +6,7 @@ import {
   topBy, applyTeamFilter, minGamesToRank, passerRating, ypc, ypr, fgPct, puntAvg, thirdPct, perGame,
 } from '../game/seasonStats';
 import { Panel, PosBadge, TeamDot } from '../components/ui';
+import { PlayerLink } from '../components/PlayerCard';
 import type { StatsTab } from '../game/types';
 import type { Pos } from '../game/types';
 
@@ -70,7 +71,7 @@ export default function StatsScreen({ tab }: { tab: StatsTab }) {
   const playerRow = (r: { p: typeof qbs[number]['p']; t: typeof qbs[number]['t'] }, i: number, cells: React.ReactNode) => (
     <tr key={r.p.id}>
       <td className="num text-faint">{i + 1}</td>
-      <td><PosBadge pos={r.p.pos} /> <span className="ml-1.5">{r.p.nome}</span>{r.p.stats.jogos < minG && <span className="tag ml-2 border-line text-faint" title={`Abaixo do mínimo de ${minG} jogos`}>*</span>}</td>
+      <td><PosBadge pos={r.p.pos} /> <PlayerLink p={r.p} className="ml-1.5" />{r.p.stats.jogos < minG && <span className="tag ml-2 border-line text-faint" title={`Abaixo do mínimo de ${minG} jogos`}>*</span>}</td>
       <td><span className="inline-flex items-center gap-1.5"><TeamDot cor={r.t.cor} />{r.t.sigla}</span></td>
       <td className="num">{r.p.stats.jogos}</td>
       {cells}

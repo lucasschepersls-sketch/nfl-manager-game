@@ -22,6 +22,7 @@ const JobsIcon = (
 import StartScreen from './screens/Start';
 import { ClubHomeScreen } from './screens/Club';
 import { unreadCount } from './game/messaging';
+import { PlayerCard } from './components/PlayerCard';
 import { currentTheme, followSystemTheme, setTeamPalette, teamDarkPalette } from './theme';
 
 /* As demais telas carregam sob demanda: a abertura do jogo baixa só o necessário. */
@@ -340,6 +341,7 @@ function Shell() {
           </div>
         </main>
       </div>
+      <ErrorBoundary><PlayerCard /></ErrorBoundary>
       <Toast />
     </div>
   );

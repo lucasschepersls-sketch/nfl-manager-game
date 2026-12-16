@@ -52,6 +52,8 @@ export interface ProspectInfo {
   maxReports: number;
   onBoard: boolean;
   aiHeat?: number;   // quantas franquias da IA investigaram este prospecto
+  /** Resultado do combine: tempos e marcas medidos (revela velocidade e força). */
+  combine?: { quarenta: number; supino: number; salto: number; cone: number };
 }
 
 /* ---------- contratos (Fase: Sistema de Contratos) ---------- */
@@ -112,6 +114,8 @@ export interface Player {
   origem?: string;
   rfa?: boolean;   // Restricted FA: time de origem tem direito de match
   anosNoTime: number;  // temporadas na franquia atual (base da química)
+  /** Uma linha por temporada encerrada: [ano, time, nota, jogos, stat1, stat2, stat3] (stats conforme a posição). */
+  hist?: [number, string, number, number, number, number, number][];
 }
 
 export type PlaybookStyle = 'pass_heavy' | 'run_heavy' | 'balanced' | 'west_coast';

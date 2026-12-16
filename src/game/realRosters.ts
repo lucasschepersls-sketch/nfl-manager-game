@@ -10,7 +10,8 @@ import { Rng, clamp } from './rng';
 import { CAP_BASE, OVR_WEIGHTS, STARTER_SLOTS, computeOvr, rookieSalary, salaryFor } from './data';
 import raw from './realRosters.json';
 
-type Row = [string, Pos, number, number, number | null, string, number | null, number, number | null, number | null, number | null, 'A' | 'PS' | 'FA'];
+type Row = [string, Pos, number, number, number | null, string, number | null, number, number | null, number | null, number | null, 'A' | 'PS' | 'FA',
+  ([number, number, number, number, string] | null)?];
 const DATA = raw as unknown as { season: number; teams: Record<string, Row[]>; freeAgents: Row[] };
 
 export const REAL_ROSTER_SEASON = DATA.season;
@@ -81,6 +82,7 @@ function toPlayer(r: Row, teamId: string | null, rng: Rng): Player {
     careerProBowls: 0, careerChampionships: 0,
     anosNoTime: teamId ? rng.int(0, Math.min(exp, 6)) : 0,
     stats: zeroStats(), careerStats: zeroStats(),
+    ...(r[12] ? { hist: [[DATA.season - 1, r[12][4].toLowerCase(), real, r[12][0], r[12][1], r[12][2], r[12][3]]] } : {}),
   };
 }
 

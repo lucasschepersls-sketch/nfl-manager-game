@@ -1,0 +1,198 @@
+import { useEffect, useRef } from 'react';
+import { useGame } from '../state/store';
+import { ATTR_FULL, ATTR_KEYS, OVR_WEIGHTS, POS_LABEL, POS_STATS } from '../game/data';
+import { deadCapIfCut } from '../game/contracts';
+import { estimateAspect } from '../game/scouting';
+import { Ovr, PosBadge, TeamCrest } from './ui';
+import type { AttrKey, GameState, Player, PlayerStats } from '../game/types';
+
+export function findPlayer(g: GameState, id: string): Player | undefined {
+  return g.players.find(p => p.id === id) ?? g.faPool.find(p => p.id === id) ?? g.draftClass.find(p => p.id === id);
+}
+
+/** Nome clicável que abre o cartão do jogador. */
+export function PlayerLink({ p, className = '' }: { p: Pick<Player, 'id' | 'nome'>; className?: string }) {
+  const { dispatch } = useGame();
+  return (
+    <button type="button" className={`player-link ${className}`}
+      onClick={e => { e.stopPropagation(); dispatch({ type: 'OPEN_CARD', playerId: p.id }); }}>
+      {p.nome}
+    </button>
+  );
+}
+
+const sumStats = (a: PlayerStats, b: PlayerStats) =>
+  Object.fromEntries(Object.keys(a).map(k => [k, a[k as keyof PlayerStats] + (b[k as keyof PlayerStats] ?? 0)])) as unknown as PlayerStats;
+
+/** Colunas do histórico: as estatísticas distintas da posição (OL só tem jogos). */
+const histCols = (pos: Player['pos']) => POS_STATS[pos].map((k, i) => ({ ...k, i })).filter((k, i, a) => k.k !== 'jogos' && a.findIndex(x => x.k === k.k) === i);
+
+const STATUS_LABEL = { TIT: 'Titular', RES: 'Reserva', PS: 'Practice squad' } as const;
+
+function StatRow({ p, stats, label }: { p: Player; stats: PlayerStats; label: string }) {
+  const keys = POS_STATS[p.pos].filter((k, i, a) => a.findIndex(x => x.k === k.k) === i);
+  const extra = p.pos === 'QB' && stats.att > 0 ? [{ label: 'Aproveitamento', v: `${Math.round(stats.cmp / stats.att * 100)}%` }]
+    : p.pos === 'RB' && stats.car > 0 ? [{ label: 'Jardas/carregada', v: (stats.ry / stats.car).toFixed(1) }]
+    : p.pos === 'K' && stats.fgT > 0 ? [{ label: 'Aproveitamento', v: `${Math.round(stats.fgM / stats.fgT * 100)}%` }]
+    : p.pos === 'P' && stats.punts > 0 ? [{ label: 'Média', v: (stats.puntYds / stats.punts).toFixed(1) }] : [];
+  const cells = [{ label: 'Jogos', v: String(stats.jogos) }, ...keys.filter(k => k.k !== 'jogos').map(k => ({ label: k.label, v: String(Math.round(stats[k.k])) })), ...extra];
+  return (
+    <div>
+      <div className="mb-1.5 text-[12px] text-faint">{label}</div>
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+        {cells.map(c => (
+          <div key={c.label} className="rounded-md border border-line2 bg-panel2 px-2 py-1.5">
+            <div className="text-[18px] font-bold leading-tight text-ink">{c.v}</div>
+            <div className="text-[11px] text-faint">{c.label}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function OvrSpark({ pts }: { pts: number[] }) {
+  if (pts.length < 2) return null;
+  const W = 220, H = 56, min = Math.min(...pts) - 3, max = Math.max(...pts) + 3;
+  const x = (i: number) => 6 + i * (W - 12) / (pts.length - 1);
+  const y = (v: number) => H - 6 - (v - min) / (max - min) * (H - 12);
+  return (
+    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Evolução da nota: ${pts.join(', ')}`}>
+      <polyline points={pts.map((v, i) => `${x(i)},${y(v)}`).join(' ')} fill="none" stroke="var(--color-gold)" strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" />
+      {pts.map((v, i) => <circle key={i} cx={x(i)} cy={y(v)} r="3" fill="var(--color-panel)" stroke="var(--color-gold)" strokeWidth="2" />)}
+    </svg>
+  );
+}
+
+export function PlayerCard() {
+  const { st, dispatch } = useGame();
+  const close = useRef<HTMLButtonElement>(null);
+  const g = st.game;
+  const p = g && st.cardId ? findPlayer(g, st.cardId) : undefined;
+  useEffect(() => {
+    if (!p) return;
+    close.current?.focus();
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') dispatch({ type: 'CLOSE_CARD' }); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [p?.id, dispatch]);
+  if (!g || !p) return null;
+
+  const team = p.teamId ? g.teams.find(t => t.id === p.teamId) : undefined;
+  const sigla = (id: string) => g.teams.find(t => t.id === id)?.sigla ?? id.toUpperCase();
+  const pesos = new Map<AttrKey, number>(OVR_WEIGHTS[p.pos]);
+  const attrs = [...ATTR_KEYS].sort((a, b) => (pesos.get(b.k) ?? 0) - (pesos.get(a.k) ?? 0));
+  const prospecto = !p.teamId && !!p.scout;
+  const revelado = !prospecto || estimateAspect(p, 'ovr').exact;
+  // o combine mede o físico: velocidade (40 jardas), força (supino → bloqueio) e fôlego
+  const attrVisivel = (k: AttrKey) => revelado || (!!p.scout?.combine && (k === 'velocidade' || k === 'bloqueio' || k === 'resistencia'));
+  const ovrTxt = revelado ? null : estimateAspect(p, 'ovr').label;
+  const potTxt = revelado ? p.pot : estimateAspect(p, 'pot').label;
+  const hist = p.hist ?? [];
+  const sparkPts = [...hist.map(h => h[2]), p.ovr];
+  const anos = p.contract?.capHits.length ?? p.contrato;
+  const isMine = p.teamId === g.userTeam;
+
+  return (
+    <div className="card-backdrop fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto p-3 sm:items-center sm:p-6"
+      onClick={() => dispatch({ type: 'CLOSE_CARD' })}>
+      <div role="dialog" aria-modal="true" aria-labelledby="pc-name"
+        className="player-card relative w-full max-w-[760px] overflow-hidden rounded-xl border border-line bg-panel"
+        onClick={e => e.stopPropagation()}>
+        <div className="flex items-center gap-4 border-b border-line2 py-4 pl-5 pr-14" style={{ borderTop: `5px solid ${team?.cor ?? 'var(--color-line)'}` }}>
+          {team && <TeamCrest cor={team.cor} cor2={team.cor2} sigla={team.sigla} conf={team.conf} size={54} />}
+          <div className="min-w-0 flex-1">
+            <h2 id="pc-name" className="font-hand truncate text-[30px] leading-tight text-ink">{p.nome}</h2>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-dim">
+              <PosBadge pos={p.pos} /> <span>{POS_LABEL[p.pos]}</span>
+              <span>{p.idade} anos</span>
+              <span>{team ? `${team.cidade} ${team.nome}` : prospecto ? `Prospecto${p.scout?.college ? `, ${p.scout.college}` : ''}` : 'Free agent'}</span>
+              {p.teamId && <span className="tag">{STATUS_LABEL[p.status]}</span>}
+              {p.lesao > 0 && <span className="tag border-blood/60 text-blood">{p.lesaoTipo ?? 'Lesão'}: {p.lesao} sem.</span>}
+            </div>
+          </div>
+          <div className="text-center">
+            <div className="text-[40px] font-bold leading-none">{ovrTxt ? <span className="text-[28px] text-dim">{ovrTxt}</span> : <Ovr v={p.ovr} />}</div>
+            <div className="mt-1 text-[11.5px] text-faint">nota · pot. {potTxt}</div>
+          </div>
+          <button ref={close} className="btn btn-ghost btn-sm absolute right-3 top-3" aria-label="Fechar cartão" onClick={() => dispatch({ type: 'CLOSE_CARD' })}>✕</button>
+        </div>
+
+        <div className="grid gap-5 p-5 md:grid-cols-[1fr_1.1fr]">
+          <section aria-label="Qualidades">
+            <h3 className="mb-2 text-[13px] font-semibold text-dim">Qualidades</h3>
+            <ul className="space-y-1.5">
+              {attrs.map(({ k }) => {
+                const v = p.attrs[k]; const w = pesos.get(k) ?? 0;
+                const cor = v >= 80 ? 'var(--color-grass)' : v >= 65 ? 'var(--color-ice)' : v >= 50 ? 'var(--color-faint)' : 'var(--color-blood)';
+                return (
+                  <li key={k} className={w ? '' : 'opacity-55'}>
+                    <div className="flex justify-between text-[12.5px]">
+                      <span className="text-ink">{ATTR_FULL[k]}{w >= 0.2 && <span className="ml-1.5 text-[11px] text-gold">chave</span>}</span>
+                      <b className="text-ink">{attrVisivel(k) ? v : '?'}</b>
+                    </div>
+                    <div className="bar mt-0.5 w-full" style={{ height: 7 }}><i style={{ width: `${attrVisivel(k) ? v : 0}%`, background: cor }} /></div>
+                  </li>
+                );
+              })}
+            </ul>
+            {!revelado && <p className="mt-2 text-[12px] text-faint">Complete os relatórios de scouting para revelar todas as qualidades{p.scout?.combine ? '' : '; o combine revela o físico'}.</p>}
+            {p.scout?.combine && (
+              <div className="mt-3 grid grid-cols-4 gap-2 text-center">
+                {([['40 jardas', `${p.scout.combine.quarenta.toFixed(2)}s`], ['Supino', `${p.scout.combine.supino} rep.`], ['Salto', `${p.scout.combine.salto}"`], ['3-cone', `${p.scout.combine.cone.toFixed(2)}s`]] as const).map(([k, v]) => (
+                  <div key={k} className="rounded-md border border-line2 bg-panel2 px-1 py-1.5"><div className="font-semibold text-ink">{v}</div><div className="text-[11px] text-faint">{k}</div></div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section aria-label="Contrato e carreira" className="space-y-4">
+            <div className="grid grid-cols-2 gap-2 text-[13px] sm:grid-cols-3">
+              {[
+                ['Salário', `$${p.salario.toFixed(1)}M`],
+                ['Contrato', `${anos} ano${anos === 1 ? '' : 's'}`],
+                ['Garantido', p.contract ? `$${p.contract.guaranteed.toFixed(1)}M` : '—'],
+                ...(isMine ? [['Dead cap se cortar', `$${deadCapIfCut(p).toFixed(1)}M`]] : []),
+                ['Moral', String(Math.round(p.moral))],
+                ['Clutch', String(Math.round(p.clutchRating))],
+                ['Pro Bowls', String(p.careerProBowls ?? 0)],
+                ['Títulos', String(p.careerChampionships ?? 0)],
+                ['Jogos na carreira', String(p.jogosCarreira)],
+              ].map(([k, v]) => (
+                <div key={k}><div className="text-[11.5px] text-faint">{k}</div><div className="font-semibold text-ink">{v}</div></div>
+              ))}
+            </div>
+            {sparkPts.length > 2 && (
+              <div>
+                <div className="mb-1 text-[12px] text-faint">Evolução da nota</div>
+                <OvrSpark pts={sparkPts} />
+              </div>
+            )}
+          </section>
+        </div>
+
+        <div className="space-y-4 border-t border-line2 p-5">
+          {p.stats.jogos > 0
+            ? <StatRow p={p} stats={p.stats} label={`Temporada ${g.settings.temporada}`} />
+            : <p className="text-[13px] text-faint">Ainda não entrou em campo na temporada {g.settings.temporada}.</p>}
+          {p.careerStats && p.careerStats.jogos > 0 && <StatRow p={p} stats={sumStats(p.careerStats, p.stats)} label="Carreira (no jogo)" />}
+          {hist.length > 0 && (
+            <div className="overflow-x-auto">
+              <div className="mb-1.5 text-[12px] text-faint">Temporada a temporada</div>
+              <table className="tbl">
+                <thead><tr><th>Ano</th><th>Time</th><th className="num">Nota</th><th className="num">Jogos</th>
+                  {histCols(p.pos).map(k => <th key={k.i} className="num">{k.label}</th>)}</tr></thead>
+                <tbody>
+                  {[...hist].reverse().map(h => (
+                    <tr key={h[0]}><td>{h[0]}</td><td>{sigla(h[1])}</td><td className="num"><Ovr v={h[2]} /></td><td className="num">{h[3]}</td>
+                      {histCols(p.pos).map(k => <td key={k.i} className="num">{h[4 + k.i]}</td>)}</tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
