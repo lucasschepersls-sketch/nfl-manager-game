@@ -1,13 +1,13 @@
 import { useState, type ReactNode } from 'react';
 import { useGame } from '../state/store';
 import {
-  teamById, standings, divisionTable, conferenceSeeds, capUsed, fmtM, teamStrength,
+  teamById, standings, divisionTable, conferenceSeeds, fmtM, teamStrength,
   playersOf, UPGRADE_COST, conferenceOrder, generatePlayoffBracket,
 } from '../game/season';
 import { fmtPct, DIVISION_CRITERIA_LABELS, CONFERENCE_CRITERIA_LABELS } from '../game/tiebreakers';
 import { CONF_LABEL, DIV_NAMES } from '../game/data';
 import type { Conf, Player, PowerRankingEntry } from '../game/types';
-import { Panel, TeamCrest, SeqBadge, Bar, Ovr } from '../components/ui';
+import { Panel, TeamCrest, SeqBadge, Ovr } from '../components/ui';
 
 /* ============================ CALENDÁRIO ============================ */
 export function ScheduleScreen() {
@@ -115,19 +115,34 @@ export function RivalriesScreen() {
         {rivalries.length === 0 ? (
           <div className="px-5 py-10 text-center font-mono text-[12.5px] text-faint">Nenhuma rivalidade registrada.</div>
         ) : (
+          <div className="overflow-x-auto" role="region" aria-label="Tabela de rivalidades" tabIndex={0}>
           <table className="tbl">
-            <thead><tr><th>Confronto</th><th>Histórico</th><th className="num">Intensidade</th><th className="num">Jogos</th><th className="num">Campanha</th></tr></thead>
+            <thead><tr><th>Confronto</th><th>Histórico</th><th className="num" title="0–3 Moderada · 4–6 Forte · 7–8 Intensa · 9–10 Histórica">Intensidade</th><th className="num">Jogos</th><th className="num">Campanha</th></tr></thead>
             <tbody>{rivalries.map(r => {
               const one = teamById(g, r.team1Id); const two = teamById(g, r.team2Id);
+              const intensity = Math.max(0, Math.min(10, r.intensity));
+              const intensityTier = intensity >= 9 ? 'Histórica' : intensity >= 7 ? 'Intensa' : intensity >= 4 ? 'Forte' : 'Moderada';
+              const intensityColor = intensity >= 9 ? 'bg-blood' : intensity >= 7 ? 'bg-gold' : intensity >= 4 ? 'bg-ice' : 'bg-grass';
               return <tr key={`${r.team1Id}-${r.team2Id}`}>
                 <td><b>{one.sigla}</b> <span className="text-gold">×</span> <b>{two.sigla}</b><span className="ml-2 text-dim">{one.nome} · {two.nome}</span></td>
                 <td className="text-dim">{r.history}</td>
-                <td className="num"><span className="text-blood">{'★'.repeat(Math.min(10, r.intensity))}</span><span className="text-faint">{'★'.repeat(Math.max(0, 10 - r.intensity))}</span></td>
+                <td className="num">
+                  <div className="inline-flex min-w-[132px] flex-col items-end gap-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-disp text-[12px] font-bold uppercase tracking-wide text-ink">{intensityTier}</span>
+                      <span className="font-mono text-[11px] tabular-nums text-dim">{r.intensity}/10</span>
+                    </div>
+                    <div className="flex w-full gap-0.5" role="meter" aria-label="Intensidade da rivalidade" aria-valuemin={0} aria-valuemax={10} aria-valuenow={intensity} aria-valuetext={`Intensidade: ${r.intensity} de 10, ${intensityTier}`}>
+                      {Array.from({ length: 10 }, (_, index) => <span key={index} className={`h-1.5 flex-1 border border-line2 ${index < intensity ? intensityColor : 'bg-panel2'}`} />)}
+                    </div>
+                  </div>
+                </td>
                 <td className="num">{r.gamesPlayed}</td>
                 <td className="num font-mono text-ink">{r.team1Wins}–{r.team2Wins}{r.draws ? `–${r.draws}` : ''}</td>
               </tr>;
             })}</tbody>
           </table>
+          </div>
         )}
       </Panel>
       <p className="font-mono text-[11.5px] text-faint">Rivalidades divisionais elevam a intensidade, o público e a atenção da mídia. Veteranos respondem melhor à pressão; jogadores jovens podem sentir o peso do clássico.</p>
@@ -414,11 +429,13 @@ export function StandingsScreen() {
                   <div className="border-t border-line px-3.5 py-2.5">
                     <div className="mb-1.5 font-mono text-[9.5px] uppercase tracking-widest text-faint">Rodada de Wild Card (projeção)</div>
                     <div className="space-y-1.5">
-                      <div className="flex items-center gap-2 font-mono text-[11px] text-gold/80">
-                        <span className="w-5 text-center font-bold text-goldhi">1</span>
-                        <span>{teamById(g, bracket.bye.teamId).sigla}</span>
-                        <span className="ml-auto tag border-gold/50 text-gold">folga</span>
-                      </div>
+                      {bracket.bye && (
+                        <div className="flex items-center gap-2 font-mono text-[11px] text-gold/80">
+                          <span className="w-5 text-center font-bold text-goldhi">1</span>
+                          <span>{teamById(g, bracket.bye.teamId).sigla}</span>
+                          <span className="ml-auto tag border-gold/50 text-gold">folga</span>
+                        </div>
+                      )}
                       {bracket.matchups.map(mu => (
                         <div key={mu.seedCasa} className="flex items-center gap-2 font-mono text-[11px] text-dim">
                           <span className="w-5 text-center font-bold text-ice">{mu.seedCasa}</span>
@@ -449,12 +466,7 @@ export function FinanceScreen() {
   const { st, dispatch } = useGame();
   const g = st.game!;
   const t = teamById(g, g.userTeam);
-  const folha = capUsed(g, t.id);
-  const capPct = (folha / g.settings.cap) * 100;
   const { cap, tvGrowth, tvDeal, inflacao, temporada } = g.settings;
-  const over = folha - cap;
-  const top = [...playersOf(g, t.id)].sort((a, b) => b.salario - a.salario).slice(0, 10);
-  const expirando = playersOf(g, t.id).filter(p => p.contrato === 1 && p.status !== 'PS').sort((a, b) => b.ovr - a.ovr);
   const homeGames = g.matches.filter(m => m.casa === t.id && m.jogada).sort((a, b) => b.rodada - a.rodada);
   const receitaTotal = homeGames.reduce((sum, m) => sum + (m.receitaCasa ?? 0), 0);
 
@@ -485,23 +497,9 @@ export function FinanceScreen() {
         </p>
       </Panel>
 
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <div className="panel px-4 py-3">
-          <div className="font-disp text-[13px] font-semibold uppercase tracking-[0.18em] text-faint">Caixa do clube</div>
-          <div className="mt-1 font-mono text-[19px] font-bold tabular-nums" style={{ color: t.dinheiro < 0 ? 'var(--color-blood)' : 'var(--color-goldhi)' }}>${t.dinheiro}M</div>
-        </div>
-        <div className="panel px-4 py-3">
-          <div className="font-disp text-[13px] font-semibold uppercase tracking-[0.18em] text-faint">Folha salarial</div>
-          <div className="mt-1 font-mono text-[19px] font-bold tabular-nums" style={{ color: over > 0 ? 'var(--color-blood)' : 'var(--color-ink)' }}>{fmtM(folha)}</div>
-        </div>
-        <div className="panel px-4 py-3">
-          <div className="font-disp text-[13px] font-semibold uppercase tracking-[0.18em] text-faint">Salary cap</div>
-          <div className="mt-1 font-mono text-[19px] font-bold tabular-nums text-ink">{fmtM(cap)}</div>
-        </div>
-        <div className="panel px-4 py-3">
-          <div className="font-disp text-[13px] font-semibold uppercase tracking-[0.18em] text-faint">Espaço no cap</div>
-          <div className="mt-1 font-mono text-[19px] font-bold tabular-nums" style={{ color: over > 0 ? 'var(--color-blood)' : 'var(--color-grass)' }}>{fmtM(Math.round((cap - folha) * 10) / 10)}</div>
-        </div>
+      <div className="panel flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+        <div><div className="font-disp text-[15px] font-semibold uppercase">Contratos e salary cap da franquia</div><p className="mt-0.5 font-mono text-[11px] text-faint">Consulte salários, vencimentos, projeções anuais e custo de corte no planejamento do elenco.</p></div>
+        <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'SCREEN', screen: 'planejamento' })}>Abrir Planejamento & Cap »</button>
       </div>
 
       <Panel title="Receita por jogo" pad={false} right={<span className="font-mono text-[12px] text-goldhi">Total: {fmtM(Math.round(receitaTotal * 100) / 100)}</span>}>
@@ -525,20 +523,7 @@ export function FinanceScreen() {
         )}
       </Panel>
 
-      {over > 0 && (
-        <div className="panel border-blood/50 px-4 py-3 font-mono text-[12.5px] text-blood">
-          ⚠ Teto estourado em <b>{fmtM(over)}</b>. Dispense contratos ou use o Auto-Fix na Validação Final.
-        </div>
-      )}
-
-      <div className="grid gap-5 lg:grid-cols-2">
-        <Panel title="Uso do teto salarial">
-          <div className="mb-1 flex justify-between font-mono text-[12px] text-dim">
-            <span>{fmtM(folha)} comprometidos</span><span>{capPct.toFixed(0)}% do cap</span>
-          </div>
-          <Bar pct={capPct} h={14} color={capPct > 100 ? 'var(--color-blood)' : capPct > 88 ? 'var(--color-gold)' : 'var(--color-grass)'} />
-        </Panel>
-
+      <div className="grid gap-5">
         <Panel title="Estrutura">
           <div className="flex items-center justify-between py-1.5">
             <div>
@@ -563,45 +548,6 @@ export function FinanceScreen() {
         </Panel>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-2">
-        <Panel title="Maiores salários" pad={false}>
-          <table className="tbl">
-            <thead><tr><th>POS</th><th>Jogador</th><th className="num">OVR</th><th className="num">Salário</th><th className="num">Contrato</th></tr></thead>
-            <tbody>
-              {top.map(p => (
-                <tr key={p.id}>
-                  <td className="font-disp font-bold">{p.pos}</td>
-                  <td>{p.nome}</td>
-                  <td className="num"><Ovr v={p.ovr} /></td>
-                  <td className="num text-goldhi">{fmtM(p.salario)}</td>
-                  <td className="num">{p.contrato}a</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Panel>
-
-        <Panel title="Contratos expirando (fim da temporada)" pad={false}
-          right={<span className="font-mono text-[11px] text-faint">use a Franchise Tag no Elenco</span>}>
-          {expirando.length === 0 ? (
-            <p className="px-4 py-5 font-mono text-[12.5px] text-faint">Nenhum contrato acaba nesta temporada.</p>
-          ) : (
-            <div className="max-h-[330px] overflow-y-auto">
-              {expirando.map(p => (
-                <div key={p.id} className="flex items-center gap-3 border-b border-line2 px-4 py-2 font-mono text-[12px]">
-                  <span className="font-disp font-bold text-dim">{p.pos}</span>
-                  <span>{p.nome}</span>
-                  <Ovr v={p.ovr} />
-                  <span className="ml-auto text-goldhi">{fmtM(p.salario)}</span>
-                  {p.tag
-                    ? <span className="tag border-ice/60 text-ice">TAG ✓</span>
-                    : <button className="btn btn-sm btn-ghost text-ice" onClick={() => dispatch({ type: 'TAG', playerId: p.id })}>Aplicar tag</button>}
-                </div>
-              ))}
-            </div>
-          )}
-        </Panel>
-      </div>
     </div>
   );
 }

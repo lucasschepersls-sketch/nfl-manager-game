@@ -7,6 +7,7 @@ import {
 } from '../game/seasonStats';
 import { Panel, PosBadge, TeamDot } from '../components/ui';
 import type { StatsTab } from '../game/types';
+import type { Pos } from '../game/types';
 
 function TeamFilter({ conf, div, setConf, setDiv }: {
   conf: 'ALL' | 'AFC' | 'NFC'; div: number;
@@ -35,20 +36,36 @@ function Num({ v, hl }: { v: string | number; hl?: boolean }) {
 export default function StatsScreen({ tab }: { tab: StatsTab }) {
   const { st } = useGame();
   const g = st.game!;
+  const [activeTab, setActiveTab] = useState<StatsTab>(tab);
   const [conf, setConf] = useState<'ALL' | 'AFC' | 'NFC'>('ALL');
   const [div, setDiv] = useState(-1);
   const [n, setN] = useState(20);
+  const [position, setPosition] = useState<Pos | 'ALL'>('ALL');
+  const positionOptions: Pos[] = activeTab === 'off' ? ['QB', 'RB', 'WR', 'TE']
+    : activeTab === 'def' ? ['DL', 'LB', 'CB', 'S'] : activeTab === 'st' ? ['K', 'P', 'WR', 'RB'] : [];
+  const selectedPosition: Pos | 'ALL' = position === 'ALL' || positionOptions.includes(position) ? position : 'ALL';
 
   const minG = minGamesToRank(g);
 
   const teams = useMemo(() => topBy(teamRankRows(g, conf, div), r => r.ts.pointsScored, 32), [g, conf, div]);
+  const teamGames = useMemo(() => {
+    const games = new Map<string, number>();
+    for (const match of g.matches) {
+      if (match.fase !== 'REG' || !match.jogada) continue;
+      games.set(match.casa, (games.get(match.casa) ?? 0) + 1);
+      games.set(match.fora, (games.get(match.fora) ?? 0) + 1);
+    }
+    return games;
+  }, [g.matches]);
 
-  const qbs = useMemo(() => topBy(applyTeamFilter(qbRows(g), conf, div), r => r.p.stats.py, n), [g, conf, div, n]);
-  const rbs = useMemo(() => topBy(applyTeamFilter(rbRows(g), conf, div), r => r.p.stats.ry, n), [g, conf, div, n]);
-  const recs = useMemo(() => topBy(applyTeamFilter(recRows(g), conf, div), r => r.p.stats.recYds, n), [g, conf, div, n]);
-  const defs = useMemo(() => topBy(applyTeamFilter(defRows(g), conf, div), r => r.p.stats.tackles + r.p.stats.sacks * 4 + r.p.stats.intDef * 5, n), [g, conf, div, n]);
-  const kicks = useMemo(() => topBy(applyTeamFilter(kRows(g), conf, div), r => r.p.stats.fgM, n), [g, conf, div, n]);
-  const punts = useMemo(() => topBy(applyTeamFilter(pRows(g), conf, div), r => r.p.stats.puntYds, n), [g, conf, div, n]);
+  const qbs = useMemo(() => topBy(applyTeamFilter(qbRows(g), conf, div).filter(r => selectedPosition === 'ALL' || r.p.pos === selectedPosition), r => r.p.stats.py, n), [g, conf, div, n, selectedPosition]);
+  const rbs = useMemo(() => topBy(applyTeamFilter(rbRows(g), conf, div).filter(r => selectedPosition === 'ALL' || r.p.pos === selectedPosition), r => r.p.stats.ry, n), [g, conf, div, n, selectedPosition]);
+  const recs = useMemo(() => topBy(applyTeamFilter(recRows(g), conf, div).filter(r => selectedPosition === 'ALL' || r.p.pos === selectedPosition), r => r.p.stats.recYds, n), [g, conf, div, n, selectedPosition]);
+  const defs = useMemo(() => topBy(applyTeamFilter(defRows(g), conf, div).filter(r => selectedPosition === 'ALL' || r.p.pos === selectedPosition), r => r.p.stats.tackles + r.p.stats.sacks * 4 + r.p.stats.intDef * 5 + r.p.stats.safeties * 8, n), [g, conf, div, n, selectedPosition]);
+  const kicks = useMemo(() => topBy(applyTeamFilter(kRows(g), conf, div).filter(r => selectedPosition === 'ALL' || r.p.pos === selectedPosition), r => r.p.stats.fgM, n), [g, conf, div, n, selectedPosition]);
+  const punts = useMemo(() => topBy(applyTeamFilter(pRows(g), conf, div).filter(r => selectedPosition === 'ALL' || r.p.pos === selectedPosition), r => r.p.stats.puntYds, n), [g, conf, div, n, selectedPosition]);
+  const returners = useMemo(() => topBy(applyTeamFilter(g.players.filter(p => p.teamId && (p.stats.puntReturns > 0 || p.stats.kickReturns > 0)).map(p => ({ p, t: teamById(g, p.teamId!) })), conf, div)
+    .filter(r => selectedPosition === 'ALL' || r.p.pos === selectedPosition), r => r.p.stats.puntReturnYds + r.p.stats.kickReturnYds, n), [g, conf, div, n, selectedPosition]);
 
   const playerRow = (r: { p: typeof qbs[number]['p']; t: typeof qbs[number]['t'] }, i: number, cells: React.ReactNode) => (
     <tr key={r.p.id}>
@@ -62,8 +79,24 @@ export default function StatsScreen({ tab }: { tab: StatsTab }) {
 
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Categorias de rankings">
+        {([['teams', 'Times'], ['off', 'Ofensiva'], ['def', 'Defensiva'], ['st', 'Special Teams']] as const).map(([key, label]) => (
+          <button key={key} role="tab" aria-selected={activeTab === key}
+            className={`btn btn-sm ${activeTab === key ? 'btn-gold' : 'btn-ghost'}`}
+            onClick={() => { setActiveTab(key); setPosition('ALL'); }}>{label}</button>
+        ))}
+      </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <TeamFilter conf={conf} div={div} setConf={setConf} setDiv={setDiv} />
+        <div className="flex flex-wrap items-center gap-3">
+          <TeamFilter conf={conf} div={div} setConf={setConf} setDiv={setDiv} />
+          {positionOptions.length > 0 && <label className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-faint">
+            Posição:
+            <select className="sel" value={selectedPosition} onChange={e => setPosition(e.target.value as Pos | 'ALL')}>
+              <option value="ALL">Todas</option>
+              {positionOptions.map(pos => <option key={pos} value={pos}>{pos}</option>)}
+            </select>
+          </label>}
+        </div>
         <div className="flex items-center gap-2">
           <span className="font-mono text-[11px] uppercase tracking-wider text-faint">Top:</span>
           {[10, 20, 50].map(v => (
@@ -72,7 +105,7 @@ export default function StatsScreen({ tab }: { tab: StatsTab }) {
         </div>
       </div>
 
-      {tab === 'teams' && (
+      {activeTab === 'teams' && (
         <Panel title="Ranking de times (pontos)" pad={false}>
           <table className="tbl">
             <thead><tr><th>#</th><th>Time</th><th className="num">J</th><th className="num">PTS</th><th className="num">Jardas</th><th className="num">Passe</th><th className="num">Corrida</th><th className="num">TOs</th><th className="num">3ª %</th></tr></thead>
@@ -81,7 +114,7 @@ export default function StatsScreen({ tab }: { tab: StatsTab }) {
                 <tr key={r.t.id}>
                   <td className="num text-faint">{i + 1}</td>
                   <td><span className="inline-flex items-center gap-1.5"><TeamDot cor={r.t.cor} /><b>{r.t.cidade} {r.t.nome}</b></span></td>
-                  <td className="num">{r.ts.thirdAtt > 0 || r.ts.pointsScored > 0 ? '—' : '—'}</td>
+                  <td className="num">{teamGames.get(r.t.id) ?? 0}</td>
                   <Num v={r.ts.pointsScored} hl />
                   <Num v={r.ts.totalYards} />
                   <Num v={r.ts.passingYards} />
@@ -95,7 +128,7 @@ export default function StatsScreen({ tab }: { tab: StatsTab }) {
         </Panel>
       )}
 
-      {tab === 'off' && (
+      {activeTab === 'off' && (
         <>
           <Panel title={`Quarterbacks — jardas de passe (mín. ${minG} jogos)`} pad={false}>
             <table className="tbl">
@@ -140,34 +173,50 @@ export default function StatsScreen({ tab }: { tab: StatsTab }) {
         </>
       )}
 
-      {tab === 'def' && (
+      {activeTab === 'def' && (
         <Panel title={`Defesa — tackles + sacks + INTs (mín. ${minG} jogos)`} pad={false}>
           <table className="tbl">
-            <thead><tr><th>#</th><th>Jogador</th><th>Time</th><th className="num">J</th><th className="num">Tackles</th><th className="num">Sacks</th><th className="num">INT</th><th className="num">FF</th></tr></thead>
+            <thead><tr><th>#</th><th>Jogador</th><th>Time</th><th className="num">J</th><th className="num">Tackles</th><th className="num">Sacks</th><th className="num">INT</th><th className="num">FF</th><th className="num">FR</th><th className="num">PD</th><th className="num">Safety</th></tr></thead>
             <tbody>
               {defs.map((r, i) => playerRow(r, i, <>
                 <Num v={r.p.stats.tackles} hl />
                 <Num v={r.p.stats.sacks} />
                 <Num v={r.p.stats.intDef} />
                 <Num v={r.p.stats.ff} />
+                <Num v={r.p.stats.fumbleRec} />
+                <Num v={r.p.stats.passesDefended} />
+                <Num v={r.p.stats.safeties} />
               </>))}
             </tbody>
           </table>
         </Panel>
       )}
 
-      {tab === 'st' && (
+      {activeTab === 'st' && (
         <>
           <Panel title="Kickers — field goals" pad={false}>
             <table className="tbl">
-              <thead><tr><th>#</th><th>Jogador</th><th>Time</th><th className="num">J</th><th className="num">FG</th><th className="num">%</th><th className="num">Méd/jogo</th></tr></thead>
+            <thead><tr><th>#</th><th>Jogador</th><th>Time</th><th className="num">J</th><th className="num">FG</th><th className="num">%</th><th className="num">PAT</th><th className="num">Méd/jogo</th></tr></thead>
               <tbody>
                 {kicks.map((r, i) => playerRow(r, i, <>
                   <Num v={`${r.p.stats.fgM}/${r.p.stats.fgT}`} hl />
                   <Num v={`${fgPct(r.p.stats.fgM, r.p.stats.fgT)}%`} />
+                  <Num v={`${r.p.stats.extraPointsMade}/${r.p.stats.extraPointsAttempted}`} />
                   <Num v={perGame(r.p.stats.fgM, r.p.stats.jogos)} />
                 </>))}
               </tbody>
+            </table>
+          </Panel>
+          <Panel title="Retornos" pad={false}>
+            <table className="tbl">
+              <thead><tr><th>#</th><th>Jogador</th><th>Time</th><th className="num">J</th><th className="num">KR</th><th className="num">KR JD</th><th className="num">PR</th><th className="num">PR JD</th><th className="num">Média</th></tr></thead>
+              <tbody>{returners.map((r, i) => playerRow(r, i, <>
+                <Num v={r.p.stats.kickReturns} />
+                <Num v={r.p.stats.kickReturnYds} />
+                <Num v={r.p.stats.puntReturns} />
+                <Num v={r.p.stats.puntReturnYds} hl />
+                <Num v={puntAvg(r.p.stats.puntReturnYds + r.p.stats.kickReturnYds, r.p.stats.kickReturns + r.p.stats.puntReturns)} />
+              </>))}</tbody>
             </table>
           </Panel>
           <Panel title="Punters — média" pad={false}>

@@ -62,14 +62,72 @@ export function makeContract(o: ContractOffer): PlayerContract {
   const amort = o.bonus / years;
   const capHits = ws.map(w => Math.round((total * w / 100 + amort) * 10) / 10);
   const baseAno1 = total * ws[0] / 100;
-  const guaranteed = Math.round((o.bonus + baseAno1 * GUARANTEED_FACTOR[o.structure]) * 10) / 10;
-  return { years, total, bonus: o.bonus, structure: o.structure, capHits, guaranteed };
+  const guaranteedSalaryByYear = [Math.round(baseAno1 * GUARANTEED_FACTOR[o.structure] * 10) / 10, ...Array(years - 1).fill(0)];
+  const guaranteed = Math.round((o.bonus + guaranteedSalaryByYear.reduce((sum, value) => sum + value, 0)) * 10) / 10;
+  return { years, total, bonus: o.bonus, bonusPerYear: Math.round(amort * 10) / 10, bonusRemaining: o.bonus, guaranteedSalaryByYear, structure: o.structure, capHits, guaranteed };
 }
 export const offerCapHit = (o: ContractOffer): number => makeContract(o).capHits[0];
+
+function legacyContractTiming(p: Player): { bonusPerYear: number; elapsedYears: number } {
+  const contract = p.contract!;
+  const remaining = Math.max(1, contract.capHits.length);
+  const candidates: { years: number; weights: number[] }[] = [];
+  for (let years = remaining; years <= 5; years++) {
+    candidates.push({ years, weights: weightsFor(contract.structure, years) });
+    const raw = Array.from({ length: years }, (_, i) => {
+      const frac = years <= 1 ? 0 : i / (years - 1);
+      return contract.structure === 'FRONT' ? 1.5 - frac : contract.structure === 'BACK' ? 0.5 + frac : 1;
+    });
+    const sum = raw.reduce((a, b) => a + b, 0);
+    candidates.push({ years, weights: raw.map(value => value / sum * 100) });
+  }
+  let best = { error: Infinity, years: remaining };
+  for (const candidate of candidates) {
+    const elapsed = candidate.years - remaining;
+    const amort = contract.bonus / candidate.years;
+    const error = contract.capHits.reduce((total, hit, i) => {
+      const salary = (contract.total * (candidate.weights[elapsed + i] ?? 0) / 100) + amort;
+      return total + Math.pow(hit - salary, 2);
+    }, 0);
+    if (error < best.error) best = { error, years: candidate.years };
+  }
+  return { bonusPerYear: contract.bonus / Math.max(1, best.years), elapsedYears: best.years - remaining };
+}
+
+/** Migra contratos de saves antigos para uma projeção anual de garantias e bônus. */
+export function migrateLegacyContract(p: Player): void {
+  const contract = p.contract;
+  if (!contract) return;
+  const timing = legacyContractTiming(p);
+  contract.bonusPerYear ??= Math.round(timing.bonusPerYear * 10) / 10;
+  contract.guaranteedSalaryByYear ??= Array.from({ length: contract.capHits.length }, (_, i) =>
+    timing.elapsedYears === 0 && i === 0 ? Math.max(0, contract.guaranteed - contract.bonus) : 0);
+  contract.bonusRemaining ??= contract.restructured
+    ? Math.round(contract.bonusPerYear * contract.capHits.length * 10) / 10
+    : Math.max(0, Math.round((contract.bonus - contract.bonusPerYear * timing.elapsedYears) * 10) / 10);
+}
+
+/** Dead cap ao dispensar no ano indicado: bônus restante acelerado + salários garantidos restantes. */
+export function deadCapIfCut(p: Player, yearIndex = 0): number {
+  const contract = p.contract;
+  if (!contract || yearIndex >= contract.capHits.length) return 0;
+  const legacyTiming = contract.bonusPerYear == null || contract.guaranteedSalaryByYear == null ? legacyContractTiming(p) : null;
+  const bonusPerYear = contract.bonusPerYear ?? legacyTiming!.bonusPerYear;
+  const legacyRemaining = legacyTiming
+    ? contract.restructured ? bonusPerYear * contract.capHits.length : contract.bonus - bonusPerYear * legacyTiming.elapsedYears
+    : contract.bonus;
+  const remainingBonus = Math.max(0, (contract.bonusRemaining ?? legacyRemaining) - bonusPerYear * yearIndex);
+  const legacyGuarantee = Math.max(0, contract.guaranteed - contract.bonus);
+  const guaranteedSalary = contract.guaranteedSalaryByYear
+    ? contract.guaranteedSalaryByYear.slice(yearIndex).reduce((sum, value) => sum + value, 0)
+    : legacyTiming?.elapsedYears === 0 && yearIndex === 0 ? legacyGuarantee : 0;
+  return Math.round((remainingBonus + guaranteedSalary) * 10) / 10;
+}
 
 export function restructureContract(p: Player): { ok: boolean; msg: string; saved?: number } {
   if (!p.contract || p.contract.capHits.length < 2) return { ok: false, msg: 'O contrato precisa ter pelo menos 2 anos restantes.' };
   if (p.contract.restructured) return { ok: false, msg: 'Este contrato já foi reestruturado.' };
+  migrateLegacyContract(p);
   const signingBonus = p.salario * 0.6;
   const yearsRemaining = p.contract.capHits.length;
   const bonusPerYear = signingBonus / yearsRemaining;
@@ -79,6 +137,9 @@ export function restructureContract(p: Player): { ok: boolean; msg: string; save
     p.contract.capHits[i] = Math.round((p.contract.capHits[i] + bonusPerYear) * 10) / 10;
   }
   p.contract.bonus = Math.round((p.contract.bonus + signingBonus) * 10) / 10;
+  p.contract.bonusRemaining = Math.round(((p.contract.bonusRemaining ?? 0) + signingBonus) * 10) / 10;
+  p.contract.bonusPerYear = Math.round(((p.contract.bonusPerYear ?? (p.contract.bonus - signingBonus) / yearsRemaining) + bonusPerYear) * 10) / 10;
+  p.contract.guaranteedSalaryByYear ??= Array(yearsRemaining).fill(0);
   p.contract.guaranteed = Math.round((p.contract.guaranteed + signingBonus) * 10) / 10;
   p.contract.restructured = true;
   return { ok: true, msg: `${p.nome}: cap do ano atual caiu ${Math.max(0, Math.round((oldHit - p.contract.capHits[0]) * 10) / 10)}M.`, saved: oldHit - p.contract.capHits[0] };
