@@ -61,6 +61,32 @@ const fmtClock = (clock: number, quarter: number) => {
   return `${m}:${String(ss).padStart(2, '0')}`;
 };
 
+/** End zone no padrão da NFL: cor sólida do time, apelido em letras de bloco, pilones e trave. */
+function EndZone({ team, side }: { team: Team; side: 'left' | 'right' }) {
+  const x0 = side === 'left' ? 0 : 920;
+  const cx = x0 + 40;
+  const nome = team.nome.toUpperCase();
+  const len = Math.min(206, 34 + nome.length * 19);
+  const goalX = side === 'left' ? 80 : 920;
+  const endX = side === 'left' ? 1.5 : 998.5;
+  const pylons = [goalX, endX].flatMap(x => [0, 240].map(y => ({ x, y })));
+  return (
+    <g>
+      <rect x={x0} y="0" width="80" height="240" fill={team.cor} />
+      <rect x={x0 + 6} y="6" width="68" height="228" fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth="1.5" />
+      <text x={cx} y="120" textAnchor="middle" dominantBaseline="central"
+        fontFamily="Rubik, sans-serif" fontWeight="800" fontSize="40" letterSpacing="2"
+        textLength={len} lengthAdjust="spacingAndGlyphs"
+        fill="#fff" stroke={team.cor2} strokeWidth="4" strokeLinejoin="round" paintOrder="stroke"
+        transform={`rotate(${side === 'left' ? -90 : 90} ${cx} 120)`}>{nome}</text>
+      <line x1={goalX} y1="0" x2={goalX} y2="240" stroke="#fff" strokeWidth="4" />
+      <line x1={endX} y1="0" x2={endX} y2="240" stroke="#fff" strokeWidth="3" />
+      <rect x={endX - 3} y="96" width="6" height="48" rx="2" fill="#f5c518" stroke="#b08d0f" strokeWidth="1" />
+      {pylons.map((p, i) => <rect key={i} x={p.x - 5} y={p.y === 0 ? 0 : 230} width="10" height="10" fill="#ff6a13" />)}
+    </g>
+  );
+}
+
 function Field({ st, casa, fora }: { st: FieldState; casa: Team; fora: Team }) {
   const off = st.posse === 'casa' ? casa : fora;
   const isHome = st.posse === 'casa';
@@ -93,18 +119,14 @@ function Field({ st, casa, fora }: { st: FieldState; casa: Team; fora: Team }) {
           {[...Array(10)].map((_, i) => i % 2 === 0 && (
             <rect key={i} x={80 + i * 84} y="0" width="84" height="240" fill="var(--color-panel2)" />
           ))}
-          <rect x="0" y="0" width="80" height="240" fill={casa.cor} opacity="0.14" />
-          <rect x="920" y="0" width="80" height="240" fill={fora.cor} opacity="0.14" />
-          <text x="40" y="130" textAnchor="middle" fontFamily="Kalam" fontWeight="700" fontSize="30"
-            fill={casa.cor} opacity="0.9" transform="rotate(-90 40 130)">{casa.sigla}</text>
-          <text x="960" y="130" textAnchor="middle" fontFamily="Kalam" fontWeight="700" fontSize="30"
-            fill={fora.cor} opacity="0.9" transform="rotate(90 960 130)">{fora.sigla}</text>
+          <EndZone team={casa} side="left" />
+          <EndZone team={fora} side="right" />
           {[...Array(11)].map((_, i) => {
             const x = 80 + i * 84;
             const num = i <= 5 ? i * 10 : (10 - i) * 10;
             return (
               <g key={i}>
-                <line x1={x} y1="0" x2={x} y2="240" stroke="rgba(36,87,214,0.45)" strokeWidth={i === 5 || i === 0 || i === 10 ? 2.4 : 1.4} strokeLinecap="round" />
+                {i > 0 && i < 10 && <line x1={x} y1="0" x2={x} y2="240" stroke="rgba(36,87,214,0.45)" strokeWidth={i === 5 ? 2.4 : 1.4} strokeLinecap="round" />}
                 {i > 0 && i < 10 && (
                   <>
                     <text x={x} y="52" textAnchor="middle" fontFamily="Kalam" fontWeight="700" fontSize="26" fill="rgb(var(--ink-rgb) / 0.38)">{num}</text>
@@ -114,15 +136,11 @@ function Field({ st, casa, fora }: { st: FieldState; casa: Team; fora: Team }) {
               </g>
             );
           })}
-          <ellipse cx="500" cy="120" rx="20" ry="11" fill="none" stroke="var(--color-gold)" strokeWidth="2" opacity="0.5" />
         </svg>
 
-        {/* Marks sit inside the endzones, above the rotated abbreviations. */}
-        <div className="pointer-events-none absolute left-[4%] top-[13%] -translate-x-1/2" aria-hidden="true">
-          <TeamCrest cor={casa.cor} cor2={casa.cor2} sigla={casa.sigla} conf={casa.conf} size={32} />
-        </div>
-        <div className="pointer-events-none absolute left-[96%] top-[13%] -translate-x-1/2" aria-hidden="true">
-          <TeamCrest cor={fora.cor} cor2={fora.cor2} sigla={fora.sigla} conf={fora.conf} size={32} />
+        {/* Como na NFL: logo do mandante no meio-campo. */}
+        <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 opacity-80" aria-hidden="true">
+          <TeamCrest cor={casa.cor} cor2={casa.cor2} sigla={casa.sigla} conf={casa.conf} size={44} />
         </div>
 
         <div className="absolute bottom-0 top-0 w-[2px]" style={{ left: `${ballX}%`, background: off.cor, transition: 'left 0.55s cubic-bezier(0.25,0.9,0.3,1), background 0.3s, box-shadow 0.3s' }} />
