@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { usePersistentState } from '../state/persist';
 import { useGame } from '../state/store';
 import { canSign, capUsed, fmtM, teamById } from '../game/season';
 import { marketValue, playerExpectations, playerHappiness, makeContract, STRUCT_LABEL } from '../game/negotiations';
@@ -24,8 +25,8 @@ export function MarketScreen() {
   const g = st.game!;
   const off = g.settings.fase === 'OFF';
   const marketOpen = off && g.offPhase === 2;
-  const [ord, setOrd] = useState<'ovr' | 'idade' | 'salario'>('ovr');
-  const [position, setPosition] = useState<Pos | 'ALL'>('ALL');
+  const [ord, setOrd] = usePersistentState<'ovr' | 'idade' | 'salario'>('market.ord', 'ovr');
+  const [position, setPosition] = usePersistentState<Pos | 'ALL'>('market.pos', 'ALL');
   const [selId, setSelId] = useState<string | null>(null);
   const [offer, setOffer] = useState<ContractOffer | null>(null);
 

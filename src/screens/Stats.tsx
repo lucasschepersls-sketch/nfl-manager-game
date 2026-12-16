@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { usePersistentState } from '../state/persist';
 import { useGame } from '../state/store';
 import { teamById } from '../game/season';
 import {
@@ -38,10 +39,10 @@ export default function StatsScreen({ tab }: { tab: StatsTab }) {
   const { st } = useGame();
   const g = st.game!;
   const [activeTab, setActiveTab] = useState<StatsTab>(tab);
-  const [conf, setConf] = useState<'ALL' | 'AFC' | 'NFC'>('ALL');
+  const [conf, setConf] = usePersistentState<'ALL' | 'AFC' | 'NFC'>('stats.conf', 'ALL');
   const [div, setDiv] = useState(-1);
-  const [n, setN] = useState(20);
-  const [position, setPosition] = useState<Pos | 'ALL'>('ALL');
+  const [n, setN] = usePersistentState('stats.n', 20);
+  const [position, setPosition] = usePersistentState<Pos | 'ALL'>('stats.pos', 'ALL');
   const positionOptions: Pos[] = activeTab === 'off' ? ['QB', 'RB', 'WR', 'TE']
     : activeTab === 'def' ? ['DL', 'LB', 'CB', 'S'] : activeTab === 'st' ? ['K', 'P', 'WR', 'RB'] : [];
   const selectedPosition: Pos | 'ALL' = position === 'ALL' || positionOptions.includes(position) ? position : 'ALL';

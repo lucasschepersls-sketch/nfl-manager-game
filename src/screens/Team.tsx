@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { usePersistentState } from '../state/persist';
 import { useGame } from '../state/store';
 import { teamById, playersOf, staffOf, capUsed, fmtM } from '../game/season';
 import { ATTR_KEYS, ATTR_FULL, UNIT_OF, POS_LABEL } from '../game/data';
@@ -39,11 +40,11 @@ export function RosterScreen() {
   const { st, dispatch } = useGame();
   const g = st.game!;
   const t = teamById(g, g.userTeam);
-  const [filter, setFilter] = useState<'ALL' | Unit | 'PS'>('ALL');
+  const [filter, setFilter] = usePersistentState<'ALL' | Unit | 'PS'>('roster.unit', 'ALL');
   const [position, setPosition] = useState<Pos | 'ALL'>('ALL');
   const [playerStatus, setPlayerStatus] = useState<'ALL' | 'TIT' | 'RES' | 'PS' | 'INJURED'>('ALL');
   const [search, setSearch] = useState('');
-  const [sort, setSort] = useState<{ k: SortKey; dir: 1 | -1 }>({ k: 'ovr', dir: -1 });
+  const [sort, setSort] = usePersistentState<{ k: SortKey; dir: 1 | -1 }>('roster.sort', { k: 'ovr', dir: -1 });
   const [confirmId, setConfirmId] = useState<string | null>(null);
 
   const roster = useMemo(() => {
@@ -221,7 +222,7 @@ export function PlanningScreen() {
   const team = teamById(g, g.userTeam);
   const roster = playersOf(g, team.id).filter(p => p.status !== 'PS');
   const [position, setPosition] = useState<Pos | 'ALL'>('ALL');
-  const [sort, setSort] = useState<'cap' | 'expiring' | 'position'>('cap');
+  const [sort, setSort] = usePersistentState<'cap' | 'expiring' | 'position'>('plan.sort', 'cap');
   const cap = capUsed(g, team.id);
   const capSpace = g.settings.cap - cap;
   const rows = roster.filter(p => position === 'ALL' || p.pos === position).sort((a, b) => {
@@ -486,7 +487,7 @@ export function LeagueRostersScreen() {
   const g = st.game!;
   const [teamId, setTeamId] = useState(g.userTeam);
   const [position, setPosition] = useState<'ALL' | Player['pos']>('ALL');
-  const [sort, setSort] = useState<LeagueRosterSort>('rating');
+  const [sort, setSort] = usePersistentState<LeagueRosterSort>('league.sort', 'rating');
   const team = teamById(g, teamId);
   const roster = useMemo(() => {
     const players = playersOf(g, teamId).filter(player => position === 'ALL' || player.pos === position);

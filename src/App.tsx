@@ -23,6 +23,8 @@ import StartScreen from './screens/Start';
 import { ClubHomeScreen } from './screens/Club';
 import { unreadCount } from './game/messaging';
 import { PlayerCard } from './components/PlayerCard';
+import { SearchPalette } from './components/Search';
+import { PlayControl, Shortcuts, UndoBar } from './components/Controls';
 import { exportSave, writeSlot } from './state/saves';
 import { currentTheme, followSystemTheme, setTeamPalette, teamDarkPalette } from './theme';
 
@@ -148,6 +150,9 @@ function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
         </span>
 
         <div className="ml-auto flex items-center gap-2">
+          <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'SEARCH', mode: 'open' })} title="Buscar (atalho: /)" aria-label="Buscar jogador ou tela">
+            <span aria-hidden>⌕</span><span className="hidden lg:inline">Buscar</span>
+          </button>
           <ThemeToggle />
           <span className="hidden font-mono text-[12px] text-dim md:block">
             Caixa <b className="text-goldhi">${t.dinheiro}M</b> · Moral <b className="text-ink">{t.moral}</b>
@@ -163,12 +168,7 @@ function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
               <span className="text-white">{Icons.play}</span> <span className="whitespace-nowrap">Voltar<span className="hidden sm:inline"> à partida</span> »</span>
             </button>
           )}
-          {fase !== 'OFF' && !st.live && st.screen !== 'partida' && (
-            <button className="btn btn-gold btn-pulse" onClick={() => dispatch({ type: 'CONTINUE' })}>
-              <span className="text-white">{Icons.play}</span>
-              <span className="whitespace-nowrap">{fase === 'PRE' || fase === 'REG' ? <><span className="hidden sm:inline">Jogar </span>Semana {semana}</> : <><span className="hidden sm:inline">Simular </span>Rodada</>} »</span>
-            </button>
-          )}
+          {fase !== 'OFF' && !st.live && st.screen !== 'partida' && <PlayControl />}
           {fase === 'OFF' && (
             <button className="btn btn-gold btn-pulse" onClick={() => dispatch({ type: 'SCREEN', screen: 'offseason' })}>
               {Icons.offseason}<span className="hidden sm:inline"> Offseason · Fase {g.offPhase ?? 1}/4 »</span><span className="sm:hidden"> Offseason »</span>
@@ -384,6 +384,9 @@ function Shell() {
         </main>
       </div>
       <ErrorBoundary><PlayerCard /></ErrorBoundary>
+      <SearchPalette nav={NAV} />
+      <Shortcuts order={NAV} />
+      <UndoBar />
       <Toast />
     </div>
   );

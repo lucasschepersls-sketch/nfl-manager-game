@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { usePersistentState } from '../state/persist';
 import { useGame } from '../state/store';
 import { playersOf, projectFirstRound, teamById, SCOUT_HIRE_COST, fmtM } from '../game/season';
 import { accuracyRange, estimateAspect, GRADE_MEANING, needGradeFor } from '../game/scouting';
@@ -19,12 +20,12 @@ export function ScoutingScreen() {
   const t = teamById(g, g.userTeam);
   const myRoster = useMemo(() => playersOf(g, g.userTeam), [g]);
 
-  const [posF, setPosF] = useState<'ALL' | Pos>('ALL');
-  const [gradeF, setGradeF] = useState<'ALL' | GradeLetter>('ALL');
+  const [posF, setPosF] = usePersistentState<'ALL' | Pos>('scout.pos', 'ALL');
+  const [gradeF, setGradeF] = usePersistentState<'ALL' | GradeLetter>('scout.grade', 'ALL');
   const [needF, setNeedF] = useState(false);
   const [collegeF, setCollegeF] = useState<'ALL' | string>('ALL');
   const [boardF, setBoardF] = useState(false);
-  const [ord, setOrd] = useState<'pot' | 'ovr' | 'need'>('pot');
+  const [ord, setOrd] = usePersistentState<'pot' | 'ovr' | 'need'>('scout.ord', 'pot');
 
   const rows = useMemo(() => {
     let list = g.draftClass.map(p => {

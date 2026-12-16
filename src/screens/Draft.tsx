@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { usePersistentState } from '../state/persist';
 import { useGame } from '../state/store';
 import { teamById, playersOf } from '../game/season';
 import { estimateAspect, GRADE_MEANING } from '../game/scouting';
@@ -10,7 +11,7 @@ export function DraftScreen() {
   const { st, dispatch } = useGame();
   const g = st.game!;
   const d = g.draftState;
-  const [ord, setOrd] = useState<'pot' | 'ovr'>('pot');
+  const [ord, setOrd] = usePersistentState<'pot' | 'ovr'>('draft.ord', 'pot');
 
   const prospects = useMemo(() =>
     [...g.draftClass].sort((a, b) => (ord === 'pot' ? b.pot - a.pot || b.ovr - a.ovr : b.ovr - a.ovr)),

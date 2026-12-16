@@ -77,6 +77,8 @@ export function PlayerCard() {
     return () => window.removeEventListener('keydown', onKey);
   }, [p?.id, dispatch]);
   if (!g || !p) return null;
+  const q = st.compareId ? findPlayer(g, st.compareId) : undefined;
+  if (q) return <CompareCard g={g} a={p} b={q} onClose={() => dispatch({ type: 'CLOSE_CARD' })} onBack={() => dispatch({ type: 'COMPARE', playerId: null })} />;
 
   const team = p.teamId ? g.teams.find(t => t.id === p.teamId) : undefined;
   const sigla = (id: string) => g.teams.find(t => t.id === id)?.sigla ?? id.toUpperCase();
@@ -114,6 +116,7 @@ export function PlayerCard() {
           <div className="text-center">
             <div className="text-[40px] font-bold leading-none">{ovrTxt ? <span className="text-[28px] text-dim">{ovrTxt}</span> : <Ovr v={p.ovr} />}</div>
             <div className="mt-1 text-[11.5px] text-faint">nota · pot. {potTxt}</div>
+            <button className="btn btn-ghost btn-sm mt-1.5" onClick={() => dispatch({ type: 'SEARCH', mode: 'compare' })}>Comparar</button>
           </div>
           <button ref={close} className="btn btn-ghost btn-sm absolute right-3 top-3" aria-label="Fechar cartão" onClick={() => dispatch({ type: 'CLOSE_CARD' })}>✕</button>
         </div>
@@ -191,6 +194,75 @@ export function PlayerCard() {
               </table>
             </div>
           )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Notas e números que o usuário pode ver (prospecto não revelado fica oculto). */
+const known = (p: Player) => !(!p.teamId && p.scout) || estimateAspect(p, 'ovr').exact;
+
+function CompareCard({ g, a, b, onClose, onBack }: { g: GameState; a: Player; b: Player; onClose: () => void; onBack: () => void }) {
+  const { dispatch } = useGame();
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onBack(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onBack]);
+  const pesos = new Map<AttrKey, number>(OVR_WEIGHTS[a.pos]);
+  const attrs = [...ATTR_KEYS].sort((x, y) => (pesos.get(y.k) ?? 0) - (pesos.get(x.k) ?? 0));
+  const ka = known(a), kb = known(b);
+  const team = (p: Player) => p.teamId ? g.teams.find(t => t.id === p.teamId) : undefined;
+  const anos = (p: Player) => p.contract?.capHits.length ?? p.contrato;
+  const linhas: { label: string; va: number | null; vb: number | null; fmt?: (v: number) => string; menorMelhor?: boolean }[] = [
+    { label: 'Nota', va: ka ? a.ovr : null, vb: kb ? b.ovr : null },
+    { label: 'Potencial', va: ka ? a.pot : null, vb: kb ? b.pot : null },
+    { label: 'Idade', va: a.idade, vb: b.idade, menorMelhor: true },
+    { label: 'Salário', va: a.teamId ? a.salario : null, vb: b.teamId ? b.salario : null, fmt: v => `$${v}M`, menorMelhor: true },
+    { label: 'Contrato (anos)', va: a.teamId ? anos(a) : null, vb: b.teamId ? anos(b) : null },
+    ...POS_STATS[a.pos].filter((k, i, arr) => arr.findIndex(x => x.k === k.k) === i)
+      .map(k => ({ label: `${k.label} (temp.)`, va: a.stats[k.k] ?? 0, vb: b.stats[k.k] ?? 0 })),
+  ];
+  const cell = (v: number | null, o: number | null, menor?: boolean, fmt?: (v: number) => string) => {
+    const melhor = v != null && o != null && v !== o && (menor ? v < o : v > o);
+    return <td className={`num ${melhor ? 'font-bold text-grass' : ''}`}>{v == null ? '?' : fmt ? fmt(v) : Math.round(v * 10) / 10}</td>;
+  };
+  const Head = ({ p }: { p: Player }) => {
+    const t = team(p);
+    return (
+      <th className="w-[38%] text-left">
+        <div className="flex items-center gap-2">
+          {t && <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={28} />}
+          <button className="player-link font-hand text-[20px] leading-tight" onClick={() => dispatch({ type: 'OPEN_CARD', playerId: p.id })}>{p.nome}</button>
+        </div>
+        <div className="mt-0.5 flex items-center gap-1.5 text-[12px] font-normal text-faint"><PosBadge pos={p.pos} />{t ? t.sigla : p.scout ? 'Prospecto' : 'Free agent'}</div>
+      </th>
+    );
+  };
+  return (
+    <div className="card-backdrop fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto p-3 sm:items-center sm:p-6" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-label={`Comparação: ${a.nome} e ${b.nome}`}
+        className="player-card relative w-full max-w-[760px] overflow-hidden rounded-xl border border-line bg-panel" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center gap-2 border-b border-line2 px-5 py-3">
+          <button className="btn btn-ghost btn-sm" onClick={onBack}>‹ Voltar ao cartão</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => dispatch({ type: 'SEARCH', mode: 'compare' })}>Trocar jogador</button>
+          <button className="btn btn-ghost btn-sm ml-auto" aria-label="Fechar" onClick={onClose}>✕</button>
+        </div>
+        <div className="overflow-x-auto p-3 sm:p-5">
+          <table className="tbl">
+            <thead><tr><th className="text-left"></th><Head p={a} /><Head p={b} /></tr></thead>
+            <tbody>
+              {linhas.map(l => <tr key={l.label}><td className="text-dim">{l.label}</td>{cell(l.va, l.vb, l.menorMelhor, l.fmt)}{cell(l.vb, l.va, l.menorMelhor, l.fmt)}</tr>)}
+              {attrs.map(({ k }) => (
+                <tr key={k} className={pesos.get(k) ? '' : 'opacity-55'}>
+                  <td className="text-dim">{ATTR_FULL[k]}{(pesos.get(k) ?? 0) >= 0.2 && <span className="ml-1.5 text-[11px] text-gold">chave</span>}</td>
+                  {cell(ka ? a.attrs[k] : null, kb ? b.attrs[k] : null)}{cell(kb ? b.attrs[k] : null, ka ? a.attrs[k] : null)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {a.pos !== b.pos && <p className="mt-3 text-[12px] text-faint">Posições diferentes: as qualidades seguem os pesos de {a.pos}.</p>}
         </div>
       </div>
     </div>

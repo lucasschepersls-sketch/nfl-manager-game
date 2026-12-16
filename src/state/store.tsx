@@ -8,7 +8,7 @@ import {
   advance, advanceOffPhase, applyTag, autoDraftAll, autoDraftUntilUser, autoFixRoster,
   enforceAllCompliance, generateNFLSchedule, hireScoutStaff, negotiateContract, newSeason, recordFranchiseHistories,
   releasePlayer, renewPlayer, renewStaff, setStatus, setTactics, signFA, signFAWithOffer,
-  upgrade, userDraftPick, userMatchThisWeek, validateRoster, type LivePlan, type RankMap,
+  upgrade, userDraftPick, userMatchThisWeek, validateRoster, standings, type LivePlan, type RankMap,
 } from '../game/season';
 import { newSeed, Rng } from '../game/rng';
 import { restructureContract } from '../game/contracts';
@@ -17,6 +17,7 @@ import { autoStarters, setFormation } from '../game/formations';
 import { DEF_FORMS, OFF_FORMS, TEAMS_DEF } from '../game/data';
 import { newSlotId, writeSlot } from './saves';
 import { runCombine } from '../game/combine';
+import { simTargetReached, type SimTarget } from '../game/checks';
 import { executeProposal } from '../game/trades';
 import { castCoachVote, castFanVote, recalculateWeightedVotes } from '../game/probowl';
 import { investigate, studyOpponent, toggleBoard } from '../game/scouting';
@@ -177,6 +178,10 @@ export type Action =
   | { type: 'LOAD_SAVE'; game: GameState; slotId: string }
   | { type: 'QUIT' }
   | { type: 'CONTINUE'; auto?: boolean }
+  | { type: 'SIM_UNTIL'; target: SimTarget }
+  | { type: 'UNDO' }
+  | { type: 'COMPARE'; playerId: string | null }
+  | { type: 'SEARCH'; mode: 'open' | 'compare' | null }
   | { type: 'DISMISS_RESULT' }
   | { type: 'SCREEN'; screen: Screen }
   | { type: 'SIGN'; playerId: string }
@@ -235,6 +240,12 @@ interface StoreState {
   live?: LivePlan | null;
   /** A partida recém-registrada já foi assistida (abre direto no placar final). */
   watched?: boolean;
+  /** Última ação de elenco que pode ser desfeita. */
+  undo?: { label: string; game: GameState } | null;
+  /** Segundo jogador no cartão (comparação lado a lado). */
+  compareId?: string | null;
+  /** Busca global aberta (para abrir um cartão ou escolher com quem comparar). */
+  search?: 'open' | 'compare' | null;
 }
 
 function runAdvance(st: StoreState, plan?: LivePlan): StoreState {
@@ -275,6 +286,25 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       }
       return runAdvance(st);
     }
+    case 'SIM_UNTIL': {
+      if (!st.game || st.live) return st;
+      let g = st.game; let semanas = 0;
+      const ano = g.settings.temporada;
+      while (semanas < 30 && !simTargetReached(g, a.target) && g.settings.temporada === ano) {
+        g = advance(g).state; semanas++;
+      }
+      const row = standings(g).find(x => x.teamId === g.userTeam);
+      const t = g.teams.find(x => x.id === g.userTeam)!;
+      return { ...st, game: g, screen: 'home', watched: true,
+        toast: `⏩ ${semanas} rodada(s) simulada(s). ${t.sigla}: ${row ? `${row.v}-${row.d}${row.e ? `-${row.e}` : ''}` : ''}.` };
+    }
+    case 'UNDO':
+      if (!st.undo) return st;
+      return { ...st, game: st.undo.game, undo: null, toast: `↩ Desfeito: ${st.undo.label}.` };
+    case 'COMPARE':
+      return { ...st, compareId: a.playerId, search: null };
+    case 'SEARCH':
+      return { ...st, search: a.mode };
     case 'LIVE_CALL':
       if (!st.live) return st;
       return { ...st, live: { ...st.live, decisions: [...st.live.decisions, a.call] } };
@@ -541,9 +571,9 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       if ((st.saveOk ?? true) === a.ok) return st;
       return { ...st, saveOk: a.ok, toast: a.ok ? 'Save automático voltou a funcionar.' : 'O navegador recusou o save automático (sem espaço). Seu progresso desde então não está salvo.' };
     case 'OPEN_CARD':
-      return { ...st, cardId: a.playerId };
+      return { ...st, cardId: a.playerId, compareId: null, search: null };
     case 'CLOSE_CARD':
-      return { ...st, cardId: null };
+      return { ...st, cardId: null, compareId: null };
     case 'TOAST_CLEAR':
       return { ...st, toast: null };
     default:
@@ -551,9 +581,24 @@ function reducerCore(st: StoreState, a: Action): StoreState {
   }
 }
 
+const UNDOABLE: Partial<Record<Action['type'], string>> = {
+  SIGN: 'contratação', SIGN_OFFER: 'contratação', RELEASE: 'corte', TRADE_PROPOSE: 'troca',
+  RESTRUCTURE: 'reestruturação', TAG: 'franchise tag', RENEW: 'renovação',
+};
+/** Ações que não mexem no jogo e por isso não apagam o "desfazer". */
+const KEEPS_UNDO = new Set<Action['type']>(['SEARCH', 'SCREEN', 'TOAST_CLEAR', 'OPEN_CARD', 'CLOSE_CARD', 'COMPARE', 'SAVE_STATUS', 'UNDO', 'LIVE_MODE']);
+
 function reducer(st: StoreState, a: Action): StoreState {
   try {
-    return reducerCore(st, a);
+    const next = reducerCore(st, a);
+    const label = UNDOABLE[a.type];
+    if (label && next.game !== st.game && st.game) {
+      const id = 'playerId' in a ? a.playerId : null;
+      const nome = id ? (st.game.players.find(p => p.id === id) ?? st.game.faPool.find(p => p.id === id))?.nome : null;
+      return { ...next, undo: { label: nome ? `${label} de ${nome}` : label, game: st.game } };
+    }
+    if (!KEEPS_UNDO.has(a.type) && next.game !== st.game && st.undo) return { ...next, undo: null };
+    return next;
   } catch (e) {
     console.error('TAG — erro na ação', a.type, e);
     return { ...st, toast: 'Algo deu errado na simulação (save preservado).' };
