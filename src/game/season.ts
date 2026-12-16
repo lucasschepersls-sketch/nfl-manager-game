@@ -5,7 +5,7 @@
 
 import { replacementPlayer } from './replacement';
 import type {
-  Conf, ContractOffer, ContractStructure, Focus, FranchiseHistory, GameResult, GameState, Match, Player, Pos, PowerRankingEntry, Rivalry, Screen, SeasonRecord, Staff, Team, TeamBox, TeamSeasonStats,
+  Conf, ContractOffer, ContractStructure, Focus, FranchiseHistory, GameResult, GameState, LiveEvent, Match, Player, Pos, PowerRankingEntry, Rivalry, Screen, SeasonRecord, Staff, Team, TeamBox, TeamSeasonStats,
 } from './types';
 import { zeroStats, zeroTeamStats } from './types';
 import { Rng, clamp, newSeed } from './rng';
@@ -13,7 +13,7 @@ import { computeOvr, genName, POS_ORDER, POS_STATS, PS_MAX, rookieSalary, salary
 import { bestFormations } from './formations';
 export { autoStarters, bestFormations, setFormation } from './formations';
 import type { Side } from './engine';
-import { NFLMatchEngine } from './engine';
+import { NFLMatchEngine, NeedDecision, type DecisionPoint, type PlayCall } from './engine';
 import { applyDraftSurprise, resetScouting, scoutBudgetMaxFor } from './scouting';
 import { emptyProBowl, runWeeklyProBowlVoting, selectProBowlRoster, type WeekBox } from './probowl';
 import {
@@ -837,7 +837,10 @@ function gameRevenue(s: GameState, m: Match, attendance: number): { total: numbe
   return { total: Math.round((tickets + tv) * 100) / 100, tickets, tv };
 }
 
-export function advance(s0: GameState): { state: GameState; out: AdvanceOutcome; trainingResults?: { playerId: string; nome: string; improvements: Record<string, number> }[] } {
+/** Partida do usuário jogada lance a lance: semente e escolhas feitas na tela de partida. */
+export interface LivePlan { matchId: string; seed: number; decisions: PlayCall[]; /** o resto da partida fica com o coordenador */ auto?: boolean }
+
+export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out: AdvanceOutcome; trainingResults?: { playerId: string; nome: string; improvements: Record<string, number> }[] } {
   const s = structuredClone(s0);
   const out: AdvanceOutcome = {};
   const { fase, semana } = s.settings;
@@ -873,12 +876,14 @@ export function advance(s0: GameState): { state: GameState; out: AdvanceOutcome;
     const opponentPopular = teamStrength(s, m.fora) >= 84;
     const attendanceBoost = ((homeRow?.v ?? 0) >= 10 ? 0.10 : 0)
       + (rivalry ? 0.15 : 0) + (opponentPopular ? 0.05 : 0);
-    const engine = new NFLMatchEngine(sideOf(s, m.casa), sideOf(s, m.fora), rng, {
+    const lance = user && plan && plan.matchId === m.id;
+    const engine = new NFLMatchEngine(sideOf(s, m.casa), sideOf(s, m.fora), lance ? new Rng(plan.seed) : rng, {
       neutro: fase === 'PO' && semana === 4,
       rivalry,
       attendanceBoost,
       opponentScouted,
       postseason: fase === 'PO',
+      ...(lance ? { control: { teamId: s.userTeam, decisions: plan.decisions, fillAuto: true } } : {}),
     });
     const faseLabel = fase === 'PRE' ? `Pré-temporada, semana ${semana}` : fase === 'REG' ? `Semana ${semana}` : `Playoffs — ${s.bracket?.[semana - 1]?.nome ?? ''}`;
     const r = engine.simulate(m.id, faseLabel);
@@ -2360,4 +2365,52 @@ export function upgrade(s: GameState, kind: 'estadio' | 'centroTreino'): { ok: b
   t[kind] = nivel + 1;
   pushNews(s, 'ESTRUTURA', `${kind === 'estadio' ? 'Estádio' : 'Centro de treinamento'} melhorado para o nível ${nivel + 1} (${fmtM(cost)}).`);
   return { ok: true, msg: `${kind === 'estadio' ? 'Estádio' : 'CT'} agora é nível ${nivel + 1}!` };
+}
+
+/** Jogo do usuário nesta semana, se houver (nos playoffs, já com o chaveamento montado). */
+export function userMatchThisWeek(s: GameState): Match | null {
+  const { fase, semana } = s.settings;
+  if (fase === 'OFF') return null;
+  const pend = (x: GameState) => x.matches.find(m => m.fase === fase && m.rodada === semana && !m.jogada && (m.casa === x.userTeam || m.fora === x.userTeam)) ?? null;
+  if (fase !== 'PO') return pend(s);
+  const c = structuredClone(s);
+  syncPlayoffMatches(c);
+  return pend(c);
+}
+
+export type LivePreview =
+  | { status: 'need'; point: DecisionPoint; events: LiveEvent[]; placar: { casa: number; fora: number } }
+  | { status: 'done'; result: GameResult };
+
+/**
+ * Simula a partida do usuário até a próxima escolha pendente, numa cópia do jogo.
+ * Mesma semente e mesmas escolhas reproduzem exatamente a partida que advance() vai registrar.
+ */
+export function previewUserMatch(s0: GameState, plan: LivePlan): LivePreview {
+  const s = structuredClone(s0);
+  const { fase, semana } = s.settings;
+  if (fase === 'PO') syncPlayoffMatches(s);
+  const m = s.matches.find(x => x.id === plan.matchId);
+  if (!m) throw new Error('partida não encontrada');
+  for (const p of s.players) if (p.lesao > 0) {
+    p.lesao--;
+    if (p.lesao === 0) { p.lesaoTipo = null; p.lesaoTotal = 0; }
+  }
+  const rivalry = s.rivalries.find(r =>
+    (r.team1Id === m.casa && r.team2Id === m.fora) || (r.team1Id === m.fora && r.team2Id === m.casa));
+  const opponentScouted = s.opponentScouting.some(r => r.teamId === (m.casa === s.userTeam ? m.fora : m.casa) && r.season === s.settings.temporada);
+  const homeRow = standings(s).find(row => row.teamId === m.casa);
+  const opponentPopular = teamStrength(s, m.fora) >= 84;
+  const attendanceBoost = ((homeRow?.v ?? 0) >= 10 ? 0.10 : 0) + (rivalry ? 0.15 : 0) + (opponentPopular ? 0.05 : 0);
+  const engine = new NFLMatchEngine(sideOf(s, m.casa), sideOf(s, m.fora), new Rng(plan.seed), {
+    neutro: fase === 'PO' && semana === 4, rivalry, attendanceBoost, opponentScouted, postseason: fase === 'PO',
+    control: { teamId: s.userTeam, decisions: plan.decisions, fillAuto: plan.auto },
+  });
+  const faseLabel = fase === 'PRE' ? `Pré-temporada, semana ${semana}` : fase === 'REG' ? `Semana ${semana}` : `Playoffs — ${s.bracket?.[semana - 1]?.nome ?? ''}`;
+  try {
+    return { status: 'done', result: engine.simulate(m.id, faseLabel) };
+  } catch (e) {
+    if (e instanceof NeedDecision) return { status: 'need', point: e.point, events: e.partial, placar: e.placar };
+    throw e;
+  }
 }

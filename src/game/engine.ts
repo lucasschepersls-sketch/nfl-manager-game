@@ -101,7 +101,26 @@ function buildUnit(side: Side): Unit {
   };
 }
 
+/* ---------- lance a lance: o técnico decide nos momentos decisivos ---------- */
+export type PlayCall = 'auto' | 'run' | 'short' | 'deep' | 'go_run' | 'go_pass' | 'fg' | 'punt';
+export interface DecisionPoint {
+  k: number;
+  tipo: '4th' | 'two_min';
+  down: number; toGo: number; ball: number; clock: number;
+  meu: number; deles: number;
+  fgDist: number;
+  options: PlayCall[];
+}
+/** Lançada quando a partida chega a um momento em que o usuário ainda não escolheu a jogada. */
+export class NeedDecision extends Error {
+  constructor(public point: DecisionPoint, public partial: LiveEvent[], public placar: { casa: number; fora: number }) {
+    super('decisão pendente');
+  }
+}
+
 export class NFLMatchEngine {
+  private decIdx = 0;
+  private forced: PlayCall | null = null;
   private lines: PlayLine[] = [];
   private events: LiveEvent[] = [];
   private deltas: Record<string, Partial<PlayerStats>> = {};
@@ -131,7 +150,9 @@ export class NFLMatchEngine {
     private casa: Side,
     private fora: Side,
     private rng: Rng,
-    private opts?: { neutro?: boolean; clima?: ClimaDef; rivalry?: Rivalry; attendanceBoost?: number; opponentScouted?: boolean; postseason?: boolean },
+    private opts?: { neutro?: boolean; clima?: ClimaDef; rivalry?: Rivalry; attendanceBoost?: number; opponentScouted?: boolean; postseason?: boolean;
+      /** Time controlado lance a lance e as escolhas já feitas, na ordem. */
+      control?: { teamId: string; decisions: PlayCall[]; /** sem escolha registrada, decide o coordenador */ fillAuto?: boolean } },
   ) {
     if (opts?.clima) this.clima = opts.clima;
   }
@@ -311,6 +332,26 @@ export class NFLMatchEngine {
       box: this.buildBox(qC, qF, tot), rich: this.buildRichBox(tot), lesoes: this.lesoes,
       statDeltas: this.deltas, participantes: [...this.partes],
     };
+  }
+
+  /** Devolve a escolha do usuário para este momento, ou para a partida pedindo uma. Sem controle, null. */
+  private ask(off: Unit, tipo: DecisionPoint['tipo'], down: number, toGo: number, ball: number): PlayCall | null {
+    const c = this.opts?.control;
+    if (!c || off.team.id !== c.teamId) return null;
+    const meu = off === this.uc ? this.scoreC : this.scoreF;
+    const deles = off === this.uc ? this.scoreF : this.scoreC;
+    const fgDist = 100 - ball + 17;
+    const options: PlayCall[] = tipo === '4th'
+      ? ['go_run', 'go_pass', ...(off.k && off.k.lesao === 0 && fgDist <= 62 ? ['fg' as const] : []), ...(off.p && off.p.lesao === 0 && ball < 65 ? ['punt' as const] : []), 'auto']
+      : ['run', 'short', 'deep', 'auto'];
+    const call = c.decisions[this.decIdx];
+    if (call === undefined) {
+      if (c.fillAuto) { this.decIdx++; return 'auto'; }
+      throw new NeedDecision({ k: this.decIdx, tipo, down, toGo, ball, clock: this.clock, meu, deles, fgDist, options },
+        [...this.events], { casa: this.scoreC, fora: this.scoreF });
+    }
+    this.decIdx++;
+    return options.includes(call) ? call : 'auto';
   }
 
   private applyMods(u: Unit, side: Side, isCasa: boolean) {
@@ -494,7 +535,11 @@ export class NFLMatchEngine {
         const fgDist = 100 - ball + 17;
         const goLimit = aggr >= 70 ? 4 : aggr >= 45 ? 2 : 1;
         const situationGo = toGo <= 2 && ball >= 50;
-        if (situationGo || (toGo <= goLimit && (aggr >= 45 || toGo <= 1))) {
+        const call = this.ask(off, '4th', down, toGo, ball);
+        const userGo = call === 'go_run' || call === 'go_pass';
+        const autoGo = (call === null || call === 'auto') && (situationGo || (toGo <= goLimit && (aggr >= 45 || toGo <= 1)));
+        if (userGo || autoGo) {
+          if (userGo) this.forced = call === 'go_run' ? 'run' : 'short';
           this.fourth[side].att++;
           driveFourthAtt++;
           this.log(`4ª descida e ${toGo}: ${t.sigla} vai para a conversão!`, 'info');
@@ -503,6 +548,7 @@ export class NFLMatchEngine {
           const attemptBall = ball; const attemptToGo = toGo;
           if (!segTextos.length) { segStartDown = down; segStartToGo = toGo; segStartBall = ball; }
           const r = this.scrimmage(off, def, ball, down, toGo);
+          this.forced = null;
           r.secs = Math.round(r.secs * 1.1);
           ball = clamp(r.ball, 1, 100); out.secs += r.secs; this.clock += r.secs; out.passY += r.passY; out.rushY += r.rushY;
           if (r.safety) {
@@ -538,7 +584,7 @@ export class NFLMatchEngine {
           }
           plays++; continue;
         }
-        if (fgDist <= 55 && off.k && off.k.lesao === 0) {
+        if ((call === 'fg' || (call !== 'punt' && fgDist <= 55)) && off.k && off.k.lesao === 0) {
           drivePlays++;
           const beforeFg = this.lines.length;
           fieldGoalAttempted = true;
@@ -577,7 +623,13 @@ export class NFLMatchEngine {
       const snapDown = down; const snapToGo = toGo; const snapBall = ball;
       if (!segTextos.length) { segStartDown = snapDown; segStartToGo = snapToGo; segStartBall = snapBall; }
       if (wasThird) { this.third[side].att++; driveThirdAtt++; }
+      const diff = (side === 'casa' ? this.scoreC - this.scoreF : this.scoreF - this.scoreC);
+      if (this.clock >= 3480 && this.clock < 3600 && Math.abs(diff) <= 8) {
+        const call = this.ask(off, 'two_min', down, toGo, ball);
+        if (call && call !== 'auto') this.forced = call;
+      }
       const r = this.scrimmage(off, def, ball, down, toGo);
+      this.forced = null;
       r.secs = Math.round(r.secs * 1.1);
       ball = clamp(r.ball, 1, 100);
       out.secs += r.secs; this.clock += r.secs; out.passY += r.passY; out.rushY += r.rushY;
@@ -698,7 +750,8 @@ export class NFLMatchEngine {
     const myScore = off === this.uc ? this.scoreC : this.scoreF;
     const opScore = off === this.uc ? this.scoreF : this.scoreC;
     if (myScore > opScore && toGo <= 6) runProb += 0.1;
-    const chooseRun = this.rng.chance(clamp(runProb, 0.08, 0.92));
+    const sorteioRun = this.rng.chance(clamp(runProb, 0.08, 0.92));
+    const chooseRun = this.forced === 'run' ? true : this.forced === 'short' || this.forced === 'deep' ? false : sorteioRun;
     const dn = `${ORD[down - 1]} descida, ${toGo > 0 ? `${toGo} jardas` : 'goal'}`;
     const spot = ball >= 50 ? `linha de ${100 - ball} do ${def.team.sigla}` : `linha de ${ball} do ${t.sigla}`;
 
@@ -810,10 +863,13 @@ export class NFLMatchEngine {
     const script = this.gameScript(off);
     const clutch = this.clutchMultiplier(qb);
     const comebackBoost = script === 'aggressive' ? 0.06 : 0;
-    const complP = clamp(0.60 + qn * 0.08 - pressure * 0.04 + this.clima.pass * 0.004 - nerv * 0.06 + (clutch - 1) * 0.15 + comebackBoost, 0.34, 0.74);
+    // passe curto: mais certo e ganho menor; bomba: arrisca mais por jardas grandes
+    const callAdj = this.forced === 'short' ? 0.09 : this.forced === 'deep' ? -0.17 : 0;
+    const complP = clamp(0.60 + qn * 0.08 - pressure * 0.04 + this.clima.pass * 0.004 - nerv * 0.06 + (clutch - 1) * 0.15 + comebackBoost + callAdj, 0.3, 0.8);
     const sackP = clamp(0.06 + pressure * 0.025 - qn * 0.008 - qb.attrs.velocidade * 0.0003, 0.02, 0.15);
     const intP = clamp(0.015 + pressure * 0.0045 - qn * 0.005 + nerv * 0.007
-      + (script === 'aggressive' ? 0.004 : script === 'conservative' ? -0.006 : 0), 0.006, 0.12);
+      + (script === 'aggressive' ? 0.004 : script === 'conservative' ? -0.006 : 0)
+      + (this.forced === 'deep' ? 0.02 : this.forced === 'short' ? -0.005 : 0), 0.006, 0.14);
     const rusher = this.rng.pick([...def.dl, ...def.lb]);
 
     if (this.rng.chance(sackP)) {
@@ -877,6 +933,8 @@ export class NFLMatchEngine {
     if (script === 'aggressive') {
       weights[5] += 8; weights[6] += 5; weights[7] += 3;
     }
+    if (this.forced === 'short') { weights[0] += 14; weights[1] += 14; weights[5] = 1; weights[6] = 0.5; weights[7] = 0.5; }
+    if (this.forced === 'deep') { weights[0] = 0.5; weights[1] = 1; weights[2] = 3; weights[4] += 10; weights[5] += 16; weights[6] += 12; weights[7] += 9; }
     const gains = [4, 6, 8, 12, 16, 22, 30, 42];
     let yds = this.rng.weighted(gains, weights.map(w => Math.max(0.5, w)));
     const yac = clamp(Math.round((alvo.attrs.velocidade - 72) * 0.06 + this.rng.int(0, 2)), 0, 5);

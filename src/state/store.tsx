@@ -2,11 +2,12 @@ import { createContext, useContext, useEffect, useMemo, useReducer, type ReactNo
 import type { ContractOffer, Focus, GameState, JobInterviewResponse, MessageCategory, PressResponse, PStatus, Screen, TradeAsset } from '../game/types';
 import { zeroStats } from '../game/types';
 import { newGame, buildWorldFor, buildRivalries } from '../game/generate';
+import type { PlayCall } from '../game/engine';
 import {
   advance, advanceOffPhase, applyTag, autoDraftAll, autoDraftUntilUser, autoFixRoster,
   enforceAllCompliance, generateNFLSchedule, hireScoutStaff, negotiateContract, newSeason, recordFranchiseHistories,
   releasePlayer, renewPlayer, renewStaff, setStatus, setTactics, signFA, signFAWithOffer,
-  upgrade, userDraftPick, validateRoster, type RankMap,
+  upgrade, userDraftPick, userMatchThisWeek, validateRoster, type LivePlan, type RankMap,
 } from '../game/season';
 import { newSeed, Rng } from '../game/rng';
 import { restructureContract } from '../game/contracts';
@@ -158,10 +159,14 @@ export function normalizeSave(s: GameState | null): GameState | null {
 export type Action =
   | { type: 'NEW_GAME'; teamId: string }
   | { type: 'OPEN_CARD'; playerId: string }
+  | { type: 'LIVE_CALL'; call: PlayCall }
+  | { type: 'LIVE_AUTO' }
+  | { type: 'LIVE_COMMIT' }
+  | { type: 'LIVE_MODE'; on: boolean }
   | { type: 'CLOSE_CARD' }
   | { type: 'LOAD_SAVE'; game: GameState; slotId: string }
   | { type: 'QUIT' }
-  | { type: 'CONTINUE' }
+  | { type: 'CONTINUE'; auto?: boolean }
   | { type: 'DISMISS_RESULT' }
   | { type: 'SCREEN'; screen: Screen }
   | { type: 'SIGN'; playerId: string }
@@ -214,6 +219,27 @@ interface StoreState {
   saveOk?: boolean;
   /** Jogador com o cartão aberto. */
   cardId?: string | null;
+  /** Preferência: jogar as partidas lance a lance. */
+  liveMode?: boolean;
+  /** Partida em andamento lance a lance (antes de a semana ser registrada). */
+  live?: LivePlan | null;
+  /** A partida recém-registrada já foi assistida (abre direto no placar final). */
+  watched?: boolean;
+}
+
+function runAdvance(st: StoreState, plan?: LivePlan): StoreState {
+  const { state, trainingResults } = advance(st.game!, plan);
+  const screen: Screen = state.lastResult ? 'partida' : st.screen;
+  // feedback visual dos jogadores que evoluíram
+  let toastMsg: string | null = null;
+  if (trainingResults && trainingResults.length > 0) {
+    const destaques = trainingResults.slice(0, 3).map(t => {
+      const attrsMelhoradas = Object.entries(t.improvements).map(([attr, val]) => `${attr}+${val}`).join(', ');
+      return `${t.nome} (${attrsMelhoradas})`;
+    });
+    toastMsg = `📈 Treino: ${destaques.join(', ')}${trainingResults.length > 3 ? ` e +${trainingResults.length - 3}` : ''}`;
+  }
+  return { ...st, game: state, screen, toast: toastMsg, watched: false };
 }
 
 function reducerCore(st: StoreState, a: Action): StoreState {
@@ -221,33 +247,37 @@ function reducerCore(st: StoreState, a: Action): StoreState {
     case 'NEW_GAME': {
       const game = newGame(a.teamId, newSeed());
       enforceAllCompliance(game);
-      return { game, screen: 'home', slotId: newSlotId(), toast: null };
+      return { game, screen: 'home', slotId: newSlotId(), toast: null, liveMode: st.liveMode };
     }
     case 'LOAD_SAVE': {
       const game = normalizeSave(a.game);
       if (!game) return { ...st, toast: 'Este save não pôde ser aberto.' };
-      return { game, screen: 'home', slotId: a.slotId, toast: null };
+      return { game, screen: 'home', slotId: a.slotId, toast: null, liveMode: st.liveMode };
     }
     case 'QUIT':
-      return { game: null, screen: 'home', slotId: null, toast: null };
+      return { game: null, screen: 'home', slotId: null, toast: null, liveMode: st.liveMode, live: null };
     case 'CONTINUE': {
       if (!st.game) return st;
-      const { state, trainingResults } = advance(st.game);
-      const screen: Screen = state.lastResult ? 'partida' : st.screen;
-      
-      // Prepara feedback visual dos jogadores que evoluíram
-      let toastMsg: string | null = null;
-      if (trainingResults && trainingResults.length > 0) {
-        const destaques = trainingResults.slice(0, 3).map(t => {
-          const attrsMelhoradas = Object.entries(t.improvements)
-            .map(([attr, val]) => `${attr}+${val}`)
-            .join(', ');
-          return `${t.nome} (${attrsMelhoradas})`;
-        });
-        toastMsg = `📈 Treino: ${destaques.join(', ')}${trainingResults.length > 3 ? ` e +${trainingResults.length - 3}` : ''}`;
+      if (st.live) return { ...st, screen: 'partida' };
+      if (st.liveMode && !a.auto) {
+        const m = userMatchThisWeek(st.game);
+        if (m) return { ...st, screen: 'partida', live: { matchId: m.id, seed: newSeed(), decisions: [] } };
       }
-      
-      return { ...st, game: state, screen, toast: toastMsg };
+      return runAdvance(st);
+    }
+    case 'LIVE_CALL':
+      if (!st.live) return st;
+      return { ...st, live: { ...st.live, decisions: [...st.live.decisions, a.call] } };
+    case 'LIVE_AUTO':
+      if (!st.live) return st;
+      return { ...st, live: { ...st.live, auto: true } };
+    case 'LIVE_COMMIT': {
+      if (!st.game || !st.live) return st;
+      return { ...runAdvance(st, st.live), live: null, watched: true };
+    }
+    case 'LIVE_MODE': {
+      try { localStorage.setItem('tagm-live', a.on ? '1' : '0'); } catch { /* preferência só nesta aba */ }
+      return { ...st, liveMode: a.on, toast: a.on ? 'Lance a lance ligado: você escolhe a jogada nas 4ªs descidas e nos 2 minutos finais.' : 'Lance a lance desligado: o coordenador chama todas as jogadas.' };
     }
     case 'DISMISS_RESULT':
       return { ...st, screen: st.game?.settings.fase === 'OFF' ? 'offseason' : 'home' };
@@ -519,6 +549,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     game: null,
     screen: 'home',
     slotId: null,
+    liveMode: (() => { try { return localStorage.getItem('tagm-live') === '1'; } catch { return false; } })(),
     toast: null,
   }));
 

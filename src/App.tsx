@@ -150,7 +150,18 @@ function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
           <span className="hidden font-mono text-[12px] text-dim md:block">
             Caixa <b className="text-goldhi">${t.dinheiro}M</b> · Moral <b className="text-ink">{t.moral}</b>
           </span>
-          {fase !== 'OFF' && st.screen !== 'partida' && (
+          {fase !== 'OFF' && (
+            <label className="live-toggle hidden cursor-pointer items-center gap-1.5 text-[12.5px] text-dim sm:flex" title="Você escolhe a jogada nas 4ªs descidas e nos 2 minutos finais">
+              <input type="checkbox" checked={!!st.liveMode} onChange={e => dispatch({ type: 'LIVE_MODE', on: e.target.checked })} />
+              Lance a lance
+            </label>
+          )}
+          {fase !== 'OFF' && st.live && st.screen !== 'partida' && (
+            <button className="btn btn-gold btn-pulse" onClick={() => dispatch({ type: 'SCREEN', screen: 'partida' })}>
+              <span className="text-white">{Icons.play}</span> Voltar à partida »
+            </button>
+          )}
+          {fase !== 'OFF' && !st.live && st.screen !== 'partida' && (
             <button className="btn btn-gold btn-pulse" onClick={() => dispatch({ type: 'CONTINUE' })}>
               <span className="text-white">{Icons.play}</span>
               {fase === 'PRE' ? `Jogar Semana ${semana}` : fase === 'REG' ? `Jogar Semana ${semana}` : 'Simular Rodada'} »

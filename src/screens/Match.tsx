@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useGame } from '../state/store';
-import { teamById, crowdPressure } from '../game/season';
+import { teamById, crowdPressure, previewUserMatch, userMatchThisWeek } from '../game/season';
+import type { DecisionPoint, PlayCall } from '../game/engine';
 import { Panel, TeamCrest, PosBadge } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import type { GameState, LineTipo, LiveEvent, PlayerLine, Team } from '../game/types';
@@ -161,18 +162,24 @@ type Side2 = { casa: number; fora: number };
 export default function MatchScreen() {
   const { st, dispatch } = useGame();
   const g = st.game!;
-  const r = g.lastResult;
-  const live: LiveEvent[] = r?.live?.length ? r.live : [];
+  const plan = st.live ?? null;
+  // lance a lance: a partida é simulada até a próxima escolha pendente
+  const preview = useMemo(() => plan ? previewUserMatch(g, plan) : null, [g, plan]);
+  const liveMatch = useMemo(() => plan ? (g.matches.find(m => m.id === plan.matchId) ?? userMatchThisWeek(g)) : null, [g, plan]);
+  const r = plan ? (preview?.status === 'done' ? preview.result : null) : g.lastResult;
+  const live: LiveEvent[] = preview ? (preview.status === 'need' ? preview.events : preview.result.live) : r?.live?.length ? r.live : [];
+  const pending = preview?.status === 'need' ? preview.point : null;
 
-  const [idx, setIdx] = useState(0);
+  const [idx, setIdx] = useState(() => (!plan && st.watched ? live.length : 0));
   const [speedIdx, setSpeedIdx] = useState(2);
   const [tab, setTab] = useState<'narracao' | 'stats' | 'box'>('narracao');
   const feedRef = useRef<HTMLDivElement>(null);
-  const done = idx >= live.length;
+  const atEnd = idx >= live.length;
+  const done = atEnd && !pending;
   const speed = SPEEDS[speedIdx];
 
   useEffect(() => {
-    if (!live.length || done) return;
+    if (!live.length || atEnd) return;
     const t = setInterval(() => setIdx(i => Math.min(live.length, i + speed.step)), speed.ms);
     return () => clearInterval(t);
   }, [done, live.length, speed]);
@@ -235,7 +242,7 @@ export default function MatchScreen() {
     return items;
   }, [live, idx]);
 
-  if (!r) {
+  if (!r && !liveMatch) {
     return (
       <Panel title="Sem partida">
         <p className="font-mono text-[13px] text-dim">Nenhuma partida recente para exibir.</p>
@@ -244,11 +251,11 @@ export default function MatchScreen() {
     );
   }
 
-  const casa = teamById(g, r.casaId);
-  const fora = teamById(g, r.foraId);
-  const userCasa = r.casaId === g.userTeam;
-  const finalUser = userCasa ? r.placarCasa : r.placarFora;
-  const finalOpp = userCasa ? r.placarFora : r.placarCasa;
+  const casa = teamById(g, r?.casaId ?? liveMatch!.casa);
+  const fora = teamById(g, r?.foraId ?? liveMatch!.fora);
+  const userCasa = casa.id === g.userTeam;
+  const finalUser = userCasa ? cur.pc : cur.pf;
+  const finalOpp = userCasa ? cur.pf : cur.pc;
   const resultado = done ? (finalUser > finalOpp ? 'VITÓRIA' : finalUser < finalOpp ? 'DERROTA' : 'EMPATE') : null;
   const resColor = finalUser > finalOpp ? 'var(--color-grass)' : finalUser < finalOpp ? 'var(--color-blood)' : 'var(--color-gold)';
 
@@ -275,7 +282,7 @@ export default function MatchScreen() {
               <span className="ml-2 font-mono text-[16px] text-ink">{done ? '' : fmtClock(cur.clock, cur.quarter)}</span>
             </div>
             <div className="font-mono text-[11px] text-faint">
-              {r.clima} {r.climaIcon} · público {r.publico.toLocaleString('pt-BR')} ·{' '}
+              {r ? <>{r.clima} {r.climaIcon} · público {r.publico.toLocaleString('pt-BR')} ·{' '}</> : <>Lance a lance ·{' '}</>}
               <span className={crowdPressure(casa) >= 80 ? 'text-blood' : ''}>pressão {crowdPressure(casa)}/100</span>
             </div>
           </div>
@@ -291,23 +298,26 @@ export default function MatchScreen() {
 
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-line px-5 py-2 font-mono text-[11.5px] text-dim">
           {resultado && <span className="font-disp text-[16px] font-bold " style={{ color: resColor }}>{resultado}</span>}
-          {done && [...Array(Math.max(r.box.quartos.casa.length, r.box.quartos.fora.length))].map((_, i) => (
+          {done && r && [...Array(Math.max(r.box.quartos.casa.length, r.box.quartos.fora.length))].map((_, i) => (
             <span key={i} className="tabular-nums">{i < 4 ? `${i + 1}ºQ` : `OT${i - 3}`}: <b className="text-ink">{r.box.quartos.casa[i] ?? 0}</b>–<b className="text-ink">{r.box.quartos.fora[i] ?? 0}</b></span>
           ))}
           <div className="ml-auto flex gap-2">
-            {!done && (
-              <div className="flex gap-1">
+            {!done && !(pending && atEnd) && (
+              <div className="flex flex-wrap gap-1">
                 {SPEEDS.map((sp, i) => (
                   <button key={sp.label} className={`btn btn-sm ${speedIdx === i ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setSpeedIdx(i)}>{sp.label}</button>
                 ))}
-                <button className="btn btn-sm btn-gold" onClick={() => setIdx(live.length)}>Placar final »</button>
+                <button className="btn btn-sm btn-gold" onClick={() => setIdx(live.length)}>{pending ? 'Pular até a decisão »' : 'Placar final »'}</button>
               </div>
             )}
-            {done && <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'DISMISS_RESULT' })}>Voltar ao escritório »</button>}
+            {done && plan && <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'LIVE_COMMIT' })}>Encerrar e ver o pós-jogo »</button>}
+            {done && !plan && <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'DISMISS_RESULT' })}>Voltar ao escritório »</button>}
           </div>
         </div>
       </div>
 
+      {pending && atEnd && <DecisionPanel point={pending} team={userCasa ? casa : fora}
+        onPick={call => dispatch({ type: 'LIVE_CALL', call })} onAuto={() => dispatch({ type: 'LIVE_AUTO' })} />}
       <Field st={cur} casa={casa} fora={fora} />
       <GameFlowChart casa={casa} fora={fora} events={gameFlow} />
 
@@ -325,13 +335,17 @@ export default function MatchScreen() {
             {feed.map((l, i) => <div key={i} className={`feed-line ${l.nerves ? NERVES_STYLE : LINE_STYLE[l.tipo]}`}>
               {l.context && <span className="mr-2 rounded border border-line2 px-1 py-0.5 text-[11.5px] text-faint">{l.context}</span>}{l.t}
             </div>)}
-            {!done && <div className="blink text-gold">▮ narrando…</div>}
+            {!done && !(pending && atEnd) && <div className="blink text-gold">▮ narrando…</div>}
+            {pending && atEnd && <div className="font-semibold text-gold">⏸ Sua decisão: escolha a jogada acima.</div>}
           </div>
         )}
-        {tab === 'stats' && (
+        {tab !== 'narracao' && !r && (
+          <p className="px-4 py-6 text-[13px] text-faint">As estatísticas completas aparecem ao fim da partida.</p>
+        )}
+        {tab === 'stats' && r && (
           <StatsView r={r} casa={casa} fora={fora} ls={liveStats} done={done} drives={live.slice(0, idx).filter(e => e.kind === 'drive_end' && e.driveData).map(e => ({ ...e.driveData!, teamId: e.posse ?? 'casa', clock: e.clock }))} />
         )}
-        {tab === 'box' && (
+        {tab === 'box' && r && (
           <BoxScoreView r={r} casa={casa} fora={fora} done={done} />
         )}
       </div>
@@ -639,5 +653,43 @@ function BoxScoreView({ r, casa, fora, done }: {
         )}
       </div>
     </div>
+  );
+}
+
+const CALL_LABEL: Record<PlayCall, { t: string; d: string }> = {
+  go_run: { t: 'Correr para converter', d: 'Mais segura em distância curta.' },
+  go_pass: { t: 'Passe para converter', d: 'Melhor quando faltam várias jardas.' },
+  fg: { t: 'Field goal', d: '' },
+  punt: { t: 'Punt', d: 'Devolve a bola longe da sua end zone.' },
+  run: { t: 'Corrida', d: 'Gasta relógio, ganho curto e seguro.' },
+  short: { t: 'Passe curto', d: 'Alto aproveitamento, poucas jardas.' },
+  deep: { t: 'Passe longo', d: 'Busca a jogada grande; mais risco de interceptação.' },
+  auto: { t: 'Deixar com o coordenador', d: 'Ele decide pelo plano de jogo.' },
+};
+
+function DecisionPanel({ point, team, onPick, onAuto }: { point: DecisionPoint; team: Team; onPick: (c: PlayCall) => void; onAuto: () => void }) {
+  const q = point.clock >= 3600 ? 'Prorrogação' : `${Math.floor(point.clock / 900) + 1}º quarto`;
+  const rest = point.clock >= 3600 ? null : 900 - (point.clock % 900);
+  const relogio = rest == null ? '' : `${Math.floor(rest / 60)}:${String(rest % 60).padStart(2, '0')}`;
+  const spot = point.ball >= 50 ? `na linha de ${100 - point.ball} do adversário` : `na sua linha de ${point.ball}`;
+  const placar = point.meu > point.deles ? `vencendo por ${point.meu - point.deles}` : point.meu < point.deles ? `perdendo por ${point.deles - point.meu}` : 'empatado';
+  const goal = point.ball + point.toGo >= 100;
+  return (
+    <section className="panel border-gold p-4" aria-live="polite" aria-label="Decisão de jogada">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-hand text-[26px] leading-none">{point.tipo === '4th' ? '4ª descida: sua chamada' : 'Dois minutos finais: sua chamada'}</h2>
+        <span className="text-[13px] text-dim">{q} {relogio} · {team.sigla} {point.meu}–{point.deles}, {placar}</span>
+      </div>
+      <p className="mt-1 text-[14px] text-ink">{point.down}ª descida e {goal ? 'goal' : point.toGo} {spot}.</p>
+      <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        {point.options.map(c => (
+          <button key={c} className={`btn flex-col items-start text-left ${c === 'auto' ? 'btn-ghost' : ''}`} onClick={() => onPick(c)}>
+            <b className="text-[14px]">{c === 'fg' ? `Field goal de ${point.fgDist} jardas` : CALL_LABEL[c].t}</b>
+            <span className="text-[11.5px] font-normal text-dim">{c === 'fg' ? (point.fgDist >= 50 ? 'Chute longo: chance bem menor.' : 'Três pontos prováveis.') : CALL_LABEL[c].d}</span>
+          </button>
+        ))}
+      </div>
+      <button className="btn btn-ghost btn-sm mt-3" onClick={onAuto}>Simular o resto da partida</button>
+    </section>
   );
 }
