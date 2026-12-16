@@ -5,6 +5,7 @@ import { ATTR_KEYS, ATTR_FULL, UNIT_OF, POS_LABEL } from '../game/data';
 import { Panel, PosBadge, Ovr, Bar, AttrCell } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import { deadCapIfCut } from '../game/contracts';
+import { canPlayThrough, riskOf } from '../game/locker';
 import type { AttrKey, Focus, Player, PlaybookStyle, Pos, Unit } from '../game/types';
 
 type SortKey = 'pos' | 'nome' | 'idade' | 'ovr' | 'salario' | 'contrato' | AttrKey;
@@ -412,10 +413,10 @@ export function TacticsScreen() {
 }
 
 export function MedicalScreen() {
-  const { st } = useGame();
+  const { st, dispatch } = useGame();
   const g = st.game!;
   const t = teamById(g, g.userTeam);
-  const dm = playersOf(g, t.id).filter(p => p.lesao > 0).sort((a, b) => b.lesao - a.lesao);
+  const dm = playersOf(g, t.id).filter(p => p.lesao > 0 || p.sacrificio).sort((a, b) => b.lesao - a.lesao);
   const header = dm.length ? `${dm.length} paciente(s)` : 'DM vazio';
 
   return (
@@ -429,15 +430,15 @@ export function MedicalScreen() {
         ) : (
           <table className="tbl">
             <thead>
-              <tr><th>POS</th><th>Jogador</th><th>Diagnóstico</th><th className="num">Retorno</th><th>Recuperação</th><th className="num">OVR</th><th className="num">Salário</th></tr>
+              <tr><th>POS</th><th>Jogador</th><th>Diagnóstico</th><th className="num">Retorno</th><th>Recuperação</th><th className="num">OVR</th><th className="num">Salário</th><th>Decisão</th></tr>
             </thead>
             <tbody>
               {dm.map(p => (
                 <tr key={p.id}>
                   <td><PosBadge pos={p.pos} /></td>
                   <td><PlayerLink p={p} />{p.status === 'TIT' && <span className="tag ml-2 border-grass/60 text-grass">TIT</span>}</td>
-                  <td className="text-blood">{p.lesaoTipo}</td>
-                  <td className="num font-bold text-goldhi">{p.lesao} sem.</td>
+                  <td className="text-blood">{p.sacrificio?.tipo ?? p.lesaoTipo}</td>
+                  <td className="num font-bold text-goldhi">{p.sacrificio ? 'joga' : `${p.lesao} sem.`}</td>
                   <td className="min-w-[150px]">
                     {(() => {
                       const total = Math.max(p.lesaoTotal ?? p.lesao, 1);
@@ -455,6 +456,15 @@ export function MedicalScreen() {
                   </td>
                   <td className="num"><Ovr v={p.ovr} /></td>
                   <td className="num text-goldhi">{fmtM(p.salario)}</td>
+                  <td>
+                    {p.sacrificio
+                      ? <div className="flex items-center gap-2"><span className="tag border-gold/60 text-gold">Joga no sacrifício</span>
+                          <button className="btn btn-ghost btn-sm" onClick={() => dispatch({ type: 'PLAY_HURT', playerId: p.id, undo: true })}>Desfazer</button></div>
+                      : canPlayThrough(p)
+                        ? <button className="btn btn-ghost btn-sm" title={`Joga esta semana com −6 no físico; ${Math.round(riskOf(p.lesao) * 100)}% de risco de agravar`}
+                            onClick={() => dispatch({ type: 'PLAY_HURT', playerId: p.id })}>Jogar no sacrifício ({Math.round(riskOf(p.lesao) * 100)}% risco)</button>
+                        : <span className="text-[12px] text-faint">Repouso</span>}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -463,6 +473,7 @@ export function MedicalScreen() {
       </Panel>
       <p className="font-mono text-[11.5px] text-faint">
         Lesões ocorrem jogada a jogada (corridas e sacks são os lances de risco, agravados pela fadiga). A contagem regressiva acontece a cada semana simulada.
+        Lesões de até 3 semanas permitem jogar no sacrifício: o jogador entra com o físico reduzido e pode voltar pior.
       </p>
     </div>
   );

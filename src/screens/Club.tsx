@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useGame } from '../state/store';
+import { LOCKER_INFO, weekKey, type LockerTalk } from '../game/locker';
 import {
   teamById, playersOf, capUsed, teamStrength, standings, validateRoster, fmtM,
   conferenceSeeds, playoffZone, fmtRecord,
@@ -214,6 +215,21 @@ export function ClubHomeScreen() {
                 <div><div className="font-mono text-[11.5px] text-faint">Tendências · relatório {opponentReport.reports}</div><div className="mt-1 font-mono text-[12px] text-ink">Passe {opponentReport.passRate}% · Corrida na 1ª {opponentReport.runOnFirstDown}%</div><div className="mt-1 text-[12px] text-dim">Marcar: {reportPlayers.map(player => player?.nome).join(', ')}</div></div>
               </div>
             )}
+          </Panel>
+        )}
+
+        {opp && fase !== 'OFF' && (
+          <Panel title="Conversa de vestiário" right={<span className="font-mono text-[11px] text-faint">uma por semana</span>}>
+            {t.vestiario === weekKey(g)
+              ? <p className="text-[13px] text-dim">Você já falou com o elenco nesta semana. Moral {t.moral} · química {t.quimica}.</p>
+              : <div className="grid gap-2">
+                  {(Object.keys(LOCKER_INFO) as LockerTalk[]).map(k => (
+                    <button key={k} className="btn btn-ghost flex-col items-start text-left" onClick={() => dispatch({ type: 'LOCKER', talk: k })}>
+                      <b className="text-[13.5px]">{LOCKER_INFO[k].label}</b>
+                      <span className="text-[11.5px] font-normal opacity-85">{LOCKER_INFO[k].desc}</span>
+                    </button>
+                  ))}
+                </div>}
           </Panel>
         )}
 

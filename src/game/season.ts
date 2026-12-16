@@ -4,6 +4,7 @@
  * ============================================================ */
 
 import { replacementPlayer } from './replacement';
+import { resolvePlayThrough } from './locker';
 import type {
   Conf, ContractOffer, ContractStructure, Focus, FranchiseHistory, GameResult, GameState, LiveEvent, Match, Player, Pos, PowerRankingEntry, Rivalry, Screen, SeasonRecord, Staff, Team, TeamBox, TeamSeasonStats,
 } from './types';
@@ -918,6 +919,12 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
   updateSeasonStorylines(s);
   s.weekResults = results.filter(m => !isUser(m));
   s.lastResult = userRes;
+  const sacrificios = resolvePlayThrough(s, rng);
+  if (sacrificios.length) notify(s, {
+    category: 'injury', sender: 'Departamento médico', senderIcon: '⚕',
+    subject: sacrificios.length === 1 ? 'Jogo no sacrifício' : `${sacrificios.length} jogadores no sacrifício`,
+    body: sacrificios.join(' '), priority: sacrificios.some(n => n.includes('agravou')) ? 'urgent' : 'normal',
+  });
 
   // 🏆 Pro Bowl: votação após cada semana da temporada regular
   if (fase === 'REG') runWeeklyProBowlVoting(s, semana, weekBoxes);

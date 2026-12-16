@@ -913,6 +913,9 @@ export function answerPressResponse(s: GameState, messageId: number, response: P
   const team = teamOf(s, s.userTeam);
   const teamMoralBefore = team.moral;
   const teamReputationBefore = team.reputacao;
+  const quimicaBefore = team.quimica;
+  // o vestiário ouve a coletiva: elogiar une o grupo, expor jogadores racha
+  team.quimica = clamp(team.quimica + (response === 'credit_team' ? 2 : response === 'accountability' ? 1 : -2), 0, 100);
   let playersAffected = 0;
   let playerMoraleChange = 0;
   if (response === 'accountability') {
@@ -936,7 +939,7 @@ export function answerPressResponse(s: GameState, messageId: number, response: P
   const teamMoralChange = team.moral - teamMoralBefore;
   const reputationChange = team.reputacao - teamReputationBefore;
   const signed = (value: number) => value > 0 ? `+${value}` : String(value);
-  const effects = [`Moral da equipe ${signed(teamMoralChange)}`];
+  const effects = [`Moral da equipe ${signed(teamMoralChange)}`, `Química ${signed(team.quimica - quimicaBefore)}`];
   if (reputationChange) effects.push(`reputação ${signed(reputationChange)}`);
   if (playersAffected) effects.push(`moral ${signed(playerMoraleChange / playersAffected)} em ${playersAffected} jogador(es) que atuaram`);
   const effectText = effects.join(' · ');

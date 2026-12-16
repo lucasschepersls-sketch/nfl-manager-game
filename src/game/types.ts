@@ -116,6 +116,8 @@ export interface Player {
   anosNoTime: number;  // temporadas na franquia atual (base da química)
   /** Uma linha por temporada encerrada: [ano, time, nota, jogos, stat1, stat2, stat3] (stats conforme a posição). */
   hist?: [number, string, number, number, number, number, number][];
+  /** Joga nesta semana apesar da lesão (qualidades reduzidas até o fim da rodada). */
+  sacrificio?: { semanas: number; tipo: string; penal: Partial<Record<AttrKey, number>>; risco: number };
 }
 
 export type PlaybookStyle = 'pass_heavy' | 'run_heavy' | 'balanced' | 'west_coast';
@@ -141,6 +143,8 @@ export interface Team {
   histCampanha: number[];
   tactics: Tactics;
   quimica: number;    // entrosamento do vestiário (0-100) — cresce com estabilidade
+  /** Semana em que o técnico já falou com o vestiário (temporada-fase-semana). */
+  vestiario?: string;
   teamChurn: number;  // rotatividade recente de elenco (trocas/cortes) — prejudica a química
   reputacao: number; // atratividade e credibilidade da franquia no mercado (0-100)
   ownerStyle?: OwnerStyle;

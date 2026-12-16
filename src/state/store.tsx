@@ -3,6 +3,7 @@ import type { ContractOffer, Focus, GameState, JobInterviewResponse, MessageCate
 import { zeroStats } from '../game/types';
 import { newGame, buildWorldFor, buildRivalries } from '../game/generate';
 import type { PlayCall } from '../game/engine';
+import { cancelPlayThrough, lockerTalk, playThroughPain, type LockerTalk } from '../game/locker';
 import {
   advance, advanceOffPhase, applyTag, autoDraftAll, autoDraftUntilUser, autoFixRoster,
   enforceAllCompliance, generateNFLSchedule, hireScoutStaff, negotiateContract, newSeason, recordFranchiseHistories,
@@ -161,6 +162,8 @@ export type Action =
   | { type: 'OPEN_CARD'; playerId: string }
   | { type: 'LIVE_CALL'; call: PlayCall }
   | { type: 'LIVE_AUTO' }
+  | { type: 'LOCKER'; talk: LockerTalk }
+  | { type: 'PLAY_HURT'; playerId: string; undo?: boolean }
   | { type: 'LIVE_COMMIT' }
   | { type: 'LIVE_MODE'; on: boolean }
   | { type: 'CLOSE_CARD' }
@@ -268,6 +271,14 @@ function reducerCore(st: StoreState, a: Action): StoreState {
     case 'LIVE_CALL':
       if (!st.live) return st;
       return { ...st, live: { ...st.live, decisions: [...st.live.decisions, a.call] } };
+    case 'LOCKER':
+    case 'PLAY_HURT': {
+      if (!st.game) return st;
+      if (st.live) return { ...st, toast: 'Termine a partida em andamento antes de mexer no elenco.' };
+      const g = structuredClone(st.game);
+      const r = a.type === 'LOCKER' ? lockerTalk(g, a.talk) : a.undo ? cancelPlayThrough(g, a.playerId) : playThroughPain(g, a.playerId);
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
     case 'LIVE_AUTO':
       if (!st.live) return st;
       return { ...st, live: { ...st.live, auto: true } };
