@@ -17,6 +17,7 @@ import { autoStarters, setFormation } from '../game/formations';
 import { DEF_FORMS, OFF_FORMS, TEAMS_DEF } from '../game/data';
 import { newSlotId, writeSlot } from './saves';
 import { runCombine } from '../game/combine';
+import { setCoordStyle } from '../game/coordinators';
 import { simTargetReached, type SimTarget } from '../game/checks';
 import { executeProposal } from '../game/trades';
 import { castCoachVote, castFanVote, recalculateWeightedVotes } from '../game/probowl';
@@ -182,6 +183,7 @@ export type Action =
   | { type: 'UNDO' }
   | { type: 'COMPARE'; playerId: string | null }
   | { type: 'SEARCH'; mode: 'open' | 'compare' | null }
+  | { type: 'COORD_STYLE'; role: 'Coordenador Ofensivo' | 'Coordenador Defensivo'; estilo: import('../game/coordinators').CoordStyle }
   | { type: 'DISMISS_RESULT' }
   | { type: 'SCREEN'; screen: Screen }
   | { type: 'SIGN'; playerId: string }
@@ -303,6 +305,12 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       return { ...st, game: st.undo.game, undo: null, toast: `↩ Desfeito: ${st.undo.label}.` };
     case 'COMPARE':
       return { ...st, compareId: a.playerId, search: null };
+    case 'COORD_STYLE': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game);
+      const r = setCoordStyle(g, a.role, a.estilo);
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
     case 'SEARCH':
       return { ...st, search: a.mode };
     case 'LIVE_CALL':

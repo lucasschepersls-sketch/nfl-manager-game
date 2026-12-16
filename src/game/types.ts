@@ -170,6 +170,8 @@ export interface Staff {
   contrato: number;
   moral: number;
   isHuman?: boolean;
+  /** Estilo de chamada (só coordenadores). */
+  estilo?: import('./coordinators').CoordStyle;
 }
 
 /* ---------- partida ---------- */

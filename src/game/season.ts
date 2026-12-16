@@ -7,6 +7,7 @@ import { replacementPlayer } from './replacement';
 import { resolvePlayThrough } from './locker';
 import { runCombine, mockDraft, type MockPick } from './combine';
 import { updateGameRecords, updateSeasonRecords } from './records';
+import { climaDaPartida, mesDaRodada } from './weather';
 import type {
   Conf, ContractOffer, ContractStructure, Focus, FranchiseHistory, GameResult, GameState, LiveEvent, Match, Player, Pos, PowerRankingEntry, Rivalry, Screen, SeasonRecord, Staff, Team, TeamBox, TeamSeasonStats,
 } from './types';
@@ -886,6 +887,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
       attendanceBoost,
       opponentScouted,
       postseason: fase === 'PO',
+      clima: climaDaPartida(teamById(s, m.casa).sigla, mesDaRodada(fase, semana), m.id, fase === 'PO' && semana === 4),
       ...(lance ? { control: { teamId: s.userTeam, decisions: plan.decisions, fillAuto: true } } : {}),
     });
     const faseLabel = fase === 'PRE' ? `Pré-temporada, semana ${semana}` : fase === 'REG' ? `Semana ${semana}` : `Playoffs — ${s.bracket?.[semana - 1]?.nome ?? ''}`;
@@ -984,7 +986,9 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
             ((m.casa === j.casa && m.fora === j.fora) || (m.casa === j.fora && m.fora === j.casa))
           );
           if (match && !match.jogada) {
-            const engine = new NFLMatchEngine(sideOf(s, match.casa), sideOf(s, match.fora), rng, { postseason: true });
+            const engine = new NFLMatchEngine(sideOf(s, match.casa), sideOf(s, match.fora), rng, {
+              postseason: true, clima: climaDaPartida(teamById(s, match.casa).sigla, mesDaRodada('PO', semana), match.id, semana === 4),
+            });
             const r = engine.simulate(match.id, `Playoffs — ${round.nome}`);
             match.placarCasa = r.placarCasa;
             match.placarFora = r.placarFora;
@@ -2417,6 +2421,7 @@ export function previewUserMatch(s0: GameState, plan: LivePlan): LivePreview {
   const attendanceBoost = ((homeRow?.v ?? 0) >= 10 ? 0.10 : 0) + (rivalry ? 0.15 : 0) + (opponentPopular ? 0.05 : 0);
   const engine = new NFLMatchEngine(sideOf(s, m.casa), sideOf(s, m.fora), new Rng(plan.seed), {
     neutro: fase === 'PO' && semana === 4, rivalry, attendanceBoost, opponentScouted, postseason: fase === 'PO',
+    clima: climaDaPartida(teamById(s, m.casa).sigla, mesDaRodada(fase, semana), m.id, fase === 'PO' && semana === 4),
     control: { teamId: s.userTeam, decisions: plan.decisions, fillAuto: plan.auto },
   });
   const faseLabel = fase === 'PRE' ? `Pré-temporada, semana ${semana}` : fase === 'REG' ? `Semana ${semana}` : `Playoffs — ${s.bracket?.[semana - 1]?.nome ?? ''}`;

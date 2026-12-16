@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { DC_STYLES, OC_STYLES, styleOf, type CoordStyle } from '../game/coordinators';
 import { usePersistentState } from '../state/persist';
 import { useGame } from '../state/store';
 import { teamById, playersOf, staffOf, capUsed, fmtM } from '../game/season';
@@ -395,6 +396,8 @@ export function TacticsScreen() {
           </table>
         </Panel>
 
+        <CoordinatorsPanel />
+
         <Panel title="Guia de posições" pad={false}>
           <div className="max-h-[380px] overflow-y-auto">
             {Object.entries(POS_LABEL).map(([pos, label]) => (
@@ -541,5 +544,38 @@ export function LeagueRostersScreen() {
         </div>
       </Panel>
     </div>
+  );
+}
+
+function CoordinatorsPanel() {
+  const { st, dispatch } = useGame();
+  const g = st.game!;
+  const staff = g.staff.filter(x => x.teamId === g.userTeam);
+  const roles = [
+    { role: 'Coordenador Ofensivo' as const, titulo: 'Ataque', opts: OC_STYLES },
+    { role: 'Coordenador Defensivo' as const, titulo: 'Defesa', opts: DC_STYLES },
+  ];
+  return (
+    <Panel title="Estilo dos coordenadores">
+      <div className="space-y-4">
+        {roles.map(({ role, titulo, opts }) => {
+          const c = staff.find(x => x.funcao === role);
+          const cur = styleOf(staff, role);
+          return (
+            <div key={role}>
+              <div className="mb-1.5 text-[13px] text-dim">{titulo}: <b className="text-ink">{c?.nome ?? 'sem coordenador'}</b></div>
+              <div className="grid grid-cols-3 gap-2">
+                {Object.entries(opts).map(([k, o]) => (
+                  <button key={k} disabled={!c} title={o.desc}
+                    className={`btn btn-sm ${cur === k ? 'btn-gold' : 'btn-ghost'}`}
+                    onClick={() => dispatch({ type: 'COORD_STYLE', role, estilo: k as CoordStyle })}>{o.label}</button>
+                ))}
+              </div>
+              <p className="mt-1.5 text-[12px] text-faint">{(opts as Record<string, { desc: string }>)[cur]?.desc}</p>
+            </div>
+          );
+        })}
+      </div>
+    </Panel>
   );
 }

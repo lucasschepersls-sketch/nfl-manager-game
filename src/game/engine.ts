@@ -21,13 +21,11 @@ interface ScrimRes {
 }
 interface DriveOutcome { pts: number; secs: number; net: number; passY: number; rushY: number; tos: number; firstDowns: number; safety?: boolean; kickoff?: boolean; nextStart?: number; }
 
-interface ClimaDef { nome: string; icon: string; pass: number; run: number; fg: number; }
+import { CLIMA, type ClimaDef } from './weather';
+import { styleOf } from './coordinators';
+import { unitChemistry } from './unitchem';
 const CLIMAS: { c: ClimaDef; w: number }[] = [
-  { c: { nome: 'Ensolarado', icon: '☀', pass: 0, run: 0, fg: 0 }, w: 50 },
-  { c: { nome: 'Nublado', icon: '☁', pass: -2, run: -1, fg: -1 }, w: 20 },
-  { c: { nome: 'Chuva', icon: '🌧', pass: -7, run: -2, fg: -3 }, w: 13 },
-  { c: { nome: 'Vento forte', icon: '🌬', pass: -5, run: -1, fg: -6 }, w: 9 },
-  { c: { nome: 'Neve', icon: '❄', pass: -9, run: -4, fg: -5 }, w: 8 },
+  { c: CLIMA.sol, w: 50 }, { c: CLIMA.nublado, w: 20 }, { c: CLIMA.chuva, w: 13 }, { c: CLIMA.vento, w: 9 }, { c: CLIMA.neve, w: 8 },
 ];
 
 const INJ_POS_MULT: Record<Pos, number> = {
@@ -369,6 +367,14 @@ export class NFLMatchEngine {
     u.runDef += home + moral * 0.6 + chem * 0.8 + this.clima.run * 0.4 + dc;
     u.passRush += home + moral * 0.6 + chem * 0.8 + dc;
     u.coverage += home + moral * 0.6 + chem * 0.8 + this.clima.pass * 0.3 + dc;
+    const uc = unitChemistry(side.players.filter(p => p.teamId === side.team.id));
+    const bonus = (k: string) => uc.find(x => x.k === k)?.bonus ?? 0;
+    u.passProt += bonus('ol'); u.runOff += bonus('ol') * 0.6;
+    u.passOff += bonus('passe');
+    u.coverage += bonus('secundaria');
+    const dcs = styleOf(side.staff, 'Coordenador Defensivo');
+    if (dcs === 'blitz') { u.passRush += 2.5; u.coverage -= 1.8; }
+    if (dcs === 'cobertura') { u.passRush -= 1.8; u.coverage += 2.2; }
 
     const playbook = side.team.tactics.playbook ?? 'balanced';
     if (playbook === 'pass_heavy') { u.passOff *= 1.10; u.runOff *= 0.95; }
@@ -533,7 +539,8 @@ export class NFLMatchEngine {
 
       if (down === 4) {
         const fgDist = 100 - ball + 17;
-        const goLimit = aggr >= 70 ? 4 : aggr >= 45 ? 2 : 1;
+        const ocs4 = styleOf(off === this.uc ? this.casa.staff : this.fora.staff, 'Coordenador Ofensivo');
+        const goLimit = (aggr >= 70 ? 4 : aggr >= 45 ? 2 : 1) + (ocs4 === 'agressivo' ? 1 : ocs4 === 'conservador' ? -1 : 0);
         const situationGo = toGo <= 2 && ball >= 50;
         const call = this.ask(off, '4th', down, toGo, ball);
         const userGo = call === 'go_run' || call === 'go_pass';
@@ -736,6 +743,9 @@ export class NFLMatchEngine {
     }
 
     let runProb = t.tactics.corrida / 100 + 0.03;
+    const ocs = styleOf(off === this.uc ? this.casa.staff : this.fora.staff, 'Coordenador Ofensivo');
+    if (ocs === 'agressivo') runProb -= 0.06;
+    if (ocs === 'conservador') runProb += 0.07;
     const script = this.gameScript(off);
     if (script === 'conservative') runProb += 0.18;
     if (script === 'aggressive') runProb -= 0.18;
@@ -934,6 +944,12 @@ export class NFLMatchEngine {
     if (script === 'aggressive') {
       weights[5] += 8; weights[6] += 5; weights[7] += 3;
     }
+    const ocp = styleOf(off === this.uc ? this.casa.staff : this.fora.staff, 'Coordenador Ofensivo');
+    if (ocp === 'agressivo') { weights[5] += 1.5; weights[6] += 0.8; weights[7] += 0.5; }
+    if (ocp === 'conservador') { weights[0] += 4; weights[1] += 3; weights[6] *= 0.6; weights[7] *= 0.6; }
+    const dcp = styleOf(def === this.uc ? this.casa.staff : this.fora.staff, 'Coordenador Defensivo');
+    if (dcp === 'blitz') { weights[5] += 0.8; weights[6] += 0.5; weights[7] += 0.4; }
+    if (dcp === 'cobertura') { weights[6] *= 0.6; weights[7] *= 0.5; weights[1] += 3; }
     if (this.forced === 'short') { weights[0] += 14; weights[1] += 14; weights[5] = 1; weights[6] = 0.5; weights[7] = 0.5; }
     if (this.forced === 'deep') { weights[0] = 0.5; weights[1] = 1; weights[2] = 3; weights[4] += 10; weights[5] += 16; weights[6] += 12; weights[7] += 9; }
     const gains = [4, 6, 8, 12, 16, 22, 30, 42];

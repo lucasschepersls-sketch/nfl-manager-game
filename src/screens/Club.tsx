@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useGame } from '../state/store';
 import { LOCKER_INFO, weekKey, type LockerTalk } from '../game/locker';
+import { climaDaPartida, mesDaRodada } from '../game/weather';
+import { unitChemistry } from '../game/unitchem';
 import {
   teamById, playersOf, capUsed, teamStrength, standings, validateRoster, fmtM,
   conferenceSeeds, playoffZone, fmtRecord,
@@ -178,6 +180,12 @@ export function ClubHomeScreen() {
                   <div className="mt-1 font-mono text-[11px] text-faint">
                     Força {teamStrength(g, opp.id)}
                   </div>
+                  {(() => {
+                    const casaT = g.teams.find(x => x.id === proximo.casa)!;
+                    const c = climaDaPartida(casaT.sigla, mesDaRodada(fase, semana), proximo.id, fase === 'PO' && semana === 4);
+                    const efeito = c.pass <= -5 ? 'atrapalha o passe e os chutes' : c.fg <= -4 ? 'atrapalha os chutes' : c.run <= -2 ? 'cansa e pesa na corrida' : 'sem efeito no jogo';
+                    return <div className="mt-1.5 text-[12.5px] text-dim" title="Previsão para o dia do jogo">Previsão: <b className="text-ink">{c.icon} {c.nome}</b> <span className="text-faint">({efeito})</span></div>;
+                  })()}
                 </div>
                 <div className="flex flex-col items-center gap-1">
                   <TeamCrest cor={opp.cor} cor2={opp.cor2} sigla={opp.sigla} conf={opp.conf} size={54} />
@@ -401,6 +409,15 @@ function FranchiseMomentPanel({ g, teamId }: { g: GameState; teamId: string }) {
         <div className="mb-1 flex justify-between font-mono text-[11.5px] text-dim"><span>Química do vestiário</span><b className="text-ink">{chem.score}/100</b></div>
         <Bar pct={chem.score} color="var(--color-grass)" />
         <div className="mt-1 font-mono text-[11px] text-faint">{chemistryLabel(chem.score)} · QB–WR1: {chem.qbLink} ano{chem.qbLink === 1 ? '' : 's'}</div>
+        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          {unitChemistry(g.players.filter(p => p.teamId === teamId)).map(u => (
+            <div key={u.k} title={`Titulares juntos há ${u.anos} ano(s) em média. Efeito em campo: ${u.bonus >= 0 ? '+' : ''}${u.bonus.toFixed(1)} de rating.`}>
+              <div className="mb-1 flex justify-between text-[12px] text-dim"><span>{u.label}</span><b className="text-ink">{u.score}</b></div>
+              <Bar pct={u.score} color={u.bonus >= 0.5 ? 'var(--color-grass)' : u.bonus >= 0 ? 'var(--color-ice)' : 'var(--color-blood)'} />
+              <div className="mt-0.5 text-[11px] text-faint">{u.anos} ano(s) juntos · {u.bonus >= 0 ? '+' : ''}{u.bonus.toFixed(1)} em campo</div>
+            </div>
+          ))}
+        </div>
         <div className="mt-3 border-t border-line2 pt-2 font-mono text-[11.5px] text-faint">
           {STAGE_ZONES.map(z => z.nome).join(' · ')}
         </div>
