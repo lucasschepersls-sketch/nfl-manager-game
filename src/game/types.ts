@@ -15,7 +15,7 @@ export type Screen =
   | 'home' | 'elenco' | 'depth' | 'planejamento' | 'taticas' | 'calendario' | 'classificacao' | 'previsoes'
   | 'mercado' | 'draft' | 'financas' | 'dm' | 'partida' | 'scouting'
   | 'offseason' | 'staff' | 'negociacoes' | 'trades' | 'calendario-liga'
-  | 'stats-teams' | 'stats-off' | 'stats-def' | 'stats-st' | 'probowl' | 'hall-of-fame' | 'history' | 'rivalidades' | 'elencos-liga' | 'comparador' | 'power-rankings' | 'storylines' | 'inbox' | 'jobs';
+  | 'stats-teams' | 'stats-off' | 'stats-def' | 'stats-st' | 'probowl' | 'hall-of-fame' | 'recordes' | 'history' | 'rivalidades' | 'elencos-liga' | 'comparador' | 'power-rankings' | 'storylines' | 'inbox' | 'jobs';
 
 export type StatsTab = 'teams' | 'off' | 'def' | 'st';
 
@@ -630,4 +630,6 @@ export interface GameState {
   jobOpenings: JobOpening[];           // vagas de técnico abertas
   ownerGoals?: OwnerGoal[];
   coachFired: boolean;                 // usuário foi demitido (aguardando recolocação)
+  /** Recordes da liga em temporada e em jogo. */
+  recordes?: import('./records').LeagueRecords;
 }

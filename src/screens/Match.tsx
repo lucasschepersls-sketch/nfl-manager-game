@@ -262,16 +262,16 @@ export default function MatchScreen() {
   return (
     <div className="space-y-4">
       <div className="panel overflow-hidden">
-        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-5 py-4">
+        <div className="grid grid-cols-2 items-center gap-3 px-3 py-4 sm:grid-cols-[1fr_auto_1fr] sm:px-5">
           <div className="flex items-center gap-3">
             <TeamCrest cor={casa.cor} cor2={casa.cor2} sigla={casa.sigla} conf={casa.conf} size={36} />
             <div className="leading-none">
-              <div className="font-disp text-[20px] font-bold ">{casa.cidade}</div>
-              <div className="font-mono text-[11px] text-faint">{casa.nome}{userCasa ? ' · SEU TIME' : ''}</div>
+              <div className="font-disp text-[20px] font-bold "><span className="hidden sm:inline">{casa.cidade}</span><span className="sm:hidden">{casa.sigla}</span></div>
+              <div className="hidden font-mono text-[11px] text-faint sm:block">{casa.nome}{userCasa ? ' · SEU TIME' : ''}</div>
             </div>
             <span key={`c${cur.pc}`} className="score-pop score-digit ml-2">{cur.pc}</span>
           </div>
-          <div className="text-center">
+          <div className="order-last col-span-2 text-center sm:order-none sm:col-span-1">
             <div className="flex items-center justify-center gap-2">
               {done
                 ? <span className="tag border-line text-dim">ENCERRADO</span>
@@ -289,8 +289,8 @@ export default function MatchScreen() {
           <div className="flex items-center justify-end gap-3">
             <span key={`f${cur.pf}`} className="score-pop score-digit mr-2">{cur.pf}</span>
             <div className="text-right leading-none">
-              <div className="font-disp text-[20px] font-bold ">{fora.cidade}</div>
-              <div className="font-mono text-[11px] text-faint">{fora.nome}{!userCasa ? ' · SEU TIME' : ''}</div>
+              <div className="font-disp text-[20px] font-bold "><span className="hidden sm:inline">{fora.cidade}</span><span className="sm:hidden">{fora.sigla}</span></div>
+              <div className="hidden font-mono text-[11px] text-faint sm:block">{fora.nome}{!userCasa ? ' · SEU TIME' : ''}</div>
             </div>
             <TeamCrest cor={fora.cor} cor2={fora.cor2} sigla={fora.sigla} conf={fora.conf} size={36} />
           </div>

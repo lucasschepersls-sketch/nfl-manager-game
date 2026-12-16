@@ -102,7 +102,7 @@ export function PlayerCard() {
         <div className="flex items-center gap-4 border-b border-line2 py-4 pl-5 pr-14" style={{ borderTop: `5px solid ${team?.cor ?? 'var(--color-line)'}` }}>
           {team && <TeamCrest cor={team.cor} cor2={team.cor2} sigla={team.sigla} conf={team.conf} size={54} />}
           <div className="min-w-0 flex-1">
-            <h2 id="pc-name" className="font-hand truncate text-[30px] leading-tight text-ink">{p.nome}</h2>
+            <h2 id="pc-name" className="font-hand break-words text-[26px] sm:truncate sm:text-[30px] leading-tight text-ink">{p.nome}</h2>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-dim">
               <PosBadge pos={p.pos} /> <span>{POS_LABEL[p.pos]}</span>
               <span>{p.idade} anos</span>

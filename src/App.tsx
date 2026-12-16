@@ -56,6 +56,7 @@ const StandingsScreen = L(() => import('./screens/Standings'), 'StandingsScreen'
 const WeekLeagueScreen = L(() => import('./screens/WeekLeague'), 'WeekLeagueScreen');
 const ProBowlScreen = L(() => import('./screens/ProBowl'), 'ProBowlScreen');
 const HallOfFameScreen = L(() => import('./screens/HallOfFame'), 'HallOfFameScreen');
+const RecordsScreen = L(() => import('./screens/Records'), 'RecordsScreen');
 const HistoryScreen = L(() => import('./screens/History'));
 const ForecastsScreen = L(() => import('./screens/Forecasts'));
 
@@ -87,6 +88,7 @@ const NAV: { s: Screen; label: string; glyph: ReactNode; grupo: string }[] = [
   { s: 'comparador', label: 'Comparador H2H', glyph: Icons.standings, grupo: 'Liga' },
   { s: 'storylines', label: 'Narrativas da Temporada', glyph: Icons.grid, grupo: 'Liga' },
   { s: 'hall-of-fame', label: 'Hall of Fame', glyph: Icons.trophy, grupo: 'Histórico' },
+  { s: 'recordes', label: 'Recordes', glyph: Icons.trophy, grupo: 'Histórico' },
   { s: 'history', label: 'Histórico da Franquia', glyph: Icons.standings, grupo: 'Histórico' },
 ];
 
@@ -158,13 +160,13 @@ function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
           )}
           {fase !== 'OFF' && st.live && st.screen !== 'partida' && (
             <button className="btn btn-gold btn-pulse" onClick={() => dispatch({ type: 'SCREEN', screen: 'partida' })}>
-              <span className="text-white">{Icons.play}</span> Voltar à partida »
+              <span className="text-white">{Icons.play}</span> <span className="whitespace-nowrap">Voltar<span className="hidden sm:inline"> à partida</span> »</span>
             </button>
           )}
           {fase !== 'OFF' && !st.live && st.screen !== 'partida' && (
             <button className="btn btn-gold btn-pulse" onClick={() => dispatch({ type: 'CONTINUE' })}>
               <span className="text-white">{Icons.play}</span>
-              {fase === 'PRE' ? `Jogar Semana ${semana}` : fase === 'REG' ? `Jogar Semana ${semana}` : 'Simular Rodada'} »
+              <span className="whitespace-nowrap">{fase === 'PRE' || fase === 'REG' ? <><span className="hidden sm:inline">Jogar </span>Semana {semana}</> : <><span className="hidden sm:inline">Simular </span>Rodada</>} »</span>
             </button>
           )}
           {fase === 'OFF' && (
@@ -257,6 +259,17 @@ function SaveActions() {
   );
 }
 
+function MobileLiveToggle() {
+  const { st, dispatch } = useGame();
+  if (!st.game || st.game.settings.fase === 'OFF') return null;
+  return (
+    <label className="mx-4 mb-3 flex cursor-pointer items-center gap-2 rounded-md border border-line2 px-3 py-2 text-[13px]">
+      <input type="checkbox" checked={!!st.liveMode} onChange={e => dispatch({ type: 'LIVE_MODE', on: e.target.checked })} />
+      <span><b>Lance a lance</b><br /><span className="text-[12px] text-dim">Você escolhe a jogada nas 4ªs descidas e nos 2 minutos finais</span></span>
+    </label>
+  );
+}
+
 function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
   if (!open) return null;
   return (
@@ -267,6 +280,7 @@ function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
           <span className="font-disp text-[18px] font-bold ">Navegação</span>
           <button className="btn btn-sm btn-ghost" onClick={onClose}>Fechar ×</button>
         </div>
+        <MobileLiveToggle />
         <NavigationGroups onNavigate={onClose} />
         <SaveActions />
       </aside>
@@ -300,6 +314,7 @@ function ScreenView() {
     case 'calendario-liga': return <WeekLeagueScreen />;
     case 'probowl': return <ProBowlScreen />;
     case 'hall-of-fame': return <HallOfFameScreen />;
+    case 'recordes': return <RecordsScreen />;
     case 'history': return <HistoryScreen />;
     case 'rivalidades': return <RivalriesScreen />;
     case 'elencos-liga': return <LeagueRostersScreen />;
@@ -360,7 +375,7 @@ function Shell() {
       <MobileMenu open={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)} />
       <div className="mx-auto flex max-w-[1460px]">
         <Sidebar />
-        <main className="min-w-0 flex-1 px-5 py-5">
+        <main className="min-w-0 flex-1 px-3 py-4 sm:px-5 sm:py-5">
           <div key={st.screen} className="reveal">
             <ErrorBoundary>
               <Content />

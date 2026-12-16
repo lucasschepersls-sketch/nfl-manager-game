@@ -16,6 +16,7 @@ import { setPlayerOvr } from '../game/realRosters';
 import { autoStarters, setFormation } from '../game/formations';
 import { DEF_FORMS, OFF_FORMS } from '../game/data';
 import { newSlotId, writeSlot } from './saves';
+import { runCombine } from '../game/combine';
 import { executeProposal } from '../game/trades';
 import { castCoachVote, castFanVote, recalculateWeightedVotes } from '../game/probowl';
 import { investigate, studyOpponent, toggleBoard } from '../game/scouting';
@@ -41,6 +42,7 @@ export function normalizeSave(s: GameState | null): GameState | null {
     if (!Array.isArray(s.narrativas)) s.narrativas = [];
     if (!Array.isArray(s.campeoes)) s.campeoes = [];
     if (!s.historico) s.historico = {};
+    if (s.settings.fase === 'OFF' && (s.offPhase ?? 0) >= 2 && s.draftClass?.length && !s.draftClass.some(p => p.scout?.combine)) runCombine(s, new Rng(newSeed()));
     for (const history of Object.values(s.historico)) {
       history.superBowls ??= 0;
       history.superBowlAppearances ??= 0;

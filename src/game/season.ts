@@ -5,6 +5,8 @@
 
 import { replacementPlayer } from './replacement';
 import { resolvePlayThrough } from './locker';
+import { runCombine, mockDraft, type MockPick } from './combine';
+import { updateGameRecords, updateSeasonRecords } from './records';
 import type {
   Conf, ContractOffer, ContractStructure, Focus, FranchiseHistory, GameResult, GameState, LiveEvent, Match, Player, Pos, PowerRankingEntry, Rivalry, Screen, SeasonRecord, Staff, Team, TeamBox, TeamSeasonStats,
 } from './types';
@@ -895,6 +897,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
     const homeTeam = teamById(s, m.casa);
     homeTeam.dinheiro = Math.round((homeTeam.dinheiro + revenue.total) * 100) / 100;
     mergeStats(s, r, fase === 'PO' || (fase === 'REG' && semana >= 15), rivalry, fase === 'PO');
+    if (fase !== 'PRE') updateGameRecords(s, r);
     results.push({ ...m });
     
     // Acumula snaps dos jogadores
@@ -907,6 +910,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
     if (fase === 'PO' && semana === 4) superBowlResult = r; // Super Bowl: guarda p/ MVP e destaques
     if (user) { userRes = r; out.match = r; }
   }
+  if (fase !== 'PRE') updateSeasonRecords(s);
   updateMediaNarratives(s, results);
   publishResultCoverage(s, results, userRes, rng);
   if (userRes && fase !== 'PRE') {
@@ -1621,6 +1625,8 @@ export function advanceOffPhase(s: GameState): { ok: boolean; msg: string } {
   const ph = s.offPhase ?? 1;
   if (s.settings.fase !== 'OFF') return { ok: false, msg: 'A offseason ainda não começou.' };
   if (ph === 1) {
+    const combine = runCombine(s, rng);
+    if (combine) pushNews(s, 'COMBINE', combine);
     aiScoutingWave(s, rng);
     s.offPhase = 2;
     for (const job of s.jobOpenings) if (!job.isFilled) job.weeksOpen = (job.weeksOpen ?? 0) + 1;
@@ -2420,4 +2426,15 @@ export function previewUserMatch(s0: GameState, plan: LivePlan): LivePreview {
     if (e instanceof NeedDecision) return { status: 'need', point: e.point, events: e.partial, placar: e.placar };
     throw e;
   }
+}
+
+/** Mock draft da 1ª rodada com a ordem atual (ou a projetada pela campanha). */
+export function projectFirstRound(s: GameState): MockPick[] {
+  let order = s.draftState?.order;
+  if (!order) {
+    const c = { ...s, news: [] as GameState['news'] };
+    setupDraftOrder(c);
+    order = c.draftState!.order;
+  }
+  return mockDraft(s, order, aiPickFor);
 }

@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useGame } from '../state/store';
-import { playersOf, teamById, SCOUT_HIRE_COST, fmtM } from '../game/season';
+import { playersOf, projectFirstRound, teamById, SCOUT_HIRE_COST, fmtM } from '../game/season';
 import { accuracyRange, estimateAspect, GRADE_MEANING, needGradeFor } from '../game/scouting';
 import { COLLEGES } from '../game/generate';
-import { Panel, PosBadge, GradeBadge, Bar, Icons } from '../components/ui';
+import { Panel, PosBadge, GradeBadge, Bar, Icons, TeamCrest } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import type { GradeLetter, Pos } from '../game/types';
 
@@ -104,15 +104,15 @@ export function ScoutingScreen() {
         ))}
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[1fr_280px]">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
         <Panel title={`Prospectos — ${rows.length} de ${g.draftClass.length}`} pad={false}>
-          <div className="max-h-[600px] overflow-y-auto">
+          <div className="max-h-[600px] overflow-auto">
             <table className="tbl">
               <thead>
                 <tr>
                   <th>POS</th><th>Jogador</th><th>College</th>
                   <th className="num">Overall</th><th className="num">Potencial</th>
-                  <th className="num">Need</th><th className="num">Speed</th>
+                  <th className="num">Need</th><th className="num">Speed</th><th className="num" title="Tempo nas 40 jardas no combine">40 jd</th>
                   <th className="num">Reports</th><th />
                 </tr>
               </thead>
@@ -144,6 +144,7 @@ export function ScoutingScreen() {
                       </td>
                       <td className="num"><GradeBadge grade={need} title={`Necessidade: ${GRADE_MEANING[need]}`} /></td>
                       <td className="num font-mono text-[12px]">{p.attrs.velocidade}</td>
+                      <td className="num font-mono text-[12px]">{sc.combine ? `${sc.combine.quarenta.toFixed(2)}s` : '—'}</td>
                       <td className="num">
                         <span className="inline-flex gap-[3px]" title={`${sc.reports}/${sc.maxReports} relatórios`}>
                           {[...Array(sc.maxReports)].map((_, i) => (
@@ -175,7 +176,7 @@ export function ScoutingScreen() {
                   );
                 })}
                 {!rows.length && (
-                  <tr><td colSpan={9} className="py-8 text-center font-mono text-[12.5px] text-faint">Nenhum prospecto corresponde aos filtros.</td></tr>
+                  <tr><td colSpan={10} className="py-8 text-center font-mono text-[12.5px] text-faint">Nenhum prospecto corresponde aos filtros.</td></tr>
                 )}
               </tbody>
             </table>
@@ -183,6 +184,7 @@ export function ScoutingScreen() {
         </Panel>
 
         <div className="space-y-4">
+          <MockDraftPanel />
           <Panel title="Escala de notas" pad={false}>
             <div className="px-3.5 py-2.5">
               {GRADES.map(gr => (
@@ -196,7 +198,8 @@ export function ScoutingScreen() {
           <Panel title="Como funciona">
             <ul className="space-y-2 font-mono text-[11.5px] leading-relaxed text-dim">
               <li><span className="text-goldhi">◆</span> Sem relatório, a nota é uma faixa larga (±15). Investigar reduz a incerteza: ±10, ±5 e então <span className="text-ink">exata</span>.</li>
-              <li><span className="text-goldhi">◆</span> Um prospecto com <span className="text-ink">3 relatórios</span> tem 10% de chance de surpreender no combine (±5 de rating).</li>
+              <li><span className="text-goldhi">◆</span> O <span className="text-ink">combine</span> acontece quando a Free Agency abre: 40 jardas, supino, salto e 3-cone revelam o físico de cada prospecto.</li>
+              <li><span className="text-goldhi">◆</span> Um prospecto com <span className="text-ink">3 relatórios</span> tem 10% de chance de surpreender no dia do draft (±5 de rating).</li>
               <li><span className="text-goldhi">◆</span> <span className="text-goldhi">★ A+</span> marca os franchise players — apenas alguns por classe.</li>
               <li><span className="text-goldhi">◆</span> <span className="text-grass">Need</span> reflete a carência do seu elenco naquela posição.</li>
               <li><span className="text-goldhi">◆</span> O budget volta cheio a cada offseason; olheiros extras dão +2.</li>
@@ -205,5 +208,35 @@ export function ScoutingScreen() {
         </div>
       </div>
     </div>
+  );
+}
+
+/** Projeção dos analistas para a 1ª rodada, com a ordem do draft atual ou a projetada pela campanha. */
+function MockDraftPanel() {
+  const { st } = useGame();
+  const g = st.game!;
+  const mock = useMemo(() => (g.draftClass.length ? projectFirstRound(g) : []), [g]);
+  if (!mock.length) return null;
+  return (
+    <Panel title="Mock draft" pad={false} right={<span className="font-mono text-[11px] text-faint">1ª rodada</span>}>
+      <ol className="max-h-[420px] overflow-y-auto px-3 py-2">
+        {mock.map(m => {
+          const t = teamById(g, m.teamId);
+          const meu = m.teamId === g.userTeam;
+          const ovr = estimateAspect(m.player, 'ovr');
+          return (
+            <li key={m.pick} className={`flex items-center gap-2 border-b border-line2 py-1.5 text-[12.5px] last:border-0 ${meu ? 'font-semibold text-goldhi' : ''}`}>
+              <span className="w-5 text-right font-mono text-faint">{m.pick}</span>
+              <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={18} />
+              <span className="w-9 text-faint">{t.sigla}</span>
+              <PosBadge pos={m.player.pos} />
+              <PlayerLink p={m.player} className="min-w-0 flex-1 truncate" />
+              <GradeBadge grade={ovr.grade} exact={ovr.exact} />
+            </li>
+          );
+        })}
+      </ol>
+      <p className="border-t border-line2 px-3.5 py-2 text-[11.5px] text-faint">Projeção pelo que os GMs sabem hoje; muda com scouting, combine e free agency.</p>
+    </Panel>
   );
 }
