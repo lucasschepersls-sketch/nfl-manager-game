@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useReducer, type ReactNode, type Dispatch } from 'react';
-import type { ContractOffer, Focus, GameState, MessageCategory, PStatus, Screen, TradeAsset } from '../game/types';
+import type { ContractOffer, Focus, GameState, JobInterviewResponse, MessageCategory, PressResponse, PStatus, Screen, TradeAsset } from '../game/types';
 import { zeroStats } from '../game/types';
 import { newGame, buildWorldFor, buildRivalries } from '../game/generate';
 import {
@@ -13,7 +13,8 @@ import { restructureContract } from '../game/contracts';
 import { executeProposal } from '../game/trades';
 import { castCoachVote, castFanVote, recalculateWeightedVotes } from '../game/probowl';
 import { investigate, studyOpponent, toggleBoard } from '../game/scouting';
-import { markRead, toggleStar, toggleArchive, removeMessage, markAllRead, applyToJob, promoteStaffToCoach, publishNews } from '../game/messaging';
+import { initializeOwnerGoals } from '../game/ownership';
+import { answerJobInterview, answerPressResponse, markRead, toggleStar, toggleArchive, removeMessage, markAllRead, applyToJob, publishNews } from '../game/messaging';
 
 const SAVE_KEY = 'gridiron-nfl-save-v1';
 
@@ -56,6 +57,7 @@ export function loadSave(): GameState | null {
     if (!Array.isArray(s.draftClass)) s.draftClass = [];
     if (!Array.isArray(s.staff)) s.staff = [];
     if (!Array.isArray(s.jobOpenings)) s.jobOpenings = [];
+    if (!Array.isArray(s.ownerGoals)) s.ownerGoals = [];
     if (typeof s.coachFired !== 'boolean') s.coachFired = false;
     for (const team of s.teams) {
       if (s.jobOpenings.some(job => job.teamId === team.id && !job.isFilled)) continue;
@@ -105,6 +107,7 @@ export function loadSave(): GameState | null {
       if (typeof t.reputacao !== 'number') t.reputacao = Math.max(30, Math.min(85, Math.round(50 + ((t.moral ?? 50) - 50) * 0.35)));
       if (!t.tactics.playbook) t.tactics.playbook = 'balanced';
     }
+    initializeOwnerGoals(s);
     /* Repara calendário incompleto (bug antigo gerava 16 jogos p/ alguns times).
        Só regenera se nenhuma partida da temporada regular foi jogada. */
     try {
@@ -190,7 +193,8 @@ export type Action =
   | { type: 'MSG_DELETE'; id: number }
   | { type: 'MSG_READ_ALL'; category?: MessageCategory }
   | { type: 'APPLY_JOB'; jobId: number }
-  | { type: 'PROMOTE_STAFF'; jobId: number; staffId: string };
+  | { type: 'PRESS_RESPONSE'; messageId: number; response: PressResponse }
+  | { type: 'JOB_INTERVIEW'; jobId: number; response: JobInterviewResponse };
 
 interface StoreState {
   game: GameState | null;
@@ -432,11 +436,17 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       const r = applyToJob(g, a.jobId, new Rng(newSeed()));
       return { ...st, game: g, toast: r.msg, screen: r.ok ? 'home' : st.screen };
     }
-    case 'PROMOTE_STAFF': {
+    case 'PRESS_RESPONSE': {
       if (!st.game) return st;
       const g = structuredClone(st.game);
-      const r = promoteStaffToCoach(g, a.jobId, a.staffId, new Rng(newSeed()));
-      return { ...st, game: g, toast: r.msg };
+      const r = answerPressResponse(g, a.messageId, a.response);
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
+    case 'JOB_INTERVIEW': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game);
+      const r = answerJobInterview(g, a.jobId, a.response, new Rng(newSeed()));
+      return { ...st, game: g, toast: r.msg, screen: r.ok && g.userTeam !== st.game.userTeam ? 'home' : st.screen };
     }
     case 'TOAST_CLEAR':
       return { ...st, toast: null };

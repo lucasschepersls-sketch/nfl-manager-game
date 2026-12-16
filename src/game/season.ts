@@ -14,17 +14,18 @@ import { NFLMatchEngine } from './engine';
 import { applyDraftSurprise, resetScouting, scoutBudgetMaxFor } from './scouting';
 import { emptyProBowl, runWeeklyProBowlVoting, selectProBowlRoster, type WeekBox } from './probowl';
 import {
-  recordCoachEvaluation, sendEvaluationMessage, sendWeeklyPressure, sendTrainingReport,
+  recordCoachEvaluation, sendBoardUpdate, sendTrainingReport,
   checkUserFiring, checkEndSeasonFiring, generateAiCoachFirings, sendProBowlResults, sendSuperBowlMessage,
-  sendInjuryMessage, sendDraftMessage, sendFreeAgentMessage, sendContractMessage, notify, resolveCoachVacancies, publishNews,
+  sendInjuryMessage, sendDraftMessage, sendFreeAgentMessage, sendContractMessage, sendPostgameInterview, notify, resolveCoachVacancies, publishNews,
 } from './messaging';
 import { addChurn, adjustReputation, recalcChemistry, teamChemistry } from './franchise';
 import {
   acceptanceRoll, calcExpectations, franchiseTagValue, happinessVerdict,
-  makeContract, makeTagContract, negotiationHappiness, shouldHoldout,
+  makeContract, makeTagContract, negotiationHappiness, shouldHoldout, deadCapIfCut, migrateLegacyContract,
   STRUCT_LABEL,
 } from './contracts';
 import { playerHappiness, staffExpectations, staffHappiness } from './negotiations';
+import { activeOwnerGoal, finalizeOwnerGoals, rollOwnerGoalsForNextSeason, updateOwnerGoalProgress } from './ownership';
 import { simulateTrainingWeek, type TrainingCenterState } from './training';
 import { computeStandings, rankDivision, conferenceOrder, generatePlayoffBracket, type TeamStanding } from './tiebreakers';
 
@@ -45,7 +46,7 @@ export const fmtRecord = (v: number, d: number, e: number): string =>
 export const capHitOf = (p: Player) =>
   p.contract && p.contract.capHits.length ? p.contract.capHits[0] : p.salario;
 export const capUsed = (s: GameState, teamId: string) =>
-  Math.round(playersOf(s, teamId).reduce((sum, p) => sum + capHitOf(p), 0) * 10) / 10;
+  Math.round((playersOf(s, teamId).reduce((sum, p) => sum + capHitOf(p), 0) + (teamById(s, teamId).deadCap ?? 0)) * 10) / 10;
 
 export const crowdPressure = (t: Team) => {
   const h = t.histCampanha ?? [0.5];
@@ -108,6 +109,92 @@ function updateMediaNarratives(s: GameState, results: Match[]): void {
       const won = home ? relevantResult.placarCasa! > relevantResult.placarFora! : relevantResult.placarFora! > relevantResult.placarCasa!;
       if (!won && relevantResult.placarCasa !== relevantResult.placarFora) pushNews(s, 'PRESSÃO', `${narrative.headline} A derrota aumenta a temperatura nos bastidores.`);
     }
+  }
+}
+
+function publishResultCoverage(s: GameState, results: Match[], userResult: GameResult | null, rng: Rng): void {
+  const stories: { match: Match; weight: number; text: string }[] = [];
+  for (const match of results) {
+    if (match.placarCasa == null || match.placarFora == null) continue;
+    const home = teamById(s, match.casa); const away = teamById(s, match.fora);
+    const homeScore = match.placarCasa; const awayScore = match.placarFora;
+    const winner = homeScore > awayScore ? home : away;
+    const loser = winner.id === home.id ? away : home;
+    const winnerScore = Math.max(homeScore, awayScore); const loserScore = Math.min(homeScore, awayScore);
+    const margin = winnerScore - loserScore; const total = winnerScore + loserScore;
+    const upset = teamStrength(s, winner.id) + 8 < teamStrength(s, loser.id);
+    const resultText = `${winner.sigla} ${winnerScore}–${loserScore} ${loser.sigla}`;
+    const homeTeam = match.casa === s.userTeam;
+    const awayTeam = match.fora === s.userTeam;
+    const myGame = homeTeam || awayTeam;
+    let text: string | null = null;
+    let weight = 0;
+
+    if (upset) {
+      const options = [
+        `Zebra na rodada: ${winner.cidade} ${winner.nome} surpreende ${loser.cidade} ${loser.nome} por ${resultText}.`,
+        `A força do elenco não decidiu: ${winner.sigla} derruba ${loser.sigla} em uma das surpresas da semana (${resultText}).`,
+        `Resultado inesperado em ${winner.estadioNome}: ${winner.sigla} supera o favorito ${loser.sigla} por ${winnerScore}–${loserScore}.`,
+        `A rodada teve uma surpresa grande: ${winner.cidade} venceu ${loser.cidade} e mudou a conversa na conferência.`,
+        `Favorito tropeça: ${loser.sigla} não segura ${winner.sigla}, que aproveita a chance e vence por ${winnerScore}–${loserScore}.`,
+      ];
+      text = rng.pick(options); weight = 100;
+    } else if (margin <= 3) {
+      const options = [
+        `Jogo decidido no detalhe: ${resultText}. A diferença de uma posse muda a corrida da conferência.`,
+        `Final apertado em ${winner.estadioNome}: ${winner.sigla} vence ${loser.sigla} por ${winnerScore}–${loserScore}.`,
+        `A rodada entregou um duelo equilibrado: ${winner.cidade} levou a melhor sobre ${loser.cidade} por margem mínima.`,
+        `Vitória de sobrevivência para ${winner.sigla}: ${loser.sigla} pressionou até o fim, mas o placar fechou em ${winnerScore}–${loserScore}.`,
+        `Um detalhe separou as equipes. ${winner.sigla} sai com a vitória sobre ${loser.sigla} em confronto de margem mínima.`,
+      ];
+      text = rng.pick(options); weight = 82;
+    } else if (total >= 58) {
+      const options = [
+        `Show ofensivo na rodada: ${resultText} em uma partida com ${total} pontos combinados.`,
+        `As defesas não encontraram resposta: ${winner.sigla} e ${loser.sigla} somaram ${total} pontos, com vitória de ${winner.sigla}.`,
+        `Ataque em alta: ${winner.cidade} ultrapassa ${loser.cidade} em uma das partidas mais produtivas da semana (${winnerScore}–${loserScore}).`,
+        `Placar movimentado em ${winner.estadioNome}: ${winner.sigla} vence por ${winnerScore}–${loserScore} e oferece espetáculo à torcida.`,
+      ];
+      text = rng.pick(options); weight = 70;
+    } else if (margin >= 21) {
+      const options = [
+        `${winner.sigla} controla o jogo e vence ${loser.sigla} por ${winnerScore}–${loserScore}; a diferença chama atenção na rodada.`,
+        `Domínio de ${winner.cidade}: a equipe abre vantagem cedo e fecha a partida contra ${loser.cidade} por ${resultText}.`,
+        `Vitória convincente para ${winner.sigla}. O resultado amplia a pressão sobre ${loser.sigla} na conferência.`,
+        `A rodada teve placar elástico: ${winner.cidade} supera ${loser.cidade} por ${winnerScore}–${loserScore}.`,
+      ];
+      text = rng.pick(options); weight = 64;
+    } else if (total <= 20) {
+      const options = [
+        `As defesas ditaram o ritmo: ${resultText} em um dos jogos de menor pontuação da semana.`,
+        `Partida travada e decidida em poucas posses: ${winner.sigla} supera ${loser.sigla} por ${winnerScore}–${loserScore}.`,
+        `A batalha defensiva ficou com ${winner.cidade}; ${loser.cidade} não encontrou espaço para reagir.`,
+      ];
+      text = rng.pick(options); weight = 58;
+    }
+
+    if (text) stories.push({ match, weight: weight + (myGame ? 25 : 0), text });
+  }
+
+  stories.sort((a, b) => b.weight - a.weight);
+  const selected = [...stories.filter(story => story.match.casa === s.userTeam || story.match.fora === s.userTeam).slice(0, 1),
+    ...rng.shuffle(stories.filter(story => story.match.casa !== s.userTeam && story.match.fora !== s.userTeam)).slice(0, 2)];
+  if (!selected.length && results.length) {
+    const match = rng.pick(results);
+    const home = teamById(s, match.casa); const away = teamById(s, match.fora);
+    const homeScore = match.placarCasa ?? 0; const awayScore = match.placarFora ?? 0;
+    selected.push({ match, weight: 1, text: rng.pick([
+      `A rodada segue redesenhando a tabela: ${home.sigla} ${homeScore}–${awayScore} ${away.sigla}.`,
+      `Mais um capítulo na temporada: ${home.cidade} e ${away.cidade} se enfrentaram em uma partida que pesa na corrida por vaga.`,
+      `Resultados da semana começam a separar os candidatos: ${home.sigla} venceu ${away.sigla} por ${homeScore}–${awayScore}.`,
+    ]) });
+  }
+
+  for (const story of selected) {
+    const result = userResult?.matchId === story.match.id ? userResult : null;
+    const mvp = result?.rich.story.mvp;
+    const text = mvp ? `${story.text} Destaque da partida: ${mvp.nome} (${mvp.pos}), ${mvp.linha}.` : story.text;
+    pushNews(s, 'MANCHETE', text);
   }
 }
 
@@ -812,6 +899,13 @@ export function advance(s0: GameState): { state: GameState; out: AdvanceOutcome;
     if (user) { userRes = r; out.match = r; }
   }
   updateMediaNarratives(s, results);
+  publishResultCoverage(s, results, userRes, rng);
+  if (userRes && fase !== 'PRE') {
+    const rivalry = s.rivalries.some(item => (item.team1Id === userRes!.casaId && item.team2Id === userRes!.foraId)
+      || (item.team1Id === userRes!.foraId && item.team2Id === userRes!.casaId));
+    sendPostgameInterview(s, userRes, rivalry, rng);
+  }
+  updateOwnerGoalProgress(s);
   recordPowerRankings(s, semana);
   updateSeasonStorylines(s);
   s.weekResults = results.filter(m => !isUser(m));
@@ -843,10 +937,9 @@ export function advance(s0: GameState): { state: GameState; out: AdvanceOutcome;
       pushNews(s, 'TEMPORADA REGULAR', 'A pré-temporada acabou! 18 semanas valem a vaga nos playoffs. Semana 18 é 100% divisão.');
     } else s.settings.semana++;
   } else if (fase === 'REG') {
-    // 📧 pressão da diretoria: toda semana + boletim detalhado a cada 4 semanas
+    // 📧 um único resumo semanal reúne avaliação e pressão da diretoria.
     const perf = recordCoachEvaluation(s);
-    sendWeeklyPressure(s, perf);
-    if (semana % 4 === 0) sendEvaluationMessage(s, perf);
+    sendBoardUpdate(s, perf);
     // 📧 demissões de técnicos da IA abrem vagas no mercado
     generateAiCoachFirings(s, rng);
     // 📧 segurança do cargo do usuário (pode ser demitido)
@@ -1168,7 +1261,24 @@ function seasonLeader(
 
 function endSeason(s: GameState, rng: Rng) {
   s.settings.fase = 'OFF'; s.settings.semana = 0;
+  // Dead cap da temporada encerrada já foi contabilizado; novos cortes agora contam para o próximo ano.
+  for (const team of s.teams) team.deadCap = 0;
   recordFranchiseHistories(s);
+
+  const completedOwnerGoals = finalizeOwnerGoals(s);
+  const userOwnerGoal = completedOwnerGoals.find(goal => goal.teamId === s.userTeam);
+  if (userOwnerGoal) {
+    const team = teamById(s, s.userTeam);
+    const achieved = userOwnerGoal.status === 'achieved';
+    pushNews(s, 'DIRETORIA', `${team.sigla} ${achieved ? 'cumpriu' : 'não cumpriu'} a meta do dono: ${userOwnerGoal.title.toLocaleLowerCase('pt-BR')}.`);
+    notify(s, {
+      category: 'front_office', sender: 'Diretoria', senderIcon: '🏢',
+      subject: `Meta da temporada: ${achieved ? 'cumprida' : 'não atingida'}`,
+      body: `O ${team.cidade} ${team.nome} ${achieved ? 'atingiu' : 'não atingiu'} o objetivo "${userOwnerGoal.title}". ${userOwnerGoal.description}`,
+      priority: achieved ? 'normal' : 'urgent',
+      dataPayload: { ownerGoal: userOwnerGoal },
+    });
+  }
 
   // 📧 avaliação de fim de temporada: pode resultar em demissão
   checkEndSeasonFiring(s, rng);
@@ -1223,6 +1333,10 @@ function endSeason(s: GameState, rng: Rng) {
     const retireP = p.idade >= 32 ? (p.idade - 31) * 0.12 + (p.ovr < 70 ? 0.18 : 0) : 0;
     if (rng.chance(retireP)) {
       aposentados.push(p.nome);
+      if (p.teamId) {
+        const team = teamById(s, p.teamId);
+        team.deadCap = Math.round(((team.deadCap ?? 0) + deadCapIfCut(p, 1)) * 10) / 10;
+      }
       s.hallOfFame.push({ playerId: p.id, nome: p.nome, pos: p.pos, yearsRetired: 0, proBowls: p.careerProBowls ?? 0, championships: p.careerChampionships ?? 0, careerStats: { ...(p.careerStats ?? p.stats) }, fanVotes: 0, mediaVotes: 0, playerVotes: 0, totalVotes: 0, inducted: false, jerseyRetired: false });
       s.players = s.players.filter(x => x.id !== p.id);
     }
@@ -1233,8 +1347,14 @@ function endSeason(s: GameState, rng: Rng) {
   for (const p of [...s.players]) {
     // consome a temporada que passou do contrato estruturado
     if (p.contract && p.contract.capHits.length > 1) {
+      migrateLegacyContract(p);
+      p.contract.bonusRemaining = Math.max(0, Math.round(((p.contract.bonusRemaining ?? p.contract.bonus) - (p.contract.bonusPerYear ?? 0)) * 10) / 10);
       p.contract.capHits.shift();
+      const guarantees = p.contract.guaranteedSalaryByYear ?? [];
+      guarantees.shift();
+      p.contract.guaranteedSalaryByYear = guarantees;
       p.contract.years = p.contract.capHits.length;
+      p.contract.guaranteed = Math.round((p.contract.bonusRemaining + guarantees.reduce((sum, value) => sum + value, 0)) * 10) / 10;
       p.salario = p.contract.capHits[0];
     }
     p.contrato--;
@@ -1576,12 +1696,15 @@ export function enforceCapCompliance(s: GameState, teamId: string): Player[] {
   let guard = 0;
   while (capUsed(s, teamId) > s.settings.cap && guard++ < 80) {
     const roster = playersOf(s, teamId);
-    const ps = roster.filter(p => p.status === 'PS').sort((a, b) => a.ovr - b.ovr);
-    const res = roster.filter(p => p.status === 'RES' && !p.tag).sort((a, b) => a.ovr - b.ovr);
-    const tit = roster.filter(p => p.status === 'TIT' && !p.tag).sort((a, b) => a.ovr - b.ovr);
+    const canCut = (p: Player) => capHitOf(p) - deadCapIfCut(p) > 0;
+    const ps = roster.filter(p => p.status === 'PS' && canCut(p)).sort((a, b) => a.ovr - b.ovr);
+    const res = roster.filter(p => p.status === 'RES' && !p.tag && canCut(p)).sort((a, b) => a.ovr - b.ovr);
+    const tit = roster.filter(p => p.status === 'TIT' && !p.tag && canCut(p)).sort((a, b) => a.ovr - b.ovr);
     const ativos = roster.filter(p => p.status !== 'PS').length;
     const alvo = ps[0] ?? res[0] ?? (ativos > 44 ? tit[0] : undefined);
     if (!alvo) break;
+    const team = teamById(s, teamId);
+    team.deadCap = Math.round(((team.deadCap ?? 0) + deadCapIfCut(alvo)) * 10) / 10;
     s.players = s.players.filter(x => x.id !== alvo.id);
     alvo.teamId = null; alvo.status = 'RES'; alvo.origem = teamId;
     s.faPool.push(alvo);
@@ -1644,6 +1767,8 @@ export function autoFixRoster(s: GameState): { msg: string } {
   const psJog = playersOf(s, s.userTeam).filter(p => p.status === 'PS').sort((a, b) => a.ovr - b.ovr);
   while (psJog.length > 10) {
     const c = psJog.shift()!;
+    const team = teamById(s, s.userTeam);
+    team.deadCap = Math.round(((team.deadCap ?? 0) + deadCapIfCut(c)) * 10) / 10;
     s.players = s.players.filter(x => x.id !== c.id);
     c.teamId = null; s.faPool.push(c);
     feitas.push('1 corte no Practice Squad');
@@ -1689,10 +1814,13 @@ export function aiPickFor(s: GameState, teamId: string): Player | null {
     return n <= 1 ? 2 : n <= 3 ? 1 : 0;
   };
   const bpa = s.draftState!.round <= 2;
+  const round = s.draftState!.round;
   const scored = s.draftClass.map(p => ({
     p,
-    // BPA nas 2 primeiras rodadas · need-based nas finais · viés do scouting da IA (aiHeat)
-    score: (bpa ? p.pot * 0.7 + p.ovr * 0.3 : p.pot * 0.4 + p.ovr * 0.3 + need(p.pos) * 22) + (p.scout?.aiHeat ?? 0) * 1.2 + Math.random() * 6,
+    // Kickers e punters quase sempre saem no fim do draft; exceções seguem possíveis para talentos raríssimos.
+    score: (bpa ? p.pot * 0.7 + p.ovr * 0.3 : p.pot * 0.4 + p.ovr * 0.3 + need(p.pos) * 22)
+      - ((p.pos === 'K' || p.pos === 'P') ? (round <= 3 ? 60 : round <= 5 ? 34 : 8) : 0)
+      + (p.scout?.aiHeat ?? 0) * 1.2 + Math.random() * 6,
   })).sort((a, b) => b.score - a.score);
   return scored[0].p;
 }
@@ -1863,6 +1991,18 @@ export function newSeason(prev: GameState, buildWorld: (s: GameState, rng: Rng, 
 
   pushNews(s, 'ECONOMIA', `Acordo de TV rende $${s.settings.tvDeal.toFixed(1).replace('.', ',')}B/ano: salary cap sobe ${crescimento.toFixed(1).replace('.', ',')}% e vai a ${fmtM(s.settings.cap)}. Pedidos dos agentes livres já refletem a inflação. Projeção p/ ${s.settings.temporada + 1}: +${novaProjecao.toFixed(1).replace('.', ',')}%.`);
   pushNews(s, 'TEMPORADA', `Temporada ${s.settings.temporada} começa! Calendário oficial: 17 jogos em 18 semanas (semana 18 é 100% divisão).`);
+  rollOwnerGoalsForNextSeason(s, rng);
+  const userGoal = activeOwnerGoal(s, s.userTeam);
+  if (userGoal) {
+    const team = teamById(s, s.userTeam);
+    pushNews(s, 'DIRETORIA', `Nova temporada, nova cobrança: o dono do ${team.sigla} estabeleceu a meta "${userGoal.title}".`);
+    notify(s, {
+      category: 'front_office', sender: 'Diretoria', senderIcon: '🏢',
+      subject: `Expectativa para ${s.settings.temporada}: ${userGoal.title}`,
+      body: `O dono do ${team.cidade} ${team.nome} definiu um novo objetivo para esta temporada: ${userGoal.description} A meta considera o momento atual da franquia e o resultado do último ano.`,
+      priority: 'normal', dataPayload: { ownerGoal: userGoal },
+    });
+  }
   s.settings.tvGrowth = novaProjecao;
   return s;
 }
@@ -1920,17 +2060,19 @@ export function releasePlayer(s: GameState, playerId: string): { ok: boolean; ms
   if (!p || p.teamId !== s.userTeam) return { ok: false, msg: 'Jogador inválido.' };
   if (p.tag) return { ok: false, msg: 'Jogador com franchise tag não pode ser dispensado.' };
   const capBefore = s.settings.cap - capUsed(s, s.userTeam);
+  const deadCap = deadCapIfCut(p);
+  const team = teamById(s, s.userTeam);
+  team.deadCap = Math.round(((team.deadCap ?? 0) + deadCap) * 10) / 10;
   const chemBefore = teamChemistry(s, s.userTeam).score;
   const importantStarter = p.status === 'TIT' && p.ovr >= 80;
   s.players = s.players.filter(x => x.id !== playerId);
   p.teamId = null; p.status = 'RES'; p.origem = s.userTeam;
   s.faPool.push(p);
   addChurn(s, s.userTeam, 6);    // corte abala o vestiário
-  const team = teamById(s, s.userTeam);
   const reputation = importantStarter ? adjustReputation(s, s.userTeam, -2) : { before: team.reputacao, after: team.reputacao };
   const chemAfter = teamChemistry(s, s.userTeam).score;
   const capAfter = s.settings.cap - capUsed(s, s.userTeam);
-  const msg = `${p.nome} dispensado — cap livre ${fmtM(capBefore)} → ${fmtM(capAfter)}, química ${chemBefore} → ${chemAfter}${importantStarter ? `, reputação ${reputation.before} → ${reputation.after}` : ''}.`;
+  const msg = `${p.nome} dispensado — dead cap ${fmtM(deadCap)}, cap livre ${fmtM(capBefore)} → ${fmtM(capAfter)}, química ${chemBefore} → ${chemAfter}${importantStarter ? `, reputação ${reputation.before} → ${reputation.after}` : ''}.`;
   pushNews(s, 'DISPENSA', msg);
   return { ok: true, msg };
 }

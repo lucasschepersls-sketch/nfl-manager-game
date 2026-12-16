@@ -5,7 +5,8 @@ import {
   conferenceSeeds, playoffZone, fmtRecord,
 } from '../game/season';
 import { teamStage, teamChemistry, STAGE_ZONES, chemistryLabel, stageLabel } from '../game/franchise';
-import { TeamCrest, Bar, Panel, SeqBadge, PosBadge } from '../components/ui';
+import { activeOwnerGoal, OWNER_STYLE_LABEL } from '../game/ownership';
+import { TeamCrest, Bar, Panel, SeqBadge } from '../components/ui';
 import type { GameState, Team } from '../game/types';
 
 function StatChip({ label, value, tone }: { label: string; value: string; tone?: string }) {
@@ -23,14 +24,15 @@ export function ClubHomeScreen() {
   const [newsQuery, setNewsQuery] = useState('');
   const [newsCategory, setNewsCategory] = useState('Todas');
   const [newsOnlyMine, setNewsOnlyMine] = useState(false);
+  const [newsExpanded, setNewsExpanded] = useState(false);
   const t = teamById(g, g.userTeam);
+  const ownerGoal = activeOwnerGoal(g, g.userTeam);
   const { fase, semana, temporada } = g.settings;
 
   const roster = playersOf(g, g.userTeam);
   const ativos = roster.filter(p => p.status !== 'PS');
   const cap = capUsed(g, g.userTeam);
   const forca = teamStrength(g, g.userTeam);
-  const linha = standings(g).find(r => r.teamId === g.userTeam);
   const lesionados = roster.filter(p => p.lesao > 0);
   const chk = validateRoster(g);
   const newsCategories = useMemo(() => ['Todas', ...new Set(g.news.map(item => item.rotulo))], [g.news]);
@@ -93,39 +95,45 @@ export function ClubHomeScreen() {
                 {fase === 'PO' && roundNome ? `${roundNome} »` : `Jogar Semana ${semana} »`}
               </button>
             )}
-            {fase === 'OFF' && (
-              <button className="btn btn-gold btn-pulse" onClick={() => dispatch({ type: 'SCREEN', screen: 'offseason' })}>
-                Offseason · Fase {g.offPhase ?? 1}/4 »
-              </button>
-            )}
           </div>
         </div>
       </div>
 
-      <Panel title="Ações prioritárias" pad={false} right={<span className="font-mono text-[10px] text-faint">Atalhos para o que pede atenção agora</span>}>
-        <div className="grid gap-2 p-3 sm:grid-cols-2 xl:grid-cols-3">
+      {(!chk.ok || mensagensPendentes.length > 0) && <Panel title="Ações prioritárias" pad={false} right={<span className="font-mono text-[10px] text-faint">Atalhos para o que pede atenção agora</span>}>
+        <div className="grid gap-2 p-3 sm:grid-cols-2">
           {!chk.ok && <ActionShortcut tone="blood" title="Ajustar o elenco" detail={chk.erros[0]} action="Resolver pendências" onClick={() => dispatch({ type: 'SCREEN', screen: fase === 'OFF' ? 'offseason' : 'elenco' })} />}
           {mensagensPendentes.length > 0 && <ActionShortcut tone={urgentes ? 'blood' : 'gold'} title={`${mensagensPendentes.length} mensagem${mensagensPendentes.length === 1 ? '' : 'ns'} não lida${mensagensPendentes.length === 1 ? '' : 's'}`} detail={urgentes ? `${urgentes} precisa${urgentes === 1 ? '' : 'm'} de atenção urgente` : 'Confira atualizações da liga e do clube'} action="Abrir mensagens" onClick={() => dispatch({ type: 'SCREEN', screen: 'inbox' })} />}
-          {fase === 'OFF' && <ActionShortcut tone="gold" title={`Offseason · Fase ${g.offPhase ?? 1}/4`} detail="Renovações, mercado, Draft e validação do elenco" action="Continuar offseason" onClick={() => dispatch({ type: 'SCREEN', screen: 'offseason' })} />}
-          {fase !== 'OFF' && <ActionShortcut tone="grass" title={proximo ? `Próximo jogo · Semana ${semana}` : 'Acompanhar a liga'} detail={proximo ? `${opp ? `${opp.sigla} ${emCasa ? 'em casa' : 'fora'}` : 'Confronto agendado'} · veja os jogos e resultados` : 'Consulte a rodada atual e os placares'} action="Abrir semana da liga" onClick={() => dispatch({ type: 'SCREEN', screen: 'calendario-liga' })} />}
         </div>
-      </Panel>
+      </Panel>}
 
       {/* chips */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <StatChip label="Campanha (W-L-T)" value={linha ? fmtRecord(linha.v, linha.d, linha.e) : '—'} />
-        <StatChip label="Caixa" value={`$${t.dinheiro}M`} tone="var(--color-goldhi)" />
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
         <StatChip label="Elenco" value={`${ativos.length}/53`} tone={ativos.length === 53 ? 'var(--color-grass)' : 'var(--color-blood)'} />
         <StatChip label="Lesionados" value={String(lesionados.length)} tone={lesionados.length ? 'var(--color-blood)' : undefined} />
         <StatChip label="Reputação" value={`${t.reputacao}/100`} tone={t.reputacao >= 70 ? 'var(--color-grass)' : t.reputacao < 40 ? 'var(--color-blood)' : 'var(--color-goldhi)'} />
-        <StatChip label="Temporada" value={String(temporada)} />
       </div>
+
+      {ownerGoal && <Panel title="Expectativa da diretoria" right={<span className="tag border-gold/50 text-goldhi">Dono {OWNER_STYLE_LABEL[t.ownerStyle ?? 'balanced']}</span>}>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="font-disp text-[18px] font-bold uppercase text-ink">{ownerGoal.title}</div>
+            <p className="mt-1 font-mono text-[12px] text-dim">{ownerGoal.description}</p>
+          </div>
+          <span className={`font-disp text-[22px] font-extrabold ${ownerGoal.status === 'achieved' ? 'text-grass' : ownerGoal.status === 'missed' ? 'text-blood' : 'text-goldhi'}`}>
+            {ownerGoal.status === 'achieved' ? 'CUMPRIDA' : ownerGoal.status === 'missed' ? 'NÃO ATINGIDA' : `${ownerGoal.progress}%`}
+          </span>
+        </div>
+        <div className="mt-3"><Bar pct={ownerGoal.progress} color={ownerGoal.status === 'achieved' ? 'var(--color-grass)' : ownerGoal.status === 'missed' ? 'var(--color-blood)' : 'var(--color-gold)'} /></div>
+        <p className="mt-2 font-mono text-[10.5px] text-faint">A meta é recalculada a cada temporada conforme o elenco, o momento da franquia e o perfil do dono.</p>
+      </Panel>}
 
       {fase === 'OFF' && <SeasonRecap g={g} />}
 
-      <Panel title={`Temporada ${temporada} · Linha do tempo`} pad={false} right={
-        <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'SCREEN', screen: 'calendario-liga' })}>Abrir calendário »</button>
-      }>
+      <details className="panel group">
+        <summary className="panel-hd cursor-pointer select-none">
+          <h2>Progresso da temporada</h2>
+          <span className="ml-auto font-mono text-[10px] text-faint">Etapa {timelineIndex + 1}/4 · {timeline[timelineIndex].label} · expandir</span>
+        </summary>
         <div className="grid gap-0 p-3 sm:grid-cols-4">
           {timeline.map((step, i) => {
             const current = i === timelineIndex;
@@ -146,7 +154,7 @@ export function ClubHomeScreen() {
             </div>;
           })}
         </div>
-      </Panel>
+      </details>
 
       {(fase === 'PO' || fase === 'OFF') && <HomePlayoffBracket g={g} />}
 
@@ -182,11 +190,7 @@ export function ClubHomeScreen() {
               </p>
             )}
 
-            <div className="mt-4 grid grid-cols-2 gap-4">
-              <div>
-                <div className="mb-1 flex justify-between font-mono text-[11.5px] text-dim"><span>Folha / Cap</span><b className="text-ink">{fmtM(cap)} / {fmtM(g.settings.cap)}</b></div>
-                <Bar pct={(cap / g.settings.cap) * 100} color={cap > g.settings.cap ? 'var(--color-blood)' : cap / g.settings.cap > 0.9 ? 'var(--color-gold)' : 'var(--color-grass)'} />
-              </div>
+            <div className="mt-4">
               <div>
                 <div className="mb-1 flex justify-between font-mono text-[11.5px] text-dim"><span>Moral do time</span><b className="text-ink">{t.moral}</b></div>
                 <Bar pct={t.moral} color="var(--color-grass)" />
@@ -222,7 +226,7 @@ export function ClubHomeScreen() {
 
       <div className="grid gap-5 lg:grid-cols-2">
         <MiniStandings g={g} />
-        <Panel title="Notícias da liga" pad={false} right={<span className="font-mono text-[11px] text-faint">{visibleNews.length} manchetes</span>}>
+        <Panel title="Notícias da liga" pad={false} right={<span className="font-mono text-[11px] text-faint">{Math.min(newsExpanded ? visibleNews.length : 8, visibleNews.length)} de {visibleNews.length}</span>}>
           <div className="grid gap-2 border-b border-line2 bg-panel2 p-3 sm:grid-cols-[1fr_auto_auto]">
             <input aria-label="Buscar notícias" className="min-w-0 border border-line bg-panel px-2 py-1 font-mono text-[12px] text-ink placeholder:text-faint focus:border-gold focus:outline-none" placeholder="Buscar notícia, time ou jogador..." value={newsQuery} onChange={e => setNewsQuery(e.target.value)} />
             <select aria-label="Filtrar notícias por categoria" className="sel" value={newsCategory} onChange={e => setNewsCategory(e.target.value)}>
@@ -232,9 +236,9 @@ export function ClubHomeScreen() {
               {newsOnlyMine ? 'Meu clube ✓' : 'Meu clube'}
             </button>
           </div>
-          <div className="max-h-[380px] overflow-y-auto">
+          <div className="max-h-[280px] overflow-y-auto">
             {visibleNews.length === 0 && <div className="p-6 text-center font-mono text-[12px] text-faint">Nenhuma notícia encontrada.</div>}
-            {visibleNews.map(n => (
+            {(newsExpanded ? visibleNews : visibleNews.slice(0, 8)).map(n => (
               <article key={n.id} className="flex gap-3 border-b border-line2 px-4 py-3">
                 <span className={`tag mt-[2px] h-fit shrink-0 ${n.priority === 'high' ? 'border-blood/50 text-blood' : 'border-gold/40 text-gold'}`}>{n.rotulo}</span>
                 <div className="min-w-0 flex-1">
@@ -248,6 +252,7 @@ export function ClubHomeScreen() {
               </article>
             ))}
           </div>
+          {visibleNews.length > 8 && <button className="btn btn-sm btn-ghost m-2" onClick={() => setNewsExpanded(value => !value)}>{newsExpanded ? 'Mostrar menos' : `Ver mais ${visibleNews.length - 8} notícias`} »</button>}
         </Panel>
       </div>
     </div>
@@ -261,25 +266,14 @@ function ContractOutlook({ g, cap }: { g: GameState; cap: number }) {
   const space = g.settings.cap - cap;
   const usedPct = Math.min(100, Math.max(0, cap / g.settings.cap * 100));
   return (
-    <Panel title="Teto salarial & contratos" pad={false} right={
-      <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'SCREEN', screen: 'negociacoes' })}>Central de contratos »</button>
+    <Panel title="Resumo do salary cap" pad={false} right={
+      <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'SCREEN', screen: 'planejamento' })}>Planejamento & Cap »</button>
     }>
-      <div className="grid gap-4 p-4 md:grid-cols-[1fr_1.2fr]">
-        <div>
-          <div className="flex items-end justify-between gap-3">
-            <div><div className="font-mono text-[10px] uppercase tracking-wider text-faint">Folha comprometida</div><div className="font-disp text-[24px] font-extrabold text-ink">{fmtM(cap)} <span className="font-mono text-[12px] font-normal text-faint">/ {fmtM(g.settings.cap)}</span></div></div>
-            <div className={`font-mono text-[12px] font-bold ${space < 0 ? 'text-blood' : 'text-grass'}`}>{space < 0 ? `Excedente ${fmtM(Math.abs(space))}` : `${fmtM(space)} livres`}</div>
-          </div>
-          <div className="mt-2 h-2 overflow-hidden bg-panel2"><div className={`h-full ${usedPct >= 95 ? 'bg-blood' : usedPct >= 85 ? 'bg-gold' : 'bg-grass'}`} style={{ width: `${usedPct}%` }} /></div>
-          <div className="mt-1 flex justify-between font-mono text-[10px] text-faint"><span>{usedPct.toFixed(0)}% utilizado</span><span>{roster.length} contratos ativos</span></div>
-        </div>
-        <div className="border-t border-line2 pt-3 md:border-l md:border-t-0 md:pl-4 md:pt-0">
-          <div className="mb-2 flex items-center justify-between"><span className="font-mono text-[10px] uppercase tracking-wider text-faint">Vencem ao fim da temporada</span><span className={`tag ${ending.length ? 'border-gold/50 text-goldhi' : 'border-grass/50 text-grass'}`}>{ending.length} jogador{ending.length === 1 ? '' : 'es'}</span></div>
-          {ending.length === 0 ? <p className="font-mono text-[11.5px] text-faint">Nenhum contrato ativo termina nesta temporada.</p> : <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
-            {ending.slice(0, 4).map(p => <div key={p.id} className="flex min-w-0 items-center gap-2 border-b border-line2 py-1 font-mono text-[11px]"><PosBadge pos={p.pos} /><span className="truncate text-ink">{p.nome}</span><span className="ml-auto whitespace-nowrap text-goldhi">{fmtM(p.salario)}</span></div>)}
-          </div>}
-          {ending.length > 4 && <p className="mt-1 font-mono text-[10px] text-faint">e mais {ending.length - 4} com contrato no último ano</p>}
-        </div>
+      <div className="flex flex-wrap items-center gap-x-8 gap-y-3 px-4 py-3">
+        <div><div className="font-mono text-[10px] uppercase tracking-wider text-faint">Folha comprometida</div><div className="font-disp text-[20px] font-extrabold text-ink">{fmtM(cap)} <span className="font-mono text-[11px] font-normal text-faint">/ {fmtM(g.settings.cap)}</span></div></div>
+        <div><div className="font-mono text-[10px] uppercase tracking-wider text-faint">Espaço disponível</div><div className={`font-disp text-[20px] font-extrabold ${space < 0 ? 'text-blood' : 'text-grass'}`}>{space < 0 ? `−${fmtM(Math.abs(space))}` : fmtM(space)}</div></div>
+        <div><div className="font-mono text-[10px] uppercase tracking-wider text-faint">Contratos no último ano</div><div className="font-disp text-[20px] font-extrabold text-goldhi">{ending.length}</div></div>
+        <div className="min-w-[140px] flex-1"><div className="mb-1 flex justify-between font-mono text-[10px] text-faint"><span>Uso do teto</span><span>{usedPct.toFixed(0)}%</span></div><div className="h-2 overflow-hidden bg-panel2"><div className={`h-full ${usedPct >= 95 ? 'bg-blood' : usedPct >= 85 ? 'bg-gold' : 'bg-grass'}`} style={{ width: `${usedPct}%` }} /></div></div>
       </div>
     </Panel>
   );

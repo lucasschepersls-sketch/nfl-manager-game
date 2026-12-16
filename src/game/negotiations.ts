@@ -31,10 +31,10 @@ export function makeContract(o: ContractOffer): PlayerContract {
   const ws = structureWeights(o.structure, years);
   const amort = o.bonus / years;
   const capHits = ws.map(pct => Math.round((total * pct / 100 + amort) * 10) / 10);
-  // garantido: bônus (sempre) + base do ano 1 (proteção contra corte)
   const baseAno1 = total * ws[0] / 100;
-  const guaranteed = Math.round((o.bonus + baseAno1) * 10) / 10;
-  return { years, total, bonus: o.bonus, structure: o.structure, capHits, guaranteed };
+  const guaranteedSalaryByYear = [Math.round(baseAno1 * 10) / 10, ...Array(years - 1).fill(0)];
+  const guaranteed = Math.round((o.bonus + guaranteedSalaryByYear.reduce((sum, value) => sum + value, 0)) * 10) / 10;
+  return { years, total, bonus: o.bonus, bonusPerYear: Math.round(amort * 10) / 10, bonusRemaining: o.bonus, guaranteedSalaryByYear, structure: o.structure, capHits, guaranteed };
 }
 
 export const STRUCT_LABEL: Record<ContractStructure, string> = {

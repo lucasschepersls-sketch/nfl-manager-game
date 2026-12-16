@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useGame } from '../state/store';
-import { teamById, standings, conferenceSeeds, type TableRow } from '../game/season';
-import { Panel, TeamCrest, SeqBadge, Bar } from '../components/ui';
+import { teamById, conferenceSeeds } from '../game/season';
+import { Panel, TeamCrest, SeqBadge } from '../components/ui';
 import type { Conf, GameState, Phase, Match } from '../game/types';
 
 /** Semana selecionável: pré-temporada (2) + temporada regular (18) + playoffs (4). */
@@ -24,7 +24,7 @@ function horario(matchId: string): string {
 }
 
 export function WeekLeagueScreen() {
-  const { st } = useGame();
+  const { st, dispatch } = useGame();
   const g = st.game!;
   const { fase, semana } = g.settings;
 
@@ -32,7 +32,6 @@ export function WeekLeagueScreen() {
   const [sel, setSel] = useState<WeekSel>(() =>
     fase === 'PRE' || fase === 'REG' || fase === 'PO' ? { fase, semana } : { fase: 'REG', semana: 1 },
   );
-  const [confTab, setConfTab] = useState<Conf>('AFC');
 
   const jogos = useMemo(
     () => g.matches.filter(m => m.fase === sel.fase && m.rodada === sel.semana),
@@ -224,7 +223,10 @@ export function WeekLeagueScreen() {
         {/* ---------- coluna direita ---------- */}
         <div className="space-y-4">
           {sel.fase === 'PO' && <PlayoffBracket g={g} sel={sel} setSel={setSel} seedOf={seedOf} />}
-          <ConferenceStandings g={g} confTab={confTab} setConfTab={setConfTab} />
+          <Panel title="Classificação da liga">
+            <p className="font-mono text-[12px] leading-relaxed text-dim">Campanhas, critérios de desempate e vagas dos playoffs em uma visão completa.</p>
+            <button className="btn btn-sm btn-ghost mt-3" onClick={() => dispatch({ type: 'SCREEN', screen: 'classificacao' })}>Ver classificação completa »</button>
+          </Panel>
         </div>
       </div>
     </div>
@@ -345,129 +347,5 @@ function PlayoffBracket({ g, sel, setSel, seedOf }: {
         </p>
       </div>
     </Panel>
-  );
-}
-
-/* ============ classificação por conferência (AFC / NFC) ============ */
-function ConferenceStandings({ g, confTab, setConfTab }: {
-  g: GameState;
-  confTab: Conf;
-  setConfTab: (c: Conf) => void;
-}) {
-  const G = g;
-  const seeds = useMemo(() => conferenceSeeds(G, confTab), [G, confTab]);
-  const seedOfConf = useMemo(() => new Map(seeds.map(s => [s.teamId, s.seed])), [seeds]);
-  const rows = useMemo(
-    () => standings(G).filter(r => teamById(G, r.teamId).conf === confTab)
-      .sort((a, b) => (b.v + b.e * 0.5) - (a.v + a.e * 0.5) || b.net - a.net),
-    [G, confTab],
-  );
-  const inZone = new Set(seeds.map(s => s.teamId));
-  const bolha = rows.filter(r => !inZone.has(r.teamId)).slice(0, 2);
-  const zoneRows = seeds.map(s => rows.find(r => r.teamId === s.teamId)!).filter(Boolean);
-
-  return (
-    <Panel
-      title={`Classificação · ${confTab}`}
-      pad={false}
-      right={
-        <span className="flex gap-1">
-          {(['AFC', 'NFC'] as Conf[]).map(c => (
-            <button
-              key={c}
-              onClick={() => setConfTab(c)}
-              className={`btn btn-sm ${confTab === c ? 'btn-gold' : 'btn-ghost'}`}
-            >
-              {c}
-            </button>
-          ))}
-        </span>
-      }
-    >
-      <div className="p-3.5">
-        <p className="mb-2 font-mono text-[10.5px] leading-relaxed text-faint">
-          7 vagas: seeds <b className="text-dim">#1–#4</b> campeões de divisão + <b className="text-dim">#5–#7</b> wild cards.
-          O #1 folga no Wild Card.
-        </p>
-
-        {/* zona de playoffs */}
-        <div className="space-y-1.5">
-          {zoneRows.map(r => {
-            const t = teamById(G, r.teamId);
-            const seed = seedOfConf.get(r.teamId)!;
-            const isChamp = seed <= 4;
-            const isMine = r.teamId === G.userTeam;
-            return (
-              <ConfRow key={r.teamId} r={r} t={t} seed={seed} isChamp={isChamp} isMine={isMine} inZone />
-            );
-          })}
-        </div>
-
-        {/* linha de corte */}
-        <div className="my-2.5 flex items-center gap-2">
-          <span className="h-px flex-1 border-t border-dashed border-line" />
-          <span className="font-mono text-[10px] uppercase tracking-wider text-faint">corte dos playoffs</span>
-          <span className="h-px flex-1 border-t border-dashed border-line" />
-        </div>
-
-        {/* bolha */}
-        <div className="space-y-1.5 opacity-60">
-          {bolha.map(r => {
-            const t = teamById(G, r.teamId);
-            return (
-              <ConfRow key={r.teamId} r={r} t={t} seed={null} isChamp={false} isMine={r.teamId === G.userTeam} inZone={false} />
-            );
-          })}
-        </div>
-
-        {/* resumo da conferência */}
-        <div className="mt-3 border-t border-line2 pt-2.5">
-          <div className="mb-1.5 flex justify-between font-mono text-[10.5px] text-faint">
-            <span>Jogos disputados na conferência</span>
-            <b className="text-dim">{rows.reduce((a, r) => a + r.j, 0) / 2}</b>
-          </div>
-          <Bar pct={Math.min(100, (rows[0]?.j ?? 0) / 17 * 100)} color="var(--color-gold)" h={6} />
-          <div className="mt-1 flex justify-between font-mono text-[10px] text-faint">
-            <span>progresso da temporada (17 rodadas)</span>
-            <span>{Math.round(((rows[0]?.j ?? 0) / 17) * 100)}%</span>
-          </div>
-        </div>
-      </div>
-    </Panel>
-  );
-}
-
-function ConfRow({ r, t, seed, isChamp, isMine, inZone }: {
-  r: TableRow; t: { cor: string; cor2: string; sigla: string; conf: Conf };
-  seed: number | null; isChamp: boolean; isMine: boolean; inZone: boolean;
-}) {
-  return (
-    <div
-      className={`flex items-center gap-2 border px-2 py-1.5 transition-colors ${
-        isMine ? 'border-gold/60 bg-gold/5' : 'border-line2'
-      }`}
-      title={`${t.sigla}: ${r.v}V ${r.e}E ${r.d}D · ${r.pf} pts pró / ${r.pc} contra`}
-    >
-      <span className={`grid h-6 w-6 shrink-0 place-items-center border font-disp text-[12px] font-extrabold ${
-        seed === 1 ? 'border-gold text-goldhi'
-          : isChamp ? 'border-grass/50 text-grass'
-            : seed ? 'border-line text-dim'
-              : 'border-line text-faint'
-      }`}>
-        {seed ? `#${seed}` : '—'}
-      </span>
-      <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={20} />
-      <span className={`min-w-0 flex-1 truncate font-disp text-[14px] font-bold uppercase ${isMine ? 'text-goldhi' : ''}`}>
-        {t.sigla}
-        {isChamp && <span className="ml-1.5 text-[9px] font-mono font-normal lowercase text-grass">div</span>}
-      </span>
-      <span className="font-mono text-[11px] tabular-nums text-dim">
-        <b className={inZone ? 'text-grass' : 'text-ink'}>{r.v}</b>–{r.d}{r.e ? `–${r.e}` : ''}
-      </span>
-      <span className={`w-9 text-right font-mono text-[11px] tabular-nums ${r.net > 0 ? 'text-grass' : r.net < 0 ? 'text-blood' : 'text-faint'}`}>
-        {r.net > 0 ? `+${r.net}` : r.net}
-      </span>
-      <span className="hidden sm:block"><SeqBadge seq={r.seq} /></span>
-    </div>
   );
 }

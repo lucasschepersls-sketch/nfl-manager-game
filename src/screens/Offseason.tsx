@@ -64,6 +64,7 @@ export function OffseasonScreen() {
               <span className="ml-2 font-mono text-[12px] text-dim">(+{g.settings.tvGrowth.toFixed(1).replace('.', ',')}% TV)</span>
             </div>
           </div>
+          <button className="btn btn-sm btn-ghost" onClick={() => irPara('planejamento')}>Planejamento & Cap »</button>
         </div>
 
         <div className="mt-4 flex items-center gap-1">

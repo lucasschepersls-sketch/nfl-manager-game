@@ -6,8 +6,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useGame } from '../state/store';
 import { teamById, fmtM } from '../game/season';
-import { CATEGORY_META, PRIORITY_META, unreadByCategory, staffCandidatesForJob } from '../game/messaging';
-import type { CoachPerformance, JobOpening, Message, MessageCategory } from '../game/types';
+import { activeOwnerGoal, OWNER_STYLE_LABEL } from '../game/ownership';
+import { CATEGORY_META, PRIORITY_META, unreadByCategory, ROSTER_QUALITY_LABEL } from '../game/messaging';
+import type { CoachPerformance, JobInterviewResponse, JobOpening, Message, MessageCategory, PressResponse } from '../game/types';
 import { Panel, TeamCrest, Bar } from '../components/ui';
 
 const CATS = Object.keys(CATEGORY_META) as MessageCategory[];
@@ -41,6 +42,7 @@ function PerfPayload({ perf }: { perf: CoachPerformance }) {
       <ScoreRow label="Desenvolvimento de jogadores" value={perf.playerDevelopmentScore} />
       <ScoreRow label="Gestão do teto salarial" value={perf.capManagementScore} />
       <ScoreRow label="Relação com a mídia" value={perf.mediaRelationsScore} />
+      <ScoreRow label="Meta da diretoria" value={perf.ownerGoalScore ?? 50} />
       <div className="mt-2 flex items-center justify-between border-t border-line2 pt-2">
         <span className="font-disp text-[14px] font-bold uppercase text-dim">Nota geral</span>
         <span className="font-disp text-[22px] font-extrabold" style={{ color: securityZone(perf.overallRating).color }}>
@@ -51,29 +53,18 @@ function PerfPayload({ perf }: { perf: CoachPerformance }) {
   );
 }
 
-/* ---------- payload: Pro Bowl (por conferência) ---------- */
-interface ProBowlPickView { playerId: string; nome: string; pos: string; sigla: string; starter: boolean; }
+/* ---------- payload: Pro Bowl (resumo; elencos completos na tela dedicada) ---------- */
 function ProBowlPayload({ msg }: { msg: Message }) {
-    const afc = (msg.dataPayload?.afc ?? []) as ProBowlPickView[];
-  const nfc = (msg.dataPayload?.nfc ?? []) as ProBowlPickView[];
+  const afc = (msg.dataPayload?.afc ?? []) as unknown[];
+  const nfc = (msg.dataPayload?.nfc ?? []) as unknown[];
+  const starters = (msg.dataPayload?.starters ?? []) as unknown[];
+  const reserves = (msg.dataPayload?.reserves ?? []) as unknown[];
   if (!afc.length && !nfc.length) return null;
-  const col = (title: string, picks: ProBowlPickView[], color: string) => (
-    <div>
-      <div className="mb-1.5 font-disp text-[12.5px] font-bold uppercase tracking-wider" style={{ color }}>{title}</div>
-      {picks.map(p => (
-        <div key={p.playerId} className="flex items-center gap-1.5 py-[3px] font-mono text-[11.5px]">
-          <span className={p.starter ? 'text-goldhi' : 'text-faint'}>{p.starter ? '⭐' : '•'}</span>
-          <span className="w-7 shrink-0 text-[10px] uppercase text-faint">{p.pos}</span>
-          <span className={p.starter ? 'text-ink' : 'text-dim'}>{p.nome}</span>
-          <span className="ml-auto text-[10px] text-faint">{p.sigla}</span>
-        </div>
-      ))}
-    </div>
-  );
   return (
-    <div className="mt-3 grid gap-3 border border-line2 bg-pitcho/60 p-3 sm:grid-cols-2">
-      {col('Conferência AFC', afc, 'var(--color-ice)')}
-      {col('Conferência NFC', nfc, 'var(--color-grass)')}
+    <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2 border border-line2 bg-pitcho/60 p-3 font-mono text-[11.5px]">
+      <span>AFC <b className="text-ice">{afc.length}</b> selecionados</span>
+      <span>NFC <b className="text-grass">{nfc.length}</b> selecionados</span>
+      <span>Seu time <b className="text-goldhi">{starters.length + reserves.length}</b> · {starters.length} titular(es), {reserves.length} reserva(s)</span>
     </div>
   );
 }
@@ -164,9 +155,11 @@ export function InboxScreen() {
     if (!m.isRead) dispatch({ type: 'MSG_READ', id: m.id });
   };
 
-  const runAction = (a: NonNullable<Message['availableActions']>[number]) => {
+  const runAction = (a: NonNullable<Message['availableActions']>[number], messageId: number) => {
     if (a.kind === 'goto' && a.screen) dispatch({ type: 'SCREEN', screen: a.screen });
     else if (a.kind === 'apply_job' && a.jobId != null) dispatch({ type: 'APPLY_JOB', jobId: a.jobId });
+    else if (a.kind === 'press_response' && a.response) dispatch({ type: 'PRESS_RESPONSE', messageId, response: a.response as PressResponse });
+    else if (a.kind === 'job_interview' && a.jobId != null && a.response) dispatch({ type: 'JOB_INTERVIEW', jobId: a.jobId, response: a.response as JobInterviewResponse });
   };
 
   const zone = lastPerf ? securityZone(lastPerf.overallRating) : null;
@@ -311,7 +304,7 @@ export function InboxScreen() {
               {selected.availableActions && selected.availableActions.length > 0 && (
                 <div className="mt-4 flex flex-wrap gap-2">
                   {selected.availableActions.map(a => (
-                    <button key={a.id} onClick={() => runAction(a)} className="btn btn-gold text-[13px]">
+                    <button key={a.id} onClick={() => runAction(a, selected.id)} className="btn btn-gold text-[13px]">
                       {a.label} »
                     </button>
                   ))}
@@ -357,6 +350,7 @@ export function JobsScreen() {
   const g = st.game!;
   const open = g.jobOpenings.filter(j => !j.isFilled);
   const lastPerf = g.coachHistory[g.coachHistory.length - 1];
+  const pendingInterview = g.messages.find(message => message.availableActions?.some(action => action.kind === 'job_interview'));
 
   return (
     <div className="space-y-4">
@@ -384,7 +378,11 @@ export function JobsScreen() {
           {open.map(j => {
             const team = teamById(g, j.teamId);
             const q = QUALITY_LABEL[j.teamQuality];
-            const candidates = staffCandidatesForJob(g, j.id);
+            const ownerGoal = activeOwnerGoal(g, j.teamId);
+            const priorInterview = g.messages.find(message => message.dataPayload?.jobInterviewJobId === j.id);
+            const hasPendingInterview = !!priorInterview?.availableActions?.some(action => action.kind === 'job_interview');
+            const wasRejected = priorInterview?.dataPayload?.decision === 'rejected';
+            const applicationBlocked = hasPendingInterview || wasRejected || (!!pendingInterview && pendingInterview.dataPayload?.jobInterviewJobId !== j.id);
             return (
               <div key={j.id} className="border border-line2 bg-panel2 p-3 transition-transform hover:-translate-y-0.5">
                 <div className="flex items-center gap-3">
@@ -396,29 +394,23 @@ export function JobsScreen() {
                   <span className="tag px-2 py-0.5" style={{ borderColor: q.color, color: q.color }}>{q.label}</span>
                 </div>
                 <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-[11px] text-dim">
-                  <span>Elenco: <b className="text-ink">{j.rosterQuality}</b></span>
+                  <span>Elenco: <b className="text-ink">{ROSTER_QUALITY_LABEL[j.rosterQuality]}</b></span>
                   <span>Cap livre: <b className={j.capSpace >= 0 ? 'text-grass' : 'text-blood'}>{fmtM(j.capSpace)}</b></span>
                   <span>Expectativa: <b className="text-ink">{EXPECT_LABEL[j.expectations]}</b></span>
                   <span>Pressão: <b className="text-goldhi">{j.pressureLevel}/10</b></span>
                   <span className="col-span-2">Picks: <b className="text-ink">{j.draftPicks.length ? j.draftPicks.map(r => `R${r}`).join(', ') : '—'}</b></span>
+                  {ownerGoal && <span className="col-span-2">Meta do dono ({OWNER_STYLE_LABEL[team.ownerStyle ?? 'balanced']}): <b className="text-ink">{ownerGoal.title}</b></span>}
                 </div>
                 <button
+                  disabled={applicationBlocked}
                   onClick={() => dispatch({ type: 'APPLY_JOB', jobId: j.id })}
                   className="btn btn-gold mt-3 w-full text-[13px]"
                 >
-                  Candidatar-se ao cargo »
+                  {hasPendingInterview ? 'ENTREVISTA PENDENTE · VER MENSAGENS' : wasRejected ? 'PROCESSO ENCERRADO' : pendingInterview ? 'CONCLUA A ENTREVISTA ATUAL' : 'SOLICITAR ENTREVISTA »'}
                 </button>
-                {candidates.length > 0 && <div className="mt-3 border-t border-line2 pt-2">
-                  <div className="mb-1 font-mono text-[10.5px] uppercase tracking-wider text-faint">Ou promover alguém da liga</div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {candidates.map(candidate => <button key={candidate.id} className="btn btn-sm btn-ghost"
-                      title={`${candidate.funcao} · nível ${candidate.nivel}`}
-                      onClick={() => dispatch({ type: 'PROMOTE_STAFF', jobId: j.id, staffId: candidate.id })}>
-                      {candidate.nome} · {candidate.funcao.replace('Coordenador ', 'Coord. ')}
-                    </button>)}
-                  </div>
-                  <p className="mt-1 font-mono text-[10.5px] text-faint">Se você não assumir, um profissional da comissão será promovido após uma semana. O clube de origem contrata um substituto.</p>
-                </div>}
+                <p className="mt-2 border-t border-line2 pt-2 font-mono text-[10.5px] text-faint">
+                  Se você não se candidatar, a franquia promoverá alguém da própria comissão após uma semana. Se não houver um candidato interno, buscará um nome na liga.
+                </p>
               </div>
             );
           })}

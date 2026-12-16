@@ -120,6 +120,7 @@ export class NFLMatchEngine {
   private gameLines: Record<string, PlayerLine> = {};
   private fd = { casa: 0, fora: 0 };
   private third = { casa: { att: 0, conv: 0 }, fora: { att: 0, conv: 0 } };
+  private fourth = { casa: { att: 0, conv: 0 }, fora: { att: 0, conv: 0 } };
   private rz = { casa: { att: 0, td: 0 }, fora: { att: 0, td: 0 } };
   private pens = { casa: 0, fora: 0 };
   private penYds = { casa: 0, fora: 0 };
@@ -443,21 +444,29 @@ export class NFLMatchEngine {
     const out: DriveOutcome = { pts: 0, secs: 0, net: 0, passY: 0, rushY: 0, tos: 0, firstDowns: 0 };
     let lastGain: ScrimRes['gain'] = null;
     let plays = 0;
+    let drivePlays = 0;
+    let driveThirdAtt = 0; let driveThirdConv = 0;
+    let driveFourthAtt = 0; let driveFourthConv = 0;
+    let fieldGoalAttempted = false;
     let rzEntered = false;
 
     // acumulação por segmento: narração completa, frames só em momentos relevantes
     let segTextos: string[] = [];
     let segTipo: LineTipo = 'ok';
     let segRun = 0; let segPass = 0; let segPen = 0;
+    let segStartDown = down; let segStartToGo = toGo; let segStartBall = ball;
     const flush = () => {
       if (!segTextos.length) return;
       this.emit({
         kind: 'play', texto: segTextos.join('\n'), tipo: segTipo,
         ball, down, toGo: ball >= 100 ? 0 : Math.max(1, toGo),
         posse: off === this.uc ? 'casa' : 'fora', clock: this.clock,
+        downBefore: segStartDown, toGoBefore: segStartToGo, ballBefore: segStartBall,
+        offenseSide: off === this.uc ? 'casa' : 'fora',
         runYds: segRun, passYds: segPass, penalties: segPen,
       });
       segTextos = []; segTipo = 'ok'; segRun = 0; segPass = 0; segPen = 0;
+      segStartDown = down; segStartToGo = toGo; segStartBall = ball;
     };
 
     while (true) {
@@ -478,8 +487,13 @@ export class NFLMatchEngine {
         const goLimit = aggr >= 70 ? 4 : aggr >= 45 ? 2 : 1;
         const situationGo = toGo <= 2 && ball >= 50;
         if (situationGo || (toGo <= goLimit && (aggr >= 45 || toGo <= 1))) {
+          this.fourth[side].att++;
+          driveFourthAtt++;
           this.log(`4ª descida e ${toGo}: ${t.sigla} vai para a conversão!`, 'info');
           const beforePlay = this.lines.length;
+          drivePlays++;
+          const attemptBall = ball; const attemptToGo = toGo;
+          if (!segTextos.length) { segStartDown = down; segStartToGo = toGo; segStartBall = ball; }
           const r = this.scrimmage(off, def, ball, down, toGo);
           r.secs = Math.round(r.secs * 1.1);
           ball = clamp(r.ball, 1, 100); out.secs += r.secs; this.clock += r.secs; out.passY += r.passY; out.rushY += r.rushY;
@@ -492,11 +506,14 @@ export class NFLMatchEngine {
           if (r.turnover) {
             out.tos++;
             this.log(`Conversão falha! ${def.team.sigla} assume a bola na linha de ${100 - ball}.`, 'turn');
-            this.emit({ kind: 'turnover', texto: 'Conversão falha! Turnover on downs.', tipo: 'turn', posse: off === this.uc ? 'fora' : 'casa', ball: 100 - ball, down: 1, toGo: 10, clock: this.clock });
+            this.emit({ kind: 'turnover', texto: 'Conversão falha! Turnover on downs.', tipo: 'turn', posse: off === this.uc ? 'fora' : 'casa', ball: 100 - ball, down: 1, toGo: 10, clock: this.clock,
+              downBefore: 4, toGoBefore: attemptToGo, ballBefore: attemptBall, offenseSide: side });
             break;
           }
           toGo -= r.yds;
           if (toGo <= 0) {
+            this.fourth[side].conv++;
+            driveFourthConv++;
             down = 1; toGo = 10; lastGain = r.gain ?? lastGain;
             this.fd[side]++;
             out.firstDowns++;
@@ -507,13 +524,16 @@ export class NFLMatchEngine {
           } else {
             out.tos++;
             this.log(`Conversão falha! ${def.team.sigla} assume a bola na linha de ${100 - ball}.`, 'turn');
-            this.emit({ kind: 'turnover', texto: 'Conversão falha! Turnover on downs.', tipo: 'turn', posse: off === this.uc ? 'fora' : 'casa', ball: 100 - ball, down: 1, toGo: 10, clock: this.clock });
+            this.emit({ kind: 'turnover', texto: 'Conversão falha! Turnover on downs.', tipo: 'turn', posse: off === this.uc ? 'fora' : 'casa', ball: 100 - ball, down: 1, toGo: 10, clock: this.clock,
+              downBefore: 4, toGoBefore: attemptToGo, ballBefore: attemptBall, offenseSide: side });
             break;
           }
           plays++; continue;
         }
         if (fgDist <= 55 && off.k && off.k.lesao === 0) {
+          drivePlays++;
           const beforeFg = this.lines.length;
+          fieldGoalAttempted = true;
           if (this.fieldGoal(off, fgDist)) { out.pts = 3; out.nextStart = 25; }
           else out.nextStart = clamp(100 - ball, 1, 99);
           const fg = this.since(beforeFg);
@@ -522,6 +542,7 @@ export class NFLMatchEngine {
           break;
         }
         if (off.p && off.p.lesao === 0) {
+          drivePlays++;
           const beforeP = this.lines.length;
           out.nextStart = this.punt(off, def, ball);
           const pu = this.since(beforeP);
@@ -543,7 +564,11 @@ export class NFLMatchEngine {
         }
       }
       const before = this.lines.length;
+      drivePlays++;
       const wasThird = down === 3;
+      const snapDown = down; const snapToGo = toGo; const snapBall = ball;
+      if (!segTextos.length) { segStartDown = snapDown; segStartToGo = snapToGo; segStartBall = snapBall; }
+      if (wasThird) { this.third[side].att++; driveThirdAtt++; }
       const r = this.scrimmage(off, def, ball, down, toGo);
       r.secs = Math.round(r.secs * 1.1);
       ball = clamp(r.ball, 1, 100);
@@ -566,7 +591,8 @@ export class NFLMatchEngine {
         out.nextStart = clamp(100 - ball, 1, 99);
         segTextos.push(desc.texto || 'Turnover!');
             segRun += r.rushY; segPass += r.passY;
-        this.emit({ kind: 'turnover', texto: segTextos.join('\n'), tipo: 'turn', posse: off === this.uc ? 'fora' : 'casa', ball: 100 - ball, down: 1, toGo: 10, clock: this.clock, runYds: segRun, passYds: segPass, penalties: segPen });
+        this.emit({ kind: 'turnover', texto: segTextos.join('\n'), tipo: 'turn', posse: off === this.uc ? 'fora' : 'casa', ball: 100 - ball, down: 1, toGo: 10, clock: this.clock,
+          downBefore: segStartDown, toGoBefore: segStartToGo, ballBefore: segStartBall, offenseSide: side, runYds: segRun, passYds: segPass, penalties: segPen });
         segTextos = []; segRun = 0; segPass = 0; segPen = 0;
         break;
       }
@@ -594,10 +620,7 @@ export class NFLMatchEngine {
       else if (r.yds > 0) this.adjustMomentum(side, 1, 'positive_play');
       else this.adjustMomentum(side, r.yds < 0 ? -3 : -2, 'play_stopped');
       plays++;
-      if (wasThird) {
-        this.third[side].att++;
-        if (firstDown || r.td) this.third[side].conv++;
-      }
+      if (wasThird && (firstDown || r.td)) { this.third[side].conv++; driveThirdConv++; }
 
       const relevante =
         firstDown || r.yds >= 8 || r.yds <= -3 ||
@@ -616,6 +639,20 @@ export class NFLMatchEngine {
     else if (out.tos && out.nextStart === undefined) out.nextStart = clamp(100 - ball, 1, 99);
     else if (out.nextStart === undefined) out.nextStart = 25;
     if (out.firstDowns === 0 && out.pts === 0 && out.tos === 0) this.adjustMomentum(side, -8, 'three_and_out');
+    const driveResult: NonNullable<LiveEvent['driveData']>['result'] = out.safety ? 'Safety'
+      : out.pts >= 6 ? 'TD' : out.pts === 3 ? 'FG' : fieldGoalAttempted ? 'FG perdido' : out.tos > 0 ? 'Turnover' : 'Punt';
+    this.emit({
+      kind: 'drive_end', texto: `${t.sigla}: campanha encerrada — ${driveResult}.`, posse: side,
+      ball: out.nextStart, clock: this.clock,
+      driveData: {
+        startYard: start, endYard: ball, plays: drivePlays, firstDowns: out.firstDowns,
+        runYards: out.rushY, passYards: out.passY, points: out.pts, turnovers: out.tos,
+        seconds: out.secs, result: driveResult,
+        thirdDownAtt: driveThirdAtt, thirdDownConv: driveThirdConv,
+        fourthDownAtt: driveFourthAtt, fourthDownConv: driveFourthConv,
+        redZoneAtt: rzEntered ? 1 : 0, redZoneTd: rzEntered && driveResult === 'TD' ? 1 : 0,
+      },
+    });
     return out;
   }
 
@@ -1075,6 +1112,7 @@ export class NFLMatchEngine {
       passYds: Math.round(side === 'casa' ? tot.pC : tot.pF),
       firstDowns: this.fd[side],
       thirdAtt: this.third[side].att, thirdConv: this.third[side].conv,
+      fourthAtt: this.fourth[side].att, fourthConv: this.fourth[side].conv,
       rzAtt: this.rz[side].att, rzTd: this.rz[side].td,
       tos: side === 'casa' ? tot.toC : tot.toF,
       pens: this.pens[side], penYds: this.penYds[side],

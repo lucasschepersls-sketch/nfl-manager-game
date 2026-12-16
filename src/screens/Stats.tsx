@@ -36,17 +36,27 @@ function Num({ v, hl }: { v: string | number; hl?: boolean }) {
 export default function StatsScreen({ tab }: { tab: StatsTab }) {
   const { st } = useGame();
   const g = st.game!;
+  const [activeTab, setActiveTab] = useState<StatsTab>(tab);
   const [conf, setConf] = useState<'ALL' | 'AFC' | 'NFC'>('ALL');
   const [div, setDiv] = useState(-1);
   const [n, setN] = useState(20);
   const [position, setPosition] = useState<Pos | 'ALL'>('ALL');
-  const positionOptions: Pos[] = tab === 'off' ? ['QB', 'RB', 'WR', 'TE']
-    : tab === 'def' ? ['DL', 'LB', 'CB', 'S'] : tab === 'st' ? ['K', 'P', 'WR', 'RB'] : [];
+  const positionOptions: Pos[] = activeTab === 'off' ? ['QB', 'RB', 'WR', 'TE']
+    : activeTab === 'def' ? ['DL', 'LB', 'CB', 'S'] : activeTab === 'st' ? ['K', 'P', 'WR', 'RB'] : [];
   const selectedPosition: Pos | 'ALL' = position === 'ALL' || positionOptions.includes(position) ? position : 'ALL';
 
   const minG = minGamesToRank(g);
 
   const teams = useMemo(() => topBy(teamRankRows(g, conf, div), r => r.ts.pointsScored, 32), [g, conf, div]);
+  const teamGames = useMemo(() => {
+    const games = new Map<string, number>();
+    for (const match of g.matches) {
+      if (match.fase !== 'REG' || !match.jogada) continue;
+      games.set(match.casa, (games.get(match.casa) ?? 0) + 1);
+      games.set(match.fora, (games.get(match.fora) ?? 0) + 1);
+    }
+    return games;
+  }, [g.matches]);
 
   const qbs = useMemo(() => topBy(applyTeamFilter(qbRows(g), conf, div).filter(r => selectedPosition === 'ALL' || r.p.pos === selectedPosition), r => r.p.stats.py, n), [g, conf, div, n, selectedPosition]);
   const rbs = useMemo(() => topBy(applyTeamFilter(rbRows(g), conf, div).filter(r => selectedPosition === 'ALL' || r.p.pos === selectedPosition), r => r.p.stats.ry, n), [g, conf, div, n, selectedPosition]);
@@ -69,6 +79,13 @@ export default function StatsScreen({ tab }: { tab: StatsTab }) {
 
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Categorias de rankings">
+        {([['teams', 'Times'], ['off', 'Ofensiva'], ['def', 'Defensiva'], ['st', 'Special Teams']] as const).map(([key, label]) => (
+          <button key={key} role="tab" aria-selected={activeTab === key}
+            className={`btn btn-sm ${activeTab === key ? 'btn-gold' : 'btn-ghost'}`}
+            onClick={() => { setActiveTab(key); setPosition('ALL'); }}>{label}</button>
+        ))}
+      </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <TeamFilter conf={conf} div={div} setConf={setConf} setDiv={setDiv} />
@@ -88,7 +105,7 @@ export default function StatsScreen({ tab }: { tab: StatsTab }) {
         </div>
       </div>
 
-      {tab === 'teams' && (
+      {activeTab === 'teams' && (
         <Panel title="Ranking de times (pontos)" pad={false}>
           <table className="tbl">
             <thead><tr><th>#</th><th>Time</th><th className="num">J</th><th className="num">PTS</th><th className="num">Jardas</th><th className="num">Passe</th><th className="num">Corrida</th><th className="num">TOs</th><th className="num">3ª %</th></tr></thead>
@@ -97,7 +114,7 @@ export default function StatsScreen({ tab }: { tab: StatsTab }) {
                 <tr key={r.t.id}>
                   <td className="num text-faint">{i + 1}</td>
                   <td><span className="inline-flex items-center gap-1.5"><TeamDot cor={r.t.cor} /><b>{r.t.cidade} {r.t.nome}</b></span></td>
-                  <td className="num">{r.ts.thirdAtt > 0 || r.ts.pointsScored > 0 ? '—' : '—'}</td>
+                  <td className="num">{teamGames.get(r.t.id) ?? 0}</td>
                   <Num v={r.ts.pointsScored} hl />
                   <Num v={r.ts.totalYards} />
                   <Num v={r.ts.passingYards} />
@@ -111,7 +128,7 @@ export default function StatsScreen({ tab }: { tab: StatsTab }) {
         </Panel>
       )}
 
-      {tab === 'off' && (
+      {activeTab === 'off' && (
         <>
           <Panel title={`Quarterbacks — jardas de passe (mín. ${minG} jogos)`} pad={false}>
             <table className="tbl">
@@ -156,7 +173,7 @@ export default function StatsScreen({ tab }: { tab: StatsTab }) {
         </>
       )}
 
-      {tab === 'def' && (
+      {activeTab === 'def' && (
         <Panel title={`Defesa — tackles + sacks + INTs (mín. ${minG} jogos)`} pad={false}>
           <table className="tbl">
             <thead><tr><th>#</th><th>Jogador</th><th>Time</th><th className="num">J</th><th className="num">Tackles</th><th className="num">Sacks</th><th className="num">INT</th><th className="num">FF</th><th className="num">FR</th><th className="num">PD</th><th className="num">Safety</th></tr></thead>
@@ -175,7 +192,7 @@ export default function StatsScreen({ tab }: { tab: StatsTab }) {
         </Panel>
       )}
 
-      {tab === 'st' && (
+      {activeTab === 'st' && (
         <>
           <Panel title="Kickers — field goals" pad={false}>
             <table className="tbl">

@@ -46,6 +46,15 @@ export function MarketScreen() {
 
   return (
     <div className="space-y-4">
+      <div className="panel flex flex-wrap items-center justify-between gap-3 border-l-2 border-l-gold px-4 py-3">
+        <div>
+          <div className="font-disp text-[18px] font-bold uppercase tracking-wide text-goldhi">Offseason · passo 2: montar o mercado</div>
+          <p className="font-body text-[13px] text-dim">Renove primeiro quem é prioridade. Depois, use o mapa de contratos para cobrir lacunas sem comprometer o cap.</p>
+          <div className="mt-1 font-mono text-[10px] text-faint">1 Renovações → <b className={marketOpen ? 'text-grass' : 'text-goldhi'}>2 Free Agency</b> → 3 Draft → 4 Validação do elenco</div>
+        </div>
+        <div className="flex gap-2"><button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'SCREEN', screen: 'planejamento' })}>Planejamento & Cap</button>
+          {!marketOpen && <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'SCREEN', screen: 'offseason' })}>Ir para a fase atual »</button>}</div>
+      </div>
       {!off && (
         <div className="border border-gold/40 px-4 py-3 font-mono text-[12.5px] text-dim">
           🔒 <b className="text-gold">Mercado fecha durante a temporada.</b> A Free Agency abre na offseason.

@@ -12,7 +12,7 @@ export type PStatus = 'TIT' | 'RES' | 'PS';
 export type Focus = 'CORRIDA' | 'PASSE' | 'DEFESA' | 'FISICO';
 
 export type Screen =
-  | 'home' | 'elenco' | 'taticas' | 'calendario' | 'classificacao'
+  | 'home' | 'elenco' | 'planejamento' | 'taticas' | 'calendario' | 'classificacao' | 'previsoes'
   | 'mercado' | 'draft' | 'financas' | 'dm' | 'partida' | 'scouting'
   | 'offseason' | 'staff' | 'negociacoes' | 'trades' | 'calendario-liga'
   | 'stats-teams' | 'stats-off' | 'stats-def' | 'stats-st' | 'probowl' | 'hall-of-fame' | 'history' | 'rivalidades' | 'elencos-liga' | 'comparador' | 'power-rankings' | 'storylines' | 'inbox' | 'jobs';
@@ -70,9 +70,15 @@ export interface PlayerContract {
   years: number;
   total: number;
   bonus: number;
+  /** Parte do bônus de assinatura amortizada em cada ano restante. */
+  bonusPerYear?: number;
+  /** Bônus de assinatura ainda não amortizado, usado no cálculo do dead cap. */
+  bonusRemaining?: number;
+  /** Salário-base garantido que ainda pode virar dead cap, alinhado a capHits por ano. */
+  guaranteedSalaryByYear?: number[];
   structure: ContractStructure;
   capHits: number[];      // cap hit por ano (base_i + bônus amortizado)
-  guaranteed: number;     // dinheiro garantido (bônus + base do ano 1 protegido)
+  guaranteed: number;     // compromisso garantido restante (bônus + salários ainda garantidos)
   restructured?: boolean;
 }
 
@@ -131,7 +137,12 @@ export interface Team {
   quimica: number;    // entrosamento do vestiário (0-100) — cresce com estabilidade
   teamChurn: number;  // rotatividade recente de elenco (trocas/cortes) — prejudica a química
   reputacao: number; // atratividade e credibilidade da franquia no mercado (0-100)
+  ownerStyle?: OwnerStyle;
+  /** Dead cap acelerado por cortes nesta temporada. */
+  deadCap?: number;
 }
+
+export type OwnerStyle = 'win_now' | 'patient' | 'development' | 'balanced';
 
 export type StaffRole =
   | 'Técnico Principal' | 'Coordenador Ofensivo' | 'Coordenador Defensivo' | 'Médico'
@@ -156,17 +167,25 @@ export type LineTipo = 'info' | 'ok' | 'big' | 'score' | 'turn' | 'pen' | 'inj';
 export interface PlayLine { t: string; tipo: LineTipo; }
 
 export interface LiveEvent {
-  kind: 'info' | 'play' | 'turnover' | 'score' | 'quarter' | 'qb' | 'qbinj' | 'nerves' | 'end';
+  kind: 'info' | 'play' | 'turnover' | 'score' | 'quarter' | 'qb' | 'qbinj' | 'nerves' | 'end' | 'drive_end';
   texto: string;
   tipo?: LineTipo;
   ball?: number; down?: number; toGo?: number;
   posse?: 'casa' | 'fora';
   placarCasa?: number; placarFora?: number;
   quarter?: number; clock: number;
+  downBefore?: number; toGoBefore?: number; ballBefore?: number; offenseSide?: 'casa' | 'fora';
   runYds?: number; passYds?: number; penalties?: number;
   momentumCasa?: number; momentumFora?: number;
   momentumResult?: string;
   winProbCasa?: number; winProbFora?: number;
+  driveData?: {
+    startYard: number; endYard: number; plays: number; firstDowns: number;
+    runYards: number; passYards: number; points: number; turnovers: number;
+    seconds: number; result: 'TD' | 'FG' | 'FG perdido' | 'Safety' | 'Turnover' | 'Punt';
+    thirdDownAtt: number; thirdDownConv: number; fourthDownAtt: number; fourthDownConv: number;
+    redZoneAtt: number; redZoneTd: number;
+  };
 }
 
 export interface BoxScore {
@@ -184,6 +203,7 @@ export interface TeamBox {
   pts: number; yds: number; rushYds: number; passYds: number;
   firstDowns: number;
   thirdAtt: number; thirdConv: number;
+  fourthAtt: number; fourthConv: number;
   rzAtt: number; rzTd: number;
   tos: number;
   pens: number; penYds: number;
@@ -343,9 +363,10 @@ export type MessagePriority = 'urgent' | 'normal' | 'low';
 export interface MessageAction {
   id: string;
   label: string;
-  kind: 'goto' | 'apply_job' | 'dismiss';
+  kind: 'goto' | 'apply_job' | 'dismiss' | 'press_response' | 'job_interview';
   screen?: Screen;
   jobId?: number;
+  response?: PressResponse | JobInterviewResponse;
 }
 
 export interface Message {
@@ -376,6 +397,7 @@ export interface CoachPerformance {
   capManagementScore: number;
   mediaRelationsScore: number;
   overallRating: number;      // média ponderada
+  ownerGoalScore?: number;
   isFired: boolean;
   fireReason?: string;
 }
@@ -396,6 +418,21 @@ export interface JobOpening {
   filledByUser: boolean;
   weeksOpen?: number;
 }
+
+export type OwnerGoalKind = 'win_super_bowl' | 'reach_super_bowl' | 'make_playoffs' | 'win_division' | 'win_games' | 'develop_young_players';
+export interface OwnerGoal {
+  teamId: string;
+  season: number;
+  kind: OwnerGoalKind;
+  title: string;
+  description: string;
+  target: number;
+  progress: number;
+  status: 'active' | 'achieved' | 'missed';
+}
+
+export type PressResponse = 'accountability' | 'credit_team' | 'challenge';
+export type JobInterviewResponse = 'win_now' | 'develop_youth' | 'culture';
 
 export interface HallOfFameEntry {
   playerId: string;
@@ -581,5 +618,6 @@ export interface GameState {
   messages: Message[];                 // caixa de entrada centralizada
   coachHistory: CoachPerformance[];    // avaliações semanais do técnico
   jobOpenings: JobOpening[];           // vagas de técnico abertas
+  ownerGoals?: OwnerGoal[];
   coachFired: boolean;                 // usuário foi demitido (aguardando recolocação)
 }

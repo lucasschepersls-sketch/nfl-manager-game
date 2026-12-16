@@ -1,4 +1,4 @@
-import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from 'react';
 import { GameProvider, useGame } from './state/store';
 import { teamById } from './game/season';
 import { Icons, TeamCrest } from './components/ui';
@@ -23,7 +23,7 @@ import StartScreen from './screens/Start';
 import MatchScreen from './screens/Match';
 import StatsScreen from './screens/Stats';
 import { ClubHomeScreen } from './screens/Club';
-import { RosterScreen, TacticsScreen, MedicalScreen, LeagueRostersScreen } from './screens/Team';
+import { RosterScreen, TacticsScreen, MedicalScreen, LeagueRostersScreen, PlanningScreen } from './screens/Team';
 import { ScheduleScreen, FinanceScreen, RivalriesScreen, TeamComparatorScreen, PowerRankingsScreen, StorylinesScreen } from './screens/League';
 import { MarketScreen } from './screens/Market';
 import { DraftScreen } from './screens/Draft';
@@ -38,6 +38,7 @@ import { WeekLeagueScreen } from './screens/WeekLeague';
 import { ProBowlScreen } from './screens/ProBowl';
 import { HallOfFameScreen } from './screens/HallOfFame';
 import HistoryScreen from './screens/History';
+import ForecastsScreen from './screens/Forecasts';
 
 /* ---------- navegação ---------- */
 const NAV: { s: Screen; label: string; glyph: ReactNode; grupo: string }[] = [
@@ -45,29 +46,28 @@ const NAV: { s: Screen; label: string; glyph: ReactNode; grupo: string }[] = [
   { s: 'inbox', label: 'Mensagens', glyph: InboxIcon, grupo: 'CLUBE' },
   { s: 'jobs', label: 'Carreira', glyph: JobsIcon, grupo: 'CLUBE' },
   { s: 'offseason', label: 'Offseason', glyph: Icons.offseason, grupo: 'CLUBE' },
-  { s: 'elenco', label: 'Elenco', glyph: Icons.roster, grupo: 'CLUBE' },
-  { s: 'taticas', label: 'Táticas & Treino', glyph: Icons.tactics, grupo: 'CLUBE' },
-  { s: 'dm', label: 'Depto. Médico', glyph: Icons.medical, grupo: 'CLUBE' },
-  { s: 'negociacoes', label: 'Contratos', glyph: Icons.contract, grupo: 'CLUBE' },
-  { s: 'trades', label: 'Trades', glyph: Icons.trade, grupo: 'CLUBE' },
-  { s: 'financas', label: 'Finanças', glyph: Icons.money, grupo: 'CLUBE' },
-  { s: 'calendario', label: 'Calendário', glyph: Icons.calendar, grupo: 'LIGA' },
-  { s: 'calendario-liga', label: 'Semana da Liga', glyph: Icons.grid, grupo: 'LIGA' },
-  { s: 'classificacao', label: 'Classificação', glyph: Icons.standings, grupo: 'LIGA' },
+  { s: 'elenco', label: 'Elenco', glyph: Icons.roster, grupo: 'GESTÃO' },
+  { s: 'planejamento', label: 'Planejamento & Cap', glyph: Icons.money, grupo: 'GESTÃO' },
+  { s: 'taticas', label: 'Táticas & Treino', glyph: Icons.tactics, grupo: 'GESTÃO' },
+  { s: 'dm', label: 'Depto. Médico', glyph: Icons.medical, grupo: 'GESTÃO' },
+  { s: 'negociacoes', label: 'Contratos', glyph: Icons.contract, grupo: 'GESTÃO' },
+  { s: 'trades', label: 'Trades', glyph: Icons.trade, grupo: 'GESTÃO' },
+  { s: 'financas', label: 'Finanças', glyph: Icons.money, grupo: 'GESTÃO' },
+  { s: 'calendario', label: 'Calendário', glyph: Icons.calendar, grupo: 'TEMPORADA' },
+  { s: 'calendario-liga', label: 'Semana da Liga', glyph: Icons.grid, grupo: 'TEMPORADA' },
+  { s: 'classificacao', label: 'Classificação', glyph: Icons.standings, grupo: 'TEMPORADA' },
+  { s: 'previsoes', label: 'Previsões', glyph: Icons.standings, grupo: 'TEMPORADA' },
+  { s: 'power-rankings', label: 'Power Rankings', glyph: Icons.standings, grupo: 'TEMPORADA' },
+  { s: 'stats-teams', label: 'Rankings', glyph: Icons.standings, grupo: 'TEMPORADA' },
   { s: 'probowl', label: 'Pro Bowl', glyph: Icons.trophy, grupo: 'LIGA' },
-  { s: 'hall-of-fame', label: 'Hall of Fame', glyph: Icons.trophy, grupo: 'LIGA' },
-  { s: 'history', label: 'Histórico da Franquia', glyph: Icons.standings, grupo: 'LIGA' },
+  { s: 'draft', label: 'Draft', glyph: Icons.draft, grupo: 'LIGA' },
+  { s: 'scouting', label: 'Scouting', glyph: Icons.scout, grupo: 'LIGA' },
   { s: 'rivalidades', label: 'Rivalidades', glyph: Icons.trophy, grupo: 'LIGA' },
   { s: 'elencos-liga', label: 'Elencos da Liga', glyph: Icons.roster, grupo: 'LIGA' },
   { s: 'comparador', label: 'Comparador H2H', glyph: Icons.standings, grupo: 'LIGA' },
-  { s: 'power-rankings', label: 'Power Rankings', glyph: Icons.standings, grupo: 'LIGA' },
   { s: 'storylines', label: 'Narrativas da Temporada', glyph: Icons.grid, grupo: 'LIGA' },
-  { s: 'scouting', label: 'Scouting', glyph: Icons.scout, grupo: 'LIGA' },
-  { s: 'draft', label: 'Draft', glyph: Icons.draft, grupo: 'LIGA' },
-  { s: 'stats-teams', label: 'Ranking Times', glyph: Icons.standings, grupo: 'RANKINGS' },
-  { s: 'stats-off', label: 'Ofensiva', glyph: Icons.tactics, grupo: 'RANKINGS' },
-  { s: 'stats-def', label: 'Defensiva', glyph: Icons.shield, grupo: 'RANKINGS' },
-  { s: 'stats-st', label: 'Special Teams', glyph: Icons.whistle, grupo: 'RANKINGS' },
+  { s: 'hall-of-fame', label: 'Hall of Fame', glyph: Icons.trophy, grupo: 'HISTÓRICO' },
+  { s: 'history', label: 'Histórico da Franquia', glyph: Icons.standings, grupo: 'HISTÓRICO' },
 ];
 
 const FASE_LABEL: Record<string, string> = {
@@ -95,7 +95,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { erro: string | 
 }
 
 /* ---------- header ---------- */
-function Header() {
+function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
   const { st, dispatch } = useGame();
   const g = st.game!;
   const t = teamById(g, g.userTeam);
@@ -111,13 +111,17 @@ function Header() {
       <div className="mx-auto flex max-w-[1460px] items-center gap-4 px-5 py-2.5">
         <button className="flex items-center gap-3" onClick={() => dispatch({ type: 'SCREEN', screen: 'home' })} title="Visão geral">
           <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={38} />
-          <span className="text-left leading-tight">
+          <span className="hidden text-left leading-tight sm:block">
             <span className="block font-disp text-[19px] font-extrabold uppercase tracking-wide">{t.cidade} {t.nome}</span>
             <span className="block font-mono text-[10.5px] uppercase tracking-[0.2em] text-faint">TAG Manager · {temporada}</span>
           </span>
         </button>
 
-        <span className={`tag ml-2 ${fase === 'OFF' ? 'border-gold/60 text-gold' : fase === 'PO' ? 'border-blood/60 text-blood' : 'border-grass/50 text-grass'}`}>
+        <button className="mobile-nav-trigger btn btn-sm btn-ghost ml-auto" onClick={onOpenMenu} aria-label="Abrir menu de navegação">
+          <span aria-hidden>☰</span><span>Menu</span>
+        </button>
+
+        <span className={`phase-chip tag ml-2 ${fase === 'OFF' ? 'border-gold/60 text-gold' : fase === 'PO' ? 'border-blood/60 text-blood' : 'border-grass/50 text-grass'}`}>
           {faseChip}
         </span>
 
@@ -133,7 +137,7 @@ function Header() {
           )}
           {fase === 'OFF' && (
             <button className="btn btn-gold btn-pulse" onClick={() => dispatch({ type: 'SCREEN', screen: 'offseason' })}>
-              {Icons.offseason} Offseason · Fase {g.offPhase ?? 1}/4 »
+              {Icons.offseason}<span className="hidden sm:inline"> Offseason · Fase {g.offPhase ?? 1}/4 »</span><span className="sm:hidden"> Offseason »</span>
             </button>
           )}
         </div>
@@ -143,17 +147,23 @@ function Header() {
 }
 
 /* ---------- sidebar ---------- */
-function Sidebar() {
+function NavigationGroups({ onNavigate }: { onNavigate?: () => void }) {
   const { st, dispatch } = useGame();
-  const g = st.game!;
   const grupos = [...new Set(NAV.map(n => n.grupo))];
+  const activeGroup = NAV.find(n => n.s === st.screen)?.grupo ?? 'CLUBE';
+  const [openGroup, setOpenGroup] = useState(activeGroup);
+
+  useEffect(() => setOpenGroup(activeGroup), [activeGroup]);
 
   return (
-    <aside className="sticky top-[61px] hidden h-[calc(100vh-61px)] w-[218px] shrink-0 overflow-y-auto border-r border-line bg-pitcho/80 py-4 md:block">
+    <>
       {grupos.map(gr => (
-        <div key={gr} className="mb-4">
-          <div className="px-4 pb-1.5 font-mono text-[10px] uppercase tracking-[0.28em] text-faint">{gr}</div>
-          {NAV.filter(n => n.grupo === gr).map(n => {
+        <section key={gr} className="mb-2">
+          <button className="flex w-full items-center justify-between px-4 py-2 font-mono text-[10px] uppercase tracking-[0.22em] text-faint hover:text-ink"
+            onClick={() => setOpenGroup(current => current === gr ? '' : gr)} aria-expanded={openGroup === gr}>
+            <span>{gr}</span><span aria-hidden>{openGroup === gr ? '−' : '+'}</span>
+          </button>
+          {openGroup === gr && NAV.filter(n => n.grupo === gr).map(n => {
             const unreadMsgs = n.s === 'inbox' && st.game
               ? st.game.messages.filter(m => !m.isRead && !m.isArchived)
               : [];
@@ -163,7 +173,7 @@ function Sidebar() {
               <button
                 key={n.s}
                 className={`nav-item ${st.screen === n.s ? 'on' : ''}`}
-                onClick={() => dispatch({ type: 'SCREEN', screen: n.s })}
+                onClick={() => { dispatch({ type: 'SCREEN', screen: n.s }); onNavigate?.(); }}
               >
                 <span className="flex shrink-0 items-center opacity-90">{n.glyph}</span>
                 <span className="truncate">{n.label}</span>
@@ -183,12 +193,34 @@ function Sidebar() {
               </button>
             );
           })}
-        </div>
+        </section>
       ))}
-      <div className="mt-6 px-4 text-center font-mono text-[10px] uppercase tracking-widest text-faint">
-        autosave ativo ✓
-      </div>
+    </>
+  );
+}
+
+function Sidebar() {
+  return (
+    <aside className="sticky top-[61px] hidden h-[calc(100vh-61px)] w-[218px] shrink-0 overflow-y-auto border-r border-line bg-pitcho/80 py-3 md:block">
+      <NavigationGroups />
+      <div className="mt-5 px-4 text-center font-mono text-[10px] uppercase tracking-widest text-faint">autosave ativo ✓</div>
     </aside>
+  );
+}
+
+function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
+  if (!open) return null;
+  return (
+    <div className="mobile-nav-overlay fixed inset-0 z-50">
+      <button className="absolute inset-0 h-full w-full bg-black/70" onClick={onClose} aria-label="Fechar menu" />
+      <aside className="relative h-full w-[min(86vw,340px)] overflow-y-auto border-r border-line bg-pitcho py-3 shadow-2xl">
+        <div className="mb-2 flex items-center justify-between border-b border-line2 px-4 pb-3">
+          <span className="font-disp text-[18px] font-bold uppercase">Navegação</span>
+          <button className="btn btn-sm btn-ghost" onClick={onClose}>Fechar ×</button>
+        </div>
+        <NavigationGroups onNavigate={onClose} />
+      </aside>
+    </div>
   );
 }
 
@@ -198,6 +230,7 @@ function Content() {
   switch (st.screen) {
     case 'partida': return <MatchScreen />;
     case 'elenco': return <RosterScreen />;
+    case 'planejamento': return <PlanningScreen />;
     case 'taticas': return <TacticsScreen />;
     case 'dm': return <MedicalScreen />;
     case 'negociacoes': return <NegotiationsScreen />;
@@ -222,6 +255,7 @@ function Content() {
     case 'stats-def': return <StatsScreen tab="def" />;
     case 'stats-st': return <StatsScreen tab="st" />;
     case 'classificacao': return <StandingsScreen />;
+    case 'previsoes': return <ForecastsScreen />;
     case 'inbox': return <InboxScreen />;
     case 'jobs': return <JobsScreen />;
     default: return <ClubHomeScreen />;
@@ -246,10 +280,12 @@ function Toast() {
 /* ---------- shell ---------- */
 function Shell() {
   const { st } = useGame();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   if (!st.game) return <StartScreen />;
   return (
     <div className="min-h-screen">
-      <Header />
+      <Header onOpenMenu={() => setMobileMenuOpen(true)} />
+      <MobileMenu open={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)} />
       <div className="mx-auto flex max-w-[1460px]">
         <Sidebar />
         <main className="min-w-0 flex-1 px-5 py-5">
