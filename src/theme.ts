@@ -6,7 +6,7 @@ export const currentTheme = (): Theme =>
 
 export function applyTheme(t: Theme, persist = true) {
   document.documentElement.dataset.theme = t;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'dark' ? '#0E1522' : '#F2F5F8');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'dark' ? '#151B18' : '#F2F5F8');
   if (persist) { try { localStorage.setItem(KEY, t); } catch { /* sem storage: vale só nesta aba */ } }
 }
 

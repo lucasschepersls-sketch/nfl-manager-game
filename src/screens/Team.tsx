@@ -196,7 +196,7 @@ export function RosterScreen() {
                         <button className="btn btn-sm btn-ghost" onClick={() => setConfirmId(null)}>Não</button>
                       </div>
                     ) : (
-                      <button className="btn btn-sm btn-ghost hover:text-blood" onClick={() => setConfirmId(p.id)}>Dispensar</button>
+                      <button className="btn btn-sm btn-ghost hover:text-blood" onClick={() => setConfirmId(p.id)} aria-label={`Cortar ${p.nome}`}>Cortar</button>
                     )}
                   </td>
                 </tr>

@@ -111,7 +111,7 @@ function LegacyTeamCrest({ cor, cor2, sigla, conf, size = 24 }: {
       {isAFC
         ? <path d="M24 3 L43 9 V24 C43 35 35 43 24 46 C13 43 5 35 5 24 V9 Z" fill="none" stroke={cor2} strokeWidth="2" />
         : <path d="M24 3 L42 13 V35 L24 45 L6 35 V13 Z" fill="none" stroke={cor2} strokeWidth="2" />}
-      <text x="24" y={isAFC ? 29 : 30} textAnchor="middle" fontFamily="Archivo, sans-serif" style={{ fontStretch: '85%' }}
+      <text x="24" y={isAFC ? 29 : 30} textAnchor="middle" fontFamily="Rubik, sans-serif" style={{ letterSpacing: '-0.02em' }}
         fontWeight="800" fontSize={sigla.length > 2 ? 13 : 15} fill={fg} stroke="rgba(0,0,0,0.3)" strokeWidth="0.6">
         {sigla}
       </text>
