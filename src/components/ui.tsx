@@ -131,7 +131,7 @@ export function TeamCrest({ cor, cor2, sigla, conf, size = 24 }: {
   if (failed) return <LegacyTeamCrest cor={cor} cor2={cor2} sigla={sigla} conf={conf} size={size} />;
   return (
     <img
-      src={`https://a.espncdn.com/i/teamlogos/nfl/500/${slug}.png`}
+      src={`${import.meta.env.BASE_URL}logos/${slug}.png`}
       alt={`${sigla} logo oficial`}
       width={size}
       height={size}
