@@ -66,7 +66,7 @@ export function Bar({ pct, color = 'var(--color-grass)', h }: { pct: number; col
 }
 
 export function TeamDot({ cor, size = 10 }: { cor: string; size?: number }) {
-  return <span className="inline-block shrink-0" style={{ width: size, height: size, background: cor, border: '1px solid rgba(0,0,0,.4)' }} />;
+  return <span className="inline-block shrink-0" style={{ width: size, height: size, background: cor, border: '1px solid rgba(22,34,58,0.14)' }} />;
 }
 
 /** Contraste automático pela luminância da cor de fundo. */
@@ -110,8 +110,8 @@ function LegacyTeamCrest({ cor, cor2, sigla, conf, size = 24 }: {
       {isAFC
         ? <path d="M24 3 L43 9 V24 C43 35 35 43 24 46 C13 43 5 35 5 24 V9 Z" fill="none" stroke={cor2} strokeWidth="2" />
         : <path d="M24 3 L42 13 V35 L24 45 L6 35 V13 Z" fill="none" stroke={cor2} strokeWidth="2" />}
-      <text x="24" y={isAFC ? 29 : 30} textAnchor="middle" fontFamily="Barlow Condensed, sans-serif"
-        fontWeight="800" fontSize={sigla.length > 2 ? 13 : 15} fill={fg} stroke="rgba(0,0,0,0.35)" strokeWidth="0.6">
+      <text x="24" y={isAFC ? 29 : 30} textAnchor="middle" fontFamily="Archivo, sans-serif" style={{ fontStretch: '85%' }}
+        fontWeight="800" fontSize={sigla.length > 2 ? 13 : 15} fill={fg} stroke="rgba(0,0,0,0.3)" strokeWidth="0.6">
         {sigla}
       </text>
       {isAFC
@@ -155,8 +155,8 @@ export function SeqBadge({ seq }: { seq: string }) {
       {seq.split(' ').map((c, i) => (
         <span key={i} className="inline-block w-[16px] text-center text-[11px] font-bold"
           style={{
-            color: c === 'V' ? '#0a1a12' : c === 'D' ? '#ffd9d3' : 'var(--color-dim)',
-            background: c === 'V' ? 'var(--color-grass)' : c === 'D' ? '#7e2c23' : 'transparent',
+            color: c === 'V' || c === 'D' ? '#ffffff' : 'var(--color-dim)',
+            background: c === 'V' ? 'var(--color-grass)' : c === 'D' ? 'var(--color-blood)' : 'transparent',
             border: c === 'E' ? '1px solid var(--color-line)' : 'none',
           }}>{c}</span>
       ))}

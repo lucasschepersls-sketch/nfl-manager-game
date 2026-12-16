@@ -29,13 +29,13 @@ function PlayerChip({ p, sel, accent, onClick }: { p: Player; sel: boolean; acce
       className="flex items-center gap-2 border px-2.5 py-1.5 text-left transition-all duration-150 hover:-translate-y-0.5"
       style={{
         borderColor: sel ? accent : 'var(--color-line2)',
-        background: sel ? 'rgba(255,255,255,0.06)' : 'transparent',
-        boxShadow: sel ? `0 0 0 1px ${accent}, 0 4px 12px rgba(0,0,0,0.35)` : undefined,
+        background: sel ? 'rgba(36,87,214,0.06)' : 'transparent',
+        boxShadow: sel ? `0 0 0 1px ${accent}, 0 4px 12px rgba(22,34,58,0.14)` : undefined,
       }}
     >
       <PosBadge pos={p.pos} />
       <span className="max-w-[130px] truncate font-mono text-[12px] text-ink">{p.nome}</span>
-      <span className="font-mono text-[10px] text-faint">{p.idade}a</span>
+      <span className="font-mono text-[11.5px] text-faint">{p.idade}a</span>
       <Ovr v={p.ovr} />
       <span className="font-disp text-[12px] font-bold transition-opacity" style={{ color: accent, opacity: sel ? 1 : 0 }}>✓</span>
     </button>
@@ -51,12 +51,12 @@ function PickChip({ label, value, sel, accent, onClick }: { label: string; value
       style={{
         borderColor: sel ? accent : 'var(--color-line2)',
         color: sel ? accent : 'var(--color-dim)',
-        background: sel ? 'rgba(255,255,255,0.06)' : 'transparent',
-        boxShadow: sel ? `0 0 0 1px ${accent}, 0 4px 12px rgba(0,0,0,0.35)` : undefined,
+        background: sel ? 'rgba(36,87,214,0.06)' : 'transparent',
+        boxShadow: sel ? `0 0 0 1px ${accent}, 0 4px 12px rgba(22,34,58,0.14)` : undefined,
       }}
     >
       🏈 {label}
-      <span className="text-[9.5px] opacity-70">({value}pts)</span>
+      <span className="text-[11px] opacity-70">({value}pts)</span>
     </button>
   );
 }
@@ -148,7 +148,7 @@ export function TradesScreen() {
     <div className="space-y-4">
       {/* aviso de bloqueio */}
       {(afterDeadline || inPlayoffs) && (
-        <div className="border border-blood/50 bg-[rgba(226,87,75,0.08)] px-4 py-3 font-mono text-[12.5px] text-blood">
+        <div className="border border-blood/50 bg-[rgba(210,31,60,0.08)] px-4 py-3 font-mono text-[12.5px] text-blood">
           {inPlayoffs
             ? '⛔ Trades fechados durante os playoffs.'
             : `⛔ Trade Deadline (semana ${TRADE_DEADLINE_WEEK}) ultrapassado — apenas jogador↔jogador, sem picks.`}
@@ -157,16 +157,15 @@ export function TradesScreen() {
 
       {/* cabeçalho da negociação */}
       <header className="relative overflow-hidden border border-line bg-panel">
-        <div className="absolute inset-0 opacity-[0.07]" style={{ background: `repeating-linear-gradient(90deg, ${me.cor} 0 2px, transparent 2px 110px)` }} />
         <div className="relative flex flex-wrap items-center gap-4 px-5 py-4">
           <TeamCrest cor={me.cor} cor2={me.cor2} sigla={me.sigla} conf={me.conf} size={50} />
           <span className="font-disp text-[26px] font-extrabold text-faint">×</span>
           <TeamCrest cor={them.cor} cor2={them.cor2} sigla={them.sigla} conf={them.conf} size={50} />
           <div>
-            <h1 className="font-disp text-[26px] font-extrabold uppercase leading-none">
-              Central de <span className="text-goldhi">Trades</span>
+            <h1 className="font-disp text-[26px] font-extrabold leading-none">
+              Central de trades
             </h1>
-            <p className="mt-1 font-mono text-[11px] uppercase tracking-[0.2em] text-faint">
+            <p className="mt-1 font-mono text-[11px] text-faint">
               Semana {g.settings.semana} · {g.settings.fase === 'REG' ? 'Temporada Regular' : g.settings.fase === 'PRE' ? 'Pré-temporada' : 'Offseason'}
             </p>
           </div>
@@ -226,7 +225,7 @@ export function TradesScreen() {
           right={<span className="tag border-blood/50 text-blood">{give.length} item(ns)</span>}
         >
           <div className="max-h-[400px] overflow-y-auto">
-            <div className="px-3.5 pt-2 font-disp text-[12px] font-bold uppercase tracking-widest text-faint">Jogadores</div>
+            <div className="px-3.5 pt-2 font-disp text-[12px] font-bold text-faint">Jogadores</div>
             <div className="flex flex-wrap gap-1.5 px-3.5 py-2">
               {myPlayers.map(p => (
                 <PlayerChip key={p.id} p={p} sel={isSelected('give', { kind: 'player', playerId: p.id })} accent="var(--color-blood)" onClick={() => toggle('give', { kind: 'player', playerId: p.id })} />
@@ -234,7 +233,7 @@ export function TradesScreen() {
             </div>
             {!picksLocked && (
               <>
-                <div className="px-3.5 pt-1 font-disp text-[12px] font-bold uppercase tracking-widest text-faint">Picks de draft</div>
+                <div className="px-3.5 pt-1 font-disp text-[12px] font-bold text-faint">Picks de draft</div>
                 <div className="flex flex-wrap gap-1.5 px-3.5 pb-3 pt-2">
                   {myPicks.length === 0 && <span className="font-mono text-[11px] text-faint">Nenhuma pick disponível.</span>}
                   {myPicks.map(pk => (
@@ -256,7 +255,7 @@ export function TradesScreen() {
           right={<span className="tag border-grass/50 text-grass">{get.length} item(ns)</span>}
         >
           <div className="max-h-[400px] overflow-y-auto">
-            <div className="px-3.5 pt-2 font-disp text-[12px] font-bold uppercase tracking-widest text-faint">Jogadores</div>
+            <div className="px-3.5 pt-2 font-disp text-[12px] font-bold text-faint">Jogadores</div>
             <div className="flex flex-wrap gap-1.5 px-3.5 py-2">
               {theirPlayers.map(p => (
                 <PlayerChip key={p.id} p={p} sel={isSelected('get', { kind: 'player', playerId: p.id })} accent="var(--color-grass)" onClick={() => toggle('get', { kind: 'player', playerId: p.id })} />
@@ -264,7 +263,7 @@ export function TradesScreen() {
             </div>
             {!picksLocked && (
               <>
-                <div className="px-3.5 pt-1 font-disp text-[12px] font-bold uppercase tracking-widest text-faint">Picks de draft</div>
+                <div className="px-3.5 pt-1 font-disp text-[12px] font-bold text-faint">Picks de draft</div>
                 <div className="flex flex-wrap gap-1.5 px-3.5 pb-3 pt-2">
                   {theirPicks.length === 0 && <span className="font-mono text-[11px] text-faint">Nenhuma pick disponível.</span>}
                   {theirPicks.map(pk => (

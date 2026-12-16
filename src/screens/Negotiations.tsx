@@ -80,7 +80,7 @@ export function NegotiationsScreen() {
   return (
     <div className="space-y-5">
       {holdoutCount > 0 && (
-        <div className="qb-banner flex items-center gap-3 border border-blood/60 bg-[rgba(226,87,75,0.12)] px-4 py-2.5 font-disp text-[15px] font-bold uppercase tracking-wider text-blood">
+        <div className="qb-banner flex items-center gap-3 border border-blood/60 bg-[rgba(210,31,60,0.12)] px-4 py-2.5 font-disp text-[15px] font-bold text-blood">
           ⚠ {holdoutCount} jogador(es) em holdout — recusam jogar até renovar. Priorize-os abaixo.
         </div>
       )}
@@ -110,7 +110,7 @@ export function NegotiationsScreen() {
                   <PosBadge pos={p.pos} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-mono text-[13px] font-semibold text-ink">{p.nome}</span>
-                    <span className="block font-mono text-[10.5px] text-faint">
+                    <span className="block font-mono text-[11.5px] text-faint">
                       {p.idade}a · OVR <Ovr v={p.ovr} /> · {fmtM(p.salario)}/ano
                     </span>
                   </span>
@@ -126,13 +126,12 @@ export function NegotiationsScreen() {
         {sel && hap && exp && contrato && verdict ? (
           <div className="space-y-5">
             <div className="panel relative overflow-hidden">
-              <div className="absolute inset-0 opacity-[0.06]" style={{ background: `repeating-linear-gradient(90deg, ${t.cor} 0 2px, transparent 2px 90px)` }} />
               <div className="relative flex flex-wrap items-center gap-4 px-5 py-4">
                 <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={44} />
                 <div className="min-w-0">
                   <div className="flex items-center gap-3">
                     <PosBadge pos={sel.pos} />
-                    <h2 className="truncate font-disp text-[30px] font-extrabold uppercase leading-none tracking-wide">{sel.nome}</h2>
+                    <h2 className="truncate font-disp text-[30px] font-extrabold leading-none ">{sel.nome}</h2>
                     {sel.holdout && <span className="tag blink border-blood/70 text-blood">EM HOLDOUT</span>}
                   </div>
                   <div className="mt-1 font-mono text-[12px] text-dim">
@@ -140,7 +139,7 @@ export function NegotiationsScreen() {
                   </div>
                 </div>
                 <div className="ml-auto text-right">
-                  <div className="font-disp text-[13px] font-semibold uppercase tracking-[0.2em] text-faint">O agente quer</div>
+                  <div className="font-disp text-[13px] font-semibold text-faint">O agente quer</div>
                   <div className="font-disp text-[26px] font-extrabold leading-none text-goldhi">
                     {exp.anos} anos · {fmtM(exp.aav)}/ano
                   </div>
@@ -153,26 +152,26 @@ export function NegotiationsScreen() {
               <Panel title="Sua oferta">
                 <div className="mb-5">
                   <div className="mb-1.5 flex items-baseline justify-between">
-                    <span className="font-disp text-[15px] font-semibold uppercase tracking-wider text-dim">Duração</span>
+                    <span className="font-disp text-[15px] font-semibold text-dim">Duração</span>
                     <span className={`font-disp text-[24px] font-extrabold leading-none ${years === exp.anos ? 'text-grass' : 'text-ink'}`}>
                       {years} ano{years > 1 ? 's' : ''}
                     </span>
                   </div>
                   <input type="range" min={1} max={5} step={1} value={years} onChange={e => setYears(+e.target.value)} className="w-full" />
-                  <div className="mt-0.5 flex justify-between font-mono text-[10.5px] text-faint">
+                  <div className="mt-0.5 flex justify-between font-mono text-[11.5px] text-faint">
                     <span>1</span><span>2</span><span>3</span><span>4</span><span>5</span>
                   </div>
                 </div>
 
                 <div className="mb-5">
                   <div className="mb-1.5 flex items-baseline justify-between">
-                    <span className="font-disp text-[15px] font-semibold uppercase tracking-wider text-dim">Salário-base</span>
+                    <span className="font-disp text-[15px] font-semibold text-dim">Salário-base</span>
                     <span className={`font-disp text-[24px] font-extrabold leading-none ${base >= exp.aav ? 'text-grass' : base >= exp.aav * 0.9 ? 'text-goldhi' : 'text-blood'}`}>
                       {fmtM(base)}/ano
                     </span>
                   </div>
                   <input type="range" min={0.75} max={Math.max(1, maxBase)} step={0.05} value={Math.min(base, maxBase)} onChange={e => setBase(+e.target.value)} className="w-full" />
-                  <div className="mt-0.5 flex justify-between font-mono text-[10.5px] text-faint">
+                  <div className="mt-0.5 flex justify-between font-mono text-[11.5px] text-faint">
                     <span>{fmtM(0.75)}</span>
                     <span className="text-gold">pedido: {fmtM(exp.aav)}</span>
                     <span>{fmtM(Math.max(1, maxBase))}</span>
@@ -181,15 +180,15 @@ export function NegotiationsScreen() {
 
                 <div className="mb-5">
                   <div className="mb-1.5 flex items-baseline justify-between">
-                    <span className="font-disp text-[15px] font-semibold uppercase tracking-wider text-dim">Bônus de assinatura</span>
+                    <span className="font-disp text-[15px] font-semibold text-dim">Bônus de assinatura</span>
                     <span className="font-disp text-[24px] font-extrabold leading-none text-ink">{fmtM(bonus)}</span>
                   </div>
                   <input type="range" min={0} max={Math.max(1, Math.round(exp.aav * years))} step={0.5} value={bonus} onChange={e => setBonus(+e.target.value)} className="w-full" />
-                  <div className="mt-0.5 font-mono text-[10.5px] text-faint">amortizado igualmente nos {years} ano(s) — ajuda a convencer sem elevar tanto o cap hit do ano 1</div>
+                  <div className="mt-0.5 font-mono text-[11.5px] text-faint">amortizado igualmente nos {years} ano(s) — ajuda a convencer sem elevar tanto o cap hit do ano 1</div>
                 </div>
 
                 <div>
-                  <div className="mb-2 font-disp text-[15px] font-semibold uppercase tracking-wider text-dim">Estrutura de pagamento</div>
+                  <div className="mb-2 font-disp text-[15px] font-semibold text-dim">Estrutura de pagamento</div>
                   <div className="grid grid-cols-3 gap-2.5">
                     {STRUCTS.map(st2 => {
                       const on = structure === st2;
@@ -197,8 +196,8 @@ export function NegotiationsScreen() {
                       return (
                         <button key={st2} onClick={() => setStructure(st2)}
                           className={`border px-2.5 py-2.5 text-left transition-all ${on ? 'border-gold bg-raise' : 'border-line hover:border-line/70 hover:bg-raise/40'}`}
-                          style={on ? { boxShadow: '3px 3px 0 rgba(0,0,0,0.35)' } : undefined}>
-                          <span className={`block font-disp text-[14px] font-bold uppercase leading-none ${on ? 'text-goldhi' : 'text-ink'}`}>
+                          style={on ? { boxShadow: '3px 3px 0 rgba(22,34,58,0.14)' } : undefined}>
+                          <span className={`block font-disp text-[14px] font-bold leading-none ${on ? 'text-goldhi' : 'text-ink'}`}>
                             {STRUCT_LABEL[st2]}{pref && <span className="ml-1 text-grass">✓</span>}
                           </span>
                           <span className="mt-1.5 flex h-[14px] items-end gap-[2px]">
@@ -206,7 +205,7 @@ export function NegotiationsScreen() {
                               <span key={i} className="flex-1" style={{ height: `${Math.max(18, w * 2.4)}%`, background: on ? 'var(--color-gold)' : 'var(--color-faint)' }} />
                             ))}
                           </span>
-                          <span className="mt-1.5 block font-mono text-[9.5px] leading-snug text-faint">{STRUCT_DESC[st2]}</span>
+                          <span className="mt-1.5 block font-mono text-[11px] leading-snug text-faint">{STRUCT_DESC[st2]}</span>
                         </button>
                       );
                     })}
@@ -220,7 +219,7 @@ export function NegotiationsScreen() {
                     <span className="font-disp text-[54px] font-extrabold leading-none tabular-nums" style={{ color: probColor(hap.total) }}>
                       {hap.total}%
                     </span>
-                    <span className={`mt-1 block font-disp text-[15px] font-bold uppercase tracking-[0.15em] ${verdict.tone === 'good' ? 'text-grass' : verdict.tone === 'mid' ? 'text-gold' : 'text-blood'}`}>
+                    <span className={`mt-1 block font-disp text-[15px] font-bold ${verdict.tone === 'good' ? 'text-grass' : verdict.tone === 'mid' ? 'text-gold' : 'text-blood'}`}>
                       {verdict.label}
                     </span>
                   </div>
@@ -246,7 +245,7 @@ export function NegotiationsScreen() {
                     <span className="text-grass">♥ Bônus de lealdade</span>
                     <b className="text-grass">+{hap.lealdade}</b>
                   </div>
-                  <p className="mt-2 font-mono text-[10.5px] leading-relaxed text-faint">
+                  <p className="mt-2 font-mono text-[11.5px] leading-relaxed text-faint">
                     A decisão final tem ±10 de personalidade — uma oferta na corda bamba pode surpreender.
                   </p>
                 </Panel>
@@ -271,7 +270,7 @@ export function NegotiationsScreen() {
                       </div>
                     </div>
                     {estoura && (
-                      <div className="mt-2 border border-blood/50 bg-[rgba(226,87,75,0.1)] px-2.5 py-1.5 font-mono text-[11px] text-blood">
+                      <div className="mt-2 border border-blood/50 bg-[rgba(210,31,60,0.1)] px-2.5 py-1.5 font-mono text-[11px] text-blood">
                         ⚠ Estoura o teto em {fmtM(Math.round((capDepois - g.settings.cap) * 10) / 10)} — a oferta será bloqueada.
                       </div>
                     )}

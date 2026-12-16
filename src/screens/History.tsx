@@ -13,7 +13,7 @@ export default function HistoryScreen() {
     return (
       <Panel title="Histórico da Franquia">
         <div className="px-5 py-10 text-center">
-          <div className="font-disp text-[26px] font-bold uppercase text-dim">Nenhuma temporada registrada ainda</div>
+          <div className="font-disp text-[26px] font-bold text-dim">Nenhuma temporada registrada ainda</div>
           <p className="mt-2 font-mono text-[12.5px] text-faint">
             A retrospectiva começa ao fim da primeira temporada. Campanhas, playoffs e líderes da franquia serão registrados automaticamente.
           </p>
@@ -35,13 +35,12 @@ export default function HistoryScreen() {
   return (
     <div className="space-y-5">
       {/* cabeçalho */}
-      <div className="relative overflow-hidden border-2 border-gold/40 bg-pitcho px-5 py-4" style={{ boxShadow: '6px 6px 0 rgba(0,0,0,0.4)' }}>
-        <div className="pointer-events-none absolute inset-0 opacity-[0.05]" style={{ background: `repeating-linear-gradient(90deg, ${t.cor} 0 2px, transparent 2px 90px)` }} />
+      <div className="relative overflow-hidden border-2 border-gold/40 bg-pitcho px-5 py-4" style={{ boxShadow: '6px 6px 0 rgba(22,34,58,0.14)' }}>
         <div className="relative flex flex-wrap items-center gap-x-6 gap-y-2">
           <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={46} />
           <div>
-            <div className="font-disp text-[13px] font-semibold uppercase tracking-[0.3em] text-faint">Histórico da Franquia</div>
-            <h1 className="font-disp text-[32px] font-extrabold uppercase leading-none tracking-wide">
+            <div className="font-disp text-[13px] font-semibold text-faint">Histórico da Franquia</div>
+            <h1 className="font-disp text-[32px] font-extrabold leading-none ">
               {t.cidade} <span className="text-goldhi">{t.nome}</span>
             </h1>
           </div>
@@ -49,7 +48,7 @@ export default function HistoryScreen() {
             {h.superBowls > 0 && (
               <div className="text-center">
                 <div className="font-disp text-[36px] font-black leading-none text-goldhi">{h.superBowls}</div>
-                <div className="font-disp text-[11px] font-bold uppercase tracking-[0.2em] text-gold">Super Bowls</div>
+                <div className="font-disp text-[11px] font-bold text-gold">Super Bowls</div>
               </div>
             )}
           </div>
@@ -68,22 +67,22 @@ export default function HistoryScreen() {
         ].map(x => (
           <div key={x.l} className="panel px-4 py-3 text-center">
             <div className="font-disp text-[28px] font-black leading-none" style={{ color: x.c as string }}>{x.v}</div>
-            <div className="mt-1 font-disp text-[11px] font-semibold uppercase tracking-[0.15em] text-faint">{x.l}</div>
+            <div className="mt-1 font-disp text-[11px] font-semibold text-faint">{x.l}</div>
           </div>
         ))}
       </div>
 
-      <Panel title="Trajetória recente" right={<span className="font-mono text-[10px] text-faint">Últimas {recentSeasons.length} temporadas</span>}>
+      <Panel title="Trajetória recente" right={<span className="font-mono text-[11.5px] text-faint">Últimas {recentSeasons.length} temporadas</span>}>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8">
           {recentSeasons.map(season => {
             const played = season.vitorias + season.derrotas + season.empates;
             const winPct = played ? (season.vitorias + season.empates * 0.5) / played : 0;
             const diff = season.pf - season.pc;
             return <div key={season.temporada} className="border border-line2 bg-panel2 px-2.5 py-2">
-              <div className="flex items-center justify-between font-mono text-[10px] text-faint"><span>{season.temporada}</span><span>{season.playoffFinish ?? (season.superBowl ? 'Campeão' : season.playoffs ? 'Playoffs' : '—')}</span></div>
+              <div className="flex items-center justify-between font-mono text-[11.5px] text-faint"><span>{season.temporada}</span><span>{season.playoffFinish ?? (season.superBowl ? 'Campeão' : season.playoffs ? 'Playoffs' : '—')}</span></div>
               <div className="mt-1 font-disp text-[17px] font-bold text-ink">{season.vitorias}-{season.derrotas}{season.empates ? `-${season.empates}` : ''}</div>
               <div className="mt-1 h-1.5 bg-pitcho"><div className="h-full bg-grass" style={{ width: `${Math.round(winPct * 100)}%` }} /></div>
-              <div className={`mt-1 font-mono text-[10px] ${diff > 0 ? 'text-grass' : diff < 0 ? 'text-blood' : 'text-faint'}`}>Saldo {diff > 0 ? '+' : ''}{diff}</div>
+              <div className={`mt-1 font-mono text-[11.5px] ${diff > 0 ? 'text-grass' : diff < 0 ? 'text-blood' : 'text-faint'}`}>Saldo {diff > 0 ? '+' : ''}{diff}</div>
             </div>;
           })}
           {!recentSeasons.length && <p className="col-span-full py-3 font-mono text-[12px] text-faint">Os resultados aparecerão após a primeira temporada.</p>}

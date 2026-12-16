@@ -50,15 +50,15 @@ export function OffseasonScreen() {
       <div className="panel px-5 py-4">
         <div className="flex items-baseline justify-between gap-4">
           <div>
-            <div className="font-disp text-[13px] font-semibold uppercase tracking-[0.25em] text-faint">
+            <div className="font-disp text-[13px] font-semibold text-faint">
               Offseason · rumo à temporada {g.settings.temporada + 1}
             </div>
-            <h2 className="font-disp text-[30px] font-extrabold uppercase leading-tight">
+            <h2 className="font-disp text-[30px] font-extrabold leading-tight">
               Fase {ph} de 4 — <span style={{ color: 'var(--color-goldhi)' }}>{PHASE_ICON[ph - 1]} {OFF_PHASES[ph - 1].titulo}</span>
             </h2>
           </div>
           <div className="text-right">
-            <div className="font-mono text-[11px] uppercase tracking-wider text-faint">cap projetado</div>
+            <div className="font-mono text-[11px] text-faint">cap projetado</div>
             <div className="font-disp text-[22px] font-bold text-grass">
               {fmtM(Math.round(g.settings.cap * (1 + g.settings.tvGrowth / 100)))}
               <span className="ml-2 font-mono text-[12px] text-dim">(+{g.settings.tvGrowth.toFixed(1).replace('.', ',')}% TV)</span>
@@ -74,9 +74,9 @@ export function OffseasonScreen() {
             return (
               <div key={p.n} className="flex flex-1 items-center gap-1">
                 <div
-                  className={`flex h-9 flex-1 items-center justify-center gap-2 border font-disp text-[13px] font-bold uppercase tracking-wide transition-all ${
+                  className={`flex h-9 flex-1 items-center justify-center gap-2 border font-disp text-[13px] font-bold transition-all ${
                     done ? 'border-grass/50 bg-grass/10 text-grass'
-                      : current ? 'border-gold bg-gold/10 text-goldhi shadow-[0_0_14px_rgba(240,180,41,0.25)]'
+                      : current ? 'border-gold bg-gold/10 text-goldhi shadow-[0_0_14px_rgba(36,87,214,0.25)]'
                         : 'border-line text-faint'
                   }`}
                 >
@@ -260,15 +260,15 @@ function FaseDraft({ g, draft, minhaPos, draftDone, quentes, irPara, dispatch }:
       <Panel title="Draft de Novatos — 7 rodadas" pad={false}>
         <div className="grid grid-cols-3 gap-3 p-4">
           <div className="border border-line2 p-3 text-center">
-            <div className="font-mono text-[10.5px] uppercase tracking-wider text-faint">Rodada</div>
+            <div className="font-mono text-[11.5px] text-faint">Rodada</div>
             <div className="font-disp text-[26px] font-bold text-goldhi">{draftDone ? 'FIM' : `${draft?.round ?? 1}/7`}</div>
           </div>
           <div className="border border-line2 p-3 text-center">
-            <div className="font-mono text-[10.5px] uppercase tracking-wider text-faint">Sua posição</div>
+            <div className="font-mono text-[11.5px] text-faint">Sua posição</div>
             <div className="font-disp text-[26px] font-bold text-ink">#{minhaPos}</div>
           </div>
           <div className="border border-line2 p-3 text-center">
-            <div className="font-mono text-[10.5px] uppercase tracking-wider text-faint">Prospectos</div>
+            <div className="font-mono text-[11.5px] text-faint">Prospectos</div>
             <div className="font-disp text-[26px] font-bold text-ink">{g.draftClass.length}</div>
           </div>
         </div>
@@ -290,7 +290,7 @@ function FaseDraft({ g, draft, minhaPos, draftDone, quentes, irPara, dispatch }:
             <PosBadge pos={p.pos} />
             <div className="min-w-0">
               <div className="truncate font-mono text-[12.5px]">{p.nome}</div>
-              <div className="font-mono text-[10.5px] text-faint">{p.scout?.college}</div>
+              <div className="font-mono text-[11.5px] text-faint">{p.scout?.college}</div>
             </div>
             <Ovr v={p.ovr} pot={p.pot} />
             <span className="ml-auto font-mono text-[11px] text-goldhi" title="Franquias da IA que investigaram">
@@ -318,7 +318,7 @@ function FaseValida({ g, rules, allOk, nErr, ativos, folha, espaco, irPara, disp
       >
         <div className="divide-y divide-line2">
           {rules.map((r: any) => (
-            <div key={r.id} className={`flex items-center gap-3 px-4 py-2.5 ${r.ok ? '' : 'bg-[rgba(226,87,75,0.05)]'}`}>
+            <div key={r.id} className={`flex items-center gap-3 px-4 py-2.5 ${r.ok ? '' : 'bg-[rgba(210,31,60,0.05)]'}`}>
               <span className={`grid h-6 w-6 shrink-0 place-items-center border font-bold ${r.ok ? 'border-grass/60 text-grass' : 'border-blood/60 text-blood'}`}>
                 {r.ok ? '✓' : '✗'}
               </span>

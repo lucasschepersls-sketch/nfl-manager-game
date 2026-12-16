@@ -54,7 +54,7 @@ export function ScoutingScreen() {
     <div className="space-y-4">
       <div className="panel flex flex-wrap items-center gap-x-8 gap-y-3 px-5 py-4">
         <div>
-          <div className="font-disp text-[13px] font-semibold uppercase tracking-[0.25em] text-faint">Budget de Scouting</div>
+          <div className="font-disp text-[13px] font-semibold text-faint">Budget de Scouting</div>
           <div className="mt-0.5 flex items-baseline gap-2">
             <span className="font-disp text-[34px] font-extrabold leading-none text-goldhi">{g.scoutBudget}</span>
             <span className="font-mono text-[12px] text-dim">/ {g.scoutBudgetMax} pontos</span>
@@ -62,7 +62,7 @@ export function ScoutingScreen() {
         </div>
         <div className="min-w-[180px] flex-1">
           <Bar pct={budgetPct} color={budgetPct > 40 ? 'var(--color-gold)' : 'var(--color-blood)'} h={10} />
-          <div className="mt-1 font-mono text-[10.5px] text-faint">cada investigação custa 1 ponto · restaurado a cada offseason</div>
+          <div className="mt-1 font-mono text-[11.5px] text-faint">cada investigação custa 1 ponto · restaurado a cada offseason</div>
         </div>
         <div className="flex items-center gap-2">
           <button className="btn btn-sm" onClick={() => dispatch({ type: 'HIRE_SCOUT' })}>
@@ -123,7 +123,7 @@ export function ScoutingScreen() {
                   return (
                     <tr
                       key={p.id}
-                      className={sc.onBoard ? 'bg-[rgba(62,207,122,0.06)]' : undefined}
+                      className={sc.onBoard ? 'bg-[rgba(18,133,90,0.06)]' : undefined}
                       style={isElite ? { boxShadow: 'inset 3px 0 0 var(--color-goldhi)' } : undefined}
                     >
                       <td><PosBadge pos={p.pos} /></td>
@@ -135,11 +135,11 @@ export function ScoutingScreen() {
                       <td className="text-dim">{sc.college}</td>
                       <td className="num" title={ovr.exact ? `OVR exato: ${ovr.center}` : `Estimativa ±${accuracyRange(sc.reports)}`}>
                         <GradeBadge grade={ovr.grade} exact={ovr.exact} title={`${GRADE_MEANING[ovr.grade]}`} />
-                        <span className="ml-1.5 font-mono text-[10.5px] text-faint">{ovr.label}</span>
+                        <span className="ml-1.5 font-mono text-[11.5px] text-faint">{ovr.label}</span>
                       </td>
                       <td className="num" title={pot.exact ? `Potencial exato: ${pot.center}` : `Estimativa ±${accuracyRange(sc.reports)}`}>
                         <GradeBadge grade={pot.grade} exact={pot.exact} title={GRADE_MEANING[pot.grade]} />
-                        <span className="ml-1.5 font-mono text-[10.5px] text-faint">{pot.label}</span>
+                        <span className="ml-1.5 font-mono text-[11.5px] text-faint">{pot.label}</span>
                       </td>
                       <td className="num"><GradeBadge grade={need} title={`Necessidade: ${GRADE_MEANING[need]}`} /></td>
                       <td className="num font-mono text-[12px]">{p.attrs.velocidade}</td>
@@ -147,7 +147,7 @@ export function ScoutingScreen() {
                         <span className="inline-flex gap-[3px]" title={`${sc.reports}/${sc.maxReports} relatórios`}>
                           {[...Array(sc.maxReports)].map((_, i) => (
                             <span key={i} className="inline-block h-[9px] w-[9px] rounded-full"
-                              style={{ background: i < sc.reports ? 'var(--color-goldhi)' : 'rgba(255,255,255,0.12)' }} />
+                              style={{ background: i < sc.reports ? 'var(--color-goldhi)' : 'var(--color-line2)' }} />
                           ))}
                         </span>
                       </td>

@@ -40,7 +40,7 @@ export function ScheduleScreen() {
     const isDiv = m.fase === 'REG' && t.conf === opp.conf && t.div === opp.div;
     const isInter = m.fase === 'REG' && t.conf !== opp.conf;
     return (
-      <tr key={m.id} style={current ? { background: 'rgba(240,180,41,0.09)', boxShadow: 'inset 3px 0 0 var(--color-gold)' } : undefined}>
+      <tr key={m.id} style={current ? { background: 'rgba(36,87,214,0.09)', boxShadow: 'inset 3px 0 0 var(--color-gold)' } : undefined}>
         <td className="font-mono text-[12px] text-faint">{label}</td>
         <td>
           <span className="mr-1.5 inline-flex align-middle"><TeamCrest cor={opp.cor} cor2={opp.cor2} sigla={opp.sigla} conf={opp.conf} size={16} /></span>
@@ -129,7 +129,7 @@ export function RivalriesScreen() {
                 <td className="num">
                   <div className="inline-flex min-w-[132px] flex-col items-end gap-1">
                     <div className="flex items-center gap-2">
-                      <span className="font-disp text-[12px] font-bold uppercase tracking-wide text-ink">{intensityTier}</span>
+                      <span className="font-disp text-[12px] font-bold text-ink">{intensityTier}</span>
                       <span className="font-mono text-[11px] tabular-nums text-dim">{r.intensity}/10</span>
                     </div>
                     <div className="flex w-full gap-0.5" role="meter" aria-label="Intensidade da rivalidade" aria-valuemin={0} aria-valuemax={10} aria-valuenow={intensity} aria-valuetext={`Intensidade: ${r.intensity} de 10, ${intensityTier}`}>
@@ -157,7 +157,7 @@ export function StorylinesScreen() {
   return (
     <div className="space-y-5">
       <Panel title="Narrativas da temporada" right={<span className="font-mono text-[12px] text-dim">Semana {g.settings.semana}</span>}>
-        {stories.length === 0 ? <div className="py-8 text-center font-mono text-[12.5px] text-faint">A temporada ainda não criou uma narrativa dominante.</div> : <div className="grid gap-3 md:grid-cols-2">{stories.map(story => <article key={story.type} className="border border-line2 bg-panel2 p-4"><div className="flex items-start justify-between gap-3"><h2 className="font-disp text-[18px] font-bold uppercase text-goldhi">{story.description}</h2><span className="tag shrink-0 border-ice/60 text-ice">{story.weeksActive} sem.</span></div><div className="mt-3 flex flex-wrap gap-1.5">{story.affectedTeams.map(teamId => { const team = teamById(g, teamId); return <span key={teamId} className="tag border-line text-dim"><TeamCrest cor={team.cor} cor2={team.cor2} sigla={team.sigla} conf={team.conf} size={15} /> {team.sigla}</span>; })}</div></article>)}</div>}
+        {stories.length === 0 ? <div className="py-8 text-center font-mono text-[12.5px] text-faint">A temporada ainda não criou uma narrativa dominante.</div> : <div className="grid gap-3 md:grid-cols-2">{stories.map(story => <article key={story.type} className="border border-line2 bg-panel2 p-4"><div className="flex items-start justify-between gap-3"><h2 className="font-disp text-[18px] font-bold text-goldhi">{story.description}</h2><span className="tag shrink-0 border-ice/60 text-ice">{story.weeksActive} sem.</span></div><div className="mt-3 flex flex-wrap gap-1.5">{story.affectedTeams.map(teamId => { const team = teamById(g, teamId); return <span key={teamId} className="tag border-line text-dim"><TeamCrest cor={team.cor} cor2={team.cor2} sigla={team.sigla} conf={team.conf} size={15} /> {team.sigla}</span>; })}</div></article>)}</div>}
       </Panel>
       <p className="font-mono text-[11.5px] text-faint">As narrativas são recalculadas semanalmente conforme campanha, estatísticas e desempenho recente.</p>
     </div>
@@ -185,7 +185,7 @@ export function PowerRankingsScreen() {
               const team = teamById(g, entry.teamId);
               const oldRank = previousRanks.get(entry.teamId);
               const movement = oldRank == null ? null : oldRank - entry.rank;
-              return <tr key={entry.teamId} style={entry.teamId === g.userTeam ? { background: 'rgba(240,180,41,0.08)' } : undefined}>
+              return <tr key={entry.teamId} style={entry.teamId === g.userTeam ? { background: 'rgba(36,87,214,0.08)' } : undefined}>
                 <td className={`num font-disp text-[20px] font-bold ${entry.rank <= 3 ? 'text-goldhi' : 'text-dim'}`}>{entry.rank}</td>
                 <td><span className="mr-2 inline-flex align-middle"><TeamCrest cor={team.cor} cor2={team.cor2} sigla={team.sigla} conf={team.conf} size={24} /></span><b>{team.sigla}</b> <span className="text-dim">{team.cidade} {team.nome}</span></td>
                 <td className="num font-mono text-goldhi">{entry.score.toFixed(1)}</td>
@@ -246,9 +246,9 @@ export function TeamComparatorScreen() {
     <div className="space-y-5">
       <Panel title="Comparador Head-to-Head" right={<span className="font-mono text-[12px] text-dim">pré-jogo</span>}>
         <div className="grid gap-3 md:grid-cols-[1fr_auto_1fr] md:items-end">
-          <select value={leftId} onChange={e => setLeftId(e.target.value)} className="border border-line bg-panel2 px-2.5 py-2 font-disp text-[15px] font-semibold uppercase text-ink">{g.teams.map(t => <option key={t.id} value={t.id}>{t.sigla} · {t.cidade} {t.nome}</option>)}</select>
+          <select value={leftId} onChange={e => setLeftId(e.target.value)} className="border border-line bg-panel2 px-2.5 py-2 font-disp text-[15px] font-semibold text-ink">{g.teams.map(t => <option key={t.id} value={t.id}>{t.sigla} · {t.cidade} {t.nome}</option>)}</select>
           <span className="font-disp text-[20px] font-extrabold text-gold">VS</span>
-          <select value={rightId} onChange={e => setRightId(e.target.value)} className="border border-line bg-panel2 px-2.5 py-2 font-disp text-[15px] font-semibold uppercase text-ink">{g.teams.map(t => <option key={t.id} value={t.id}>{t.sigla} · {t.cidade} {t.nome}</option>)}</select>
+          <select value={rightId} onChange={e => setRightId(e.target.value)} className="border border-line bg-panel2 px-2.5 py-2 font-disp text-[15px] font-semibold text-ink">{g.teams.map(t => <option key={t.id} value={t.id}>{t.sigla} · {t.cidade} {t.nome}</option>)}</select>
         </div>
       </Panel>
 
@@ -296,24 +296,24 @@ export function StandingsScreen() {
         <details className="group">
           <summary className="cursor-pointer list-none">
             <div className="flex items-center gap-3">
-              <span className="font-disp text-[18px] font-bold uppercase tracking-wide text-goldhi">⚖️ Sistema oficial de desempate da NFL</span>
+              <span className="font-disp text-[18px] font-bold text-goldhi">⚖️ Sistema oficial de desempate da NFL</span>
               <span className="font-mono text-[11px] text-faint group-open:hidden">clique para ver os critérios ▾</span>
               <span className="font-mono text-[11px] text-faint hidden group-open:inline">clique para fechar ▴</span>
             </div>
           </summary>
           <div className="mt-3 grid gap-4 md:grid-cols-2">
             <div>
-              <div className="mb-1.5 font-disp text-[13px] font-bold uppercase tracking-wider text-grass">Divisão — 15 critérios (em ordem)</div>
-              <ol className="list-decimal space-y-0.5 pl-5 font-mono text-[10.5px] text-dim">
+              <div className="mb-1.5 font-disp text-[13px] font-bold text-grass">Divisão — 15 critérios (em ordem)</div>
+              <ol className="list-decimal space-y-0.5 pl-5 font-mono text-[11.5px] text-dim">
                 {DIVISION_CRITERIA_LABELS.map(c => <li key={c}>{c}</li>)}
               </ol>
             </div>
             <div>
-              <div className="mb-1.5 font-disp text-[13px] font-bold uppercase tracking-wider text-ice">Conferência (wild cards) — 10 critérios</div>
-              <ol className="list-decimal space-y-0.5 pl-5 font-mono text-[10.5px] text-dim">
+              <div className="mb-1.5 font-disp text-[13px] font-bold text-ice">Conferência (wild cards) — 10 critérios</div>
+              <ol className="list-decimal space-y-0.5 pl-5 font-mono text-[11.5px] text-dim">
                 {CONFERENCE_CRITERIA_LABELS.map(c => <li key={c}>{c}</li>)}
               </ol>
-              <p className="mt-2 border-l-2 border-gold pl-2 font-mono text-[10.5px] text-gold/90">
+              <p className="mt-2 border-l-2 border-gold pl-2 font-mono text-[11.5px] text-gold/90">
                 Regra de ouro: campeões de divisão (seeds 1–4) SEMPRE ficam à frente dos wild cards (5–7), independente do recorde.
               </p>
             </div>
@@ -329,7 +329,7 @@ export function StandingsScreen() {
           <div key={conf}>
             <div className="mb-2 flex items-baseline gap-3">
               <span className="inline-block h-5 w-1.5" style={{ background: confColor }} />
-              <h2 className="font-disp text-[24px] font-bold uppercase tracking-wide">{CONF_LABEL[conf]}</h2>
+              <h2 className="font-disp text-[24px] font-bold ">{conf} <span className="text-[14px] font-normal text-faint">{CONF_LABEL[conf]}</span></h2>
               <span className="font-mono text-[11.5px] text-faint">7 vagas · 4 campeões de divisão + 3 wild cards · seed #1 folga no Wild Card</span>
             </div>
 
@@ -357,11 +357,11 @@ export function StandingsScreen() {
                           const me = r.teamId === g.userTeam;
                           const champ = standing?.isDivisionChampion;
                           return (
-                            <tr key={r.teamId} style={me ? { background: 'rgba(240,180,41,0.07)' } : undefined}>
+                            <tr key={r.teamId} style={me ? { background: 'rgba(36,87,214,0.07)' } : undefined}>
                               <td className="max-w-[150px]">
                                 <span className="mr-1.5 inline-flex align-middle"><TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={14} /></span>
                                 <b>{t.sigla}</b>
-                                {champ && <span className="ml-1.5 font-mono text-[9px] font-bold text-gold" title="Campeão da divisão">★</span>}
+                                {champ && <span className="ml-1.5 font-mono text-[11px] font-bold text-gold" title="Campeão da divisão">★</span>}
                               </td>
                               <td className="num font-mono text-[12px]">{r.v}-{r.e}-{r.d}</td>
                               <td className="num font-mono text-[12px] font-bold text-grass">{fmtPct(r.winPct ?? 0)}</td>
@@ -388,7 +388,7 @@ export function StandingsScreen() {
               <Panel
                 title={<span>🏆 Playoff Picture — {conf}</span>}
                 pad={false}
-                right={<span className="font-mono text-[10px] text-faint">{temJogo ? 'atualizado a cada jogo' : 'aguardando jogos'}</span>}
+                right={<span className="font-mono text-[11.5px] text-faint">{temJogo ? 'atualizado a cada jogo' : 'aguardando jogos'}</span>}
               >
                 <div className="divide-y divide-line2">
                   {order.filter(o => o.playoffSeed != null).map(o => {
@@ -397,10 +397,10 @@ export function StandingsScreen() {
                     const isBye = o.playoffSeed === 1;
                     const isChamp = o.playoffSeed! <= 4;
                     return (
-                      <div key={o.teamId} className="flex items-center gap-2.5 px-3.5 py-2" style={me ? { background: 'rgba(240,180,41,0.07)' } : undefined}>
+                      <div key={o.teamId} className="flex items-center gap-2.5 px-3.5 py-2" style={me ? { background: 'rgba(36,87,214,0.07)' } : undefined}>
                         <span className={`w-6 text-center font-disp text-[15px] font-extrabold ${isBye ? 'text-goldhi' : isChamp ? 'text-grass' : 'text-ice'}`}>{o.playoffSeed}</span>
                         <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={16} />
-                        <span className="flex-1 truncate font-disp text-[15px] font-bold uppercase">{t.sigla}</span>
+                        <span className="flex-1 truncate font-disp text-[15px] font-bold ">{t.sigla}</span>
                         {isBye && <span className="tag border-gold/60 text-gold" title="Folga na rodada de Wild Card">BYE</span>}
                         {isChamp && !isBye && <span className="tag border-grass/50 text-grass">DIV</span>}
                         {!isChamp && <span className="tag border-ice/50 text-ice">WC</span>}
@@ -411,14 +411,14 @@ export function StandingsScreen() {
                 </div>
                 {/* bolha */}
                 <div className="border-t border-dashed border-line px-3.5 py-2">
-                  <div className="mb-1 font-mono text-[9.5px] uppercase tracking-widest text-faint">Na bolha (fora do G7)</div>
+                  <div className="mb-1 font-mono text-[11px] text-faint">Na bolha (fora do G7)</div>
                   {order.filter(o => o.playoffSeed == null).slice(0, 2).map(o => {
                     const t = teamById(g, o.teamId);
                     return (
                       <div key={o.teamId} className="flex items-center gap-2.5 py-0.5 opacity-50">
                         <span className="w-6 text-center font-mono text-[11px] text-faint">{o.confRank}</span>
                         <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={13} />
-                        <span className="flex-1 truncate font-disp text-[13px] font-bold uppercase">{t.sigla}</span>
+                        <span className="flex-1 truncate font-disp text-[13px] font-bold ">{t.sigla}</span>
                         <span className="font-mono text-[11px] text-faint">{o.wins}-{o.losses}{o.ties ? `-${o.ties}` : ''}</span>
                       </div>
                     );
@@ -427,7 +427,7 @@ export function StandingsScreen() {
                 {/* matchups do Wild Card */}
                 {bracket && (
                   <div className="border-t border-line px-3.5 py-2.5">
-                    <div className="mb-1.5 font-mono text-[9.5px] uppercase tracking-widest text-faint">Rodada de Wild Card (projeção)</div>
+                    <div className="mb-1.5 font-mono text-[11px] text-faint">Rodada de Wild Card (projeção)</div>
                     <div className="space-y-1.5">
                       {bracket.bye && (
                         <div className="flex items-center gap-2 font-mono text-[11px] text-gold/80">
@@ -475,19 +475,19 @@ export function FinanceScreen() {
       <Panel title="💰 Economia da Liga — Sistema de Inflação">
         <div className="grid gap-3 md:grid-cols-4">
           <div className="border border-line2 bg-panel2 px-3.5 py-2.5">
-            <div className="font-mono text-[11px] uppercase tracking-wider text-faint">Receita de TV</div>
+            <div className="font-mono text-[11px] text-faint">Receita de TV</div>
             <div className="mt-0.5 font-disp text-[22px] font-bold text-goldhi">${tvDeal.toFixed(1).replace('.', ',')}B/ano</div>
           </div>
           <div className="border border-line2 bg-panel2 px-3.5 py-2.5">
-            <div className="font-mono text-[11px] uppercase tracking-wider text-faint">Inflação acumulada</div>
+            <div className="font-mono text-[11px] text-faint">Inflação acumulada</div>
             <div className="mt-0.5 font-disp text-[22px] font-bold text-grass">+{Math.round((inflacao - 1) * 100)}%</div>
           </div>
           <div className="border border-line2 bg-panel2 px-3.5 py-2.5">
-            <div className="font-mono text-[11px] uppercase tracking-wider text-faint">Crescimento p/ {temporada + 1}</div>
+            <div className="font-mono text-[11px] text-faint">Crescimento p/ {temporada + 1}</div>
             <div className="mt-0.5 font-disp text-[22px] font-bold text-ice">+{tvGrowth.toFixed(1).replace('.', ',')}%</div>
           </div>
           <div className="border border-line2 bg-panel2 px-3.5 py-2.5">
-            <div className="font-mono text-[11px] uppercase tracking-wider text-faint">Cap projetado {temporada + 1}</div>
+            <div className="font-mono text-[11px] text-faint">Cap projetado {temporada + 1}</div>
             <div className="mt-0.5 font-disp text-[22px] font-bold text-ink">{fmtM(Math.round(cap * (1 + tvGrowth / 100)))}</div>
           </div>
         </div>
@@ -498,7 +498,7 @@ export function FinanceScreen() {
       </Panel>
 
       <div className="panel flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-        <div><div className="font-disp text-[15px] font-semibold uppercase">Contratos e salary cap da franquia</div><p className="mt-0.5 font-mono text-[11px] text-faint">Consulte salários, vencimentos, projeções anuais e custo de corte no planejamento do elenco.</p></div>
+        <div><div className="font-disp text-[15px] font-semibold ">Contratos e salary cap da franquia</div><p className="mt-0.5 font-mono text-[11px] text-faint">Consulte salários, vencimentos, projeções anuais e custo de corte no planejamento do elenco.</p></div>
         <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'SCREEN', screen: 'planejamento' })}>Abrir Planejamento & Cap »</button>
       </div>
 
@@ -527,7 +527,7 @@ export function FinanceScreen() {
         <Panel title="Estrutura">
           <div className="flex items-center justify-between py-1.5">
             <div>
-              <div className="font-disp text-[16px] font-semibold uppercase">Estádio <span className="text-gold">{'★'.repeat(t.estadio)}{'☆'.repeat(5 - t.estadio)}</span></div>
+              <div className="font-disp text-[16px] font-semibold ">Estádio <span className="text-gold">{'★'.repeat(t.estadio)}{'☆'.repeat(5 - t.estadio)}</span></div>
               <div className="font-mono text-[11.5px] text-faint">Aumenta bilheteria e pressão da torcida</div>
             </div>
             <button className="btn btn-sm" disabled={t.estadio >= 5 || t.dinheiro < UPGRADE_COST(t.estadio)}
@@ -537,7 +537,7 @@ export function FinanceScreen() {
           </div>
           <div className="mt-2 flex items-center justify-between border-t border-line2 py-1.5">
             <div>
-              <div className="font-disp text-[16px] font-semibold uppercase">Centro de treinamento <span className="text-gold">{'★'.repeat(t.centroTreino)}{'☆'.repeat(5 - t.centroTreino)}</span></div>
+              <div className="font-disp text-[16px] font-semibold ">Centro de treinamento <span className="text-gold">{'★'.repeat(t.centroTreino)}{'☆'.repeat(5 - t.centroTreino)}</span></div>
               <div className="font-mono text-[11.5px] text-faint">Acelera o desenvolvimento na offseason</div>
             </div>
             <button className="btn btn-sm" disabled={t.centroTreino >= 5 || t.dinheiro < UPGRADE_COST(t.centroTreino)}

@@ -36,7 +36,7 @@ function ScoreRow({ label, value }: { label: string; value: number }) {
 function PerfPayload({ perf }: { perf: CoachPerformance }) {
   return (
     <div className="mt-3 border border-line2 bg-pitcho/60 p-3">
-      <div className="mb-2 font-disp text-[13px] font-bold uppercase tracking-wider text-goldhi">Boletim de avaliação</div>
+      <div className="mb-2 font-disp text-[13px] font-bold text-goldhi">Boletim de avaliação</div>
       <ScoreRow label="Campanha (vitórias)" value={perf.winPctScore} />
       <ScoreRow label="Progresso nos playoffs" value={perf.playoffProgressScore} />
       <ScoreRow label="Desenvolvimento de jogadores" value={perf.playerDevelopmentScore} />
@@ -44,7 +44,7 @@ function PerfPayload({ perf }: { perf: CoachPerformance }) {
       <ScoreRow label="Relação com a mídia" value={perf.mediaRelationsScore} />
       <ScoreRow label="Meta da diretoria" value={perf.ownerGoalScore ?? 50} />
       <div className="mt-2 flex items-center justify-between border-t border-line2 pt-2">
-        <span className="font-disp text-[14px] font-bold uppercase text-dim">Nota geral</span>
+        <span className="font-disp text-[14px] font-bold text-dim">Nota geral</span>
         <span className="font-disp text-[22px] font-extrabold" style={{ color: securityZone(perf.overallRating).color }}>
           {perf.overallRating}/100
         </span>
@@ -75,13 +75,13 @@ function TrainingPayload({ msg }: { msg: Message }) {
   if (!results.length) return null;
   return (
     <div className="mt-3 border border-line2 bg-pitcho/60 p-3">
-      <div className="mb-1.5 font-disp text-[12.5px] font-bold uppercase tracking-wider text-grass">Destaques da sessão</div>
+      <div className="mb-1.5 font-disp text-[12.5px] font-bold text-grass">Destaques da sessão</div>
       {results.map((r, i) => {
         const total = r.total ?? Object.values(r.improvements).reduce((a, b) => a + b, 0);
         return (
           <div key={i} className="flex items-baseline gap-2 py-[3px] font-mono text-[11.5px]">
             <span className="text-ink">{r.nome}</span>
-            <span className="truncate text-[10.5px] text-dim">
+            <span className="truncate text-[11.5px] text-dim">
               {Object.entries(r.improvements).map(([k, v]) => `${k} +${v}`).join(' · ')}
             </span>
             <span className="ml-auto shrink-0 font-bold text-grass">+{total}</span>
@@ -100,7 +100,7 @@ function SuperBowlPayload({ msg }: { msg: Message }) {
   if (!mvp && !jogada && !placar) return null;
   return (
     <div className="mt-3 border border-gold/40 bg-gold/[0.06] p-3">
-      <div className="mb-1.5 font-disp text-[12.5px] font-bold uppercase tracking-wider text-goldhi">Resumo do Super Bowl</div>
+      <div className="mb-1.5 font-disp text-[12.5px] font-bold text-goldhi">Resumo do Super Bowl</div>
       {placar && (
         <div className="py-[3px] font-mono text-[12px]">
           <span className="text-dim">Placar final: </span><b className="text-ink">{placar}</b>
@@ -170,7 +170,7 @@ export function InboxScreen() {
       {lastPerf && (
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border border-line bg-panel px-4 py-3">
           <div>
-            <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-faint">Avaliação da diretoria</div>
+            <div className="font-mono text-[11.5px] text-faint">Avaliação da diretoria</div>
             <div className="flex items-baseline gap-2">
               <span className="font-disp text-[30px] font-extrabold leading-none" style={{ color: zone!.color }}>
                 {lastPerf.overallRating}
@@ -203,7 +203,7 @@ export function InboxScreen() {
             onClick={() => { setCat('all'); setShowArchived(false); }}
             className={`flex w-full items-center justify-between border px-3 py-2 text-left transition-colors ${cat === 'all' && !showArchived ? 'border-gold bg-panel' : 'border-line2 bg-panel2 hover:border-line'}`}
           >
-            <span className="font-disp text-[14px] font-bold uppercase tracking-wider text-ink">📥 Todas</span>
+            <span className="font-disp text-[14px] font-bold text-ink">📥 Todas</span>
             {totalUnread > 0 && <span className="rounded-full bg-gold px-1.5 font-mono text-[11px] font-bold text-pitcho">{totalUnread}</span>}
           </button>
           {CATS.map(c => {
@@ -216,7 +216,7 @@ export function InboxScreen() {
                 className={`flex w-full items-center justify-between border px-3 py-1.5 text-left transition-colors ${cat === c && !showArchived ? 'border-gold bg-panel' : 'border-line2 bg-panel2 hover:border-line'}`}
               >
                 <span className="font-mono text-[12px] text-dim">{meta.icon} {meta.label}</span>
-                {n > 0 && <span className="rounded-full bg-gold px-1.5 font-mono text-[10px] font-bold text-pitcho">{n}</span>}
+                {n > 0 && <span className="rounded-full bg-gold px-1.5 font-mono text-[11.5px] font-bold text-pitcho">{n}</span>}
               </button>
             );
           })}
@@ -258,10 +258,10 @@ export function InboxScreen() {
                   </span>
                   {m.isStarred && <span className="shrink-0 text-goldhi">★</span>}
                   {m.priority === 'urgent' && (
-                    <span className="ml-auto shrink-0 font-mono text-[9px] font-bold uppercase" style={{ color: pri.color }}>● {pri.label}</span>
+                    <span className="ml-auto shrink-0 font-mono text-[11px] font-bold " style={{ color: pri.color }}>● {pri.label}</span>
                   )}
                 </div>
-                <div className="mt-0.5 flex items-center gap-2 pl-6 font-mono text-[10.5px] text-faint">
+                <div className="mt-0.5 flex items-center gap-2 pl-6 font-mono text-[11.5px] text-faint">
                   <span>{m.sender}</span>
                   <span>·</span>
                   <span>T{m.season} S{m.week}</span>
@@ -279,7 +279,7 @@ export function InboxScreen() {
             <div className="p-4">
               <div className="mb-3 border-b border-line2 pb-3">
                 <div className="flex items-start justify-between gap-3">
-                  <h3 className="font-disp text-[20px] font-bold uppercase leading-tight text-ink">{selected.subject}</h3>
+                  <h3 className="font-disp text-[20px] font-bold leading-tight text-ink">{selected.subject}</h3>
                   <span className="tag shrink-0 px-2 py-0.5" style={{ borderColor: PRIORITY_META[selected.priority].color, color: PRIORITY_META[selected.priority].color }}>
                     {PRIORITY_META[selected.priority].label}
                   </span>
@@ -388,8 +388,8 @@ export function JobsScreen() {
                 <div className="flex items-center gap-3">
                   <TeamCrest cor={team.cor} cor2={team.cor2} sigla={team.sigla} conf={team.conf} size={40} />
                   <div className="flex-1">
-                    <div className="font-disp text-[16px] font-bold uppercase text-ink">{team.cidade} {team.nome}</div>
-                    <div className="font-mono text-[10.5px] text-faint">{team.estadioNome}</div>
+                    <div className="font-disp text-[16px] font-bold text-ink">{team.cidade} {team.nome}</div>
+                    <div className="font-mono text-[11.5px] text-faint">{team.estadioNome}</div>
                   </div>
                   <span className="tag px-2 py-0.5" style={{ borderColor: q.color, color: q.color }}>{q.label}</span>
                 </div>
@@ -408,7 +408,7 @@ export function JobsScreen() {
                 >
                   {hasPendingInterview ? 'ENTREVISTA PENDENTE · VER MENSAGENS' : wasRejected ? 'PROCESSO ENCERRADO' : pendingInterview ? 'CONCLUA A ENTREVISTA ATUAL' : 'SOLICITAR ENTREVISTA »'}
                 </button>
-                <p className="mt-2 border-t border-line2 pt-2 font-mono text-[10.5px] text-faint">
+                <p className="mt-2 border-t border-line2 pt-2 font-mono text-[11.5px] text-faint">
                   Se você não se candidatar, a franquia promoverá alguém da própria comissão após uma semana. Se não houver um candidato interno, buscará um nome na liga.
                 </p>
               </div>

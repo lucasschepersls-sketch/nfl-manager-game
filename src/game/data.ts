@@ -76,8 +76,8 @@ export interface TeamDef {
 }
 export const DIV_NAMES = ['Leste', 'Norte', 'Sul', 'Oeste'];
 export const CONF_LABEL: Record<Conf, string> = {
-  AFC: 'AFC — American Football Conference',
-  NFC: 'NFC — National Football Conference',
+  AFC: 'American Football Conference',
+  NFC: 'National Football Conference',
 };
 
 export const TEAMS_DEF: TeamDef[] = [

@@ -11,9 +11,9 @@ const LINE_STYLE: Record<LineTipo, string> = {
   score: 'text-grass font-bold',
   turn: 'text-blood font-semibold',
   pen: 'text-ice',
-  inj: 'text-blood bg-[rgba(226,87,75,0.09)] border-l-2 border-blood pl-2',
+  inj: 'text-blood bg-[rgba(210,31,60,0.09)] border-l-2 border-blood pl-2',
 };
-const NERVES_STYLE = 'text-goldhi bg-[rgba(240,180,41,0.1)] border-l-2 border-gold pl-2 font-semibold';
+const NERVES_STYLE = 'text-goldhi bg-[rgba(36,87,214,0.1)] border-l-2 border-gold pl-2 font-semibold';
 const ORD = ['1ª', '2ª', '3ª', '4ª'];
 const SPEEDS = [
   { label: 'Lento', ms: 320, step: 1 },
@@ -73,8 +73,8 @@ function Field({ st, casa, fora }: { st: FieldState; casa: Team; fora: Team }) {
   const yardLabel = abs <= 50 ? `${Math.round(abs)} do ${casa.sigla}` : `${Math.round(100 - abs)} do ${fora.sigla}`;
 
   return (
-    <div className="panel relative overflow-hidden" style={{ background: '#0b2114' }}>
-      <div className="flex items-center gap-2 border-b border-line px-3 py-1.5 font-disp text-[13px] font-bold uppercase tracking-[0.15em]">
+    <div className="panel relative overflow-hidden" >
+      <div className="flex items-center gap-2 border-b border-line px-3 py-1.5 font-disp text-[13px] font-bold ">
         <span className="live-dot inline-block h-2 w-2 rounded-full bg-blood" />
         <span className="text-dim">Posse:</span>
         <TeamCrest cor={off.cor} cor2={off.cor2} sigla={off.sigla} conf={off.conf} size={18} />
@@ -87,26 +87,26 @@ function Field({ st, casa, fora }: { st: FieldState; casa: Team; fora: Team }) {
 
       <div className="relative">
         <svg viewBox="0 0 1000 240" className="block w-full" aria-hidden>
-          <rect x="0" y="0" width="1000" height="240" fill="#0d2818" />
+          <rect x="0" y="0" width="1000" height="240" fill="#ffffff" />
           {[...Array(10)].map((_, i) => i % 2 === 0 && (
-            <rect key={i} x={80 + i * 84} y="0" width="84" height="240" fill="#123320" />
+            <rect key={i} x={80 + i * 84} y="0" width="84" height="240" fill="#f6f8fb" />
           ))}
-          <rect x="0" y="0" width="80" height="240" fill={casa.cor} opacity="0.55" />
-          <rect x="920" y="0" width="80" height="240" fill={fora.cor} opacity="0.55" />
-          <text x="40" y="130" textAnchor="middle" fontFamily="Anton" fontWeight="800" fontSize="28"
-            fill="#fff" opacity="0.85" transform="rotate(-90 40 130)">{casa.sigla}</text>
-          <text x="960" y="130" textAnchor="middle" fontFamily="Anton" fontWeight="800" fontSize="28"
-            fill="#fff" opacity="0.85" transform="rotate(90 960 130)">{fora.sigla}</text>
+          <rect x="0" y="0" width="80" height="240" fill={casa.cor} opacity="0.14" />
+          <rect x="920" y="0" width="80" height="240" fill={fora.cor} opacity="0.14" />
+          <text x="40" y="130" textAnchor="middle" fontFamily="Kalam" fontWeight="700" fontSize="30"
+            fill={casa.cor} opacity="0.9" transform="rotate(-90 40 130)">{casa.sigla}</text>
+          <text x="960" y="130" textAnchor="middle" fontFamily="Kalam" fontWeight="700" fontSize="30"
+            fill={fora.cor} opacity="0.9" transform="rotate(90 960 130)">{fora.sigla}</text>
           {[...Array(11)].map((_, i) => {
             const x = 80 + i * 84;
             const num = i <= 5 ? i * 10 : (10 - i) * 10;
             return (
               <g key={i}>
-                <line x1={x} y1="0" x2={x} y2="240" stroke="rgba(255,255,255,0.3)" strokeWidth={i === 5 ? 2 : 1.2} />
+                <line x1={x} y1="0" x2={x} y2="240" stroke="rgba(36,87,214,0.45)" strokeWidth={i === 5 || i === 0 || i === 10 ? 2.4 : 1.4} strokeLinecap="round" />
                 {i > 0 && i < 10 && (
                   <>
-                    <text x={x} y="52" textAnchor="middle" fontFamily="Barlow Condensed" fontWeight="700" fontSize="26" fill="rgba(255,255,255,0.42)">{num}</text>
-                    <text x={x} y="208" textAnchor="middle" fontFamily="Barlow Condensed" fontWeight="700" fontSize="26" fill="rgba(255,255,255,0.42)">{num}</text>
+                    <text x={x} y="52" textAnchor="middle" fontFamily="Kalam" fontWeight="700" fontSize="26" fill="rgba(22,34,58,0.38)">{num}</text>
+                    <text x={x} y="208" textAnchor="middle" fontFamily="Kalam" fontWeight="700" fontSize="26" fill="rgba(22,34,58,0.38)">{num}</text>
                   </>
                 )}
               </g>
@@ -123,11 +123,11 @@ function Field({ st, casa, fora }: { st: FieldState; casa: Team; fora: Team }) {
           <TeamCrest cor={fora.cor} cor2={fora.cor2} sigla={fora.sigla} conf={fora.conf} size={32} />
         </div>
 
-        <div className="absolute bottom-0 top-0 w-[2px]" style={{ left: `${ballX}%`, background: off.cor, boxShadow: `0 0 8px ${off.cor}`, transition: 'left 0.55s cubic-bezier(0.25,0.9,0.3,1), background 0.3s, box-shadow 0.3s' }} />
+        <div className="absolute bottom-0 top-0 w-[2px]" style={{ left: `${ballX}%`, background: off.cor, transition: 'left 0.55s cubic-bezier(0.25,0.9,0.3,1), background 0.3s, box-shadow 0.3s' }} />
         {st.ball < 100 && (
           <div className="absolute bottom-0 top-0 w-[3px]" style={{
             left: `${chainX}%`, background: 'var(--color-goldhi)',
-            boxShadow: '0 0 8px rgba(255,211,94,0.6)', transition: 'left 0.55s cubic-bezier(0.25,0.9,0.3,1)',
+            transition: 'left 0.55s cubic-bezier(0.25,0.9,0.3,1)',
           }}>
             <div className="absolute -left-[5px] top-1 h-[10px] w-[13px]" style={{ background: 'var(--color-goldhi)' }} />
           </div>
@@ -136,18 +136,18 @@ function Field({ st, casa, fora }: { st: FieldState; casa: Team; fora: Team }) {
           <div className="relative -translate-x-1/2">
             <div className="h-[15px] w-[26px] rounded-[50%] border border-[#f3ead8]/70" style={{
               background: 'radial-gradient(circle at 35% 30%, #a8622f, #6f3a14)',
-              boxShadow: `0 0 14px 3px ${off.cor}aa`,
+              boxShadow: '0 1px 0 rgba(22,34,58,0.3)',
             }}>
               <div className="absolute left-1/2 top-1/2 h-[2px] w-[12px] -translate-x-1/2 -translate-y-1/2 bg-[#f3ead8]" />
             </div>
           </div>
         </div>
         <div className="absolute top-[30%] -translate-y-1/2" style={{ left: `${ballX}%`, transition: 'left 0.55s cubic-bezier(0.25,0.9,0.3,1)' }}>
-          <svg width="26" height="16" viewBox="0 0 26 16" className="-translate-x-1/2" style={{ transform: `translateX(-50%) ${isHome ? '' : 'scaleX(-1)'}`, filter: `drop-shadow(0 0 4px ${off.cor})`, transition: 'transform 0.3s' }}>
+          <svg width="26" height="16" viewBox="0 0 26 16" className="-translate-x-1/2" style={{ transform: `translateX(-50%) ${isHome ? '' : 'scaleX(-1)'}`, transition: 'transform 0.3s' }}>
             <path d="M2 8 H18 M12 2 L20 8 L12 14" fill="none" stroke={off.cor} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </div>
-        <div className="absolute bottom-1 left-1/2 -translate-x-1/2 font-disp text-[12px] font-bold uppercase text-goldhi" style={{ textShadow: '0 1px 4px #000' }}>
+        <div className="absolute bottom-1 left-1/2 -translate-x-1/2 font-disp text-[12px] font-bold text-goldhi">
           linha de {scrimmage}
         </div>
       </div>
@@ -258,7 +258,7 @@ export default function MatchScreen() {
           <div className="flex items-center gap-3">
             <TeamCrest cor={casa.cor} cor2={casa.cor2} sigla={casa.sigla} conf={casa.conf} size={36} />
             <div className="leading-none">
-              <div className="font-disp text-[20px] font-bold uppercase">{casa.cidade}</div>
+              <div className="font-disp text-[20px] font-bold ">{casa.cidade}</div>
               <div className="font-mono text-[11px] text-faint">{casa.nome}{userCasa ? ' · SEU TIME' : ''}</div>
             </div>
             <span key={`c${cur.pc}`} className="score-pop score-digit ml-2">{cur.pc}</span>
@@ -267,7 +267,7 @@ export default function MatchScreen() {
             <div className="flex items-center justify-center gap-2">
               {done
                 ? <span className="tag border-line text-dim">ENCERRADO</span>
-                : <><span className="live-dot inline-block h-2.5 w-2.5 rounded-full bg-blood" /><span className="font-disp text-[15px] font-bold uppercase tracking-[0.2em] text-blood">Ao vivo</span></>}
+                : <><span className="live-dot inline-block h-2.5 w-2.5 rounded-full bg-blood" /><span className="font-disp text-[15px] font-bold text-blood">Ao vivo</span></>}
             </div>
             <div className="mt-1 font-disp text-[22px] font-bold text-goldhi">
               {done ? 'FINAL' : cur.quarter >= 5 ? 'PRORROGAÇÃO' : `${cur.quarter}º QUARTO`}
@@ -281,7 +281,7 @@ export default function MatchScreen() {
           <div className="flex items-center justify-end gap-3">
             <span key={`f${cur.pf}`} className="score-pop score-digit mr-2">{cur.pf}</span>
             <div className="text-right leading-none">
-              <div className="font-disp text-[20px] font-bold uppercase">{fora.cidade}</div>
+              <div className="font-disp text-[20px] font-bold ">{fora.cidade}</div>
               <div className="font-mono text-[11px] text-faint">{fora.nome}{!userCasa ? ' · SEU TIME' : ''}</div>
             </div>
             <TeamCrest cor={fora.cor} cor2={fora.cor2} sigla={fora.sigla} conf={fora.conf} size={36} />
@@ -289,7 +289,7 @@ export default function MatchScreen() {
         </div>
 
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-line px-5 py-2 font-mono text-[11.5px] text-dim">
-          {resultado && <span className="font-disp text-[16px] font-bold uppercase tracking-wider" style={{ color: resColor }}>{resultado}</span>}
+          {resultado && <span className="font-disp text-[16px] font-bold " style={{ color: resColor }}>{resultado}</span>}
           {done && [...Array(Math.max(r.box.quartos.casa.length, r.box.quartos.fora.length))].map((_, i) => (
             <span key={i} className="tabular-nums">{i < 4 ? `${i + 1}ºQ` : `OT${i - 3}`}: <b className="text-ink">{r.box.quartos.casa[i] ?? 0}</b>–<b className="text-ink">{r.box.quartos.fora[i] ?? 0}</b></span>
           ))}
@@ -314,7 +314,7 @@ export default function MatchScreen() {
         <div className="flex border-b border-line">
           {([['narracao', 'Narração'], ['stats', 'Estatísticas'], ['box', 'Box Score']] as const).map(([k, l]) => (
             <button key={k}
-              className={`border-b-2 px-5 py-2.5 font-disp text-[15px] font-bold uppercase tracking-wider transition-colors ${tab === k ? 'border-gold text-goldhi' : 'border-transparent text-dim hover:text-ink'}`}
+              className={`border-b-2 px-5 py-2.5 font-disp text-[15px] font-bold transition-colors ${tab === k ? 'border-gold text-goldhi' : 'border-transparent text-dim hover:text-ink'}`}
               onClick={() => setTab(k)}>{l}</button>
           ))}
         </div>
@@ -322,7 +322,7 @@ export default function MatchScreen() {
         {tab === 'narracao' && (
           <div ref={feedRef} className="max-h-[460px] overflow-y-auto px-4 py-3 font-mono text-[12.5px] leading-[1.75]">
             {feed.map((l, i) => <div key={i} className={`feed-line ${l.nerves ? NERVES_STYLE : LINE_STYLE[l.tipo]}`}>
-              {l.context && <span className="mr-2 rounded border border-line2 px-1 py-0.5 text-[10px] text-faint">{l.context}</span>}{l.t}
+              {l.context && <span className="mr-2 rounded border border-line2 px-1 py-0.5 text-[11.5px] text-faint">{l.context}</span>}{l.t}
             </div>)}
             {!done && <div className="blink text-gold">▮ narrando…</div>}
           </div>
@@ -352,8 +352,8 @@ function GameFlowChart({ casa, fora, events }: { casa: Team; fora: Team; events:
   const eventMarkers = events.flatMap((event, i) => ['score', 'turnover', 'drive_end'].includes(event.kind) ? [{ event, i }] : []);
   return <section className="panel px-4 py-3" aria-label="Evolução de momentum e probabilidade de vitória">
     <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
-      <div><h2 className="font-disp text-[14px] font-bold uppercase tracking-wider text-dim">Ritmo da partida</h2>
-        <p className="font-mono text-[10px] text-faint">Percentual do mandante ao longo das jogadas · acima de 50% favorece {casa.sigla}</p></div>
+      <div><h2 className="font-disp text-[14px] font-bold text-dim">Ritmo da partida</h2>
+        <p className="font-mono text-[11.5px] text-faint">Percentual do mandante ao longo das jogadas · acima de 50% favorece {casa.sigla}</p></div>
       <div className="flex gap-3 font-mono text-[11px] tabular-nums">
         <span className="text-goldhi">Momentum {casa.sigla} {momentumCasa}% · {fora.sigla} {100 - momentumCasa}%</span>
         <span className="text-ice">Vitória {casa.sigla} {winProbCasa}% · {fora.sigla} {100 - winProbCasa}%</span>
@@ -362,10 +362,10 @@ function GameFlowChart({ casa, fora, events }: { casa: Team; fora: Team; events:
     <div className="overflow-x-auto">
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Momentum e probabilidade de vitória de ${casa.sigla} durante a partida`} className="block min-w-[520px] w-full">
         {ticks.map(tick => { const yy = y(tick.value * 2 - 100); return <g key={tick.label}>
-          <line x1={left} y1={yy} x2={W - right} y2={yy} stroke={tick.value === 50 ? 'rgba(255,255,255,.32)' : 'rgba(255,255,255,.10)'} strokeDasharray={tick.value === 50 ? '4 4' : undefined} />
-          <text x={left - 8} y={yy + 4} textAnchor="end" fill={tick.value === 50 ? 'rgba(255,255,255,.72)' : 'rgba(255,255,255,.48)'} fontSize="10">{tick.label}</text>
+          <line x1={left} y1={yy} x2={W - right} y2={yy} stroke={tick.value === 50 ? 'rgba(22,34,58,.32)' : 'rgba(22,34,58,.10)'} strokeDasharray={tick.value === 50 ? '4 4' : undefined} />
+          <text x={left - 8} y={yy + 4} textAnchor="end" fill={tick.value === 50 ? 'rgba(22,34,58,.75)' : 'rgba(22,34,58,.5)'} fontSize="10">{tick.label}</text>
         </g>; })}
-        {quarterMarkers.map(i => <line key={`q${i}`} x1={x(i)} y1={top} x2={x(i)} y2={H - bottom} stroke="rgba(255,255,255,.24)" strokeDasharray="3 5" />)}
+        {quarterMarkers.map(i => <line key={`q${i}`} x1={x(i)} y1={top} x2={x(i)} y2={H - bottom} stroke="rgba(22,34,58,.22)" strokeDasharray="3 5" />)}
         {events.length > 0 && <>
           <path d={path('momentumCasa')} fill="none" stroke="var(--color-goldhi)" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
           <path d={path('winProbCasa')} fill="none" stroke="var(--color-ice)" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
@@ -373,11 +373,11 @@ function GameFlowChart({ casa, fora, events }: { casa: Team; fora: Team; events:
         {eventMarkers.map(({ event, i }) => <circle key={`m${i}`} cx={x(i)} cy={y((event.winProbCasa ?? 50) * 2 - 100)} r="3.5" fill={event.kind === 'turnover' ? 'var(--color-blood)' : event.kind === 'score' ? 'var(--color-grass)' : 'var(--color-gold)'}>
           <title>{event.kind === 'score' ? 'Pontuação' : event.kind === 'turnover' ? 'Turnover' : 'Fim de campanha'} · {event.texto}</title>
         </circle>)}
-        <text x={left} y={H - 5} fill="rgba(255,255,255,.48)" fontSize="10">Início</text>
-        <text x={W - right} y={H - 5} textAnchor="end" fill="rgba(255,255,255,.48)" fontSize="10">Fim</text>
+        <text x={left} y={H - 5} fill="rgba(22,34,58,.55)" fontSize="10">Início</text>
+        <text x={W - right} y={H - 5} textAnchor="end" fill="rgba(22,34,58,.55)" fontSize="10">Fim</text>
       </svg>
     </div>
-    <div className="mt-1 flex flex-wrap items-center gap-4 font-mono text-[10px] text-faint">
+    <div className="mt-1 flex flex-wrap items-center gap-4 font-mono text-[11.5px] text-faint">
       <span><i className="mr-1 inline-block h-[2px] w-4 align-middle bg-goldhi" />Momentum · {casa.sigla} (%)</span>
       <span><i className="mr-1 inline-block h-[2px] w-4 align-middle bg-ice" />Probabilidade de vitória · {casa.sigla} (%)</span>
       <span className="ml-auto">Abaixo de 50% indica vantagem de {fora.sigla}</span>
@@ -396,8 +396,8 @@ function StatsView({ r, casa, fora, ls, done, drives }: {
       {done && <TeamComparison casa={casa} fora={fora} c={r.rich.casa} f={r.rich.fora} />}
       <div className="border-b border-line px-3.5 py-3">
         <div className="mb-2 flex items-center justify-between">
-          <span className="font-disp text-[13px] font-semibold uppercase tracking-widest text-faint">Campanhas concluídas</span>
-          <span className="font-mono text-[10px] text-faint">{drives.length} drives</span>
+          <span className="font-disp text-[13px] font-semibold text-faint">Campanhas concluídas</span>
+          <span className="font-mono text-[11.5px] text-faint">{drives.length} drives</span>
         </div>
         {drives.length ? <div className="max-h-52 overflow-auto">
           <table className="tbl min-w-[980px]"><thead><tr><th>Equipe</th><th>Resultado</th><th className="num">Jogadas</th><th className="num">Duração</th><th className="num">1º downs</th><th className="num">3ª descida</th><th className="num">4ª descida</th><th className="num">Zona vermelha</th><th className="num">Corrida</th><th className="num">Passe</th><th className="num">Pontos</th></tr></thead>
@@ -413,7 +413,7 @@ function StatsView({ r, casa, fora, ls, done, drives }: {
       </div>
       <div className="flex items-center gap-2 px-3.5 pt-2.5">
         <span className={`inline-block h-2 w-2 rounded-full ${done ? 'bg-faint' : 'bg-blood live-dot'}`} />
-        <span className="font-mono text-[10.5px] uppercase tracking-wider text-faint">
+        <span className="font-mono text-[11.5px] text-faint">
           {done ? 'Números finais' : 'Acumulando ao vivo…'}
         </span>
       </div>
@@ -428,7 +428,7 @@ function StatsView({ r, casa, fora, ls, done, drives }: {
         </tbody>
       </table>
       <div className="border-t border-line px-3.5 py-2.5">
-        <div className="mb-1.5 font-disp text-[13px] font-semibold uppercase tracking-widest text-faint">Destaques</div>
+        <div className="mb-1.5 font-disp text-[13px] font-semibold text-faint">Destaques</div>
         {done ? r.box.leaders.map(l => (
           <div key={l.label} className="flex items-baseline gap-2 py-[3px] font-mono text-[11.5px]">
             <span className="w-[92px] shrink-0 text-faint">{l.label}</span>
@@ -441,11 +441,11 @@ function StatsView({ r, casa, fora, ls, done, drives }: {
       </div>
       {done && (r.rich.story.mvp || r.rich.story.jogada) && <div className="grid gap-2 border-t border-line px-3.5 py-3 sm:grid-cols-2">
         {r.rich.story.mvp && <div className="border border-gold/30 bg-gold/5 p-2.5">
-          <div className="font-disp text-[11px] font-bold uppercase tracking-wider text-goldhi">★ MVP · {r.rich.story.mvp.teamId.toUpperCase()}</div>
+          <div className="font-disp text-[11px] font-bold text-goldhi">★ MVP · {r.rich.story.mvp.teamId.toUpperCase()}</div>
           <div className="mt-1 font-mono text-[11.5px] text-ink"><b>{r.rich.story.mvp.nome}</b> · {r.rich.story.mvp.linha}</div>
         </div>}
         {r.rich.story.jogada && <div className="border border-ice/30 bg-ice/5 p-2.5">
-          <div className="font-disp text-[11px] font-bold uppercase tracking-wider text-ice">⚡ Jogada decisiva</div>
+          <div className="font-disp text-[11px] font-bold text-ice">⚡ Jogada decisiva</div>
           <div className="mt-1 font-mono text-[11.5px] text-ink">{r.rich.story.jogada.texto}</div>
         </div>}
       </div>}
@@ -466,10 +466,10 @@ function TeamComparison({ casa, fora, c, f }: {
   const rzPctF = f.rzAtt ? f.rzTd / f.rzAtt : 0;
   return <div className="mx-3 mt-3 border border-line2 bg-panel2">
     <div className="flex items-center justify-between border-b border-line2 px-3 py-2">
-      <span className="font-disp text-[12px] font-bold uppercase tracking-wider text-goldhi">Comparativo final</span>
-      <span className="font-mono text-[10px] text-faint">Os mesmos números do fechamento Ao Vivo</span>
+      <span className="font-disp text-[12px] font-bold text-goldhi">Comparativo final</span>
+      <span className="font-mono text-[11.5px] text-faint">Os mesmos números do fechamento Ao Vivo</span>
     </div>
-    <div className="grid grid-cols-[1fr_auto_1fr] border-b border-line2 px-4 py-2 font-disp text-[12px] font-bold uppercase text-dim"><span className="text-right">{casa.sigla}</span><span className="px-4 text-faint">Equipe</span><span>{fora.sigla}</span></div>
+    <div className="grid grid-cols-[1fr_auto_1fr] border-b border-line2 px-4 py-2 font-disp text-[12px] font-bold text-dim"><span className="text-right">{casa.sigla}</span><span className="px-4 text-faint">Equipe</span><span>{fora.sigla}</span></div>
     <StatRow label="Placar" casa={String(c.pts)} fora={String(f.pts)} winCasa={c.pts > f.pts} winFora={f.pts > c.pts} />
     <StatRow label="Jardas totais" casa={String(c.yds)} fora={String(f.yds)} winCasa={c.yds > f.yds} winFora={f.yds > c.yds} />
     <StatRow label="Corrida" casa={String(c.rushYds)} fora={String(f.rushYds)} winCasa={c.rushYds > f.rushYds} winFora={f.rushYds > c.rushYds} sub="jd" />
@@ -498,8 +498,8 @@ function StatRow({ label, casa, fora, winCasa, winFora, sub }: {
     <div className="grid grid-cols-[1fr_auto_1fr] items-baseline gap-3 border-b border-line2/60 px-4 py-[7px] last:border-0">
       <span className={`text-right font-mono text-[14px] tabular-nums ${winCasa ? 'font-bold text-goldhi' : 'text-ink'}`}>{casa}</span>
       <span className="text-center">
-        <span className="font-disp text-[12px] font-semibold uppercase tracking-[0.12em] text-dim">{label}</span>
-        {sub && <span className="ml-1.5 font-mono text-[9.5px] text-faint">{sub}</span>}
+        <span className="font-disp text-[12px] font-semibold text-dim">{label}</span>
+        {sub && <span className="ml-1.5 font-mono text-[11px] text-faint">{sub}</span>}
       </span>
       <span className={`font-mono text-[14px] tabular-nums ${winFora ? 'font-bold text-goldhi' : 'text-ink'}`}>{fora}</span>
     </div>
@@ -535,11 +535,11 @@ function BoxScoreView({ r, casa, fora, done }: {
 
   return (
     <div className="max-h-[520px] space-y-5 overflow-y-auto px-1 py-3">
-      <div className="px-3 font-disp text-[13px] font-bold uppercase tracking-wider text-goldhi">Estatísticas individuais</div>
+      <div className="px-3 font-disp text-[13px] font-bold text-goldhi">Estatísticas individuais</div>
 
       <div className="grid gap-3 px-3 md:grid-cols-2">
         <div className="panel2 border border-line2 p-3">
-          <div className="mb-2 font-disp text-[13px] font-bold uppercase tracking-[0.15em] text-goldhi">Passe</div>
+          <div className="mb-2 font-disp text-[13px] font-bold text-goldhi">Passe</div>
           {[{ t: casa, l: qbCasa }, { t: fora, l: qbFora }].map(({ t, l }) => (
             <div key={t.id} className="flex items-baseline gap-2 py-[3px] font-mono text-[11.5px]">
               <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={13} />
@@ -554,7 +554,7 @@ function BoxScoreView({ r, casa, fora, done }: {
         </div>
 
         <div className="panel2 border border-line2 p-3">
-          <div className="mb-2 font-disp text-[13px] font-bold uppercase tracking-[0.15em] text-goldhi">Corrida</div>
+          <div className="mb-2 font-disp text-[13px] font-bold text-goldhi">Corrida</div>
           {[{ t: casa, l: rushCasa }, { t: fora, l: rushFora }].map(({ t, l }) => (
             <div key={t.id} className="flex items-baseline gap-2 py-[3px] font-mono text-[11.5px]">
               <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={13} />
@@ -569,7 +569,7 @@ function BoxScoreView({ r, casa, fora, done }: {
         </div>
 
         <div className="panel2 border border-line2 p-3">
-          <div className="mb-2 font-disp text-[13px] font-bold uppercase tracking-[0.15em] text-goldhi">Recepção</div>
+          <div className="mb-2 font-disp text-[13px] font-bold text-goldhi">Recepção</div>
           {[{ t: casa, l: recCasa }, { t: fora, l: recFora }].map(({ t, l }) => (
             <div key={t.id} className="flex items-baseline gap-2 py-[3px] font-mono text-[11.5px]">
               <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={13} />
@@ -587,7 +587,7 @@ function BoxScoreView({ r, casa, fora, done }: {
       </div>
 
       <div className="panel2 mx-3 border border-line2 p-3">
-        <div className="mb-2 font-disp text-[13px] font-bold uppercase tracking-[0.15em] text-goldhi">Defesa · todos os jogadores com produção</div>
+        <div className="mb-2 font-disp text-[13px] font-bold text-goldhi">Defesa · todos os jogadores com produção</div>
         <div className="overflow-x-auto"><table className="tbl min-w-[760px]"><thead><tr><th>Equipe</th><th>Jogador</th><th>Pos.</th><th className="num">Tackles</th><th className="num">Sacks</th><th className="num">INT</th><th className="num">PD</th><th className="num">FF</th><th className="num">FR</th><th className="num">Safety</th></tr></thead>
           <tbody>{rich.lines.filter(l => (l.tackles ?? 0) + (l.sacks ?? 0) + (l.intDef ?? 0) + (l.passesDefended ?? 0) + (l.ff ?? 0) + (l.fumbleRec ?? 0) + (l.safeties ?? 0) > 0)
             .sort((a, b) => ((b.tackles ?? 0) + (b.sacks ?? 0) * 3 + (b.intDef ?? 0) * 3) - ((a.tackles ?? 0) + (a.sacks ?? 0) * 3 + (a.intDef ?? 0) * 3))
@@ -599,7 +599,7 @@ function BoxScoreView({ r, casa, fora, done }: {
       </div>
 
       <div className="panel2 mx-3 border border-line2 p-3">
-        <div className="mb-2 font-disp text-[13px] font-bold uppercase tracking-[0.15em] text-ice">Special Teams · desempenho individual</div>
+        <div className="mb-2 font-disp text-[13px] font-bold text-ice">Special Teams · desempenho individual</div>
         <div className="overflow-x-auto"><table className="tbl min-w-[640px]"><thead><tr><th>Equipe</th><th>Jogador</th><th>Pos.</th><th className="num">FG</th><th className="num">Punts</th><th className="num">Jd/Punt</th><th className="num">Ret. Kick</th><th className="num">Jd</th><th className="num">Ret. Punt</th><th className="num">Jd</th></tr></thead>
           <tbody>{rich.lines.filter(l => (l.fgT ?? 0) + (l.punts ?? 0) + (l.kickReturns ?? 0) + (l.puntReturns ?? 0) + (l.extraPointsAttempted ?? 0) > 0)
             .map(l => { const t = l.teamId === casa.id ? casa : fora; return <tr key={l.id}>
@@ -613,8 +613,8 @@ function BoxScoreView({ r, casa, fora, done }: {
 
       <div className="grid gap-3 px-3 md:grid-cols-2">
         {rich.story.mvp && (
-          <div className="panel2 border border-gold/50 bg-[rgba(240,180,41,0.05)] p-3">
-            <div className="mb-1 flex items-center gap-2 font-disp text-[13px] font-bold uppercase tracking-[0.15em] text-goldhi">
+          <div className="panel2 border border-gold/50 bg-[rgba(36,87,214,0.05)] p-3">
+            <div className="mb-1 flex items-center gap-2 font-disp text-[13px] font-bold text-goldhi">
               <span>★</span> MVP da Partida
             </div>
             <div className="flex items-center gap-2 font-mono text-[12px]">
@@ -628,12 +628,12 @@ function BoxScoreView({ r, casa, fora, done }: {
           </div>
         )}
         {rich.story.jogada && (
-          <div className="panel2 border border-ice/40 bg-[rgba(127,196,232,0.04)] p-3">
-            <div className="mb-1 flex items-center gap-2 font-disp text-[13px] font-bold uppercase tracking-[0.15em] text-ice">
+          <div className="panel2 border border-ice/40 bg-[rgba(11,122,153,0.04)] p-3">
+            <div className="mb-1 flex items-center gap-2 font-disp text-[13px] font-bold text-ice">
               <span>⚡</span> Jogada do Jogo
             </div>
             <p className="font-mono text-[11.5px] leading-relaxed text-ink">{rich.story.jogada.texto}</p>
-            <p className="mt-1 font-mono text-[10px] uppercase tracking-wider text-faint">{rich.story.jogada.teamId.toUpperCase()}</p>
+            <p className="mt-1 font-mono text-[11.5px] text-faint">{rich.story.jogada.teamId.toUpperCase()}</p>
           </div>
         )}
       </div>

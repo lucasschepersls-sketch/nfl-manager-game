@@ -92,7 +92,7 @@ export function WeekLeagueScreen() {
       <div>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="font-disp text-[30px] font-extrabold uppercase leading-none tracking-wide">
+            <h2 className="font-disp text-[30px] font-extrabold leading-none ">
               {titulo}
               {isCurrent && (
                 <span className="ml-3 inline-flex items-center gap-1.5 align-middle">
@@ -138,8 +138,8 @@ export function WeekLeagueScreen() {
                 } ${
                   active
                     ? isPO
-                      ? 'border-blood bg-blood/15 text-blood shadow-[0_0_12px_rgba(226,87,75,0.3)]'
-                      : 'border-gold bg-gold/15 text-goldhi shadow-[0_0_12px_rgba(240,180,41,0.25)]'
+                      ? 'border-blood bg-blood/15 text-blood shadow-[0_0_12px_rgba(210,31,60,0.3)]'
+                      : 'border-gold bg-gold/15 text-goldhi shadow-[0_0_12px_rgba(36,87,214,0.25)]'
                     : state === 'done'
                       ? 'border-grass/40 bg-grass/5 text-grass'
                       : state === 'now'
@@ -155,7 +155,7 @@ export function WeekLeagueScreen() {
               </button>
             );
           })}
-          <span className="ml-auto hidden font-mono text-[10.5px] text-faint md:block">
+          <span className="ml-auto hidden font-mono text-[11.5px] text-faint md:block">
             <span className="mr-2"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-grass" />jogada</span>
             <span className="mr-2"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-blood" />atual</span>
             <span className="mr-2"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-gold" />seu time joga</span>
@@ -190,10 +190,10 @@ export function WeekLeagueScreen() {
                 {byes.map(t => (
                   <span key={t.id} className="flex items-center gap-2 border border-line bg-panel2 px-2.5 py-1.5">
                     <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={18} />
-                    <span className="font-disp text-[13px] font-bold uppercase">{t.cidade} {t.nome}</span>
+                    <span className="font-disp text-[13px] font-bold ">{t.cidade} {t.nome}</span>
                   </span>
                 ))}
-                <span className="ml-auto font-mono text-[10.5px] text-faint">recuperação de lesionados</span>
+                <span className="ml-auto font-mono text-[11.5px] text-faint">recuperação de lesionados</span>
               </div>
             </Panel>
           )}
@@ -209,12 +209,12 @@ export function WeekLeagueScreen() {
                   return (
                     <span key={conf} className="flex items-center gap-2 border border-gold/50 bg-gold/5 px-2.5 py-1.5">
                       <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={18} />
-                      <span className="font-disp text-[13px] font-bold uppercase">{t.cidade} {t.nome}</span>
-                      <span className="font-mono text-[10px] text-gold">#{conf}</span>
+                      <span className="font-disp text-[13px] font-bold ">{t.cidade} {t.nome}</span>
+                      <span className="font-mono text-[11.5px] text-gold">#{conf}</span>
                     </span>
                   );
                 })}
-                <span className="ml-auto font-mono text-[10.5px] text-faint">avançam direto ao Divisional</span>
+                <span className="ml-auto font-mono text-[11.5px] text-faint">avançam direto ao Divisional</span>
               </div>
             </Panel>
           )}
@@ -245,8 +245,8 @@ function MatchCard({ m, g, seedOf, isPO }: {
 
   return (
     <div
-      className={`border p-4 transition-all hover:-translate-y-0.5 hover:shadow-[0_6px_18px_rgba(0,0,0,0.35)] ${
-        isMine ? 'border-gold shadow-[0_0_16px_rgba(240,180,41,0.18)]' : isPO ? 'border-blood/40' : 'border-line'
+      className={`border p-4 transition-all hover:-translate-y-0.5 hover:shadow-[0_6px_18px_rgba(22,34,58,0.14)] ${
+        isMine ? 'border-gold shadow-[0_0_16px_rgba(36,87,214,0.18)]' : isPO ? 'border-blood/40' : 'border-line'
       }`}
     >
       <div className="mb-2.5 flex items-center justify-between gap-2">
@@ -265,14 +265,14 @@ function MatchCard({ m, g, seedOf, isPO }: {
           { t: f, pts: m.placarFora, home: false, won: m.jogada && !winCasa }].map(({ t, pts, home, won }) => (
           <div key={t.id} className={`flex items-center gap-2.5 ${m.jogada && !won ? 'opacity-70' : ''}`}>
             {isPO && seedOf.has(t.id) && (
-              <span className="grid h-5 w-6 shrink-0 place-items-center border border-line font-mono text-[10px] font-bold text-dim">
+              <span className="grid h-5 w-6 shrink-0 place-items-center border border-line font-mono text-[11.5px] font-bold text-dim">
                 {seedOf.get(t.id)}
               </span>
             )}
             <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={26} />
             <div className="min-w-0 leading-tight">
-              <div className={`truncate font-disp text-[16px] font-bold uppercase ${won ? 'text-goldhi' : ''}`}>{t.cidade} {t.nome}</div>
-              <div className="font-mono text-[10px] text-faint">{home ? 'casa' : 'fora'}</div>
+              <div className={`truncate font-disp text-[16px] font-bold ${won ? 'text-goldhi' : ''}`}>{t.cidade} {t.nome}</div>
+              <div className="font-mono text-[11.5px] text-faint">{home ? 'casa' : 'fora'}</div>
             </div>
             {m.jogada ? (
               <span className={`ml-auto font-disp text-[22px] font-extrabold tabular-nums ${won ? 'text-goldhi' : 'text-faint'}`}>{pts}</span>
@@ -302,20 +302,20 @@ function PlayoffBracket({ g, sel, setSel, seedOf }: {
               key={rd.semana}
               onClick={() => setSel({ fase: 'PO', semana: rd.semana })}
               className={`block w-full border p-2.5 text-left transition-all hover:-translate-y-px ${
-                ativa ? 'border-blood bg-blood/10 shadow-[0_0_12px_rgba(226,87,75,0.2)]' : 'border-line2 hover:border-line'
+                ativa ? 'border-blood bg-blood/10 shadow-[0_0_12px_rgba(210,31,60,0.2)]' : 'border-line2 hover:border-line'
               }`}
             >
               <div className="mb-1.5 flex items-center justify-between">
-                <span className={`font-disp text-[14px] font-extrabold uppercase tracking-wide ${ativa ? 'text-blood' : 'text-ink'}`}>
+                <span className={`font-disp text-[14px] font-extrabold ${ativa ? 'text-blood' : 'text-ink'}`}>
                   {rd.label} · {rd.nome}
                 </span>
-                <span className="font-mono text-[10px] text-faint">
+                <span className="font-mono text-[11.5px] text-faint">
                   {jogosRodada.length === 0 ? 'a definir' : `${encerradosRodada}/${jogosRodada.length}`}
                 </span>
               </div>
               <div className="space-y-1">
                 {jogosRodada.length === 0 ? (
-                  <p className="font-mono text-[10.5px] italic text-faint">Confrontos serão definidos após a rodada anterior.</p>
+                  <p className="font-mono text-[11.5px] italic text-faint">Confrontos serão definidos após a rodada anterior.</p>
                 ) : (
                   jogosRodada.map(m => {
                     const c = teamById(g, m.casa); const f = teamById(g, m.fora);
@@ -341,7 +341,7 @@ function PlayoffBracket({ g, sel, setSel, seedOf }: {
             </button>
           );
         })}
-        <p className="pt-1 font-mono text-[10px] leading-relaxed text-faint">
+        <p className="pt-1 font-mono text-[11.5px] leading-relaxed text-faint">
           Clique em uma rodada para ver os jogos completos. Os confrontos são preenchidos
           automaticamente conforme cada rodada é concluída.
         </p>

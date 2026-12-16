@@ -21,7 +21,7 @@ const DIV_NAMES = ['Leste', 'Norte', 'Sul', 'Oeste'];
 
 function RecordCell({ v, e, d }: { v: number; e: number; d: number }) {
   return (
-    <span className="font-disp text-[15px] font-bold tracking-wide text-ink">
+    <span className="font-disp text-[15px] font-bold text-ink">
       {v}-{d}{e > 0 ? <span className="text-faint">-{e}</span> : null}
       <span className="sr-only">{fmtRecord(v, d, e)}</span>
     </span>
@@ -56,11 +56,11 @@ function DivisionCard({ conf, div, delay }: { conf: Conf; div: number; delay: nu
   return (
     <div className="reveal-panel border border-line bg-panel" style={{ animationDelay: `${delay}ms` }}>
       <div className="flex items-center gap-2.5 border-b border-line bg-panel2 px-3.5 py-2.5">
-        <span className="font-disp text-[15px] font-extrabold uppercase tracking-wider text-goldhi">
+        <span className="font-disp text-[15px] font-extrabold text-goldhi">
           {CONF_LABEL[conf]} {DIV_NAMES[div]}
         </span>
         {leaderTeam && (
-          <span className="ml-auto flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-faint">
+          <span className="ml-auto flex items-center gap-1.5 font-mono text-[11.5px] text-faint">
             líder <TeamCrest cor={leaderTeam.cor} cor2={leaderTeam.cor2} sigla={leaderTeam.sigla} conf={leaderTeam.conf} size={18} />
           </span>
         )}
@@ -68,7 +68,7 @@ function DivisionCard({ conf, div, delay }: { conf: Conf; div: number; delay: nu
 
       <table className="w-full">
         <thead>
-          <tr className="border-b border-line2 font-mono text-[9.5px] uppercase tracking-[0.14em] text-faint">
+          <tr className="border-b border-line2 font-mono text-[11px] text-faint">
             <th className="px-2 py-1.5 text-left font-medium">#</th>
             <th className="px-1 py-1.5 text-left font-medium">Time</th>
             <th className="px-1 py-1.5 text-right font-medium">Campanha</th>
@@ -94,12 +94,12 @@ function DivisionCard({ conf, div, delay }: { conf: Conf; div: number; delay: nu
               >
                 <td className="px-2 py-2 align-middle">
                   <span className={`font-disp text-[13px] font-bold ${i === 0 ? 'text-goldhi' : 'text-faint'}`}>{i + 1}</span>
-                  {r.isChamp && <span className="ml-0.5 text-[10px]" title="Campeão da divisão">★</span>}
+                  {r.isChamp && <span className="ml-0.5 text-[11.5px]" title="Campeão da divisão">★</span>}
                 </td>
                 <td className="px-1 py-2">
                   <span className="flex items-center gap-2">
                     <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={24} />
-                    <span className={`font-disp text-[14px] font-bold uppercase tracking-wide ${isMe ? 'text-goldhi' : 'text-ink'}`}>
+                    <span className={`font-disp text-[14px] font-bold ${isMe ? 'text-goldhi' : 'text-ink'}`}>
                       {t.sigla}
                     </span>
                     {r.tiedAbove && (
@@ -136,8 +136,8 @@ function SeedStrip({ conf, delay }: { conf: Conf; delay: number }) {
   return (
     <div className="reveal-panel border border-line bg-panel2 px-3 py-2.5" style={{ animationDelay: `${delay}ms` }}>
       <div className="mb-2 flex items-baseline gap-2">
-        <span className="font-disp text-[13px] font-extrabold uppercase tracking-wider text-ink">Seeds {CONF_LABEL[conf]}</span>
-        <span className="font-mono text-[9.5px] uppercase tracking-wider text-faint">★ = campeão de divisão · 1º folga no Wild Card</span>
+        <span className="font-disp text-[13px] font-extrabold text-ink">Seeds {CONF_LABEL[conf]}</span>
+        <span className="font-mono text-[11px] text-faint">★ = campeão de divisão · 1º folga no Wild Card</span>
       </div>
       <div className="flex flex-wrap gap-1.5">
         {rows.map(r => {
@@ -155,8 +155,8 @@ function SeedStrip({ conf, delay }: { conf: Conf; delay: number }) {
             >
               <span className={`font-disp text-[12px] font-extrabold ${r.seed === 1 ? 'text-goldhi' : 'text-faint'}`}>{r.seed}</span>
               <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={18} />
-              <span className="font-disp text-[12.5px] font-bold uppercase text-ink">{t.sigla}</span>
-              {isChamp && <span className="text-[10px] text-goldhi" title="Campeão de divisão">★</span>}
+              <span className="font-disp text-[12.5px] font-bold text-ink">{t.sigla}</span>
+              {isChamp && <span className="text-[11.5px] text-goldhi" title="Campeão de divisão">★</span>}
             </div>
           );
         })}
@@ -181,7 +181,7 @@ function RulesPanel() {
     <Panel title="Como funciona o desempate" pad={false}>
       <div className="grid gap-0 md:grid-cols-2">
         <div className="border-b border-line px-4 py-3.5 md:border-b-0 md:border-r">
-          <div className="font-disp text-[15px] font-extrabold uppercase tracking-wide text-grass">Camada 1 — Campanha</div>
+          <div className="font-disp text-[15px] font-extrabold text-grass">Camada 1 — Campanha</div>
           <p className="mt-1.5 font-mono text-[11.5px] leading-relaxed text-dim">
             O <b className="text-ink">Win Percentage</b> é <b className="text-ink">sempre</b> o critério primário.
             Times com campanhas diferentes <b className="text-ink">nunca</b> precisam de desempate —
@@ -189,7 +189,7 @@ function RulesPanel() {
           </p>
         </div>
         <div className="px-4 py-3.5">
-          <div className="font-disp text-[15px] font-extrabold uppercase tracking-wide text-gold">Camada 2 — Só em empate</div>
+          <div className="font-disp text-[15px] font-extrabold text-gold">Camada 2 — Só em empate</div>
           <p className="mt-1.5 font-mono text-[11.5px] leading-relaxed text-dim">
             Se dois ou mais times têm <b className="text-ink">exatamente o mesmo Win %</b>, os critérios abaixo são
             aplicados <b className="text-ink">em sequência</b> até desempatar. O critério usado aparece na coluna
@@ -197,7 +197,7 @@ function RulesPanel() {
           </p>
           <ol className="mt-2.5 space-y-1">
             {criteria.map(([k, label], i) => (
-              <li key={k} className="flex items-baseline gap-2 font-mono text-[10.5px] text-dim">
+              <li key={k} className="flex items-baseline gap-2 font-mono text-[11.5px] text-dim">
                 <span className="w-4 shrink-0 text-right font-bold text-gold/70">{i + 1}.</span>
                 <span className="tag border-line px-1 py-0 text-[8.5px] text-faint">{CRITERIA_SHORT[k]}</span>
                 <span>{label}</span>
@@ -206,7 +206,7 @@ function RulesPanel() {
           </ol>
         </div>
       </div>
-      <div className="border-t border-line bg-panel2 px-4 py-2 font-mono text-[10px] uppercase tracking-wider text-faint">
+      <div className="border-t border-line bg-panel2 px-4 py-2 font-mono text-[11.5px] text-faint">
         🏆 Regra de ouro: campeões de divisão (seeds 1–4) ficam <b className="text-goldhi">sempre</b> à frente dos wild cards (5–7), qualquer que seja o recorde.
       </div>
     </Panel>
@@ -225,16 +225,12 @@ export function StandingsScreen() {
     <div className="space-y-5">
       {/* cabeçalho */}
       <header className="relative overflow-hidden border border-line bg-panel">
-        <div
-          className="absolute inset-0 opacity-[0.07]"
-          style={{ background: `repeating-linear-gradient(90deg, ${userTeam.cor} 0 2px, transparent 2px 110px)` }}
-        />
         <div className="relative flex flex-wrap items-center gap-4 px-5 py-4">
           <div>
-            <h1 className="font-disp text-[28px] font-extrabold uppercase leading-none">
-              Classificação <span className="text-goldhi">Oficial</span>
+            <h1 className="font-disp text-[28px] font-extrabold leading-none">
+              Classificação oficial
             </h1>
-            <p className="mt-1 font-mono text-[11px] uppercase tracking-[0.2em] text-faint">
+            <p className="mt-1 font-mono text-[11px] text-faint">
               Temporada {g.settings.temporada} · Semana {g.settings.semana} · Campanha em 1º lugar, desempates só em igualdade
             </p>
           </div>

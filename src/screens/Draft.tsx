@@ -49,8 +49,8 @@ export function DraftScreen() {
       <div className="panel px-5 py-4">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           <div>
-            <div className="font-disp text-[13px] font-semibold uppercase tracking-[0.25em] text-faint">No relógio</div>
-            <div className="font-disp text-[26px] font-bold uppercase leading-tight">
+            <div className="font-disp text-[13px] font-semibold text-faint">No relógio</div>
+            <div className="font-disp text-[26px] font-bold leading-tight">
               {d.done ? 'Draft encerrado' : <>Rodada {d.round}/7 — escolha {d.pick + 1}/32</>}
             </div>
           </div>
@@ -58,7 +58,7 @@ export function DraftScreen() {
             <div className="flex items-center gap-2.5">
               <TeamDotSafe cor={currentTeam.cor} />
               <div>
-                <div className="font-disp text-[18px] font-bold uppercase leading-none">{currentTeam.cidade} {currentTeam.nome}</div>
+                <div className="font-disp text-[18px] font-bold leading-none">{currentTeam.cidade} {currentTeam.nome}</div>
                 {isUser
                   ? <span className="tag border-gold/60 text-gold blink">SUA ESCOLHA — selecione abaixo</span>
                   : <span className="font-mono text-[11.5px] text-dim">sala de guerra decidindo…</span>}
@@ -114,17 +114,17 @@ export function DraftScreen() {
                       <td className="num">{p.idade}</td>
                       <td className="num" title={ovr.exact ? `OVR exato: ${ovr.center}` : 'Estimativa do scout — investigue para refinar'}>
                         <GradeBadge grade={ovr.grade} exact={ovr.exact} title={GRADE_MEANING[ovr.grade]} />
-                        <span className="ml-1.5 font-mono text-[10.5px] text-faint">{ovr.label}</span>
+                        <span className="ml-1.5 font-mono text-[11.5px] text-faint">{ovr.label}</span>
                       </td>
                       <td className="num" title={pot.exact ? `Potencial exato: ${pot.center}` : 'Estimativa do scout — investigue para refinar'}>
                         <GradeBadge grade={pot.grade} exact={pot.exact} title={GRADE_MEANING[pot.grade]} />
-                        <span className="ml-1.5 font-mono text-[10.5px] text-faint">{pot.label}</span>
+                        <span className="ml-1.5 font-mono text-[11.5px] text-faint">{pot.label}</span>
                       </td>
                       <td className="num">
                         <span className="inline-flex gap-[3px]" title={`${p.scout?.reports ?? 0}/3 relatórios`}>
                           {[...Array(p.scout?.maxReports ?? 3)].map((_, i) => (
                             <span key={i} className="inline-block h-[8px] w-[8px] rounded-full"
-                              style={{ background: i < (p.scout?.reports ?? 0) ? 'var(--color-goldhi)' : 'rgba(255,255,255,0.12)' }} />
+                              style={{ background: i < (p.scout?.reports ?? 0) ? 'var(--color-goldhi)' : 'var(--color-line2)' }} />
                           ))}
                         </span>
                       </td>

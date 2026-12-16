@@ -28,7 +28,7 @@ export function ProBowlScreen() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-disp text-[26px] font-extrabold uppercase tracking-wide">🏆 Votação Pro Bowl {g.settings.temporada}</h2>
+          <h2 className="font-disp text-[26px] font-extrabold ">🏆 Votação Pro Bowl {g.settings.temporada}</h2>
           <p className="font-mono text-[11.5px] text-faint">Fãs 33⅓% · Jogadores 33⅓% · Técnicos 33⅓% (100% no total){canVote ? ` · Semana ${g.settings.semana}` : ''}</p>
         </div>
         {g.probowl.announced && <span className="tag border-gold/60 text-gold">ROSTER ANUNCIADO</span>}

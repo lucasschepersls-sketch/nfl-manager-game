@@ -12,7 +12,7 @@ import type { GameState, Team } from '../game/types';
 function StatChip({ label, value, tone }: { label: string; value: string; tone?: string }) {
   return (
     <div className="border border-line bg-panel2 px-3 py-2.5">
-      <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-faint">{label}</div>
+      <div className="font-mono text-[11.5px] text-faint">{label}</div>
       <div className="mt-0.5 font-disp text-[22px] font-extrabold leading-none" style={{ color: tone ?? 'var(--color-ink)' }}>{value}</div>
     </div>
   );
@@ -75,13 +75,12 @@ export function ClubHomeScreen() {
   return (
     <div className="space-y-5">
       {/* banner da franquia */}
-      <div className="relative overflow-hidden border border-line bg-panel">
-        <div className="absolute inset-0 opacity-[0.06]" style={{ background: `repeating-linear-gradient(90deg, ${t.cor} 0 2px, transparent 2px 110px)` }} />
+      <div className="relative overflow-hidden rounded-[3px] border border-line border-l-[5px] bg-panel" style={{ borderLeftColor: t.cor }}>
         <div className="relative flex flex-wrap items-center gap-5 px-5 py-4">
           <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={64} />
           <div>
-            <div className="font-disp text-[30px] font-extrabold uppercase leading-none">{t.cidade} <span className="text-goldhi">{t.nome}</span></div>
-            <div className="mt-1 font-mono text-[11.5px] uppercase tracking-[0.2em] text-faint">{t.estadioNome} · Força {forca}</div>
+            <div className="font-hand text-[36px] leading-none">{t.cidade} {t.nome}</div>
+            <div className="mt-1 font-mono text-[11.5px] text-faint">{t.estadioNome} · Força {forca}</div>
           </div>
           <div className="ml-auto flex items-center gap-3">
             {!chk.ok && (
@@ -99,7 +98,7 @@ export function ClubHomeScreen() {
         </div>
       </div>
 
-      {(!chk.ok || mensagensPendentes.length > 0) && <Panel title="Ações prioritárias" pad={false} right={<span className="font-mono text-[10px] text-faint">Atalhos para o que pede atenção agora</span>}>
+      {(!chk.ok || mensagensPendentes.length > 0) && <Panel title="Ações prioritárias" pad={false} right={<span className="font-mono text-[11.5px] text-faint">Atalhos para o que pede atenção agora</span>}>
         <div className="grid gap-2 p-3 sm:grid-cols-2">
           {!chk.ok && <ActionShortcut tone="blood" title="Ajustar o elenco" detail={chk.erros[0]} action="Resolver pendências" onClick={() => dispatch({ type: 'SCREEN', screen: fase === 'OFF' ? 'offseason' : 'elenco' })} />}
           {mensagensPendentes.length > 0 && <ActionShortcut tone={urgentes ? 'blood' : 'gold'} title={`${mensagensPendentes.length} mensagem${mensagensPendentes.length === 1 ? '' : 'ns'} não lida${mensagensPendentes.length === 1 ? '' : 's'}`} detail={urgentes ? `${urgentes} precisa${urgentes === 1 ? '' : 'm'} de atenção urgente` : 'Confira atualizações da liga e do clube'} action="Abrir mensagens" onClick={() => dispatch({ type: 'SCREEN', screen: 'inbox' })} />}
@@ -116,7 +115,7 @@ export function ClubHomeScreen() {
       {ownerGoal && <Panel title="Expectativa da diretoria" right={<span className="tag border-gold/50 text-goldhi">Dono {OWNER_STYLE_LABEL[t.ownerStyle ?? 'balanced']}</span>}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <div className="font-disp text-[18px] font-bold uppercase text-ink">{ownerGoal.title}</div>
+            <div className="font-disp text-[18px] font-bold text-ink">{ownerGoal.title}</div>
             <p className="mt-1 font-mono text-[12px] text-dim">{ownerGoal.description}</p>
           </div>
           <span className={`font-disp text-[22px] font-extrabold ${ownerGoal.status === 'achieved' ? 'text-grass' : ownerGoal.status === 'missed' ? 'text-blood' : 'text-goldhi'}`}>
@@ -124,7 +123,7 @@ export function ClubHomeScreen() {
           </span>
         </div>
         <div className="mt-3"><Bar pct={ownerGoal.progress} color={ownerGoal.status === 'achieved' ? 'var(--color-grass)' : ownerGoal.status === 'missed' ? 'var(--color-blood)' : 'var(--color-gold)'} /></div>
-        <p className="mt-2 font-mono text-[10.5px] text-faint">A meta é recalculada a cada temporada conforme o elenco, o momento da franquia e o perfil do dono.</p>
+        <p className="mt-2 font-mono text-[11.5px] text-faint">A meta é recalculada a cada temporada conforme o elenco, o momento da franquia e o perfil do dono.</p>
       </Panel>}
 
       {fase === 'OFF' && <SeasonRecap g={g} />}
@@ -132,7 +131,7 @@ export function ClubHomeScreen() {
       <details className="panel group">
         <summary className="panel-hd cursor-pointer select-none">
           <h2>Progresso da temporada</h2>
-          <span className="ml-auto font-mono text-[10px] text-faint">Etapa {timelineIndex + 1}/4 · {timeline[timelineIndex].label} · expandir</span>
+          <span className="ml-auto font-mono text-[11.5px] text-faint">Etapa {timelineIndex + 1}/4 · {timeline[timelineIndex].label} · expandir</span>
         </summary>
         <div className="grid gap-0 p-3 sm:grid-cols-4">
           {timeline.map((step, i) => {
@@ -146,8 +145,8 @@ export function ClubHomeScreen() {
               <div className="flex items-center gap-2">
                 <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border font-mono text-[11px] font-bold ${done ? 'border-grass bg-grass/15 text-grass' : current ? 'border-gold bg-gold/15 text-goldhi' : 'border-line2 text-faint'}`}>{done ? '✓' : i + 1}</span>
                 <div className="min-w-0">
-                  <div className={`font-disp text-[14px] font-bold uppercase ${current ? 'text-goldhi' : done ? 'text-grass' : 'text-dim'}`}>{step.label}</div>
-                  <div className="font-mono text-[10px] text-faint">{current ? (fase === 'OFF' ? `Fase ${g.offPhase ?? 1}/4` : `Semana ${semana}/${step.week}`) : step.detail}</div>
+                  <div className={`font-disp text-[14px] font-bold ${current ? 'text-goldhi' : done ? 'text-grass' : 'text-dim'}`}>{step.label}</div>
+                  <div className="font-mono text-[11.5px] text-faint">{current ? (fase === 'OFF' ? `Fase ${g.offPhase ?? 1}/4` : `Semana ${semana}/${step.week}`) : step.detail}</div>
                 </div>
               </div>
               <div className="mt-2 h-1 overflow-hidden bg-panel2"><div className={`h-full ${done ? 'bg-grass' : current ? 'bg-gold' : 'bg-transparent'}`} style={{ width: `${Math.min(100, Math.max(0, progress * 100))}%` }} /></div>
@@ -168,10 +167,10 @@ export function ClubHomeScreen() {
               <div className="flex items-center gap-5">
                 <div className="flex flex-col items-center gap-1">
                   <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={54} />
-                  <span className="font-disp text-[15px] font-bold uppercase">{t.sigla}</span>
+                  <span className="font-disp text-[15px] font-bold ">{t.sigla}</span>
                 </div>
                 <div className="flex-1 text-center">
-                  <div className="font-disp text-[24px] font-extrabold uppercase text-goldhi">vs</div>
+                  <div className="font-disp text-[24px] font-extrabold text-goldhi">vs</div>
                   <div className="font-mono text-[12px] text-dim">
                     {fase === 'PO' && roundNome ? roundNome : `Semana ${semana}`} · {emCasa ? 'Em casa' : 'Fora'}
                   </div>
@@ -181,7 +180,7 @@ export function ClubHomeScreen() {
                 </div>
                 <div className="flex flex-col items-center gap-1">
                   <TeamCrest cor={opp.cor} cor2={opp.cor2} sigla={opp.sigla} conf={opp.conf} size={54} />
-                  <span className="font-disp text-[15px] font-bold uppercase">{opp.sigla}</span>
+                  <span className="font-disp text-[15px] font-bold ">{opp.sigla}</span>
                 </div>
               </div>
             ) : (
@@ -210,9 +209,9 @@ export function ClubHomeScreen() {
               </div>
             ) : (
               <div className="grid gap-3 md:grid-cols-3">
-                <div><div className="font-mono text-[10px] uppercase tracking-wider text-faint">Forças</div>{opponentReport.strengths.map(item => <div key={item} className="mt-1 text-[12px] text-blood">+ {item}</div>)}</div>
-                <div><div className="font-mono text-[10px] uppercase tracking-wider text-faint">Fraquezas</div>{opponentReport.weaknesses.map(item => <div key={item} className="mt-1 text-[12px] text-grass">− {item}</div>)}</div>
-                <div><div className="font-mono text-[10px] uppercase tracking-wider text-faint">Tendências · relatório {opponentReport.reports}</div><div className="mt-1 font-mono text-[12px] text-ink">Passe {opponentReport.passRate}% · Corrida na 1ª {opponentReport.runOnFirstDown}%</div><div className="mt-1 text-[12px] text-dim">Marcar: {reportPlayers.map(player => player?.nome).join(', ')}</div></div>
+                <div><div className="font-mono text-[11.5px] text-faint">Forças</div>{opponentReport.strengths.map(item => <div key={item} className="mt-1 text-[12px] text-blood">+ {item}</div>)}</div>
+                <div><div className="font-mono text-[11.5px] text-faint">Fraquezas</div>{opponentReport.weaknesses.map(item => <div key={item} className="mt-1 text-[12px] text-grass">− {item}</div>)}</div>
+                <div><div className="font-mono text-[11.5px] text-faint">Tendências · relatório {opponentReport.reports}</div><div className="mt-1 font-mono text-[12px] text-ink">Passe {opponentReport.passRate}% · Corrida na 1ª {opponentReport.runOnFirstDown}%</div><div className="mt-1 text-[12px] text-dim">Marcar: {reportPlayers.map(player => player?.nome).join(', ')}</div></div>
               </div>
             )}
           </Panel>
@@ -243,7 +242,7 @@ export function ClubHomeScreen() {
                 <span className={`tag mt-[2px] h-fit shrink-0 ${n.priority === 'high' ? 'border-blood/50 text-blood' : 'border-gold/40 text-gold'}`}>{n.rotulo}</span>
                 <div className="min-w-0 flex-1">
                   <p className="font-mono text-[12px] leading-relaxed text-ink">{n.texto}</p>
-                  <div className="mt-1 flex flex-wrap items-center gap-x-2 font-mono text-[10px] text-faint">
+                  <div className="mt-1 flex flex-wrap items-center gap-x-2 font-mono text-[11.5px] text-faint">
                     <span>T{n.season ?? temporada}</span><span>·</span><span>{n.week ? `Semana ${n.week}` : 'Offseason'}</span>
                     {n.teamIds?.includes(g.userTeam) && <span className="text-goldhi">· Envolve seu clube</span>}
                     {n.priority === 'high' && <span className="text-blood">· Destaque</span>}
@@ -270,10 +269,10 @@ function ContractOutlook({ g, cap }: { g: GameState; cap: number }) {
       <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'SCREEN', screen: 'planejamento' })}>Planejamento & Cap »</button>
     }>
       <div className="flex flex-wrap items-center gap-x-8 gap-y-3 px-4 py-3">
-        <div><div className="font-mono text-[10px] uppercase tracking-wider text-faint">Folha comprometida</div><div className="font-disp text-[20px] font-extrabold text-ink">{fmtM(cap)} <span className="font-mono text-[11px] font-normal text-faint">/ {fmtM(g.settings.cap)}</span></div></div>
-        <div><div className="font-mono text-[10px] uppercase tracking-wider text-faint">Espaço disponível</div><div className={`font-disp text-[20px] font-extrabold ${space < 0 ? 'text-blood' : 'text-grass'}`}>{space < 0 ? `−${fmtM(Math.abs(space))}` : fmtM(space)}</div></div>
-        <div><div className="font-mono text-[10px] uppercase tracking-wider text-faint">Contratos no último ano</div><div className="font-disp text-[20px] font-extrabold text-goldhi">{ending.length}</div></div>
-        <div className="min-w-[140px] flex-1"><div className="mb-1 flex justify-between font-mono text-[10px] text-faint"><span>Uso do teto</span><span>{usedPct.toFixed(0)}%</span></div><div className="h-2 overflow-hidden bg-panel2"><div className={`h-full ${usedPct >= 95 ? 'bg-blood' : usedPct >= 85 ? 'bg-gold' : 'bg-grass'}`} style={{ width: `${usedPct}%` }} /></div></div>
+        <div><div className="font-mono text-[11.5px] text-faint">Folha comprometida</div><div className="font-disp text-[20px] font-extrabold text-ink">{fmtM(cap)} <span className="font-mono text-[11px] font-normal text-faint">/ {fmtM(g.settings.cap)}</span></div></div>
+        <div><div className="font-mono text-[11.5px] text-faint">Espaço disponível</div><div className={`font-disp text-[20px] font-extrabold ${space < 0 ? 'text-blood' : 'text-grass'}`}>{space < 0 ? `−${fmtM(Math.abs(space))}` : fmtM(space)}</div></div>
+        <div><div className="font-mono text-[11.5px] text-faint">Contratos no último ano</div><div className="font-disp text-[20px] font-extrabold text-goldhi">{ending.length}</div></div>
+        <div className="min-w-[140px] flex-1"><div className="mb-1 flex justify-between font-mono text-[11.5px] text-faint"><span>Uso do teto</span><span>{usedPct.toFixed(0)}%</span></div><div className="h-2 overflow-hidden bg-panel2"><div className={`h-full ${usedPct >= 95 ? 'bg-blood' : usedPct >= 85 ? 'bg-gold' : 'bg-grass'}`} style={{ width: `${usedPct}%` }} /></div></div>
       </div>
     </Panel>
   );
@@ -289,8 +288,8 @@ function ActionShortcut({ tone, title, detail, action, onClick }: {
   };
   const textTones = { blood: 'text-blood', gold: 'text-goldhi', grass: 'text-grass' };
   return <div className={`flex min-w-0 flex-col border p-3 ${tones[tone]}`}>
-    <div className={`font-disp text-[14px] font-bold uppercase ${textTones[tone]}`}>{title}</div>
-    <div className="mt-1 min-h-8 flex-1 font-mono text-[10.5px] leading-relaxed text-dim">{detail}</div>
+    <div className={`font-disp text-[14px] font-bold ${textTones[tone]}`}>{title}</div>
+    <div className="mt-1 min-h-8 flex-1 font-mono text-[11.5px] leading-relaxed text-dim">{detail}</div>
     <button className="btn btn-sm btn-ghost mt-2 self-start" onClick={onClick}>{action} »</button>
   </div>;
 }
@@ -306,14 +305,14 @@ function SeasonRecap({ g }: { g: GameState }) {
     <Panel title={`Resumo da temporada ${g.settings.temporada}`} className="border-gold/40">
       <div className="grid gap-4 md:grid-cols-[1fr_auto] md:items-center">
         <div>
-          <div className="font-disp text-[24px] font-extrabold uppercase text-goldhi">{champ ? `${champ.cidade} ${champ.nome} é campeão` : 'Temporada encerrada'}</div>
+          <div className="font-disp text-[24px] font-extrabold text-goldhi">{champ ? `${champ.cidade} ${champ.nome} é campeão` : 'Temporada encerrada'}</div>
           <p className="mt-1 font-mono text-[12px] text-dim">
             {row ? `Sua campanha: ${fmtRecord(row.v, row.d, row.e)} · ${row.pf} pontos feitos · ${row.pc} cedidos.` : 'Não foi possível recuperar a campanha desta temporada.'}
             {' '}{madePlayoffs ? `Playoffs: ${playoffGames} jogo${playoffGames === 1 ? '' : 's'} disputado${playoffGames === 1 ? '' : 's'}.` : 'O time não chegou aos playoffs.'}
           </p>
         </div>
         {sb && <div className="border border-line2 bg-panel2 px-4 py-2 text-center">
-          <div className="font-mono text-[10px] uppercase tracking-wider text-faint">Super Bowl</div>
+          <div className="font-mono text-[11.5px] text-faint">Super Bowl</div>
           <div className="mt-1 font-disp text-[20px] font-bold">{teamById(g, sb.casa).sigla} <span className="text-goldhi">{sb.placarCasa}–{sb.placarFora}</span> {teamById(g, sb.fora).sigla}</div>
         </div>}
       </div>
@@ -327,17 +326,17 @@ function HomePlayoffBracket({ g }: { g: GameState }) {
     { week: 3, label: 'Finais de conferência' }, { week: 4, label: 'Super Bowl' },
   ];
   return (
-    <Panel title="Chaveamento dos playoffs" pad={false} right={<span className="font-mono text-[10px] text-faint">Resultados e próximos confrontos</span>}>
+    <Panel title="Chaveamento dos playoffs" pad={false} right={<span className="font-mono text-[11.5px] text-faint">Resultados e próximos confrontos</span>}>
       <div className="grid gap-3 p-3 sm:grid-cols-2 xl:grid-cols-4">
         {rounds.map(round => {
           const games = g.matches.filter(m => m.fase === 'PO' && m.rodada === round.week);
           const done = games.filter(m => m.jogada).length;
           return <section key={round.week} className="min-h-24 border border-line2 bg-panel2 p-2.5">
             <div className="mb-2 flex items-center justify-between gap-2">
-              <h3 className="font-disp text-[13px] font-bold uppercase text-ink">{round.label}</h3>
-              <span className="font-mono text-[10px] text-faint">{games.length ? `${done}/${games.length}` : 'a definir'}</span>
+              <h3 className="font-disp text-[13px] font-bold text-ink">{round.label}</h3>
+              <span className="font-mono text-[11.5px] text-faint">{games.length ? `${done}/${games.length}` : 'a definir'}</span>
             </div>
-            {games.length === 0 ? <p className="font-mono text-[10.5px] text-faint">Confrontos ainda não definidos</p> : games.map((m, index) => {
+            {games.length === 0 ? <p className="font-mono text-[11.5px] text-faint">Confrontos ainda não definidos</p> : games.map((m, index) => {
               const home = teamById(g, m.casa); const away = teamById(g, m.fora);
               const hw = m.jogada && (m.placarCasa ?? 0) > (m.placarFora ?? 0);
               const aw = m.jogada && (m.placarFora ?? 0) > (m.placarCasa ?? 0);
@@ -363,21 +362,21 @@ function FranchiseMomentPanel({ g, teamId }: { g: GameState; teamId: string }) {
     <Panel title="Momento da franquia" className="lg:col-span-3">
       {/* gauge REBUILD ↔ CONTENDER */}
       <div className="mb-4">
-        <div className="mb-1 flex justify-between font-disp text-[13px] font-bold uppercase tracking-wider">
+        <div className="mb-1 flex justify-between font-disp text-[13px] font-bold ">
           <span className="text-ice">◄ Rebuild</span>
           <span style={{ color: needleColor }}>{stageLabel(stage.score)}</span>
           <span className="text-goldhi">Contender ►</span>
         </div>
         <div className="relative h-3 overflow-hidden rounded-sm border border-line2"
           style={{ background: 'linear-gradient(90deg, var(--color-ice), var(--color-grass), var(--color-goldhi))' }}>
-          <div className="absolute top-[-3px] h-[18px] w-[3px] bg-[#fff] shadow-[0_0_8px_rgba(255,255,255,0.8)]"
+          <div className="absolute top-[-3px] h-[18px] w-[3px] bg-ink"
             style={{ left: `calc(${stage.score}% - 1px)` }} />
         </div>
         <div className="mt-2 grid grid-cols-2 gap-3 md:grid-cols-4">
-          <div><div className="font-mono text-[10px] uppercase text-faint">Campanha</div><Bar pct={stage.factors.campanha * 100} color="var(--color-grass)" /></div>
-          <div><div className="font-mono text-[10px] uppercase text-faint">Talento</div><Bar pct={stage.factors.talento * 100} color="var(--color-goldhi)" /></div>
-          <div><div className="font-mono text-[10px] uppercase text-faint">Janela de idade</div><Bar pct={stage.factors.janela * 100} color="var(--color-ice)" /></div>
-          <div><div className="font-mono text-[10px] uppercase text-faint">Núcleo jovem</div><Bar pct={stage.factors.nucleos * 100} color="var(--color-grass)" /></div>
+          <div><div className="font-mono text-[11.5px] text-faint">Campanha</div><Bar pct={stage.factors.campanha * 100} color="var(--color-grass)" /></div>
+          <div><div className="font-mono text-[11.5px] text-faint">Talento</div><Bar pct={stage.factors.talento * 100} color="var(--color-goldhi)" /></div>
+          <div><div className="font-mono text-[11.5px] text-faint">Janela de idade</div><Bar pct={stage.factors.janela * 100} color="var(--color-ice)" /></div>
+          <div><div className="font-mono text-[11.5px] text-faint">Núcleo jovem</div><Bar pct={stage.factors.nucleos * 100} color="var(--color-grass)" /></div>
         </div>
       </div>
 
@@ -386,7 +385,7 @@ function FranchiseMomentPanel({ g, teamId }: { g: GameState; teamId: string }) {
         <div className="mb-1 flex justify-between font-mono text-[11.5px] text-dim"><span>Química do vestiário</span><b className="text-ink">{chem.score}/100</b></div>
         <Bar pct={chem.score} color="var(--color-grass)" />
         <div className="mt-1 font-mono text-[11px] text-faint">{chemistryLabel(chem.score)} · QB–WR1: {chem.qbLink} ano{chem.qbLink === 1 ? '' : 's'}</div>
-        <div className="mt-3 border-t border-line2 pt-2 font-mono text-[10.5px] text-faint">
+        <div className="mt-3 border-t border-line2 pt-2 font-mono text-[11.5px] text-faint">
           {STAGE_ZONES.map(z => z.nome).join(' · ')}
         </div>
       </div>
@@ -424,10 +423,10 @@ function MiniStandings({ g }: { g: GameState }) {
             const sd = seedOf.get(r.teamId);
             const me = r.teamId === g.userTeam;
             return (
-              <tr key={r.teamId} style={me ? { background: 'rgba(240,180,41,0.07)' } : undefined}>
+              <tr key={r.teamId} style={me ? { background: 'rgba(36,87,214,0.07)' } : undefined}>
                 <td className="w-8 font-mono text-[11px] text-gold">{sd ? `#${sd}` : ''}</td>
                 <td><span className="mr-2 inline-block h-[9px] w-[9px]" style={{ background: rt.cor }} />{rt.cidade} <b>{rt.nome}</b></td>
-                <td className="num font-disp font-bold tracking-wide">{fmtRecord(r.v, r.d, r.e)}</td>
+                <td className="num font-disp font-bold ">{fmtRecord(r.v, r.d, r.e)}</td>
                 <td className="num">{r.net > 0 ? `+${r.net}` : r.net}</td>
                 <td><SeqBadge seq={r.seq} /></td>
               </tr>
@@ -442,7 +441,7 @@ function MiniStandings({ g }: { g: GameState }) {
 /* ============ Rastreador de playoffs (quando o usuário é eliminado) ============ */
 function MatchupRow({ team, score, win, played, isChamp }: { team: Team; score: number | null; win: boolean; played: boolean; isChamp: boolean }) {
   return (
-    <div className={`flex items-center gap-2 px-2 py-1.5 ${win ? 'bg-[rgba(62,207,122,0.10)]' : ''} ${isChamp ? 'bg-[rgba(240,180,41,0.12)]' : ''}`}>
+    <div className={`flex items-center gap-2 px-2 py-1.5 ${win ? 'bg-[rgba(18,133,90,0.10)]' : ''} ${isChamp ? 'bg-[rgba(36,87,214,0.12)]' : ''}`}>
       <TeamCrest cor={team.cor} cor2={team.cor2} sigla={team.sigla} conf={team.conf} size={20} />
       <span className={`flex-1 truncate font-mono text-[12px] ${win ? 'font-bold text-grass' : played ? 'text-dim' : 'text-ink'}`}>
         {team.sigla}
@@ -464,7 +463,7 @@ function PlayoffTracker({ g, className }: { g: GameState; className?: string }) 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {g.bracket?.map(round => (
           <div key={round.nome}>
-            <div className="mb-2 border-b border-line2 pb-1 font-disp text-[13px] font-bold uppercase tracking-wider text-goldhi">{round.nome}</div>
+            <div className="mb-2 border-b border-line2 pb-1 font-disp text-[13px] font-bold text-goldhi">{round.nome}</div>
             <div className="space-y-2.5">
               {round.jogos.map((j, i) => {
                 const c = teamById(g, j.casa); const f = teamById(g, j.fora);
@@ -484,8 +483,8 @@ function PlayoffTracker({ g, className }: { g: GameState; className?: string }) 
         ))}
       </div>
       {champTeam && (
-        <div className="mt-4 border border-gold/50 bg-[rgba(240,180,41,0.08)] p-3 text-center">
-          <span className="font-disp text-[15px] font-bold uppercase text-goldhi">
+        <div className="mt-4 border border-gold/50 bg-[rgba(36,87,214,0.08)] p-3 text-center">
+          <span className="font-disp text-[15px] font-bold text-goldhi">
             🏆 {champTeam.cidade} {champTeam.nome} — campeão da temporada {g.settings.temporada}
           </span>
         </div>

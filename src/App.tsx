@@ -42,32 +42,32 @@ import ForecastsScreen from './screens/Forecasts';
 
 /* ---------- navegação ---------- */
 const NAV: { s: Screen; label: string; glyph: ReactNode; grupo: string }[] = [
-  { s: 'home', label: 'Visão Geral', glyph: Icons.home, grupo: 'CLUBE' },
-  { s: 'inbox', label: 'Mensagens', glyph: InboxIcon, grupo: 'CLUBE' },
-  { s: 'jobs', label: 'Carreira', glyph: JobsIcon, grupo: 'CLUBE' },
-  { s: 'offseason', label: 'Offseason', glyph: Icons.offseason, grupo: 'CLUBE' },
-  { s: 'elenco', label: 'Elenco', glyph: Icons.roster, grupo: 'GESTÃO' },
-  { s: 'planejamento', label: 'Planejamento & Cap', glyph: Icons.money, grupo: 'GESTÃO' },
-  { s: 'taticas', label: 'Táticas & Treino', glyph: Icons.tactics, grupo: 'GESTÃO' },
-  { s: 'dm', label: 'Depto. Médico', glyph: Icons.medical, grupo: 'GESTÃO' },
-  { s: 'negociacoes', label: 'Contratos', glyph: Icons.contract, grupo: 'GESTÃO' },
-  { s: 'trades', label: 'Trades', glyph: Icons.trade, grupo: 'GESTÃO' },
-  { s: 'financas', label: 'Finanças', glyph: Icons.money, grupo: 'GESTÃO' },
-  { s: 'calendario', label: 'Calendário', glyph: Icons.calendar, grupo: 'TEMPORADA' },
-  { s: 'calendario-liga', label: 'Semana da Liga', glyph: Icons.grid, grupo: 'TEMPORADA' },
-  { s: 'classificacao', label: 'Classificação', glyph: Icons.standings, grupo: 'TEMPORADA' },
-  { s: 'previsoes', label: 'Previsões', glyph: Icons.standings, grupo: 'TEMPORADA' },
-  { s: 'power-rankings', label: 'Power Rankings', glyph: Icons.standings, grupo: 'TEMPORADA' },
-  { s: 'stats-teams', label: 'Rankings', glyph: Icons.standings, grupo: 'TEMPORADA' },
-  { s: 'probowl', label: 'Pro Bowl', glyph: Icons.trophy, grupo: 'LIGA' },
-  { s: 'draft', label: 'Draft', glyph: Icons.draft, grupo: 'LIGA' },
-  { s: 'scouting', label: 'Scouting', glyph: Icons.scout, grupo: 'LIGA' },
-  { s: 'rivalidades', label: 'Rivalidades', glyph: Icons.trophy, grupo: 'LIGA' },
-  { s: 'elencos-liga', label: 'Elencos da Liga', glyph: Icons.roster, grupo: 'LIGA' },
-  { s: 'comparador', label: 'Comparador H2H', glyph: Icons.standings, grupo: 'LIGA' },
-  { s: 'storylines', label: 'Narrativas da Temporada', glyph: Icons.grid, grupo: 'LIGA' },
-  { s: 'hall-of-fame', label: 'Hall of Fame', glyph: Icons.trophy, grupo: 'HISTÓRICO' },
-  { s: 'history', label: 'Histórico da Franquia', glyph: Icons.standings, grupo: 'HISTÓRICO' },
+  { s: 'home', label: 'Visão Geral', glyph: Icons.home, grupo: 'Clube' },
+  { s: 'inbox', label: 'Mensagens', glyph: InboxIcon, grupo: 'Clube' },
+  { s: 'jobs', label: 'Carreira', glyph: JobsIcon, grupo: 'Clube' },
+  { s: 'offseason', label: 'Offseason', glyph: Icons.offseason, grupo: 'Clube' },
+  { s: 'elenco', label: 'Elenco', glyph: Icons.roster, grupo: 'Gestão' },
+  { s: 'planejamento', label: 'Planejamento & Cap', glyph: Icons.money, grupo: 'Gestão' },
+  { s: 'taticas', label: 'Táticas & Treino', glyph: Icons.tactics, grupo: 'Gestão' },
+  { s: 'dm', label: 'Depto. Médico', glyph: Icons.medical, grupo: 'Gestão' },
+  { s: 'negociacoes', label: 'Contratos', glyph: Icons.contract, grupo: 'Gestão' },
+  { s: 'trades', label: 'Trades', glyph: Icons.trade, grupo: 'Gestão' },
+  { s: 'financas', label: 'Finanças', glyph: Icons.money, grupo: 'Gestão' },
+  { s: 'calendario', label: 'Calendário', glyph: Icons.calendar, grupo: 'Temporada' },
+  { s: 'calendario-liga', label: 'Semana da Liga', glyph: Icons.grid, grupo: 'Temporada' },
+  { s: 'classificacao', label: 'Classificação', glyph: Icons.standings, grupo: 'Temporada' },
+  { s: 'previsoes', label: 'Previsões', glyph: Icons.standings, grupo: 'Temporada' },
+  { s: 'power-rankings', label: 'Power Rankings', glyph: Icons.standings, grupo: 'Temporada' },
+  { s: 'stats-teams', label: 'Rankings', glyph: Icons.standings, grupo: 'Temporada' },
+  { s: 'probowl', label: 'Pro Bowl', glyph: Icons.trophy, grupo: 'Liga' },
+  { s: 'draft', label: 'Draft', glyph: Icons.draft, grupo: 'Liga' },
+  { s: 'scouting', label: 'Scouting', glyph: Icons.scout, grupo: 'Liga' },
+  { s: 'rivalidades', label: 'Rivalidades', glyph: Icons.trophy, grupo: 'Liga' },
+  { s: 'elencos-liga', label: 'Elencos da Liga', glyph: Icons.roster, grupo: 'Liga' },
+  { s: 'comparador', label: 'Comparador H2H', glyph: Icons.standings, grupo: 'Liga' },
+  { s: 'storylines', label: 'Narrativas da Temporada', glyph: Icons.grid, grupo: 'Liga' },
+  { s: 'hall-of-fame', label: 'Hall of Fame', glyph: Icons.trophy, grupo: 'Histórico' },
+  { s: 'history', label: 'Histórico da Franquia', glyph: Icons.standings, grupo: 'Histórico' },
 ];
 
 const FASE_LABEL: Record<string, string> = {
@@ -83,7 +83,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { erro: string | 
     if (!this.state.erro) return this.props.children;
     return (
       <div className="panel mx-auto mt-10 max-w-xl p-8 text-center">
-        <div className="font-disp text-[28px] font-extrabold uppercase text-blood">Bola perdida!</div>
+        <div className="font-disp text-[28px] font-extrabold text-blood">Bola perdida!</div>
         <p className="mt-2 font-mono text-[13px] leading-relaxed text-dim">
           Um erro inesperado interrompeu esta tela. Seu save automático está intacto.
         </p>
@@ -112,8 +112,8 @@ function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
         <button className="flex items-center gap-3" onClick={() => dispatch({ type: 'SCREEN', screen: 'home' })} title="Visão geral">
           <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={38} />
           <span className="hidden text-left leading-tight sm:block">
-            <span className="block font-disp text-[19px] font-extrabold uppercase tracking-wide">{t.cidade} {t.nome}</span>
-            <span className="block font-mono text-[10.5px] uppercase tracking-[0.2em] text-faint">TAG Manager · {temporada}</span>
+            <span className="block font-disp text-[19px] font-extrabold ">{t.cidade} {t.nome}</span>
+            <span className="block font-mono text-[11.5px] text-faint">TAG Manager · {temporada}</span>
           </span>
         </button>
 
@@ -131,7 +131,7 @@ function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
           </span>
           {fase !== 'OFF' && st.screen !== 'partida' && (
             <button className="btn btn-gold btn-pulse" onClick={() => dispatch({ type: 'CONTINUE' })}>
-              <span className="text-[#241a02]">{Icons.play}</span>
+              <span className="text-white">{Icons.play}</span>
               {fase === 'PRE' ? `Jogar Semana ${semana}` : fase === 'REG' ? `Jogar Semana ${semana}` : 'Simular Rodada'} »
             </button>
           )}
@@ -150,7 +150,7 @@ function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
 function NavigationGroups({ onNavigate }: { onNavigate?: () => void }) {
   const { st, dispatch } = useGame();
   const grupos = [...new Set(NAV.map(n => n.grupo))];
-  const activeGroup = NAV.find(n => n.s === st.screen)?.grupo ?? 'CLUBE';
+  const activeGroup = NAV.find(n => n.s === st.screen)?.grupo ?? 'Clube';
   const [openGroup, setOpenGroup] = useState(activeGroup);
 
   useEffect(() => setOpenGroup(activeGroup), [activeGroup]);
@@ -159,7 +159,7 @@ function NavigationGroups({ onNavigate }: { onNavigate?: () => void }) {
     <>
       {grupos.map(gr => (
         <section key={gr} className="mb-2">
-          <button className="flex w-full items-center justify-between px-4 py-2 font-mono text-[10px] uppercase tracking-[0.22em] text-faint hover:text-ink"
+          <button className="flex w-full items-center justify-between px-4 py-2 font-mono text-[11.5px] text-faint hover:text-ink"
             onClick={() => setOpenGroup(current => current === gr ? '' : gr)} aria-expanded={openGroup === gr}>
             <span>{gr}</span><span aria-hidden>{openGroup === gr ? '−' : '+'}</span>
           </button>
@@ -203,7 +203,7 @@ function Sidebar() {
   return (
     <aside className="sticky top-[61px] hidden h-[calc(100vh-61px)] w-[218px] shrink-0 overflow-y-auto border-r border-line bg-pitcho/80 py-3 md:block">
       <NavigationGroups />
-      <div className="mt-5 px-4 text-center font-mono text-[10px] uppercase tracking-widest text-faint">autosave ativo ✓</div>
+      <div className="mt-5 px-4 text-center font-mono text-[11.5px] text-faint">autosave ativo ✓</div>
     </aside>
   );
 }
@@ -215,7 +215,7 @@ function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
       <button className="absolute inset-0 h-full w-full bg-black/70" onClick={onClose} aria-label="Fechar menu" />
       <aside className="relative h-full w-[min(86vw,340px)] overflow-y-auto border-r border-line bg-pitcho py-3 shadow-2xl">
         <div className="mb-2 flex items-center justify-between border-b border-line2 px-4 pb-3">
-          <span className="font-disp text-[18px] font-bold uppercase">Navegação</span>
+          <span className="font-disp text-[18px] font-bold ">Navegação</span>
           <button className="btn btn-sm btn-ghost" onClick={onClose}>Fechar ×</button>
         </div>
         <NavigationGroups onNavigate={onClose} />
@@ -268,7 +268,7 @@ function Toast() {
   if (!st.toast) return null;
   return (
     <button
-      className="toast-anim fixed bottom-6 left-1/2 z-50 max-w-[620px] -translate-x-1/2 border border-gold/60 bg-[#1a2f20] px-5 py-3 text-left shadow-[0_14px_40px_rgba(0,0,0,0.6)]"
+      className="toast-anim fixed bottom-6 left-1/2 z-50 max-w-[620px] -translate-x-1/2 border border-gold/60 bg-panel px-5 py-3 text-left shadow-[0_14px_40px_rgba(22,34,58,0.14)]"
       onClick={() => dispatch({ type: 'TOAST_CLEAR' })}
       title="Clique para fechar"
     >

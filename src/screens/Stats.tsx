@@ -15,11 +15,11 @@ function TeamFilter({ conf, div, setConf, setDiv }: {
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <span className="font-mono text-[11px] uppercase tracking-wider text-faint">Conferência:</span>
+      <span className="font-mono text-[11px] text-faint">Conferência:</span>
       {(['ALL', 'AFC', 'NFC'] as const).map(c => (
         <button key={c} className={`btn btn-sm ${conf === c ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setConf(c)}>{c}</button>
       ))}
-      <span className="ml-3 font-mono text-[11px] uppercase tracking-wider text-faint">Divisão:</span>
+      <span className="ml-3 font-mono text-[11px] text-faint">Divisão:</span>
       {[-1, 0, 1, 2, 3].map(d => (
         <button key={d} className={`btn btn-sm ${div === d ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setDiv(d)}>
           {d < 0 ? 'Todas' : ['Leste', 'Norte', 'Sul', 'Oeste'][d]}
@@ -89,7 +89,7 @@ export default function StatsScreen({ tab }: { tab: StatsTab }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <TeamFilter conf={conf} div={div} setConf={setConf} setDiv={setDiv} />
-          {positionOptions.length > 0 && <label className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-faint">
+          {positionOptions.length > 0 && <label className="flex items-center gap-2 font-mono text-[11px] text-faint">
             Posição:
             <select className="sel" value={selectedPosition} onChange={e => setPosition(e.target.value as Pos | 'ALL')}>
               <option value="ALL">Todas</option>
@@ -98,7 +98,7 @@ export default function StatsScreen({ tab }: { tab: StatsTab }) {
           </label>}
         </div>
         <div className="flex items-center gap-2">
-          <span className="font-mono text-[11px] uppercase tracking-wider text-faint">Top:</span>
+          <span className="font-mono text-[11px] text-faint">Top:</span>
           {[10, 20, 50].map(v => (
             <button key={v} className={`btn btn-sm ${n === v ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setN(v)}>{v}</button>
           ))}

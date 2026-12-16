@@ -73,19 +73,19 @@ export function RosterScreen() {
         </div>
         <div className="flex flex-wrap items-center gap-2 border border-line2 bg-panel2 px-2.5 py-2">
           <input aria-label="Buscar jogador por nome" className="min-w-[190px] flex-1 border border-line bg-panel px-2 py-1.5 font-mono text-[11px] text-ink placeholder:text-faint focus:border-gold focus:outline-none" placeholder="Buscar jogador..." value={search} onChange={e => setSearch(e.target.value)} />
-          <label className="flex items-center gap-1.5 font-mono text-[10px] uppercase text-faint">Posição
+          <label className="flex items-center gap-1.5 font-mono text-[11.5px] text-faint">Posição
             <select aria-label="Filtrar plantel por posição" className="sel" value={position} onChange={e => setPosition(e.target.value as Pos | 'ALL')}>
               <option value="ALL">Todas</option>
               {(['QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'CB', 'S', 'K', 'P'] as Pos[]).map(pos => <option key={pos} value={pos}>{pos}</option>)}
             </select>
           </label>
-          <label className="flex items-center gap-1.5 font-mono text-[10px] uppercase text-faint">Situação
+          <label className="flex items-center gap-1.5 font-mono text-[11.5px] text-faint">Situação
             <select aria-label="Filtrar plantel por situação" className="sel" value={playerStatus} onChange={e => setPlayerStatus(e.target.value as typeof playerStatus)}>
               <option value="ALL">Todas</option><option value="TIT">Titulares</option><option value="RES">Reservas</option><option value="PS">Practice Squad</option><option value="INJURED">Lesionados</option>
             </select>
           </label>
           {(search || position !== 'ALL' || playerStatus !== 'ALL' || filter !== 'ALL') && <button className="btn btn-sm btn-ghost" onClick={() => { setSearch(''); setPosition('ALL'); setPlayerStatus('ALL'); setFilter('ALL'); }}>Limpar</button>}
-          <span className="ml-auto whitespace-nowrap font-mono text-[10px] text-dim">Exibindo <b className="text-ink">{roster.length}</b> de {fullRoster.length}</span>
+          <span className="ml-auto whitespace-nowrap font-mono text-[11.5px] text-dim">Exibindo <b className="text-ink">{roster.length}</b> de {fullRoster.length}</span>
         </div>
       </div>
 
@@ -100,7 +100,7 @@ export function RosterScreen() {
         }
       >
         {folha > g.settings.cap && (
-          <div className="border-b border-blood/40 bg-[rgba(226,87,75,0.1)] px-3.5 py-2 font-mono text-[12px] text-blood">
+          <div className="border-b border-blood/40 bg-[rgba(210,31,60,0.1)] px-3.5 py-2 font-mono text-[12px] text-blood">
             ⚠ ACIMA DO TETO SALARIAL em {fmtM(folha - g.settings.cap)} — o clube não pode contratar até regularizar.
           </div>
         )}
@@ -146,7 +146,7 @@ export function RosterScreen() {
                   <td>
                     <div className="flex gap-1">
                       {(['TIT', 'RES', 'PS'] as const).map(s2 => (
-                        <button key={s2}
+                        <button key={s2} aria-pressed={p.status === s2}
                           className={`btn btn-sm ${p.status === s2 ? (s2 === 'TIT' ? 'btn-gold' : '') : 'btn-ghost'}`}
                           disabled={p.status === s2 || (s2 === 'TIT' && (
                             (['QB', 'RB', 'WR', 'TE', 'OL'].includes(p.pos) && titularAtaque >= 11)
@@ -212,7 +212,7 @@ export function PlanningScreen() {
 
   return <div className="space-y-4">
     <div className="panel flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-      <div><div className="font-disp text-[26px] font-extrabold uppercase">Planejamento do elenco</div>
+      <div><div className="font-disp text-[26px] font-extrabold ">Planejamento do elenco</div>
         <p className="font-body text-[13px] text-dim">Veja quando os contratos acabam e prepare prioridades para Free Agency e Draft.</p></div>
       <div className="flex gap-2"><button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'SCREEN', screen: 'elenco' })}>Ver elenco</button>
         <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'SCREEN', screen: g.settings.fase === 'OFF' ? 'offseason' : 'mercado' })}>{g.settings.fase === 'OFF' ? 'Abrir plano da offseason »' : 'Planejar próxima offseason »'}</button></div>
@@ -221,21 +221,21 @@ export function PlanningScreen() {
     <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
       <Panel title="Salary cap da equipe" pad={false}>
         <div className="grid grid-cols-3 gap-2 border-b border-line2 p-3 text-center">
-          <div><div className="font-mono text-[10px] uppercase text-faint">Cap usado</div><b className="font-disp text-[21px] text-ink">{fmtM(cap)}</b></div>
-          <div><div className="font-mono text-[10px] uppercase text-faint">Espaço</div><b className={`font-disp text-[21px] ${capSpace < 0 ? 'text-blood' : 'text-grass'}`}>{fmtM(capSpace)}</b></div>
-          <div><div className="font-mono text-[10px] uppercase text-faint">Teto atual</div><b className="font-disp text-[21px] text-goldhi">{fmtM(g.settings.cap)}</b></div>
+          <div><div className="font-mono text-[11.5px] text-faint">Cap usado</div><b className="font-disp text-[21px] text-ink">{fmtM(cap)}</b></div>
+          <div><div className="font-mono text-[11.5px] text-faint">Espaço</div><b className={`font-disp text-[21px] ${capSpace < 0 ? 'text-blood' : 'text-grass'}`}>{fmtM(capSpace)}</b></div>
+          <div><div className="font-mono text-[11.5px] text-faint">Teto atual</div><b className="font-disp text-[21px] text-goldhi">{fmtM(g.settings.cap)}</b></div>
         </div>
         <div className="border-b border-line2 px-3 py-2 font-body text-[12px] text-dim">Dead cap já comprometido nesta temporada <b className="float-right font-mono text-goldhi">{fmtM(team.deadCap ?? 0)}</b></div>
         <div className="p-3">
-          <div className="mb-2 font-mono text-[10px] uppercase tracking-wider text-faint">Maiores cap hits · temporada {g.settings.temporada}</div>
+          <div className="mb-2 font-mono text-[11.5px] text-faint">Maiores cap hits · temporada {g.settings.temporada}</div>
           {topContracts.map(p => <div key={p.id} className="flex items-center justify-between border-t border-line2 py-1.5 font-body text-[13px]">
-            <span><b className="mr-2 font-mono text-[10px] text-goldhi">{p.pos}</b>{p.nome}<span className="ml-2 text-[11px] text-faint">{p.contrato} ano{p.contrato === 1 ? '' : 's'}</span></span>
+            <span><b className="mr-2 font-mono text-[11.5px] text-goldhi">{p.pos}</b>{p.nome}<span className="ml-2 text-[11px] text-faint">{p.contrato} ano{p.contrato === 1 ? '' : 's'}</span></span>
             <b className="font-mono text-ink">{fmtM(p.contract?.capHits[0] ?? p.salario)}</b>
           </div>)}
         </div>
       </Panel>
       <Panel title="Mapa de contratos por posição" pad={false}>
-        <div className="grid grid-cols-[52px_1fr_72px_90px] gap-2 border-b border-line2 px-3 py-2 font-mono text-[9px] uppercase text-faint"><span>Pos.</span><span>Base atual</span><span className="text-right">Fim em 1 ano</span><span className="text-right">Titulares 75+</span></div>
+        <div className="grid grid-cols-[52px_1fr_72px_90px] gap-2 border-b border-line2 px-3 py-2 font-mono text-[11px] text-faint"><span>Pos.</span><span>Base atual</span><span className="text-right">Fim em 1 ano</span><span className="text-right">Titulares 75+</span></div>
         {needs.map(n => <div key={n.pos} className="grid grid-cols-[52px_1fr_72px_90px] items-center gap-2 px-3 py-1.5 font-mono text-[11px]">
           <b className="text-goldhi">{n.pos}</b><div className="flex items-center gap-2"><span className="w-5 text-dim">{n.count}</span><div className="h-1.5 flex-1 bg-panel2"><div className="h-full bg-grass/70" style={{ width: `${Math.min(100, n.count / 8 * 100)}%` }} /></div></div>
           <span className={`text-right ${n.ending ? 'text-goldhi' : 'text-faint'}`}>{n.ending || '—'}</span><span className="text-right text-ink">{n.core}</span>
@@ -250,7 +250,7 @@ export function PlanningScreen() {
         {rows.map(p => {
           const hits = p.contract?.capHits?.length ? p.contract.capHits : [p.salario];
           const dead = deadCapIfCut(p);
-          return <tr key={p.id}><td><PosBadge pos={p.pos} /></td><td>{p.nome}</td><td className="num"><Ovr v={p.ovr} /></td><td className="num text-goldhi">{fmtM(hits[0])}</td><td className="num">{p.contrato}</td><td className="num">{g.settings.temporada + p.contrato - 1}</td><td className="num text-blood">{fmtM(dead)}</td><td className="font-mono text-[10px] text-dim">{hits.map((hit, i) => <span key={i} className="mr-2 inline-block whitespace-nowrap">{g.settings.temporada + i}: {fmtM(hit)} <span className="text-faint">/ corte {fmtM(deadCapIfCut(p, i))}</span></span>)}</td></tr>;
+          return <tr key={p.id}><td><PosBadge pos={p.pos} /></td><td>{p.nome}</td><td className="num"><Ovr v={p.ovr} /></td><td className="num text-goldhi">{fmtM(hits[0])}</td><td className="num">{p.contrato}</td><td className="num">{g.settings.temporada + p.contrato - 1}</td><td className="num text-blood">{fmtM(dead)}</td><td className="font-mono text-[11.5px] text-dim">{hits.map((hit, i) => <span key={i} className="mr-2 inline-block whitespace-nowrap">{g.settings.temporada + i}: {fmtM(hit)} <span className="text-faint">/ corte {fmtM(deadCapIfCut(p, i))}</span></span>)}</td></tr>;
         })}
         {!rows.length && <tr><td colSpan={8} className="py-6 text-center text-faint">Nenhum contrato nesta posição.</td></tr>}
       </tbody></table></div>
@@ -286,7 +286,7 @@ export function TacticsScreen() {
       <div className="space-y-5">
         <Panel title="Plano de jogo">
           <label className="block">
-            <div className="mb-1 flex justify-between font-disp text-[15px] font-semibold uppercase tracking-wider">
+            <div className="mb-1 flex justify-between font-disp text-[15px] font-semibold ">
               <span className={cor >= 50 ? 'text-goldhi' : 'text-dim'}>Corrida {cor}%</span>
               <span className={cor < 50 ? 'text-goldhi' : 'text-dim'}>Passe {100 - cor}%</span>
             </div>
@@ -295,7 +295,7 @@ export function TacticsScreen() {
               onPointerUp={() => dispatch({ type: 'TACTICS', corrida: cor, agressividade: agg })} />
           </label>
           <label className="mt-5 block">
-            <div className="mb-1 flex justify-between font-disp text-[15px] font-semibold uppercase tracking-wider">
+            <div className="mb-1 flex justify-between font-disp text-[15px] font-semibold ">
               <span className="text-dim">Agressividade</span>
               <span className={agg >= 60 ? 'text-blood' : 'text-ink'}>{agg >= 70 ? 'ALL IN' : agg >= 45 ? 'calculada' : 'conservadora'}</span>
             </div>
@@ -315,7 +315,7 @@ export function TacticsScreen() {
                 className={`btn flex-col items-start ${t.tactics.playbook === playbook ? 'btn-gold' : 'btn-ghost'}`}
                 style={{ textTransform: 'none', fontFamily: 'var(--font-mono)', fontSize: 12, letterSpacing: 0 }}
                 onClick={() => dispatch({ type: 'PLAYBOOK', playbook })}>
-                <b className="font-disp text-[14px] uppercase tracking-wider">{PLAYBOOK_INFO[playbook].label}</b>
+                <b className="font-disp text-[14px] ">{PLAYBOOK_INFO[playbook].label}</b>
                 <span className="text-[11px] opacity-80">{PLAYBOOK_INFO[playbook].desc}</span>
               </button>
             ))}
@@ -329,13 +329,13 @@ export function TacticsScreen() {
                 className={`btn flex-col items-start ${g.focus === f ? 'btn-gold' : 'btn-ghost'}`}
                 style={{ textTransform: 'none', fontFamily: 'var(--font-mono)', fontSize: 12, letterSpacing: 0 }}
                 onClick={() => dispatch({ type: 'FOCUS', focus: f })}>
-                <b className="font-disp text-[14px] uppercase tracking-wider">{FOCUS_INFO[f].label}</b>
+                <b className="font-disp text-[14px] ">{FOCUS_INFO[f].label}</b>
                 <span className="text-[11px] opacity-80">{FOCUS_INFO[f].desc}</span>
               </button>
             ))}
           </div>
           <div className="mt-4 border-t border-line2 pt-3">
-            <div className="mb-2 font-disp text-[13px] font-semibold uppercase tracking-wider text-faint">Intensidade semanal</div>
+            <div className="mb-2 font-disp text-[13px] font-semibold text-faint">Intensidade semanal</div>
             <div className="grid grid-cols-3 gap-2">
               {(['LEVE', 'NORMAL', 'INTENSO'] as const).map(intensity => (
                 <button key={intensity}
@@ -397,7 +397,7 @@ export function MedicalScreen() {
       <Panel title="Departamento médico" right={<span className="font-mono text-[12px] text-dim">{header}</span>} pad={false}>
         {dm.length === 0 ? (
           <div className="px-5 py-10 text-center">
-            <div className="font-disp text-[26px] font-bold uppercase text-grass">Nenhuma lesão</div>
+            <div className="font-disp text-[26px] font-bold text-grass">Nenhuma lesão</div>
             <p className="mt-1 font-mono text-[12.5px] text-dim">Elenco inteiro à disposição do treinador.</p>
           </div>
         ) : (
@@ -465,15 +465,15 @@ export function LeagueRostersScreen() {
     <div className="space-y-5">
       <Panel title="Elencos da Liga" right={<span className="font-mono text-[12px] text-dim">{roster.length} jogadores</span>}>
         <div className="grid gap-3 md:grid-cols-[1fr_180px_auto] md:items-end">
-          <label className="block font-mono text-[11px] uppercase tracking-wider text-faint">
+          <label className="block font-mono text-[11px] text-faint">
             Franquia
-            <select value={teamId} onChange={event => setTeamId(event.target.value)} className="mt-1 block w-full border border-line bg-panel2 px-2.5 py-2 font-disp text-[15px] font-semibold uppercase text-ink outline-none focus:border-gold">
+            <select value={teamId} onChange={event => setTeamId(event.target.value)} className="mt-1 block w-full border border-line bg-panel2 px-2.5 py-2 font-disp text-[15px] font-semibold text-ink outline-none focus:border-gold">
               {g.teams.map(option => <option key={option.id} value={option.id}>{option.sigla} · {option.cidade} {option.nome}</option>)}
             </select>
           </label>
-          <label className="block font-mono text-[11px] uppercase tracking-wider text-faint">
+          <label className="block font-mono text-[11px] text-faint">
             Posição
-            <select value={position} onChange={event => setPosition(event.target.value as typeof position)} className="mt-1 block w-full border border-line bg-panel2 px-2.5 py-2 font-disp text-[15px] font-semibold uppercase text-ink outline-none focus:border-gold">
+            <select value={position} onChange={event => setPosition(event.target.value as typeof position)} className="mt-1 block w-full border border-line bg-panel2 px-2.5 py-2 font-disp text-[15px] font-semibold text-ink outline-none focus:border-gold">
               <option value="ALL">Todas</option>
               {(['QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'CB', 'S', 'K', 'P'] as const).map(pos => <option key={pos} value={pos}>{pos}</option>)}
             </select>
