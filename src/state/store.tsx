@@ -187,6 +187,7 @@ export type Action =
   | { type: 'HIRE_SCOUT' }
   | { type: 'PROBOWL_VOTE'; playerId: string }
   | { type: 'TOAST_CLEAR' }
+  | { type: 'SAVE_STATUS'; ok: boolean }
   | { type: 'MSG_READ'; id: number }
   | { type: 'MSG_STAR'; id: number }
   | { type: 'MSG_ARCHIVE'; id: number }
@@ -201,6 +202,8 @@ interface StoreState {
   screen: Screen;
   saveExists: boolean;
   toast: string | null;
+  /** false quando o navegador recusou o último autosave (ex.: sem espaço). */
+  saveOk?: boolean;
 }
 
 function reducerCore(st: StoreState, a: Action): StoreState {
@@ -448,6 +451,9 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       const r = answerJobInterview(g, a.jobId, a.response, new Rng(newSeed()));
       return { ...st, game: g, toast: r.msg, screen: r.ok && g.userTeam !== st.game.userTeam ? 'home' : st.screen };
     }
+    case 'SAVE_STATUS':
+      if ((st.saveOk ?? true) === a.ok) return st;
+      return { ...st, saveOk: a.ok, toast: a.ok ? 'Save automático voltou a funcionar.' : 'O navegador recusou o save automático (sem espaço). Seu progresso desde então não está salvo.' };
     case 'TOAST_CLEAR':
       return { ...st, toast: null };
     default:
@@ -474,11 +480,16 @@ export function GameProvider({ children }: { children: ReactNode }) {
     toast: null,
   }));
 
-  // autosave
+  // autosave: agrupa cliques seguidos e avisa se o navegador recusar (cota cheia)
   useEffect(() => {
-    if (st.game) {
-      try { localStorage.setItem(SAVE_KEY, JSON.stringify(st.game)); } catch { /* quota */ }
-    }
+    if (!st.game) return;
+    const game = st.game;
+    const t = setTimeout(() => {
+      let ok = true;
+      try { localStorage.setItem(SAVE_KEY, JSON.stringify(game)); } catch { ok = false; }
+      dispatch({ type: 'SAVE_STATUS', ok });
+    }, 400);
+    return () => clearTimeout(t);
   }, [st.game]);
 
   // auto-dismiss toast

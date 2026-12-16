@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useGame } from '../state/store';
 import {
   teamById, standings, divisionTable, conferenceSeeds, fmtM, teamStrength,
-  playersOf, UPGRADE_COST, conferenceOrder, generatePlayoffBracket,
+  playersOf, UPGRADE_COST, conferenceOrder, generatePlayoffBracket, seasonExpenses,
 } from '../game/season';
 import { fmtPct, DIVISION_CRITERIA_LABELS, CONFERENCE_CRITERIA_LABELS } from '../game/tiebreakers';
 import { CONF_LABEL, DIV_NAMES } from '../game/data';
@@ -522,6 +522,24 @@ export function FinanceScreen() {
           </table>
         )}
       </Panel>
+
+      {(() => {
+        const e = seasonExpenses(g, t);
+        const linhas: [string, number][] = [['Comissão técnica', e.staff], ['Manutenção do estádio', e.estadio], ['Manutenção do CT', e.centroTreino], ['Operação', e.operacao]];
+        return (
+          <Panel title="Despesas da temporada" right={<span className="font-mono text-[12px] text-blood">Total: {fmtM(e.total)}</span>}>
+            <div className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
+              {linhas.map(([label, v]) => (
+                <div key={label} className="flex justify-between border-b border-line2 py-1.5 text-[13px]"><span className="text-dim">{label}</span><b className="text-ink">{fmtM(v)}</b></div>
+              ))}
+            </div>
+            <p className="mt-3 text-[12.5px] text-faint">
+              Pagas do caixa no fim da temporada. Estádio e CT maiores rendem mais, mas custam mais para manter.
+              Saldo previsto: <b className={receitaTotal - e.total >= 0 ? 'text-grass' : 'text-blood'}>{fmtM(Math.round((receitaTotal - e.total) * 10) / 10)}</b> com a receita até agora.
+            </p>
+          </Panel>
+        );
+      })()}
 
       <div className="grid gap-5">
         <Panel title="Estrutura">

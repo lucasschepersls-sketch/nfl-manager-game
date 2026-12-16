@@ -200,10 +200,13 @@ function NavigationGroups({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 function Sidebar() {
+  const { st } = useGame();
   return (
     <aside className="sticky top-[61px] hidden h-[calc(100vh-61px)] w-[218px] shrink-0 overflow-y-auto border-r border-line bg-pitcho/80 py-3 md:block">
       <NavigationGroups />
-      <div className="mt-5 px-4 text-center font-mono text-[11.5px] text-faint">autosave ativo ✓</div>
+      {st.saveOk === false
+        ? <div className="mt-5 px-4 text-center font-mono text-[11.5px] font-semibold text-blood" role="status">Save automático falhou: sem espaço no navegador</div>
+        : <div className="mt-5 px-4 text-center font-mono text-[11.5px] text-faint">autosave ativo ✓</div>}
     </aside>
   );
 }

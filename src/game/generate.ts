@@ -109,8 +109,8 @@ export const COLLEGES = [
 
 export function buildDraftClass(rng: Rng): Player[] {
   const dist: [Pos, number][] = [
-    ['QB', 14], ['RB', 18], ['WR', 32], ['TE', 12], ['OL', 45],
-    ['DL', 38], ['LB', 20], ['CB', 24], ['S', 16], ['K', 3], ['P', 2],
+    ['QB', 14], ['RB', 18], ['WR', 32], ['TE', 12], ['OL', 40],
+    ['DL', 34], ['LB', 20], ['CB', 24], ['S', 16], ['K', 8], ['P', 6],
   ];
   const out: Player[] = [];
   for (const [pos, n] of dist) {

@@ -3,12 +3,13 @@
  * semanas, playoffs, offseason guiada e o SISTEMA DE INFLAÇÃO.
  * ============================================================ */
 
+import { replacementPlayer } from './replacement';
 import type {
   Conf, ContractOffer, ContractStructure, Focus, FranchiseHistory, GameResult, GameState, Match, Player, Pos, PowerRankingEntry, Rivalry, Screen, SeasonRecord, Staff, Team, TeamBox, TeamSeasonStats,
 } from './types';
 import { zeroStats, zeroTeamStats } from './types';
 import { Rng, clamp, newSeed } from './rng';
-import { computeOvr, genName, POS_ORDER, rookieSalary, salaryFor } from './data';
+import { computeOvr, genName, POS_ORDER, PS_MAX, STARTER_SLOTS, rookieSalary, salaryFor } from './data';
 import type { Side } from './engine';
 import { NFLMatchEngine } from './engine';
 import { applyDraftSurprise, resetScouting, scoutBudgetMaxFor } from './scouting';
@@ -1259,8 +1260,28 @@ function seasonLeader(
   return best;
 }
 
+/** Despesas anuais pagas do caixa: comissão técnica, manutenção do estádio e do CT, operação. */
+export const UPKEEP = { estadio: 3, centroTreino: 2.5, operacao: 3 };
+export function seasonExpenses(s: GameState, t: Team): { staff: number; estadio: number; centroTreino: number; operacao: number; total: number } {
+  const staff = Math.round(staffOf(s, t.id).reduce((sum, m) => sum + m.salario, 0) * 10) / 10;
+  const estadio = t.estadio * UPKEEP.estadio;
+  const centroTreino = t.centroTreino * UPKEEP.centroTreino;
+  const operacao = UPKEEP.operacao;
+  return { staff, estadio, centroTreino, operacao, total: Math.round((staff + estadio + centroTreino + operacao) * 10) / 10 };
+}
+
+function payExpenses(s: GameState): void {
+  for (const t of s.teams) {
+    const e = seasonExpenses(s, t);
+    t.dinheiro = Math.round((t.dinheiro - e.total) * 10) / 10;
+    if (t.id === s.userTeam)
+      pushNews(s, 'FINANÇAS', `Despesas da temporada: ${fmtM(e.total)} (comissão ${fmtM(e.staff)}, estádio ${fmtM(e.estadio)}, CT ${fmtM(e.centroTreino)}, operação ${fmtM(e.operacao)}). Caixa agora: ${fmtM(t.dinheiro)}.`);
+  }
+}
+
 function endSeason(s: GameState, rng: Rng) {
   s.settings.fase = 'OFF'; s.settings.semana = 0;
+  payExpenses(s);
   // Dead cap da temporada encerrada já foi contabilizado; novos cortes agora contam para o próximo ano.
   for (const team of s.teams) team.deadCap = 0;
   recordFranchiseHistories(s);
@@ -1337,7 +1358,8 @@ function endSeason(s: GameState, rng: Rng) {
         const team = teamById(s, p.teamId);
         team.deadCap = Math.round(((team.deadCap ?? 0) + deadCapIfCut(p, 1)) * 10) / 10;
       }
-      s.hallOfFame.push({ playerId: p.id, nome: p.nome, pos: p.pos, yearsRetired: 0, proBowls: p.careerProBowls ?? 0, championships: p.careerChampionships ?? 0, careerStats: { ...(p.careerStats ?? p.stats) }, fanVotes: 0, mediaVotes: 0, playerVotes: 0, totalVotes: 0, inducted: false, jerseyRetired: false });
+      // só entra na lista quem um dia pode ser eleito (5 Pro Bowls e um título)
+      if ((p.careerProBowls ?? 0) >= 5 && (p.careerChampionships ?? 0) >= 1) s.hallOfFame.push({ playerId: p.id, nome: p.nome, pos: p.pos, yearsRetired: 0, proBowls: p.careerProBowls ?? 0, championships: p.careerChampionships ?? 0, careerStats: { ...(p.careerStats ?? p.stats) }, fanVotes: 0, mediaVotes: 0, playerVotes: 0, totalVotes: 0, inducted: false, jerseyRetired: false });
       s.players = s.players.filter(x => x.id !== p.id);
     }
   }
@@ -1396,6 +1418,8 @@ function endSeason(s: GameState, rng: Rng) {
 }
 
 function evaluateHallOfFame(s: GameState): void {
+  // quem não foi eleito em 15 anos sai da cédula
+  s.hallOfFame = s.hallOfFame.filter(e => e.inducted || e.yearsRetired < 15);
   for (const entry of s.hallOfFame) {
     if (entry.inducted) continue;
     entry.yearsRetired++;
@@ -1716,30 +1740,118 @@ export function enforceAllCompliance(s: GameState) {
   for (const t of s.teams) enforceCapCompliance(s, t.id);
 }
 
+/* ---------- elenco mínimo (IA e auto-fix) ---------- */
+/** Mínimo por posição no elenco ativo: titulares + 1 reserva (K e P: 1). */
+const POS_MIN: Record<Pos, number> = { QB: 2, RB: 2, WR: 4, TE: 2, OL: 7, DL: 6, LB: 4, CB: 4, S: 3, K: 1, P: 1 };
+
+/** Quem sobra no mercado depois da free agency aceita bem menos do que pedia. */
+export const lateSigningSalary = (f: Player) => Math.max(0.9, Math.round(f.salario * 0.5 * 10) / 10);
+
+function signLate(s: GameState, f: Player, teamId: string) {
+  s.faPool = s.faPool.filter(x => x.id !== f.id);
+  f.teamId = teamId; f.status = 'RES'; f.contrato = 1; f.origem = undefined; f.rfa = false;
+  f.salario = lateSigningSalary(f); f.contract = undefined;
+  s.players.push(f);
+}
+
+/**
+ * Deixa o elenco ativo com exatamente 53 respeitando os mínimos por posição.
+ * Se o mercado não tem ninguém na posição (comum com K e P), contrata um reposição de salário mínimo.
+ * Devolve o que foi feito, para o auto-fix explicar ao usuário.
+ */
+export function fillRoster(s: GameState, teamId: string, rng: Rng, opts: { setStarters?: boolean } = {}): string[] {
+  const feitas: string[] = [];
+  const ativos = () => playersOf(s, teamId).filter(p => p.status !== 'PS');
+  const space = () => s.settings.cap - capUsed(s, teamId);
+  const melhorFA = (pos?: Pos) => s.faPool
+    .filter(f => (!pos || f.pos === pos) && lateSigningSalary(f) <= space())
+    .sort((a, b) => b.ovr - a.ovr)[0];
+
+  // 1) mínimos por posição
+  for (const pos of Object.keys(POS_MIN) as Pos[]) {
+    let guard = 0;
+    while (ativos().filter(p => p.pos === pos).length < POS_MIN[pos] && guard++ < 8) {
+      // promove do practice squad antes de ir ao mercado
+      const ps = playersOf(s, teamId).filter(p => p.status === 'PS' && p.pos === pos).sort((a, b) => b.ovr - a.ovr)[0];
+      if (ps && ativos().length < 53) { ps.status = 'RES'; feitas.push(`${pos} promovido do PS (${ps.nome})`); continue; }
+      const f = melhorFA(pos) ?? (space() >= 0.9 ? replacementPlayer(pos, rng) : undefined);
+      if (!f) break;
+      if (!s.faPool.includes(f)) s.faPool.push(f);
+      signLate(s, f, teamId);
+      feitas.push(`${pos} contratado (${f.nome})`);
+    }
+  }
+  // 2) corta o excesso acima de 53 sem quebrar os mínimos
+  let guard = 0;
+  while (ativos().length > 53 && guard++ < 30) {
+    const sobra = ativos().filter(p => !p.tag && ativos().filter(q => q.pos === p.pos).length > POS_MIN[p.pos])
+      .sort((a, b) => a.ovr - b.ovr)[0];
+    if (!sobra) break;
+    const psCount = playersOf(s, teamId).filter(p => p.status === 'PS').length;
+    if (psCount < PS_MAX && sobra.idade <= 25) { sobra.status = 'PS'; continue; }
+    const team = teamById(s, teamId);
+    team.deadCap = Math.round(((team.deadCap ?? 0) + deadCapIfCut(sobra)) * 10) / 10;
+    s.players = s.players.filter(x => x.id !== sobra.id);
+    sobra.teamId = null; sobra.status = 'RES'; sobra.origem = teamId;
+    s.faPool.push(sobra);
+    feitas.push(`corte de ${sobra.nome}`);
+  }
+  // 3) completa até 53 com o melhor que cabe no teto
+  guard = 0;
+  while (ativos().length < 53 && guard++ < 60) {
+    if (space() < 0.9) {
+      // sem espaço: corta o reserva com pior custo-benefício que libera cap de verdade
+      const caro = ativos().filter(p => p.status === 'RES' && !p.tag && capHitOf(p) - deadCapIfCut(p) >= 1.5
+        && ativos().filter(q => q.pos === p.pos).length > POS_MIN[p.pos])
+        .sort((a, b) => capHitOf(b) / b.ovr - capHitOf(a) / a.ovr)[0];
+      if (!caro) break;
+      const team = teamById(s, teamId);
+      team.deadCap = Math.round(((team.deadCap ?? 0) + deadCapIfCut(caro)) * 10) / 10;
+      s.players = s.players.filter(x => x.id !== caro.id);
+      caro.teamId = null; caro.status = 'RES'; caro.origem = teamId;
+      s.faPool.push(caro);
+      feitas.push(`corte de ${caro.nome} para abrir espaço no teto`);
+    }
+    const f = melhorFA() ?? (space() >= 0.9 ? replacementPlayer(rng.pick(['WR', 'OL', 'DL', 'CB', 'LB'] as Pos[]), rng) : undefined);
+    if (!f) break;
+    if (!s.faPool.includes(f)) s.faPool.push(f);
+    signLate(s, f, teamId);
+  }
+  // 4) titulares: os melhores de cada posição
+  if (opts.setStarters) {
+    const lista = ativos();
+    for (const p of lista) if (p.status === 'TIT') p.status = 'RES';
+    for (const [pos, n] of Object.entries(STARTER_SLOTS) as [Pos, number][])
+      lista.filter(p => p.pos === pos && !p.holdout).sort((a, b) => b.ovr - a.ovr).slice(0, n).forEach(p => { p.status = 'TIT'; });
+  }
+  return feitas;
+}
+
+/**
+ * O mercado só guarda quem ainda pode ser contratado: até 220 free agents,
+ * os melhores por posição, com reserva de especialistas. Sem isso o save
+ * crescia ~300 KB por temporada e estourava o limite do navegador.
+ */
+export function pruneFaPool(s: GameState, max = 220): void {
+  const vivos = s.faPool.filter(f => f.idade <= 35);
+  const keep = new Set<string>();
+  const porPos: Partial<Record<Pos, number>> = { QB: 10, K: 8, P: 8 };
+  for (const [pos, n] of Object.entries(porPos) as [Pos, number][])
+    vivos.filter(f => f.pos === pos).sort((a, b) => b.ovr - a.ovr).slice(0, n).forEach(f => keep.add(f.id));
+  for (const f of [...vivos].sort((a, b) => b.ovr - a.ovr)) {
+    if (keep.size >= max) break;
+    keep.add(f.id);
+  }
+  s.faPool = s.faPool.filter(f => keep.has(f.id));
+}
+
 export function autoFixRoster(s: GameState): { msg: string } {
   const feitas: string[] = [];
   const cortesCap = enforceCapCompliance(s, s.userTeam);
   if (cortesCap.length) feitas.push(`${cortesCap.length} corte(s) para caber no cap`);
 
-  const contratar = (f: Player) => {
-    s.faPool = s.faPool.filter(x => x.id !== f.id);
-    f.teamId = s.userTeam; f.status = 'RES'; f.contrato = 1; f.origem = undefined; f.rfa = false;
-    s.players.push(f);
-  };
-
-  // 1) garante posições obrigatórias primeiro: 2 QBs, 1 K, 1 P
-  const alvo = (pos: Pos, min: number) => {
-    const n = playersOf(s, s.userTeam).filter(p => p.pos === pos && p.status !== 'PS').length;
-    for (let i = n; i < min; i++) {
-      const ativosAgora = playersOf(s, s.userTeam).filter(p => p.status !== 'PS').length;
-      if (ativosAgora >= 53) break;
-      const space = s.settings.cap - capUsed(s, s.userTeam);
-      const c = s.faPool.filter(f => f.pos === pos && f.salario <= space).sort((a, b) => b.ovr - a.ovr)[0];
-      if (!c) break;
-      contratar(c); feitas.push(`${pos} contratado (${c.nome})`);
-    }
-  };
-  alvo('QB', 2); alvo('K', 1); alvo('P', 1);
+  const ajustes = fillRoster(s, s.userTeam, new Rng(newSeed()));
+  if (ajustes.length) feitas.push(...ajustes.slice(0, 6), ...(ajustes.length > 6 ? [`e mais ${ajustes.length - 6} ajuste(s)`] : []));
 
   // Um especialista em cada função de special teams precisa começar a temporada titular.
   for (const pos of ['K', 'P'] as const) {
@@ -1752,16 +1864,7 @@ export function autoFixRoster(s: GameState): { msg: string } {
     }
   }
 
-  // 2) completa até 53 com os mais baratos disponíveis
-  let ativos = playersOf(s, s.userTeam).filter(p => p.status !== 'PS').length;
-  let guard = 0;
-  while (ativos < 53 && s.faPool.length && guard++ < 60) {
-    const space = s.settings.cap - capUsed(s, s.userTeam);
-    const cabem = s.faPool.filter(f => f.salario <= space).sort((a, b) => a.salario - b.salario);
-    if (!cabem.length) break;
-    contratar(cabem[0]); ativos++;
-  }
-  if (ativos > 0) feitas.push(`elenco ativo em ${playersOf(s, s.userTeam).filter(p => p.status !== 'PS').length}/53`);
+  feitas.push(`elenco ativo em ${playersOf(s, s.userTeam).filter(p => p.status !== 'PS').length}/53`);
 
   // 3) corta excesso de Practice Squad
   const psJog = playersOf(s, s.userTeam).filter(p => p.status === 'PS').sort((a, b) => a.ovr - b.ovr);
@@ -1965,21 +2068,13 @@ export function newSeason(prev: GameState, buildWorld: (s: GameState, rng: Rng, 
       from: null,
     })));
 
-  // completa elencos das IAs até 53 com FAs baratos
+  // completa elencos das IAs: 53 ativos, mínimos por posição (incluindo K e P) e titulares definidos
   for (const t of s.teams) {
     if (t.id === s.userTeam) continue;
-    let ativos = playersOf(s, t.id).filter(p => p.status !== 'PS').length;
-    let guard = 0;
-    while (ativos < 53 && s.faPool.length && guard++ < 60) {
-      const space = s.settings.cap - capUsed(s, t.id);
-      const cabem = s.faPool.filter(f => f.salario <= space).sort((a, b) => a.salario - b.salario);
-      if (!cabem.length) break;
-      const f = cabem[0];
-      s.faPool = s.faPool.filter(x => x.id !== f.id);
-      f.teamId = t.id; f.status = 'RES'; f.contrato = 1; f.origem = undefined;
-      s.players.push(f); ativos++;
-    }
+    enforceCapCompliance(s, t.id);
+    fillRoster(s, t.id, rng, { setStarters: true });
   }
+  pruneFaPool(s);
   // compliance de cap
   for (const t of s.teams) {
     const cortados = enforceCapCompliance(s, t.id);
