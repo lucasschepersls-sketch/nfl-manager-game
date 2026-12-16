@@ -22,6 +22,7 @@ const JobsIcon = (
 import StartScreen from './screens/Start';
 import { ClubHomeScreen } from './screens/Club';
 import { unreadCount } from './game/messaging';
+import { currentTheme, followSystemTheme, setTeamPalette, teamDarkPalette } from './theme';
 
 /* As demais telas carregam sob demanda: a abertura do jogo baixa só o necessário. */
 type Mod = Record<string, unknown>;
@@ -308,9 +309,22 @@ function Toast() {
 }
 
 /* ---------- shell ---------- */
+/** No tema escuro, o jogo veste as cores do clube comandado. */
+function useTeamPalette(cor?: string, cor2?: string) {
+  useEffect(() => {
+    const sync = () => setTeamPalette(cor && cor2 && currentTheme() === 'dark' ? teamDarkPalette(cor, cor2) : null);
+    sync();
+    window.addEventListener('tagm-theme', sync);
+    const unfollow = followSystemTheme(sync);
+    return () => { window.removeEventListener('tagm-theme', sync); unfollow(); setTeamPalette(null); };
+  }, [cor, cor2]);
+}
+
 function Shell() {
   const { st } = useGame();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const myTeam = st.game ? teamById(st.game, st.game.userTeam) : undefined;
+  useTeamPalette(myTeam?.cor, myTeam?.cor2);
   if (!st.game) return <StartScreen />;
   return (
     <div className="min-h-screen">

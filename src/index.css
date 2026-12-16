@@ -69,8 +69,8 @@
     radial-gradient(460px 130px at 20% 72%, rgba(236, 240, 232, 0.025), transparent 70%),
     radial-gradient(320px 90px at 60% 90%, rgba(143, 182, 255, 0.025), transparent 70%);
 }
-[data-theme="dark"] .btn-gold { background: #4a78e6; border-color: #4a78e6; box-shadow: 0 2px 0 #24438f; }
-[data-theme="dark"] .btn-gold:hover { background: #3d6bd8; border-color: #24438f; }
+[data-theme="dark"] .btn-gold { background: var(--btn-primary, #4a78e6); border-color: var(--btn-primary, #4a78e6); box-shadow: 0 2px 0 var(--btn-primary-edge, #24438f); }
+[data-theme="dark"] .btn-gold:hover { background: var(--btn-primary-hi, #3d6bd8); border-color: var(--btn-primary-edge, #24438f); }
 [data-theme="dark"] .btn-danger { background: #c8243e; border-color: #c8243e; box-shadow: 0 2px 0 #7a0f20; }
 [data-theme="dark"] .btn-ghost { border-color: #56635c; }
 [data-theme="dark"] .pos-of { color: #b2cdff; border-color: #48618f; background: #1f2b3a; }
