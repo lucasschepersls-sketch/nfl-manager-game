@@ -1,0 +1,85 @@
+/** Draft ao vivo: dono real de cada escolha, ticker com reação da torcida e trocas para baixo. */
+import type { GameState, Player } from './types';
+
+export type Reacao = 'roubo' | 'justo' | 'reach';
+export interface DraftLogEntry { round: number; pick: number; teamId: string; playerId: string; nome: string; pos: Player['pos']; college?: string; reacao: Reacao; via?: string }
+export interface TradeDownOffer { teamId: string; round: number; idx: number; extraRound: number }
+
+/** Quem está com a escolha agora (picks trocadas valem: a ordem é das franquias originais). */
+export function pickOwnerAt(s: GameState, round: number, idx: number): string {
+  const d = s.draftState!;
+  const orig = d.order[idx];
+  const slot = s.teams.findIndex(t => t.id === orig);
+  return s.pickOwners?.[round - 1]?.[slot]?.owner ?? orig;
+}
+
+export function onClock(s: GameState): string | null {
+  const d = s.draftState;
+  if (!d || d.done) return null;
+  return pickOwnerAt(s, d.round, d.pick);
+}
+
+const valor = (x: Player) => x.pot * 0.7 + x.ovr * 0.3;
+
+/** Chamar antes de remover o prospecto da classe. */
+export function logPick(s: GameState, teamId: string, p: Player) {
+  const d = s.draftState!;
+  const n = (d.round - 1) * 32 + d.pick + 1;   // escolha geral
+  // valores da classe inteira no início do draft: o "big board" de consenso
+  if (!d.consenso) {
+    const feitos = (d.log ?? []).length;
+    d.consenso = [...Array(feitos).fill(999), ...s.draftClass.map(valor)].sort((a, b) => b - a);
+  }
+  const me = valor(p);
+  const rank = d.consenso.filter(v => v > me).length + 1;
+  const tol = Math.max(2, Math.round(n * 0.16));
+  const reacao: Reacao = rank + tol < n ? 'roubo' : rank > n + tol * 1.5 ? 'reach' : 'justo';
+  const orig = d.order[d.pick];
+  (d.log ??= []).push({ round: d.round, pick: d.pick + 1, teamId, playerId: p.id, nome: p.nome, pos: p.pos, college: p.scout?.college, reacao, via: orig !== teamId ? orig : undefined });
+  if (d.log.length > 260) d.log.shift();
+}
+
+export const REACAO_TXT: Record<Reacao, string[]> = {
+  roubo: ['Torcida vibra: que roubo!', 'Achado da noite!', 'Os analistas aplaudem.'],
+  justo: ['Escolha dentro do esperado.', 'Torcida aprova.', 'Faz sentido para o elenco.'],
+  reach: ['Torcida vaia: cedo demais!', 'Analistas torcem o nariz.', 'Aposta arriscada.'],
+};
+export const reacaoTexto = (e: DraftLogEntry) => REACAO_TXT[e.reacao][(e.pick + e.round) % 3];
+
+/** Ofertas para descer na ordem: o time sobe, você ganha a pick dele e uma escolha extra mais adiante. */
+export function tradeDownOffers(s: GameState): TradeDownOffer[] {
+  const d = s.draftState;
+  if (!d || d.done || d.round >= 7 || onClock(s) !== s.userTeam) return [];
+  const out: TradeDownOffer[] = [];
+  const cand: { round: number; idx: number }[] = [];
+  for (let idx = d.pick + 3; idx < Math.min(32, d.pick + 12); idx++) cand.push({ round: d.round, idx });
+  // no fim da rodada, quem tem as primeiras escolhas da próxima também liga
+  if (d.pick >= 24 && d.round <= 5) for (let idx = 0; idx < 8; idx++) cand.push({ round: d.round + 1, idx });
+  for (const c of cand) {
+    if (out.length >= 2) break;
+    const teamId = pickOwnerAt(s, c.round, c.idx);
+    if (teamId === s.userTeam || out.some(o => o.teamId === teamId)) continue;
+    const extraRound = c.round + 1;
+    if (extraRound > 7) continue;
+    const slot = s.teams.findIndex(t => t.id === teamId);
+    const extra = s.pickOwners?.[extraRound - 1]?.[slot];
+    if (!extra || extra.owner !== teamId || extra.consumed) continue;
+    out.push({ teamId, round: c.round, idx: c.idx, extraRound });
+  }
+  return out;
+}
+
+export function acceptTradeDown(s: GameState, teamId: string): { ok: boolean; msg: string } {
+  const d = s.draftState;
+  const offer = tradeDownOffers(s).find(o => o.teamId === teamId);
+  if (!d || !offer) return { ok: false, msg: 'Essa oferta não está mais na mesa.' };
+  const slotOf = (id: string) => s.teams.findIndex(t => t.id === id);
+  const mine = s.pickOwners[d.round - 1][slotOf(d.order[d.pick])];
+  const theirs = s.pickOwners[offer.round - 1][slotOf(d.order[offer.idx])];
+  const extra = s.pickOwners[offer.extraRound - 1][slotOf(teamId)];
+  mine.from ??= mine.owner; mine.owner = teamId;
+  theirs.from ??= theirs.owner; theirs.owner = s.userTeam;
+  extra.from ??= extra.owner; extra.owner = s.userTeam;
+  const t = s.teams.find(x => x.id === teamId)!;
+  return { ok: true, msg: `Troca fechada: ${t.sigla} sobe para a escolha ${d.round}.${d.pick + 1}. Você fica com a ${offer.round}.${offer.idx + 1} e uma pick de ${offer.extraRound}ª rodada deles.` };
+}

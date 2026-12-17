@@ -548,6 +548,10 @@ export interface DraftState {
   pick: number;
   order: string[];
   done: boolean;
+  /** Escolhas feitas, para o ticker do draft ao vivo. */
+  log?: import('./livedraft').DraftLogEntry[];
+  /** Big board de consenso (valores da classe no início do draft). */
+  consenso?: number[];
 }
 
 /* ---------- trades ---------- */

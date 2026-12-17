@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { usePersistentState } from '../state/persist';
 import { useGame } from '../state/store';
 import { teamById, playersOf } from '../game/season';
@@ -6,12 +6,33 @@ import { estimateAspect, GRADE_MEANING } from '../game/scouting';
 import { Panel, PosBadge, Ovr, GradeBadge, Bar } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import type { Player } from '../game/types';
+import { onClock, reacaoTexto, tradeDownOffers } from '../game/livedraft';
+import { TeamCrest } from '../components/ui';
 
 export function DraftScreen() {
   const { st, dispatch } = useGame();
   const g = st.game!;
   const d = g.draftState;
   const [ord, setOrd] = usePersistentState<'pot' | 'ovr'>('draft.ord', 'pot');
+  const [aoVivo, setAoVivo] = usePersistentState('draft.live', true);
+  const [relogio, setRelogio] = useState(90);
+  const clockTeam = g.draftState && !g.draftState.done ? onClock(g) : null;
+  const pickKey = g.draftState ? `${g.draftState.round}-${g.draftState.pick}` : '';
+  const minhaVez = clockTeam === g.userTeam;
+  // IA escolhe uma por vez, com pausa para acompanhar o ticker
+  useEffect(() => {
+    if (!aoVivo || !clockTeam || minhaVez) return;
+    const t = setTimeout(() => dispatch({ type: 'DRAFT_STEP' }), 1100);
+    return () => clearTimeout(t);
+  }, [aoVivo, clockTeam, minhaVez, pickKey, dispatch]);
+  // relógio da sua escolha
+  useEffect(() => { setRelogio(90); }, [pickKey]);
+  useEffect(() => {
+    if (!aoVivo || !minhaVez) return;
+    if (relogio <= 0) { dispatch({ type: 'DRAFT_TIMEOUT' }); return; }
+    const t = setTimeout(() => setRelogio(r => r - 1), 1000);
+    return () => clearTimeout(t);
+  }, [aoVivo, minhaVez, relogio, dispatch]);
 
   const prospects = useMemo(() =>
     [...g.draftClass].sort((a, b) => (ord === 'pot' ? b.pot - a.pot || b.ovr - a.ovr : b.ovr - a.ovr)),
@@ -28,7 +49,7 @@ export function DraftScreen() {
     );
   }
 
-  const current = d.order[d.pick];
+  const current = clockTeam ?? d.order[d.pick];
   const isUser = current === g.userTeam;
   const currentTeam = current ? teamById(g, current) : null;
   const total = 7 * 32;
@@ -64,6 +85,7 @@ export function DraftScreen() {
                 {isUser
                   ? <span className="tag border-gold/60 text-gold blink">SUA ESCOLHA — selecione abaixo</span>
                   : <span className="font-mono text-[11.5px] text-dim">sala de guerra decidindo…</span>}
+                {currentTeam.id !== d.order[d.pick] && <span className="ml-2 text-[11.5px] text-faint">pick via {teamById(g, d.order[d.pick]).sigla}</span>}
               </div>
             </div>
           )}
@@ -75,14 +97,44 @@ export function DraftScreen() {
               <Bar pct={(done / total) * 100} color="var(--color-gold)" />
             </div>
             {!d.done && (
-              <div className="flex gap-2">
-                {!isUser && <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'DRAFT_AUTO' })}>Avançar até minha escolha »</button>}
+              <div className="flex flex-wrap justify-end gap-2">
+                <button className={`btn btn-sm ${aoVivo ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={aoVivo} onClick={() => setAoVivo(v => !v)}>
+                  {aoVivo ? '⏸ Pausar draft ao vivo' : '▶ Draft ao vivo'}
+                </button>
+                {!isUser && <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'DRAFT_AUTO' })}>Pular até minha escolha »</button>}
                 <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'DRAFT_ALL' })}>Deixar a IA draftar tudo</button>
               </div>
             )}
           </div>
         </div>
       </div>
+
+      {isUser && !d.done && (
+        <div className="panel flex flex-wrap items-center gap-4 px-5 py-3" style={{ borderLeft: '4px solid var(--color-gold)' }}>
+          {aoVivo && (
+            <div className="text-center" aria-live="polite">
+              <div className={`font-hand text-[34px] leading-none ${relogio <= 15 ? 'text-blood' : 'text-ink'}`}>{Math.floor(relogio / 60)}:{String(relogio % 60).padStart(2, '0')}</div>
+              <div className="text-[11px] text-faint">no relógio</div>
+            </div>
+          )}
+          <div className="min-w-0 flex-1">
+            <div className="text-[13.5px] font-semibold text-ink">Telefone tocando na sala de guerra</div>
+            {tradeDownOffers(g).length === 0
+              ? <div className="text-[12.5px] text-dim">Nenhuma oferta para descer nesta escolha.{aoVivo ? ' Se o relógio zerar, o scout escolhe por você.' : ''}</div>
+              : <div className="mt-1.5 flex flex-wrap gap-2">
+                {tradeDownOffers(g).map(o => {
+                  const t = teamById(g, o.teamId);
+                  return (
+                    <button key={o.teamId} className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'DRAFT_TRADE_DOWN', teamId: o.teamId })}>
+                      <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={16} />
+                      {t.sigla} oferece a escolha {o.round}.{o.idx + 1} + pick de {o.extraRound}ª rodada
+                    </button>
+                  );
+                })}
+              </div>}
+          </div>
+        </div>
+      )}
 
       <div className="grid gap-5 lg:grid-cols-[1fr_290px]">
         <Panel title={`Prospectos universitários — ${g.draftClass.length} disponíveis`} pad={false}
@@ -132,7 +184,7 @@ export function DraftScreen() {
                       </td>
                       <td>
                         {isUser && !d.done && (
-                          <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'DRAFT_PICK', playerId: p.id })}>Draftar</button>
+                          <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'DRAFT_PICK', playerId: p.id, live: aoVivo })}>Draftar</button>
                         )}
                       </td>
                     </tr>
@@ -144,6 +196,27 @@ export function DraftScreen() {
         </Panel>
 
         <div className="space-y-5">
+          <Panel title="Últimas escolhas" pad={false}>
+            {(d.log ?? []).length === 0 ? <p className="px-4 py-4 text-[12.5px] text-faint">O ticker mostra cada escolha e a reação da torcida.</p> : (
+              <ul aria-live="polite">
+                {[...(d.log ?? [])].slice(-8).reverse().map(e => {
+                  const t = teamById(g, e.teamId);
+                  const cor = e.reacao === 'roubo' ? 'text-grass' : e.reacao === 'reach' ? 'text-blood' : 'text-faint';
+                  return (
+                    <li key={`${e.round}-${e.pick}`} className={`border-b border-line2 px-3.5 py-2 text-[12.5px] ${e.teamId === g.userTeam ? 'bg-raise' : ''}`}>
+                      <div className="flex items-center gap-2">
+                        <span className="w-9 text-[11px] text-faint">{e.round}.{e.pick}</span>
+                        <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={18} />
+                        <PosBadge pos={e.pos} />
+                        <span className="truncate font-semibold">{e.nome}</span>
+                      </div>
+                      <div className={`ml-11 text-[11.5px] ${cor}`}>{reacaoTexto(e)}</div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Panel>
           <Panel title="Minhas escolhas" pad={false}>
             {mine.length === 0 ? (
               <p className="px-4 py-4 font-mono text-[12px] text-faint">

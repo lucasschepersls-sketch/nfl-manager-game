@@ -8,7 +8,7 @@ import {
   advance, advanceOffPhase, applyTag, autoDraftAll, autoDraftUntilUser, autoFixRoster,
   enforceAllCompliance, generateNFLSchedule, hireScoutStaff, negotiateContract, newSeason, recordFranchiseHistories,
   releasePlayer, renewPlayer, renewStaff, setStatus, setTactics, signFA, signFAWithOffer,
-  upgrade, userDraftPick, userMatchThisWeek, validateRoster, standings, type LivePlan, type RankMap,
+  upgrade, userDraftPick, userMatchThisWeek, validateRoster, standings, draftStep, aiPickFor, type LivePlan, type RankMap,
 } from '../game/season';
 import { newSeed, Rng } from '../game/rng';
 import { restructureContract } from '../game/contracts';
@@ -18,6 +18,7 @@ import { DEF_FORMS, OFF_FORMS, TEAMS_DEF } from '../game/data';
 import { newSlotId, writeSlot } from './saves';
 import { runCombine } from '../game/combine';
 import { setCoordStyle } from '../game/coordinators';
+import { acceptTradeDown, onClock } from '../game/livedraft';
 import { simTargetReached, type SimTarget } from '../game/checks';
 import { executeProposal } from '../game/trades';
 import { castCoachVote, castFanVote, recalculateWeightedVotes } from '../game/probowl';
@@ -199,7 +200,10 @@ export type Action =
   | { type: 'UPGRADE'; kind: 'estadio' | 'centroTreino' }
   | { type: 'FOCUS'; focus: Focus }
   | { type: 'TRAINING_INTENSITY'; intensity: 'LEVE' | 'NORMAL' | 'INTENSO' }
-  | { type: 'DRAFT_PICK'; playerId: string }
+  | { type: 'DRAFT_PICK'; playerId: string; live?: boolean }
+  | { type: 'DRAFT_STEP' }
+  | { type: 'DRAFT_TIMEOUT' }
+  | { type: 'DRAFT_TRADE_DOWN'; teamId: string }
   | { type: 'DRAFT_AUTO' }
   | { type: 'DRAFT_ALL' }
   | { type: 'ADVANCE_OFFPHASE' }
@@ -424,7 +428,27 @@ function reducerCore(st: StoreState, a: Action): StoreState {
     case 'DRAFT_PICK': {
       if (!st.game) return st;
       const g = structuredClone(st.game);
-      const r = userDraftPick(g, a.playerId);
+      const r = userDraftPick(g, a.playerId, a.live);
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
+    case 'DRAFT_STEP': {
+      if (!st.game?.draftState || st.game.draftState.done) return st;
+      const g = structuredClone(st.game);
+      draftStep(g);
+      return { ...st, game: g };
+    }
+    case 'DRAFT_TIMEOUT': {
+      if (!st.game?.draftState || onClock(st.game) !== st.game.userTeam) return st;
+      const g = structuredClone(st.game);
+      const p = aiPickFor(g, g.userTeam);
+      if (!p) return st;
+      const r = userDraftPick(g, p.id, true);
+      return { ...st, game: r.ok ? g : st.game, toast: r.ok ? `⏱ O relógio zerou: a sala de guerra escolheu ${p.nome}.` : r.msg };
+    }
+    case 'DRAFT_TRADE_DOWN': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game);
+      const r = acceptTradeDown(g, a.teamId);
       return { ...st, game: r.ok ? g : st.game, toast: r.msg };
     }
     case 'DRAFT_AUTO': {

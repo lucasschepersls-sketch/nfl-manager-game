@@ -8,6 +8,7 @@ import { resolvePlayThrough } from './locker';
 import { runCombine, mockDraft, type MockPick } from './combine';
 import { updateGameRecords, updateSeasonRecords } from './records';
 import { climaDaPartida, mesDaRodada } from './weather';
+import { logPick, pickOwnerAt } from './livedraft';
 import type {
   Conf, ContractOffer, ContractStructure, Focus, FranchiseHistory, GameResult, GameState, LiveEvent, Match, Player, Pos, PowerRankingEntry, Rivalry, Screen, SeasonRecord, Staff, Team, TeamBox, TeamSeasonStats,
 } from './types';
@@ -1957,14 +1958,15 @@ export function aiPickFor(s: GameState, teamId: string): Player | null {
 }
 
 /** Avança a escolha da IA até chegar na vez do usuário (ou fim). */
-function runAiPicks(s: GameState, untilUser: boolean, rng: Rng) {
+function runAiPicks(s: GameState, untilUser: boolean, rng: Rng, max = 400) {
   const d = s.draftState!;
   let guard = 0;
-  while (!d.done && guard++ < 400 && s.draftClass.length) {
-    if (untilUser && d.order[d.pick] === s.userTeam) break;
-    const teamId = d.order[d.pick];
+  while (!d.done && guard++ < max && s.draftClass.length) {
+    const teamId = pickOwnerAt(s, d.round, d.pick);
+    if (untilUser && teamId === s.userTeam) break;
     const pick = aiPickFor(s, teamId);
     if (!pick) { d.done = true; break; }
+    logPick(s, teamId, pick);
     commitPick(s, pick, teamId, rng);
     d.pick++;
     if (d.pick >= 32) {
@@ -1974,7 +1976,7 @@ function runAiPicks(s: GameState, untilUser: boolean, rng: Rng) {
   }
 }
 
-function advanceDraft(s: GameState) {
+function advanceDraft(s: GameState, live = false) {
   const d = s.draftState!;
   if (!s.draftClass.length) { d.done = true; return; }
   d.pick++;
@@ -1982,13 +1984,20 @@ function advanceDraft(s: GameState) {
     d.pick = 0; d.round++;
     if (d.round > 7) { d.done = true; pushNews(s, 'DRAFT', `Draft ${s.settings.temporada + 1} encerrado após 7 rodadas.`); return; }
   }
-  runAiPicks(s, true, new Rng(newSeed()));
+  if (!live) runAiPicks(s, true, new Rng(newSeed()));
 }
 
-export function userDraftPick(s: GameState, playerId: string): { ok: boolean; msg: string } {
+/** Draft ao vivo: uma escolha da IA por vez. */
+export function draftStep(s: GameState) {
+  const d = s.draftState;
+  if (!d || d.done) return;
+  runAiPicks(s, true, new Rng(newSeed()), 1);
+}
+
+export function userDraftPick(s: GameState, playerId: string, live = false): { ok: boolean; msg: string } {
   const d = s.draftState;
   if (!d || d.done) return { ok: false, msg: 'O draft não está em andamento.' };
-  if (d.order[d.pick] !== s.userTeam) return { ok: false, msg: 'Não é a sua escolha.' };
+  if (pickOwnerAt(s, d.round, d.pick) !== s.userTeam) return { ok: false, msg: 'Não é a sua escolha.' };
   const p = s.draftClass.find(x => x.id === playerId);
   if (!p) return { ok: false, msg: 'Prospecto indisponível.' };
   const ativos = playersOf(s, s.userTeam).filter(x => x.status !== 'PS').length;
@@ -1997,6 +2006,7 @@ export function userDraftPick(s: GameState, playerId: string): { ok: boolean; ms
   const chemBefore = teamChemistry(s, s.userTeam).score;
   const rng = new Rng(newSeed());
   const round = d.round;
+  logPick(s, s.userTeam, p);
   const surprise = commitPick(s, p, s.userTeam, rng);
   addChurn(s, s.userTeam, 3);   // novato entra no vestiário — leve ajuste de química
   const reputation = adjustReputation(s, s.userTeam, p.pot >= 88 ? 1 : 0);
@@ -2005,7 +2015,7 @@ export function userDraftPick(s: GameState, playerId: string): { ok: boolean; ms
   pushNews(s, 'DRAFT', `Rodada ${round}: você escolhe ${p.nome} (${p.pos}, OVR ${p.ovr}, POT ${p.pot}). Cap livre: ${fmtM(capBefore)} → ${fmtM(capAfter)}; química: ${chemBefore} → ${chemAfter}; reputação ${reputation.before} → ${reputation.after}.`);
   sendDraftMessage(s, round, p.nome, p.pos, p.scout?.college ?? 'universidade');
   if (surprise) pushNews(s, 'COMBINE', surprise);
-  advanceDraft(s);
+  advanceDraft(s, live);
   return { ok: true, msg: surprise ? `${p.nome} draftado! ${surprise}` : `${p.nome} draftado!` };
 }
 
@@ -2441,5 +2451,7 @@ export function projectFirstRound(s: GameState): MockPick[] {
     setupDraftOrder(c);
     order = c.draftState!.order;
   }
-  return mockDraft(s, order, aiPickFor);
+  // a 1ª rodada segue o dono atual de cada escolha (picks trocadas)
+  const owners = order.map(orig => s.pickOwners?.[0]?.[s.teams.findIndex(t => t.id === orig)]?.owner ?? orig);
+  return mockDraft(s, owners, aiPickFor);
 }
