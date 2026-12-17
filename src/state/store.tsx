@@ -19,6 +19,7 @@ import { newSlotId, writeSlot } from './saves';
 import { runCombine } from '../game/combine';
 import { setCoordStyle } from '../game/coordinators';
 import { acceptTradeDown, onClock } from '../game/livedraft';
+import { checkAchievements } from '../game/achievements';
 import { simTargetReached, type SimTarget } from '../game/checks';
 import { executeProposal } from '../game/trades';
 import { castCoachVote, castFanVote, recalculateWeightedVotes } from '../game/probowl';
@@ -622,7 +623,15 @@ const KEEPS_UNDO = new Set<Action['type']>(['SEARCH', 'SCREEN', 'TOAST_CLEAR', '
 
 function reducer(st: StoreState, a: Action): StoreState {
   try {
-    const next = reducerCore(st, a);
+    let next = reducerCore(st, a);
+    if (next.game && next.game !== st.game && a.type !== 'LOAD_SAVE' && a.type !== 'NEW_GAME') {
+      const liveWin = a.type === 'LIVE_COMMIT';
+      const novas = checkAchievements(next.game, { liveWin });
+      if (novas.length) {
+        const txt = novas.map(n => `${n.icon} ${n.nome}`).join(', ');
+        next = { ...next, toast: `Conquista desbloqueada: ${txt}!${next.toast ? ` ${next.toast}` : ''}` };
+      }
+    }
     const label = UNDOABLE[a.type];
     if (label && next.game !== st.game && st.game) {
       const id = 'playerId' in a ? a.playerId : null;

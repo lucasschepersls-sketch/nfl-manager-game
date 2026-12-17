@@ -161,6 +161,17 @@ export function ClubHomeScreen() {
       {(fase === 'PO' || fase === 'OFF') && <HomePlayoffBracket g={g} />}
 
       <div className="grid gap-5 lg:grid-cols-3">
+        {g.digest && g.digest.temporada === g.settings.temporada && (
+          <button className="panel lg:col-span-3 flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-raise"
+            onClick={() => dispatch({ type: 'SCREEN', screen: 'jornal' })}>
+            <span className="text-[24px]" aria-hidden>📰</span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[12px] text-faint">Jornal da rodada, {g.digest.titulo}</span>
+              <span className="block truncate text-[14.5px] font-semibold text-ink">{g.digest.manchete}</span>
+            </span>
+            <span className="text-[13px] text-gold">Ler »</span>
+          </button>
+        )}
         {/* próximo jogo / reta final dos playoffs */}
         {eliminado ? (
           <PlayoffTracker g={g} className="lg:col-span-2" />

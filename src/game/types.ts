@@ -15,7 +15,7 @@ export type Screen =
   | 'home' | 'elenco' | 'depth' | 'planejamento' | 'taticas' | 'calendario' | 'classificacao' | 'previsoes'
   | 'mercado' | 'draft' | 'financas' | 'dm' | 'partida' | 'scouting'
   | 'offseason' | 'staff' | 'negociacoes' | 'trades' | 'calendario-liga'
-  | 'stats-teams' | 'stats-off' | 'stats-def' | 'stats-st' | 'probowl' | 'hall-of-fame' | 'recordes' | 'history' | 'rivalidades' | 'elencos-liga' | 'comparador' | 'power-rankings' | 'storylines' | 'inbox' | 'jobs';
+  | 'stats-teams' | 'stats-off' | 'stats-def' | 'stats-st' | 'probowl' | 'hall-of-fame' | 'recordes' | 'conquistas' | 'jornal' | 'history' | 'rivalidades' | 'elencos-liga' | 'comparador' | 'power-rankings' | 'storylines' | 'inbox' | 'jobs';
 
 export type StatsTab = 'teams' | 'off' | 'def' | 'st';
 
@@ -117,6 +117,8 @@ export interface Player {
   /** Uma linha por temporada encerrada: [ano, time, nota, jogos, stat1, stat2, stat3] (stats conforme a posição). */
   hist?: [number, string, number, number, number, number, number][];
   /** Joga nesta semana apesar da lesão (qualidades reduzidas até o fim da rodada). */
+  /** Franquia que o draftou. */
+  draftedBy?: string;
   sacrificio?: { semanas: number; tipo: string; penal: Partial<Record<AttrKey, number>>; risco: number };
 }
 
@@ -638,4 +640,8 @@ export interface GameState {
   coachFired: boolean;                 // usuário foi demitido (aguardando recolocação)
   /** Recordes da liga em temporada e em jogo. */
   recordes?: import('./records').LeagueRecords;
+  /** Jornal da última rodada. */
+  digest?: import('./weekly').WeeklyDigest;
+  /** Conquistas desbloqueadas na carreira. */
+  conquistas?: { id: string; ano: number }[];
 }

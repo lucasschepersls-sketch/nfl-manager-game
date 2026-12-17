@@ -59,6 +59,8 @@ const WeekLeagueScreen = L(() => import('./screens/WeekLeague'), 'WeekLeagueScre
 const ProBowlScreen = L(() => import('./screens/ProBowl'), 'ProBowlScreen');
 const HallOfFameScreen = L(() => import('./screens/HallOfFame'), 'HallOfFameScreen');
 const RecordsScreen = L(() => import('./screens/Records'), 'RecordsScreen');
+const AchievementsScreen = L(() => import('./screens/Achievements'), 'AchievementsScreen');
+const WeeklyScreen = L(() => import('./screens/Weekly'), 'WeeklyScreen');
 const HistoryScreen = L(() => import('./screens/History'));
 const ForecastsScreen = L(() => import('./screens/Forecasts'));
 
@@ -76,6 +78,7 @@ const NAV: { s: Screen; label: string; glyph: ReactNode; grupo: string }[] = [
   { s: 'negociacoes', label: 'Contratos', glyph: Icons.contract, grupo: 'Gestão' },
   { s: 'trades', label: 'Trades', glyph: Icons.trade, grupo: 'Gestão' },
   { s: 'financas', label: 'Finanças', glyph: Icons.money, grupo: 'Gestão' },
+  { s: 'jornal', label: 'Jornal da rodada', glyph: Icons.grid, grupo: 'Temporada' },
   { s: 'calendario', label: 'Calendário', glyph: Icons.calendar, grupo: 'Temporada' },
   { s: 'calendario-liga', label: 'Semana da Liga', glyph: Icons.grid, grupo: 'Temporada' },
   { s: 'classificacao', label: 'Classificação', glyph: Icons.standings, grupo: 'Temporada' },
@@ -91,6 +94,7 @@ const NAV: { s: Screen; label: string; glyph: ReactNode; grupo: string }[] = [
   { s: 'storylines', label: 'Narrativas da Temporada', glyph: Icons.grid, grupo: 'Liga' },
   { s: 'hall-of-fame', label: 'Hall of Fame', glyph: Icons.trophy, grupo: 'Histórico' },
   { s: 'recordes', label: 'Recordes', glyph: Icons.trophy, grupo: 'Histórico' },
+  { s: 'conquistas', label: 'Conquistas', glyph: Icons.trophy, grupo: 'Histórico' },
   { s: 'history', label: 'Histórico da Franquia', glyph: Icons.standings, grupo: 'Histórico' },
 ];
 
@@ -315,6 +319,8 @@ function ScreenView() {
     case 'probowl': return <ProBowlScreen />;
     case 'hall-of-fame': return <HallOfFameScreen />;
     case 'recordes': return <RecordsScreen />;
+    case 'conquistas': return <AchievementsScreen />;
+    case 'jornal': return <WeeklyScreen />;
     case 'history': return <HistoryScreen />;
     case 'rivalidades': return <RivalriesScreen />;
     case 'elencos-liga': return <LeagueRostersScreen />;

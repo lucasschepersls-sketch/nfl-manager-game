@@ -9,6 +9,7 @@ import { runCombine, mockDraft, type MockPick } from './combine';
 import { updateGameRecords, updateSeasonRecords } from './records';
 import { climaDaPartida, mesDaRodada } from './weather';
 import { logPick, pickOwnerAt } from './livedraft';
+import { buildDigest } from './weekly';
 import type {
   Conf, ContractOffer, ContractStructure, Focus, FranchiseHistory, GameResult, GameState, LiveEvent, Match, Player, Pos, PowerRankingEntry, Rivalry, Screen, SeasonRecord, Staff, Team, TeamBox, TeamSeasonStats,
 } from './types';
@@ -865,6 +866,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
 
   const rng = new Rng(newSeed());
   const results: Match[] = [];
+  const weekGames: GameResult[] = [];
   const weekBoxes: WeekBox[] = [];
   let userRes: GameResult | null = null;
 
@@ -902,6 +904,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
     mergeStats(s, r, fase === 'PO' || (fase === 'REG' && semana >= 15), rivalry, fase === 'PO');
     if (fase !== 'PRE') updateGameRecords(s, r);
     results.push({ ...m });
+    weekGames.push(r);
     
     // Acumula snaps dos jogadores
     for (const line of r.rich.lines) {
@@ -923,6 +926,10 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
   }
   updateOwnerGoalProgress(s);
   recordPowerRankings(s, semana);
+  if (fase !== 'PRE' && weekGames.length) {
+    const titulo = fase === 'REG' ? `Semana ${semana}` : `Playoffs: ${s.bracket?.[semana - 1]?.nome ?? `rodada ${semana}`}`;
+    s.digest = buildDigest(s, weekGames, titulo);
+  }
   updateSeasonStorylines(s);
   s.weekResults = results.filter(m => !isUser(m));
   s.lastResult = userRes;
@@ -1934,6 +1941,7 @@ export function hireScoutStaff(s: GameState): { ok: boolean; msg: string } {
 function commitPick(s: GameState, p: Player, teamId: string, rng: Rng): string | null {
   s.draftClass = s.draftClass.filter(x => x.id !== p.id);
   p.teamId = teamId; p.status = 'RES'; p.contrato = 4; p.salario = rookieSalary(p.ovr);
+  p.draftedBy = teamId;
   s.players.push(p);
   return applyDraftSurprise(p, rng);
 }
