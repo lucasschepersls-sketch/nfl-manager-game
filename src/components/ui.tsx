@@ -12,7 +12,7 @@ export function Panel({ title, right, children, className = '', pad = true }: {
       {title != null && (
         <header className="panel-hd">
           <h2>{title}</h2>
-          {right && <div className="ml-auto flex items-center gap-2">{right}</div>}
+          {right && <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">{right}</div>}
         </header>
       )}
       <div className={pad ? 'p-3.5' : ''}>{children}</div>

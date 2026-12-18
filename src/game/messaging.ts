@@ -132,6 +132,33 @@ export function createWelcomeMessage(userTeamId: string, team: Team): Message {
   };
 }
 
+/** Depois de uma temporada ruim, o dono exige a cabeça de um coordenador (o da pior unidade). */
+export function ownerFiresCoordinator(s: GameState, rng: Rng): string | null {
+  const tab = [...computeStandings(s).values()];
+  const me = tab.find(r => r.teamId === s.userTeam);
+  if (!me || !(me.wins + me.losses + me.ties)) return null;
+  if (me.winPct > 0.36 || !rng.chance(0.65)) return null;
+  const rankPf = [...tab].sort((a, b) => b.pf - a.pf).findIndex(r => r.teamId === s.userTeam);
+  const rankPc = [...tab].sort((a, b) => a.pa - b.pa).findIndex(r => r.teamId === s.userTeam);
+  const funcao = rankPf >= rankPc ? 'Coordenador Ofensivo' : 'Coordenador Defensivo';
+  const c = s.staff.find(x => x.teamId === s.userTeam && x.funcao === funcao);
+  if (!c) return null;
+  c.teamId = '';
+  s.staff.push({
+    id: `st${nextId(s)}`, teamId: s.userTeam, nome: genName(rng), funcao,
+    nivel: Math.max(1, c.nivel - 1), experiencia: rng.int(1, 6), salario: 0.8, bonus: 0, contrato: 1, moral: 60, estilo: c.estilo,
+  });
+  const unidade = funcao === 'Coordenador Ofensivo' ? `o ataque foi o ${rankPf + 1}º em pontos` : `a defesa foi a ${rankPc + 1}ª em pontos sofridos`;
+  notify(s, {
+    category: 'front_office', sender: 'Dono', senderIcon: '👔', priority: 'urgent',
+    subject: `${c.nome} demitido pelo dono`,
+    body: `Depois de ${me.wins}-${me.losses}${me.ties ? `-${me.ties}` : ''}, o dono não esperou: ${unidade} e ${c.nome} (${funcao}) está fora. Um interino assume; contrate um substituto no mercado de técnicos da offseason. Mais uma temporada assim e a pressão recai sobre você.`,
+    availableActions: [{ id: 'goto-off', label: 'Mercado de técnicos', kind: 'goto', screen: 'offseason' }],
+    alsoNews: 'DEMISSÃO',
+  });
+  return c.nome;
+}
+
 /* ---------- operações do inbox ---------- */
 export function markRead(s: GameState, id: number): void {
   const m = s.messages.find(x => x.id === id);
@@ -153,6 +180,20 @@ export function markAllRead(s: GameState, category?: MessageCategory): void {
     if (category && m.category !== category) continue;
     if (!m.isRead) { m.isRead = true; m.readAt = Date.now(); }
   }
+}
+/** Mensagens informativas: sem ação pendente, não urgentes, sem estrela. */
+export const isInformativa = (m: Message): boolean =>
+  !m.isStarred && m.priority !== 'urgent' && !(m.availableActions ?? []).some(a => a.kind !== 'dismiss' && a.kind !== 'goto');
+/** Arquiva informativas já lidas (ou de baixa prioridade) com mais de 2 semanas. */
+export function autoArchiveInfo(s: GameState, todas = false): number {
+  const agora = s.settings.temporada * 40 + s.settings.semana;
+  let n = 0;
+  for (const m of s.messages) {
+    if (m.isArchived || !isInformativa(m)) continue;
+    const idade = Math.abs(agora - (m.season * 40 + m.week));
+    if (todas || ((m.isRead || m.priority === 'low') && idade >= 2)) { m.isArchived = true; m.isRead = true; n++; }
+  }
+  return n;
 }
 export const unreadCount = (s: GameState): number => s.messages.filter(m => !m.isRead && !m.isArchived).length;
 export const unreadByCategory = (s: GameState): Partial<Record<MessageCategory, number>> => {
@@ -333,6 +374,11 @@ function createCoachVacancy(s: GameState, teamId: string, reason: string): JobOp
     departing.teamId = '';
     if (!departing.isHuman) s.staff = s.staff.filter(member => member.id !== departing.id);
   }
+  // interino segura o cargo até a franquia contratar (a promoção dispensa o interino)
+  s.staff.push({
+    id: `st${nextId(s)}`, teamId, nome: `${genName(new Rng(nextId(s)))} (interino)`, funcao: 'Técnico Principal',
+    nivel: 1, experiencia: 3, salario: 0.8, bonus: 0, contrato: 1, moral: 55,
+  });
   const quality = teamQualityOf(s, teamId);
   const roster = rosterQualityOf(s, teamId);
   const picks: number[] = [];
@@ -404,7 +450,10 @@ function promoteStaffToCoach(s: GameState, jobId: number, staffId: string, rng: 
   const sourceTeamId = candidate.teamId;
   const formerRole = candidate.funcao;
   const oldCoach = s.staff.find(member => member.teamId === job.teamId && member.funcao === 'Técnico Principal');
-  if (oldCoach) { oldCoach.teamId = ''; oldCoach.isHuman = false; }
+  if (oldCoach) {
+    if (oldCoach.nome.endsWith('(interino)')) s.staff = s.staff.filter(m => m.id !== oldCoach.id);
+    else { oldCoach.teamId = ''; oldCoach.isHuman = false; }
+  }
   candidate.teamId = job.teamId;
   candidate.funcao = 'Técnico Principal';
   candidate.contrato = Math.max(1, candidate.contrato);
@@ -422,6 +471,15 @@ function promoteStaffToCoach(s: GameState, jobId: number, staffId: string, rng: 
   });
   const source = teamOf(s, sourceTeamId);
   const destination = teamOf(s, job.teamId);
+  if (sourceTeamId === s.userTeam) {
+    notify(s, {
+      category: 'job', sender: 'Diretoria', senderIcon: '🏢', priority: 'urgent',
+      subject: `${candidate.nome} deixa a sua comissão`,
+      body: `Seu ${formerRole.toLowerCase()} ${candidate.nome} aceitou ser técnico principal do ${destination.cidade} ${destination.nome}. Um interino assumiu a função; veja o mercado de técnicos na offseason para trazer alguém melhor.`,
+      availableActions: [{ id: 'goto-staff', label: 'Ver comissão', kind: 'goto', screen: 'offseason' }],
+      alsoNews: 'COMISSÃO',
+    });
+  }
   notify(s, {
     category: 'job', sender: 'Mídia NFL',
     subject: `${destination.sigla} promove ${candidate.nome} a técnico principal`,

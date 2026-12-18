@@ -233,6 +233,10 @@ export function InboxScreen() {
           >
             Marcar todas como lidas
           </button>
+          <button onClick={() => dispatch({ type: 'MSG_ARCHIVE_INFO' })} className="btn btn-ghost mt-1 w-full text-[12px]" title="Arquiva tudo que não pede ação (sem estrela e não urgente)">
+            Arquivar informativas
+          </button>
+          <p className="mt-2 text-[11px] leading-snug text-faint">Informativas lidas são arquivadas sozinhas após 2 semanas.</p>
         </div>
 
         {/* lista de mensagens */}

@@ -8,9 +8,10 @@ import { resolvePlayThrough } from './locker';
 import { runCombine, mockDraft, type MockPick } from './combine';
 import { updateGameRecords, updateSeasonRecords } from './records';
 import { climaDaPartida, mesDaRodada } from './weather';
-import { draftValue, freezeProjection, logPick, pickOwnerAt, POS_DRAFT_BONUS } from './livedraft';
+import { aiAiTrade, aiDraftDayTrades } from './aitrades';
+import { computeCompPicks, draftValue, freezeProjection, logPick, overallPick, pickOwnerAt, POS_DRAFT_BONUS, roundSize } from './livedraft';
 import { buildDigest } from './weekly';
-import { ensureStaffMarket, logOff, offseasonGrades, suggestBase } from './offseason';
+import { addEvento, aiOpcao5, autoResolveOfferSheets, ensureStaffMarket, logOff, offseasonGrades, rollOfferSheets, suggestBase } from './offseason';
 import type {
   Conf, ContractOffer, ContractStructure, Focus, FranchiseHistory, GameResult, GameState, LiveEvent, Match, Player, Pos, PowerRankingEntry, Rivalry, Screen, SeasonRecord, Staff, Team, TeamBox, TeamSeasonStats,
 } from './types';
@@ -26,13 +27,13 @@ import { emptyProBowl, runWeeklyProBowlVoting, selectProBowlRoster, type WeekBox
 import {
   recordCoachEvaluation, sendBoardUpdate, sendTrainingReport,
   checkUserFiring, checkEndSeasonFiring, generateAiCoachFirings, sendProBowlResults, sendSuperBowlMessage,
-  sendInjuryMessage, sendDraftMessage, sendFreeAgentMessage, sendContractMessage, sendPostgameInterview, notify, resolveCoachVacancies, publishNews,
+  sendInjuryMessage, sendDraftMessage, sendFreeAgentMessage, sendContractMessage, sendPostgameInterview, notify, resolveCoachVacancies, publishNews, autoArchiveInfo, ownerFiresCoordinator,
 } from './messaging';
 import { addChurn, adjustReputation, recalcChemistry, teamChemistry } from './franchise';
 import {
   acceptanceRoll, calcExpectations, franchiseTagValue, happinessVerdict,
   makeContract, makeTagContract, negotiationHappiness, shouldHoldout, deadCapIfCut, migrateLegacyContract,
-  STRUCT_LABEL,
+  STRUCT_LABEL, salaryCurve,
 } from './contracts';
 import { playerExpectations, playerHappiness, staffExpectations, staffHappiness } from './negotiations';
 import { activeOwnerGoal, finalizeOwnerGoals, rollOwnerGoalsForNextSeason, updateOwnerGoalProgress } from './ownership';
@@ -865,7 +866,9 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
     if (p.lesao === 0) { p.lesaoTipo = null; p.lesaoTotal = 0; }
   }
 
+  autoArchiveInfo(s);
   const rng = new Rng(newSeed());
+  if (fase === 'REG' && rng.chance(0.3)) aiAiTrade(s, rng);
   const results: Match[] = [];
   const weekGames: GameResult[] = [];
   const weekBoxes: WeekBox[] = [];
@@ -1316,6 +1319,15 @@ function endSeason(s: GameState, rng: Rng) {
   payExpenses(s);
   // Dead cap da temporada encerrada já foi contabilizado; novos cortes agora contam para o próximo ano.
   for (const team of s.teams) { team.deadCap = team.deadCapProx ?? 0; team.deadCapProx = 0; }
+  // quem passou a temporada inteira sem time se aposenta (exceto talentos raros ainda jovens)
+  if (s.faInicioTemporada?.length) {
+    const ini = new Set(s.faInicioTemporada);
+    const antes = s.faPool.length;
+    s.faPool = s.faPool.filter(p => !ini.has(p.id) || (p.ovr >= 75 && p.idade < 30));
+    const saiu = antes - s.faPool.length;
+    if (saiu) pushNews(s, 'APOSENTADORIAS', `${saiu} free agents que ficaram a temporada inteira sem time encerram a carreira.`);
+  }
+  s.faInicioTemporada = [];
   recordFranchiseHistories(s);
 
   const completedOwnerGoals = finalizeOwnerGoals(s);
@@ -1334,7 +1346,7 @@ function endSeason(s: GameState, rng: Rng) {
   }
 
   // 📧 avaliação de fim de temporada: pode resultar em demissão
-  checkEndSeasonFiring(s, rng);
+  if (!checkEndSeasonFiring(s, rng)) ownerFiresCoordinator(s, rng);
   resolveCoachVacancies(s, rng, true);
   
   // outras vagas fecham automaticamente; a vaga que demitiu o humano permanece como opção de retorno.
@@ -1361,13 +1373,16 @@ function endSeason(s: GameState, rng: Rng) {
     const career = p.careerStats ?? zeroStats();
     for (const key of Object.keys(p.stats) as (keyof typeof p.stats)[]) career[key] += p.stats[key];
     p.careerStats = career;
-    if (champion && p.teamId === champion) p.careerChampionships = (p.careerChampionships ?? 0) + 1;
+    if (champion && p.teamId === champion) { p.careerChampionships = (p.careerChampionships ?? 0) + 1; addEvento(p, s.settings.temporada, `Campeão do Super Bowl com ${teamById(s, champion).sigla}`); }
     p.idade++;
     const t = p.teamId ? teamById(s, p.teamId) : null;
     const ct = t ? t.centroTreino : 2;
     let growth = p.idade <= 23 ? 2.1 : p.idade <= 26 ? 1.2 : p.idade <= 29 ? 0.2 : p.idade <= 31 ? -1.1 : p.idade <= 33 ? -2.3 : -3.6;
     growth += (ct - 2) * 0.45;
     if (growth > 0 && p.ovr >= p.pot - 2) growth *= 0.25;
+    // teto: quem já chegou ao potencial só oscila; a elite (88+) evolui mais devagar
+    if (p.ovr >= p.pot) growth = Math.min(growth, -0.4);
+    else if (growth > 0 && p.ovr >= 88) growth *= 0.5;
     // 💪 Playing time: jovens que entram em campo evoluem mais.
     // 0 jogos (banco) = 0.5× · temporada completa (17) = 1.3×.
     if (growth > 0 && p.idade <= 26) {
@@ -1426,6 +1441,7 @@ function endSeason(s: GameState, rng: Rng) {
       p.tag = false;
       continue;
     }
+    p.exTitular = p.status === 'TIT';
     p.origem = p.teamId ?? undefined;
     p.teamId = null; p.status = 'RES';
     p.contract = undefined;
@@ -1437,14 +1453,17 @@ function endSeason(s: GameState, rng: Rng) {
   }
 
   // holdouts: estrelas em último ano mal pagas (happiness-baseline < 40%) se recusam a jogar
+  // no máximo um holdout por time: o jogador mais valioso entre os insatisfeitos
   const holdouts: string[] = [];
+  const porTime = new Map<string, Player>();
   for (const p of s.players) {
-    if (p.holdout) { holdouts.push(p.nome); continue; }
-    if (shouldHoldout(p, s.settings.inflacao)) {
-      p.holdout = true;
-      holdouts.push(p.nome);
-    }
+    if (!p.teamId) continue;
+    if (p.holdout) { porTime.set(p.teamId, p); continue; }
+    if (!shouldHoldout(p, s.settings.inflacao)) continue;
+    const atual = porTime.get(p.teamId);
+    if (!atual || (!atual.holdout && p.ovr > atual.ovr)) porTime.set(p.teamId, p);
   }
+  for (const p of porTime.values()) { p.holdout = true; holdouts.push(p.nome); }
   if (holdouts.length)
     pushNews(s, 'HOLDOUT', `${holdouts.slice(0, 3).join(', ')}${holdouts.length > 3 ? ` e mais ${holdouts.length - 3}` : ''} em holdout — recusam jogar até renovar. Negocie em Contratos.`);
 
@@ -1515,9 +1534,11 @@ const structPorIdade = (idade: number): ContractStructure => idade >= 30 ? 'FRON
 /** Assina um FA por um time (remove do pool, aplica contrato estruturado). */
 function assina(s: GameState, f: Player, teamId: string, base: number, years: number) {
   s.faPool = s.faPool.filter(x => x.id !== f.id);
+  if (f.origem && f.origem !== teamId && f.ovr >= 65 && !f.rfa) (s.faMov ??= []).push({ de: f.origem, para: teamId, ovr: f.ovr, nome: f.nome });
   f.teamId = teamId; f.status = 'RES'; f.origem = undefined; f.rfa = false;
   f.salario = base; f.contrato = years;
   f.contract = makeContract({ years, base, bonus: Math.round(base * years * 0.08 * 10) / 10, structure: structPorIdade(f.idade) });
+  addEvento(f, s.settings.temporada, `Assina com ${teamById(s, teamId).sigla} · ${fmtM(base)}/ano por ${years} ano${years > 1 ? 's' : ''}`);
   s.players.push(f);
 }
 
@@ -1625,7 +1646,9 @@ export function aiScoutingWave(s: GameState, rng: Rng) {
     if (t.id === s.userTeam) continue;
     const alvos = [...s.draftClass].map(p => {
       const n = playersOf(s, t.id).filter(x => x.pos === p.pos && x.status !== 'PS').length;
-      return { p, score: p.pot * 0.6 + p.ovr * 0.4 + (n <= 2 ? 12 : 0) + rng.f(0, 8) };
+      // mesmo peso de posição do board de consenso; K/P quase nunca entram no radar dos GMs
+      const kp = p.pos === 'K' || p.pos === 'P' ? 30 : 0;
+      return { p, score: p.pot * 0.6 + p.ovr * 0.4 + POS_DRAFT_BONUS[p.pos] - kp + (n <= 2 ? 12 : 0) + rng.f(0, 8) };
     }).sort((a, b) => b.score - a.score).slice(0, 2);
     for (const { p } of alvos) {
       if (!p.scout) continue;
@@ -1644,8 +1667,11 @@ export function advanceOffPhase(s: GameState): { ok: boolean; msg: string } {
     for (const p of pendentesDoUsuario(s)) logOff(s, 'saidas', p);
     const saem = pendentesDoUsuario(s).map(p => p.nome);
     const renovadosIA = aiReSignOwn(s, rng);
+    aiOpcao5(s);
     if (renovadosIA) pushNews(s, 'RENOVAÇÕES', `Antes do mercado abrir, os outros 31 times renovaram ${renovadosIA} jogadores com contrato encerrado.`);
     if (saem.length) pushNews(s, 'FREE AGENCY', `Sem renovação, ${saem.slice(0, 3).join(', ')}${saem.length > 3 ? ` e mais ${saem.length - 3}` : ''} chegam ao mercado. RFAs ainda podem ser igualados.`);
+    rollOfferSheets(s, rng);
+    s.faMov = [];
     const combine = runCombine(s, rng);
     if (combine) pushNews(s, 'COMBINE', combine);
     aiScoutingWave(s, rng);
@@ -1656,9 +1682,16 @@ export function advanceOffPhase(s: GameState): { ok: boolean; msg: string } {
     return { ok: true, msg: 'Fase 2 — Free Agency aberta.' };
   }
   if (ph === 2) {
+    autoResolveOfferSheets(s);
     aiFreeAgency(s, rng);
     const perdidos = stealUnmatchedRfas(s, rng);
     setupDraftOrder(s);
+    const comps = computeCompPicks(s);
+    aiDraftDayTrades(s, rng);
+    if (comps.length) {
+      const meus = comps.filter(c => c.teamId === s.userTeam);
+      pushNews(s, 'COMPENSATÓRIAS', `${comps.length} escolhas compensatórias distribuídas por perdas na Free Agency${meus.length ? ` — você recebe ${meus.map(c => `R${c.round} (por ${c.nome})`).join(', ')}` : ''}.`);
+    }
     aiScoutingWave(s, rng);
     s.offPhase = 3;
     pushNews(s, 'OFFSEASON', `Free Agency encerrada${perdidos ? ` — você perdeu ${perdidos} RFA(s) sem exercer o match` : ''}. Fase 3: Draft aberto em 7 rodadas.`);
@@ -1668,6 +1701,12 @@ export function advanceOffPhase(s: GameState): { ok: boolean; msg: string } {
     if (!s.draftState?.done) return { ok: false, msg: 'Conclua as 7 rodadas do Draft antes de avançar.' };
     // todas as escolhas foram usadas no draft — não podem mais ser trocadas
     for (const round of s.pickOwners) for (const cell of round) cell.consumed = true;
+    // quem não foi draftado vira free agent (UDFA)
+    if (s.draftClass.length) {
+      for (const p of s.draftClass) { p.teamId = null; p.status = 'RES'; s.faPool.push(p); }
+      pushNews(s, 'UDFA', `${s.draftClass.length} prospectos não draftados entram no mercado como free agents.`);
+      s.draftClass = [];
+    }
     for (const p of playersOf(s, s.userTeam)) if (p.rookie && p.jogosCarreira === 0) logOff(s, 'draftados', p, s.draftState?.log?.find(e => e.playerId === p.id)?.round);
     s.offPhase = 4;
     pushNews(s, 'OFFSEASON', 'Draft encerrado. Fase 4: valide elenco (53) e salary cap.');
@@ -1776,6 +1815,7 @@ export function enforceCapCompliance(s: GameState, teamId: string): Player[] {
     const team = teamById(s, teamId);
     team.deadCap = Math.round(((team.deadCap ?? 0) + deadCapIfCut(alvo)) * 10) / 10;
     s.players = s.players.filter(x => x.id !== alvo.id);
+    addEvento(alvo, s.settings.temporada, `Dispensado por ${teamById(s, teamId).sigla} (teto salarial)`);
     alvo.teamId = null; alvo.status = 'RES'; alvo.origem = teamId;
     s.faPool.push(alvo);
     cortados.push(alvo);
@@ -1832,6 +1872,7 @@ function signLate(s: GameState, f: Player, teamId: string) {
   s.faPool = s.faPool.filter(x => x.id !== f.id);
   f.teamId = teamId; f.status = 'RES'; f.contrato = 1; f.origem = undefined; f.rfa = false;
   f.salario = lateSigningSalary(f); f.contract = undefined;
+  addEvento(f, s.settings.temporada, `Assina com ${teamById(s, teamId).sigla} · ${fmtM(f.salario)} por 1 ano`);
   s.players.push(f);
 }
 
@@ -1844,9 +1885,27 @@ export function fillRoster(s: GameState, teamId: string, rng: Rng, opts: { setSt
   const feitas: string[] = [];
   const ativos = () => playersOf(s, teamId).filter(p => p.status !== 'PS');
   const space = () => s.settings.cap - capUsed(s, teamId);
+  const cortados = new Set<string>();   // quem foi cortado aqui não volta pelo salário de fim de mercado
   const melhorFA = (pos?: Pos) => s.faPool
-    .filter(f => (!pos || f.pos === pos) && lateSigningSalary(f) <= space())
+    .filter(f => (!pos || f.pos === pos) && !cortados.has(f.id) && lateSigningSalary(f) <= space())
     .sort((a, b) => b.ovr - a.ovr)[0];
+
+  // sem espaço: corta quem libera cap de verdade com o pior custo-benefício (reservas primeiro)
+  const abreEspaco = (): boolean => {
+    const candidatos = ativos().filter(p => !p.tag && capHitOf(p) - deadCapIfCut(p) >= 1.5
+      && ativos().filter(q => q.pos === p.pos).length > POS_MIN[p.pos]);
+    const ordem = (l: Player[]) => l.sort((a, b) => capHitOf(b) / b.ovr - capHitOf(a) / a.ovr)[0];
+    const caro = ordem(candidatos.filter(p => p.status === 'RES')) ?? ordem(candidatos.filter(p => p.pos !== 'QB'));
+    if (!caro) return false;
+    const team = teamById(s, teamId);
+    team.deadCap = Math.round(((team.deadCap ?? 0) + deadCapIfCut(caro)) * 10) / 10;
+    s.players = s.players.filter(x => x.id !== caro.id);
+    addEvento(caro, s.settings.temporada, `Dispensado por ${teamById(s, teamId).sigla} (teto salarial)`);
+    caro.teamId = null; caro.status = 'RES'; caro.origem = teamId;
+    s.faPool.push(caro); cortados.add(caro.id);
+    feitas.push(`corte de ${caro.nome} para abrir espaço no teto`);
+    return true;
+  };
 
   // 1) mínimos por posição
   for (const pos of Object.keys(POS_MIN) as Pos[]) {
@@ -1855,7 +1914,10 @@ export function fillRoster(s: GameState, teamId: string, rng: Rng, opts: { setSt
       // promove do practice squad antes de ir ao mercado
       const ps = playersOf(s, teamId).filter(p => p.status === 'PS' && p.pos === pos).sort((a, b) => b.ovr - a.ovr)[0];
       if (ps && ativos().length < 53) { ps.status = 'RES'; feitas.push(`${pos} promovido do PS (${ps.nome})`); continue; }
-      const f = melhorFA(pos) ?? (space() >= 0.9 ? replacementPlayer(pos, rng) : undefined);
+      let f = melhorFA(pos) ?? (space() >= 0.9 ? replacementPlayer(pos, rng) : undefined);
+      if (!f && abreEspaco()) f = melhorFA(pos) ?? (space() >= 0.9 ? replacementPlayer(pos, rng) : undefined);
+      // posição obrigatória: um substituto de salário mínimo entra mesmo com o teto estourado
+      if (!f && (pos === 'K' || pos === 'P' || pos === 'QB')) f = replacementPlayer(pos, rng);
       if (!f) break;
       if (!s.faPool.includes(f)) s.faPool.push(f);
       signLate(s, f, teamId);
@@ -1873,6 +1935,7 @@ export function fillRoster(s: GameState, teamId: string, rng: Rng, opts: { setSt
     const team = teamById(s, teamId);
     team.deadCap = Math.round(((team.deadCap ?? 0) + deadCapIfCut(sobra)) * 10) / 10;
     s.players = s.players.filter(x => x.id !== sobra.id);
+    addEvento(sobra, s.settings.temporada, `Dispensado por ${teamById(s, teamId).sigla}`);
     sobra.teamId = null; sobra.status = 'RES'; sobra.origem = teamId;
     s.faPool.push(sobra);
     feitas.push(`corte de ${sobra.nome}`);
@@ -1880,20 +1943,9 @@ export function fillRoster(s: GameState, teamId: string, rng: Rng, opts: { setSt
   // 3) completa até 53 com o melhor que cabe no teto
   guard = 0;
   while (ativos().length < 53 && guard++ < 60) {
-    if (space() < 0.9) {
-      // sem espaço: corta o reserva com pior custo-benefício que libera cap de verdade
-      const caro = ativos().filter(p => p.status === 'RES' && !p.tag && capHitOf(p) - deadCapIfCut(p) >= 1.5
-        && ativos().filter(q => q.pos === p.pos).length > POS_MIN[p.pos])
-        .sort((a, b) => capHitOf(b) / b.ovr - capHitOf(a) / a.ovr)[0];
-      if (!caro) break;
-      const team = teamById(s, teamId);
-      team.deadCap = Math.round(((team.deadCap ?? 0) + deadCapIfCut(caro)) * 10) / 10;
-      s.players = s.players.filter(x => x.id !== caro.id);
-      caro.teamId = null; caro.status = 'RES'; caro.origem = teamId;
-      s.faPool.push(caro);
-      feitas.push(`corte de ${caro.nome} para abrir espaço no teto`);
-    }
-    const f = melhorFA() ?? (space() >= 0.9 ? replacementPlayer(rng.pick(['WR', 'OL', 'DL', 'CB', 'LB'] as Pos[]), rng) : undefined);
+    // abaixo de 46 o time nem entra em campo: completa com salário mínimo mesmo sem espaço
+    if (space() < 0.9 && !abreEspaco() && ativos().length >= 46) break;
+    const f = melhorFA() ?? (space() >= 0.9 || ativos().length < 46 ? replacementPlayer(rng.pick(['WR', 'OL', 'DL', 'CB', 'LB'] as Pos[]), rng) : undefined);
     if (!f) break;
     if (!s.faPool.includes(f)) s.faPool.push(f);
     signLate(s, f, teamId);
@@ -1987,6 +2039,12 @@ function commitPick(s: GameState, p: Player, teamId: string, rng: Rng): string |
   s.draftClass = s.draftClass.filter(x => x.id !== p.id);
   p.teamId = teamId; p.status = 'RES'; p.contrato = 4; p.salario = rookieSalary(p.ovr);
   p.draftedBy = teamId;
+  const d = s.draftState;
+  if (d) {
+    const n = overallPick(d);
+    p.draft = { ano: s.settings.temporada, round: d.round, pick: n, teamId };
+    addEvento(p, s.settings.temporada, `Draftado por ${teamById(s, teamId).sigla} · R${d.round}, escolha #${n}`);
+  }
   s.players.push(p);
   return applyDraftSurprise(p, rng);
 }
@@ -2023,7 +2081,7 @@ function runAiPicks(s: GameState, untilUser: boolean, rng: Rng, max = 400) {
     logPick(s, teamId, pick);
     commitPick(s, pick, teamId, rng);
     d.pick++;
-    if (d.pick >= 32) {
+    if (d.pick >= roundSize(d, d.round)) {
       d.pick = 0; d.round++;
       if (d.round > 7) { d.done = true; pushNews(s, 'DRAFT', `Draft ${s.settings.temporada + 1} encerrado após 7 rodadas.`); }
     }
@@ -2034,7 +2092,7 @@ function advanceDraft(s: GameState, live = false) {
   const d = s.draftState!;
   if (!s.draftClass.length) { d.done = true; return; }
   d.pick++;
-  if (d.pick >= 32) {
+  if (d.pick >= roundSize(d, d.round)) {
     d.pick = 0; d.round++;
     if (d.round > 7) { d.done = true; pushNews(s, 'DRAFT', `Draft ${s.settings.temporada + 1} encerrado após 7 rodadas.`); return; }
   }
@@ -2156,6 +2214,7 @@ export function newSeason(prev: GameState, buildWorld: (s: GameState, rng: Rng, 
   s.weekResults = [];
   s.offPhase = undefined;
   s.staffMercado = undefined;
+  s.faInicioTemporada = s.faPool.map(p => p.id);
   resetScouting(s);   // restaura o orçamento de scouting e zera relatórios
 
   // renova as escolhas de draft: cada franquia volta a deter as próprias picks
@@ -2203,10 +2262,7 @@ export function newSeason(prev: GameState, buildWorld: (s: GameState, rng: Rng, 
 
 /* ================= renovações / free agency do usuário ================= */
 export function marketValue(p: Player, inflacao = 1): number {
-  const base = 0.62 + Math.pow(Math.max(0, p.ovr - 50) / 40, 4.4) * 33;
-  const posMult: Partial<Record<Pos, number>> = { QB: 1.28, OL: 1.06, TE: 1.02, CB: 1.04, DL: 1.03, S: 1.01 };
-  const ageMult = p.idade <= 25 ? 1.1 : p.idade >= 31 ? 0.88 : 1;
-  return Math.max(0.6, Math.round(base * (posMult[p.pos] ?? 1) * ageMult * inflacao * 10) / 10);
+  return Math.max(0.6, Math.round(salaryCurve(p.ovr, p.pos, p.idade) * inflacao * 10) / 10);
 }
 
 /** Focos de treinamento disponíveis no Centro de Treinamento. */
@@ -2247,6 +2303,7 @@ export function tagPendingFA(s: GameState, playerId: string): { ok: boolean; msg
   s.tagTemporada = s.settings.temporada;
   logOff(s, 'renovados', p);
   pushNews(s, 'FRANCHISE TAG', `${p.nome} recebe a franchise tag: 1 ano garantido por ${fmtM(value)} (média dos top 5 de ${p.pos}).`);
+  addEvento(p, s.settings.temporada, `Franchise tag · ${fmtM(value)}`);
   return { ok: true, msg: `🏷 ${p.nome} fica mais um ano com a franchise tag (${fmtM(value)}).` };
 }
 
@@ -2307,6 +2364,7 @@ export function releasePlayer(s: GameState, playerId: string): { ok: boolean; ms
   const chemBefore = teamChemistry(s, s.userTeam).score;
   const importantStarter = p.status === 'TIT' && p.ovr >= 80;
   s.players = s.players.filter(x => x.id !== playerId);
+  addEvento(p, s.settings.temporada, `Dispensado por ${teamById(s, s.userTeam).sigla}`);
   p.teamId = null; p.status = 'RES'; p.origem = s.userTeam;
   s.faPool.push(p);
   addChurn(s, s.userTeam, 6);    // corte abala o vestiário
@@ -2349,6 +2407,7 @@ export function signFAWithOffer(s: GameState, p: Player, offer: ContractOffer): 
   const capBefore = s.settings.cap - usado;
   const chemBefore = teamChemistry(s, s.userTeam).score;
   s.faPool = s.faPool.filter(x => x.id !== p.id);
+  if (!renovacao && p.origem && p.origem !== s.userTeam && p.ovr >= 65 && !p.rfa && s.settings.fase === 'OFF') (s.faMov ??= []).push({ de: p.origem, para: s.userTeam, ovr: p.ovr, nome: p.nome });
   p.teamId = s.userTeam; p.status = 'RES'; p.origem = undefined;
   p.contract = makeContract(offer);
   p.contrato = offer.years;
@@ -2356,6 +2415,7 @@ export function signFAWithOffer(s: GameState, p: Player, offer: ContractOffer): 
   p.holdout = false;
   p.rfa = false;
   if (!renovacao) p.anosNoTime = 0;
+  addEvento(p, s.settings.temporada, `${renovacao ? 'Renova com' : 'Assina com'} ${teamById(s, s.userTeam).sigla} · ${fmtM(offer.base)}/ano por ${offer.years} ano${offer.years > 1 ? 's' : ''}`);
   p.moral = clamp(p.moral + 12, 25, 95);
   s.players.push(p);
   if (renovacao) {
@@ -2408,6 +2468,8 @@ export function negotiateContract(
   if (!p || p.teamId !== s.userTeam) return { ok: false, msg: 'Jogador inválido.' };
   if (p.tag) return { ok: false, msg: 'Jogador com franchise tag — a tag já define o contrato.' };
   if (p.contrato > 2) return { ok: false, msg: 'Extensão antecipada só é permitida com ≤2 anos restantes no contrato.' };
+  if (p.draft && !p.opcao5 && s.settings.temporada - p.draft.ano < 3)
+    return { ok: false, msg: 'Contrato de novato: extensão só depois de 3 temporadas completas.' };
   if (o.years < 1 || o.years > 5) return { ok: false, msg: 'Contratos têm de 1 a 5 anos.' };
   if (o.base <= 0) return { ok: false, msg: 'Salário-base precisa ser positivo.' };
 
@@ -2444,6 +2506,7 @@ export function negotiateContract(
 
   const moralBefore = p.moral;
   p.contract = makeContract(o);
+  addEvento(p, s.settings.temporada, `Estende contrato · ${fmtM(o.base)}/ano por ${o.years} ano${o.years > 1 ? 's' : ''}`);
   p.contrato = o.years;
   p.salario = o.base;
   p.holdout = false;
@@ -2479,6 +2542,7 @@ export function applyTag(s: GameState, playerId: string): boolean {
   if (!p || p.teamId !== s.userTeam || p.contrato !== 1 || p.tag || s.tagTemporada === s.settings.temporada) return false;
   const value = franchiseTagValue(p.pos, s.players);
   p.tag = true;
+  addEvento(p, s.settings.temporada, 'Recebe a franchise tag');
   s.tagTemporada = s.settings.temporada;
   p.contract = makeTagContract(value);
   pushNews(s, 'FRANCHISE TAG', `${p.nome} recebe a franchise tag: 1 ano garantido por ${fmtM(value)} (média dos top 5 de ${p.pos}).`);
@@ -2570,6 +2634,26 @@ export function previewUserMatch(s0: GameState, plan: LivePlan): LivePreview {
 }
 
 /** Mock draft da 1ª rodada com a ordem atual (ou a projetada pela campanha). */
+/** Números gerais (#1…#224) das escolhas que ainda são suas, na ordem atual ou projetada. */
+export function userPickNumbers(s: GameState): number[] {
+  let order = s.draftState?.order;
+  if (!order) {
+    const c = { ...s, news: [] as GameState['news'] };
+    setupDraftOrder(c);
+    order = c.draftState!.order;
+  }
+  const out: number[] = [];
+  const feitos = s.draftState && !s.draftState.done ? (s.draftState.round - 1) * 32 + s.draftState.pick : 0;
+  order.forEach((orig, i) => {
+    const slot = s.teams.findIndex(t => t.id === orig);
+    s.pickOwners?.forEach((round, r) => {
+      const cell = round[slot];
+      const n = r * 32 + i + 1;
+      if (cell?.owner === s.userTeam && !cell.consumed && n > feitos) out.push(n);
+    });
+  });
+  return out.sort((a, b) => a - b);
+}
 export function projectFirstRound(s: GameState): MockPick[] {
   let order = s.draftState?.order;
   if (!order) {

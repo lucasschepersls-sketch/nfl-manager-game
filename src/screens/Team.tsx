@@ -7,6 +7,7 @@ import { ATTR_KEYS, ATTR_FULL, UNIT_OF, POS_LABEL } from '../game/data';
 import { Panel, PosBadge, Ovr, Bar, AttrCell } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import { FranchiseMomentPanel } from './Club';
+import { cutImpact } from '../game/offseason';
 import { deadCapIfCut } from '../game/contracts';
 import { canPlayThrough, riskOf } from '../game/locker';
 import type { AttrKey, Focus, Player, PlaybookStyle, Pos, Unit } from '../game/types';
@@ -196,7 +197,8 @@ export function RosterScreen() {
                   </td>
                   <td>
                     {confirmId === p.id ? (
-                      <div className="flex gap-1">
+                      <div className="flex flex-wrap items-center gap-1">
+                        {(() => { const ci = cutImpact(g, p); return <span className={`w-full max-w-[260px] text-[11.5px] leading-snug ${ci.estrela ? 'font-semibold text-blood' : 'text-dim'}`}>{ci.estrela ? '⚠ Estrela do elenco. ' : ''}{ci.texto}</span>; })()}
                         <button className="btn btn-sm btn-danger" onClick={() => { dispatch({ type: 'RELEASE', playerId: p.id }); setConfirmId(null); }}>Confirmar</button>
                         <button className="btn btn-sm btn-ghost" onClick={() => setConfirmId(null)}>Não</button>
                       </div>

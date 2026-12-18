@@ -113,6 +113,17 @@ export interface Player {
   scout?: ProspectInfo;
   origem?: string;
   rfa?: boolean;   // Restricted FA: time de origem tem direito de match
+  /** Tender de RFA aplicado nesta offseason: 1 = 1ª rodada, 2 = 2ª rodada, 0 = básico. */
+  tender?: 0 | 1 | 2;
+  tenderAno?: number;
+  /** Era titular quando o contrato acabou (para destacar na lista de renovação). */
+  exTitular?: boolean;
+  /** Dados do draft: ano, rodada e escolha geral. */
+  draft?: { ano: number; round: number; pick: number; teamId: string };
+  /** Opção de 5º ano exercida (só 1ª rodada). */
+  opcao5?: boolean;
+  /** Linha do tempo da carreira. */
+  eventos?: { ano: number; txt: string }[];
   anosNoTime: number;  // temporadas na franquia atual (base da química)
   /** Uma linha por temporada encerrada: [ano, time, nota, jogos, stat1, stat2, stat3] (stats conforme a posição). */
   hist?: [number, string, number, number, number, number, number][];
@@ -558,10 +569,14 @@ export interface DraftState {
   consenso?: number[];
   /** Escolha geral projetada de cada prospecto, congelada no início do draft. */
   projecao?: Record<string, number>;
+  /** Escolhas compensatórias no fim das rodadas 3–7: rodada → times, em ordem. */
+  comp?: Record<number, string[]>;
 }
 
 /* ---------- trades ---------- */
 /** Posse de uma escolha de draft (permite trocas; `from` indica a franquia original). */
+export interface OfferSheet { playerId: string; teamId: string; base: number; anos: number; comp: 1 | 2 | null }
+
 export interface PickOwner {
   owner: string;          // quem detém a escolha agora
   from: string | null;    // franquia original (quando veio de troca)
@@ -641,7 +656,13 @@ export interface GameState {
   cortesJunho?: { temporada: number; n: number };
   /** técnicos disponíveis na offseason */
   staffMercado?: Staff[];
+  /** ids dos free agents no início da temporada (quem segue sem time ao fim, se aposenta) */
+  faInicioTemporada?: string[];
   /** registro da offseason para o boletim */
+  /** Offer sheets de outros times pelos seus RFAs com tender. */
+  offerSheets?: OfferSheet[];
+  /** Saídas e chegadas de free agents nesta offseason (base das compensatórias). */
+  faMov?: { de: string; para: string; ovr: number; nome: string }[];
   offLog?: import('./offseason').OffLog;
   scoutBudget: number;
   scoutBudgetMax: number;

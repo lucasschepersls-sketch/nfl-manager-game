@@ -184,6 +184,7 @@ export function PlayerCard() {
             ? <StatRow p={p} stats={p.stats} label={`Temporada ${g.settings.temporada}`} />
             : <p className="text-[13px] text-faint">Ainda não entrou em campo na temporada {g.settings.temporada}.</p>}
           {p.careerStats && p.careerStats.jogos > 0 && <StatRow p={p} stats={sumStats(p.careerStats, p.stats)} label="Carreira (no jogo)" />}
+          <Trajetoria g={g} p={p} />
           {hist.length > 0 && (
             <div className="overflow-x-auto">
               <div className="mb-1.5 text-[12px] text-faint">Temporada a temporada</div>
@@ -201,6 +202,31 @@ export function PlayerCard() {
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Linha do tempo: draft, contratos, trocas, prêmios e títulos. */
+function Trajetoria({ g, p }: { g: GameState; p: Player }) {
+  const ev = [...(p.eventos ?? [])];
+  if (p.draft && !ev.some(e => e.txt.startsWith('Draftado'))) {
+    const t = g.teams.find(x => x.id === p.draft!.teamId);
+    ev.unshift({ ano: p.draft.ano, txt: `Draftado por ${t?.sigla ?? '?'} · R${p.draft.round}, escolha #${p.draft.pick}` });
+  }
+  if (!ev.length) return null;
+  const anos = [...new Set(ev.map(e => e.ano))].sort((a, b) => b - a);
+  return (
+    <div>
+      <div className="mb-1.5 text-[12px] text-faint">Trajetória</div>
+      <ol className="border-l-2 border-line2 pl-3">
+        {anos.map(a => (
+          <li key={a} className="relative pb-2 last:pb-0">
+            <span className="absolute -left-[17px] top-[5px] h-2 w-2 rounded-full bg-gold" />
+            <span className="font-mono text-[11.5px] text-faint">{a}</span>
+            {ev.filter(e => e.ano === a).map((e, i) => <div key={i} className="text-[13px] text-ink">{e.txt}</div>)}
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }

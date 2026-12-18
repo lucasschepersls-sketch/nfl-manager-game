@@ -109,9 +109,10 @@ export const COLLEGES = [
 ];
 
 export function buildDraftClass(rng: Rng): Player[] {
+  // proporção média das classes reais (drafts de 2015 a 2024), com ~240 prospectos para 224 escolhas
   const dist: [Pos, number][] = [
-    ['QB', 14], ['RB', 18], ['WR', 32], ['TE', 12], ['OL', 40],
-    ['DL', 34], ['LB', 20], ['CB', 24], ['S', 16], ['K', 8], ['P', 6],
+    ['QB', 13], ['RB', 21], ['WR', 32], ['TE', 18], ['OL', 36],
+    ['DL', 43], ['LB', 20], ['CB', 30], ['S', 21], ['K', 3], ['P', 3],
   ];
   const out: Player[] = [];
   for (const [pos, n] of dist) {
@@ -124,7 +125,7 @@ export function buildDraftClass(rng: Rng): Player[] {
         id: nid('d'), teamId: null, nome: genName(rng), pos,
         idade: pos === 'K' || pos === 'P' ? rng.int(22, 23) : rng.int(21, 22),
         attrs, ovr,
-        pot: Math.min(97, ovr + rng.int(8, 26)),
+        pot: Math.min(97, ovr + Math.round(4 + Math.pow(rng.next(), 2.6) * 22)),   // poucos com potencial de elite
         salario: rookieSalary(ovr), contrato: 4,
         status: 'RES', lesao: 0, lesaoTipo: null, lesaoTotal: 0, anosNoTime: 0,
         moral: 70, clutchRating: clamp(70 + (ovr > 85 ? 10 : 0) + rng.int(-5, 5), 0, 100), tag: false, rookie: true, jogosCarreira: 0,

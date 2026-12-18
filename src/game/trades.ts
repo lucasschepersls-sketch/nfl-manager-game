@@ -9,6 +9,7 @@
  * A IA dos outros GMs avalia valor + necessidade posicional.
  * ============================================================ */
 
+import { addEvento } from './eventos';
 import type { GameState, PickOwner, Player, Pos, TradeAsset, TradeProposal } from './types';
 import { addChurn } from './franchise';
 import { Rng, clamp } from './rng';
@@ -212,6 +213,7 @@ export function executeProposal(s: GameState, p: TradeProposal, rng: Rng): Trade
     if (a.kind !== 'player') continue;
     const pl = s.players.find(x => x.id === a.playerId)!;
     pl.teamId = p.to; pl.status = 'RES'; pl.anosNoTime = 0;
+    addEvento(pl, s.settings.temporada, `Trocado de ${teamById(s, p.from).sigla} para ${teamById(s, p.to).sigla}`);
     pl.moral = clamp(pl.moral - 4, 30, 95);
     movidos++;
   }
@@ -219,6 +221,7 @@ export function executeProposal(s: GameState, p: TradeProposal, rng: Rng): Trade
     if (a.kind !== 'player') continue;
     const pl = s.players.find(x => x.id === a.playerId)!;
     pl.teamId = p.from; pl.status = 'RES'; pl.anosNoTime = 0;
+    addEvento(pl, s.settings.temporada, `Trocado de ${teamById(s, p.to).sigla} para ${teamById(s, p.from).sigla}`);
     pl.moral = clamp(pl.moral + 4, 30, 95);
     movidos++;
   }

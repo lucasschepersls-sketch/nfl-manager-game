@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useReducer, type ReactNode, type Dispatch } from 'react';
-import type { ContractOffer, Focus, GameState, JobInterviewResponse, MessageCategory, PressResponse, PStatus, Screen, TradeAsset } from '../game/types';
+import type { ContractOffer, Focus, GameState, JobInterviewResponse, MessageCategory, Player, PressResponse, PStatus, Screen, TradeAsset } from '../game/types';
 import { zeroStats } from '../game/types';
 import { newGame, buildWorldFor, buildRivalries } from '../game/generate';
 import type { PlayCall } from '../game/engine';
@@ -19,14 +19,14 @@ import { newSlotId, writeSlot } from './saves';
 import { runCombine } from '../game/combine';
 import { setCoordStyle } from '../game/coordinators';
 import { acceptTradeDown, acceptTradeUp, onClock } from '../game/livedraft';
-import { ensureStaffMarket, hireStaff, releaseJune, renewAllPending, runMinicamp, type Intensidade } from '../game/offseason';
+import { ensureStaffMarket, hireStaff, releaseJune, renewAllPending, resolveOfferSheet, exerceOpcao5, runMinicamp, tenderRfa, type Intensidade } from '../game/offseason';
 import { checkAchievements } from '../game/achievements';
 import { simTargetReached, type SimTarget } from '../game/checks';
 import { executeProposal } from '../game/trades';
 import { castCoachVote, castFanVote, recalculateWeightedVotes } from '../game/probowl';
 import { investigate, studyOpponent, toggleBoard } from '../game/scouting';
 import { initializeOwnerGoals } from '../game/ownership';
-import { answerJobInterview, answerPressResponse, markRead, toggleStar, toggleArchive, removeMessage, markAllRead, applyToJob, publishNews } from '../game/messaging';
+import { answerJobInterview, answerPressResponse, autoArchiveInfo, markRead, toggleStar, toggleArchive, removeMessage, markAllRead, applyToJob, publishNews } from '../game/messaging';
 
 
 /** Completa campos que saves de versões antigas não têm. Devolve null se não for um save válido. */
@@ -70,6 +70,16 @@ export function normalizeSave(s: GameState | null): GameState | null {
       else for (const key of ['passingYds', 'passingTds', 'rushYds', 'rushTds', 'receivingYds', 'sacks', 'tackles'] as const) history.allTimeLeaders[key] ??= null;
     }
     if (!Array.isArray(s.faPool)) s.faPool = [];
+    if (!s.faInicioTemporada && s.settings.fase !== 'OFF') s.faInicioTemporada = s.faPool.map(p => p.id);
+    // no máximo um holdout por time (saves antigos podiam ter vários)
+    const holdouts = new Map<string, Player>();
+    for (const p of s.players) if (p.holdout && p.teamId) {
+      const atual = holdouts.get(p.teamId);
+      if (!atual) { holdouts.set(p.teamId, p); continue; }
+      const sai = p.ovr > atual.ovr ? atual : p;
+      sai.holdout = false;
+      if (sai === atual) holdouts.set(p.teamId, p);
+    }
     // base de free agents reais ampliada: entra nos saves antigos quem ainda não está na liga
     if (!s.faReal2 && hasRealRosters() && s.players.some(p => /^r\d/.test(p.id))) {
       const nomes = new Set([...s.players, ...s.faPool].map(p => p.nome));
@@ -211,6 +221,7 @@ export type Action =
   | { type: 'PLAYBOOK'; playbook: import('../game/types').PlaybookStyle }
   | { type: 'FORMATION'; ataque?: import('../game/types').OffForm; defesa?: import('../game/types').DefForm }
   | { type: 'AUTO_DEPTH' }
+  | { type: 'SWAP_STARTER'; outId: string | null; inId: string }
   | { type: 'UPGRADE'; kind: 'estadio' | 'centroTreino' }
   | { type: 'FOCUS'; focus: Focus }
   | { type: 'TRAINING_INTENSITY'; intensity: 'LEVE' | 'NORMAL' | 'INTENSO' }
@@ -243,6 +254,10 @@ export type Action =
   | { type: 'MSG_READ'; id: number }
   | { type: 'MSG_STAR'; id: number }
   | { type: 'MSG_ARCHIVE'; id: number }
+  | { type: 'MSG_ARCHIVE_INFO' }
+  | { type: 'TENDER_RFA'; playerId: string; nivel: 0 | 1 | 2 }
+  | { type: 'OFFER_SHEET'; playerId: string; igualar: boolean }
+  | { type: 'OPCAO5'; playerId: string }
   | { type: 'MSG_DELETE'; id: number }
   | { type: 'MSG_READ_ALL'; category?: MessageCategory }
   | { type: 'APPLY_JOB'; jobId: number }
@@ -293,6 +308,7 @@ function reducerCore(st: StoreState, a: Action): StoreState {
     case 'NEW_GAME': {
       const game = newGame(a.teamId, newSeed());
       enforceAllCompliance(game);
+      game.faInicioTemporada = game.faPool.map(p => p.id);
       return { game, screen: 'home', slotId: newSlotId(), toast: null, liveMode: st.liveMode };
     }
     case 'LOAD_SAVE': {
@@ -424,6 +440,15 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       autoStarters(g, g.userTeam);
       const nome = a.ataque ? OFF_FORMS[a.ataque].label : a.defesa ? DEF_FORMS[a.defesa].label : '';
       return { ...st, game: g, toast: `Formação ${nome}: titulares redefinidos.` };
+    }
+    case 'SWAP_STARTER': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game);
+      const entra = g.players.find(p => p.id === a.inId);
+      if (a.outId) setStatus(g, a.outId, 'RES');
+      setStatus(g, a.inId, 'TIT');
+      const ok = entra && g.players.find(p => p.id === a.inId)?.status === 'TIT';
+      return { ...st, game: ok ? g : st.game, toast: ok ? `${entra!.nome} é titular.` : 'Troca não permitida (limite de 11 titulares por lado ou elenco cheio).' };
     }
     case 'AUTO_DEPTH': {
       if (!st.game) return st;
@@ -599,6 +624,30 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       toggleArchive(g, a.id);
       return { ...st, game: g };
     }
+    case 'MSG_ARCHIVE_INFO': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game);
+      const n = autoArchiveInfo(g, true);
+      return { ...st, game: g, toast: n ? `${n} mensagens informativas arquivadas.` : 'Nada a arquivar.' };
+    }
+    case 'TENDER_RFA': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game);
+      const r = tenderRfa(g, a.playerId, a.nivel);
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
+    case 'OFFER_SHEET': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game);
+      const r = resolveOfferSheet(g, a.playerId, a.igualar);
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
+    case 'OPCAO5': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game);
+      const r = exerceOpcao5(g, a.playerId);
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
     case 'MSG_DELETE': {
       if (!st.game) return st;
       const g = structuredClone(st.game);
@@ -656,7 +705,7 @@ const UNDOABLE: Partial<Record<Action['type'], string>> = {
   SIGN: 'contratação', SIGN_OFFER: 'contratação', RELEASE: 'corte', TRADE_PROPOSE: 'troca',
   RESTRUCTURE: 'reestruturação', TAG: 'franchise tag', RENEW: 'renovação',
   TAG_PENDING: 'franchise tag', RENEW_ALL: 'renovação em lote', HIRE_STAFF: 'contratação de técnico',
-  RELEASE_JUNE: 'corte pós-1º de junho', DRAFT_TRADE_UP: 'troca no Draft', DRAFT_TRADE_DOWN: 'troca no Draft',
+  RELEASE_JUNE: 'corte pós-1º de junho', TENDER_RFA: 'tender', OFFER_SHEET: 'offer sheet', OPCAO5: 'opção de 5º ano', DRAFT_TRADE_UP: 'troca no Draft', DRAFT_TRADE_DOWN: 'troca no Draft',
 };
 /** Ações que não mexem no jogo e por isso não apagam o "desfazer". */
 const KEEPS_UNDO = new Set<Action['type']>(['SEARCH', 'SCREEN', 'TOAST_CLEAR', 'OPEN_CARD', 'CLOSE_CARD', 'COMPARE', 'SAVE_STATUS', 'UNDO', 'LIVE_MODE']);

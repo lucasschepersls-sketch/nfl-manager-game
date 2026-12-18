@@ -138,6 +138,12 @@ export function Shortcuts({ order }: { order: { s: Screen; grupo: string }[] }) 
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [st.game, st.cardId, st.search, st.undo, st.live, st.screen, help, order, dispatch]);
+  // clique com o mouse não deixa o botão focado: assim a barra de espaço segue jogando/avançando
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => { if (e.detail > 0) (e.target as HTMLElement | null)?.closest?.('button')?.blur(); };
+    document.addEventListener('click', onClick);
+    return () => document.removeEventListener('click', onClick);
+  }, []);
 
   if (!help) return null;
   return (

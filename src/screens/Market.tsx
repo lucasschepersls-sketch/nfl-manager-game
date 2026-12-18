@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { usePersistentState } from '../state/persist';
 import { useGame } from '../state/store';
 import { carencias } from '../game/offseason';
-import { canSign, capUsed, faInSeason, faOpen, pendenteDoUsuario, FA_MAX_ANOS_TEMPORADA, fmtM, teamById } from '../game/season';
+import { canSign, capUsed, playersOf, faInSeason, faOpen, pendenteDoUsuario, FA_MAX_ANOS_TEMPORADA, fmtM, teamById } from '../game/season';
 import { marketValue, playerExpectations, playerHappiness, makeContract, STRUCT_LABEL } from '../game/negotiations';
 import { Panel, PosBadge, Ovr, AttrCell, Bar } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
@@ -36,6 +36,8 @@ export function MarketScreen() {
   const faltam = useMemo(() => new Set(carencias(g).map(c => c.pos)), [g]);
   const [selId, setSelId] = useState<string | null>(null);
   const [offer, setOffer] = useState<ContractOffer | null>(null);
+  const [cmp, setCmp] = useState<string[]>([]);
+  const togCmp = (id: string) => setCmp(c => c.includes(id) ? c.filter(x => x !== id) : [...c, id].slice(-3));
 
   const pool = useMemo(() =>
     g.faPool.filter(p => (position === 'ALL' || p.pos === position)
@@ -75,10 +77,11 @@ export function MarketScreen() {
           {!marketOpen && <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'SCREEN', screen: 'offseason' })}>Ir para a fase atual »</button>}</div>
       </div>
       )}
+      {cmp.length > 0 && <Comparador ids={cmp} limpar={() => setCmp([])} remover={togCmp} ofertar={id => { const p = g.faPool.find(x => x.id === id); if (p) openOffer(p); }} space={space} emTemporada={emTemporada} />}
       <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
         <Panel title={<span className="whitespace-nowrap">Agentes livres</span>} pad={false}
           right={
-            <div className="flex items-center gap-2 font-mono text-[11px]">
+            <div className="flex flex-wrap items-center justify-end gap-2 font-mono text-[11px]">
               <span className="whitespace-nowrap text-faint">{pool.length} de {g.faPool.length} ·</span>
               {(['ovr', 'idade', 'salario'] as const).map(o => (
                 <button key={o} className={`btn btn-sm ${ord === o ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setOrd(o)}>
@@ -96,13 +99,14 @@ export function MarketScreen() {
           }>
           <div className="max-h-[600px] overflow-y-auto">
             <table className="tbl">
-              <thead><tr><th>POS</th><th>Jogador</th><th className="num">Idade</th><th className="num">OVR</th><th className="num">Atributos</th><th className="num">Valor mercado</th><th /></tr></thead>
+              <thead><tr><th title="Comparar (até 3)">⚖</th><th>POS</th><th>Jogador</th><th className="num">Idade</th><th className="num">OVR</th><th className="num">Atributos</th><th className="num">Valor mercado</th><th /></tr></thead>
               <tbody>
                 {pool.slice(0, limite).map(p => {
                   const chk = canSign(g, p);
                   const keys = keyAttrs(p.pos);
                   return (
-                    <tr key={p.id}>
+                    <tr key={p.id} className={cmp.includes(p.id) ? 'bg-[rgba(200,160,40,0.07)]' : undefined}>
+                      <td><input type="checkbox" aria-label={`Comparar ${p.nome}`} checked={cmp.includes(p.id)} onChange={() => togCmp(p.id)} /></td>
                       <td><PosBadge pos={p.pos} /></td>
                       <td><PlayerLink p={p} face /></td>
                       <td className="num">{p.idade}</td>
@@ -110,7 +114,7 @@ export function MarketScreen() {
                       <td className="num">
                         {keys.map((k, i) => <span key={k}>{i > 0 && <span className="text-faint"> </span>}<AttrCell v={p.attrs[k]} /></span>)}
                       </td>
-                      <td className="num text-goldhi">{fmtM(emTemporada ? playerExpectations(p, g.settings.inflacao, true).aav : marketValue(p.ovr, p.idade, g.settings.inflacao))}</td>
+                      <td className="num text-goldhi">{fmtM(emTemporada ? playerExpectations(p, g.settings.inflacao, true).aav : marketValue(p.ovr, p.idade, g.settings.inflacao, p.pos))}</td>
                       <td>
                         <button className="btn btn-sm btn-gold" disabled={!marketOpen && !pendenteDoUsuario(g, p)} title={!marketOpen && !pendenteDoUsuario(g, p) ? 'A Free Agency abre na fase 2' : chk.ok ? 'Fazer oferta' : chk.motivo}
                           onClick={() => openOffer(p)}>Ofertar</button>
@@ -118,7 +122,7 @@ export function MarketScreen() {
                     </tr>
                   );
                 })}
-                {!pool.length && <tr><td colSpan={7} className="py-6 text-center text-faint">Mercado vazio.</td></tr>}
+                {!pool.length && <tr><td colSpan={8} className="py-6 text-center text-faint">Mercado vazio.</td></tr>}
               </tbody>
             </table>
             {pool.length > limite && <button className="btn btn-sm btn-ghost m-2" onClick={() => setLimite(l => l + 120)}>Mostrar mais {Math.min(120, pool.length - limite)} de {pool.length - limite}</button>}
@@ -126,7 +130,7 @@ export function MarketScreen() {
         </Panel>
 
         {/* montador de oferta */}
-        <div className="lg:sticky lg:top-6 lg:self-start">
+        <div className="space-y-4 lg:sticky lg:top-6 lg:self-start">
           {sel && offer && hap ? (
             <Panel title={`Oferta — ${sel.nome}`}>
               <div className="mb-3 flex items-center gap-3">
@@ -202,5 +206,46 @@ export function MarketScreen() {
         </div>
       </div>
     </div>
+  );
+}
+
+/** Lado a lado: até 3 free agents com custo no cap e impacto no elenco. */
+function Comparador({ ids, limpar, remover, ofertar, space, emTemporada }: { ids: string[]; limpar: () => void; remover: (id: string) => void; ofertar: (id: string) => void; space: number; emTemporada: boolean }) {
+  const { st } = useGame();
+  const g = st.game!;
+  const ps = ids.map(id => g.faPool.find(p => p.id === id)).filter((p): p is Player => !!p);
+  const elenco = playersOf(g, g.userTeam);
+  if (!ps.length) return null;
+  const keys = keyAttrs(ps[0].pos);
+  const linhas: [string, (p: Player) => number, (p: Player) => string, boolean][] = [
+    ['OVR', p => p.ovr, p => String(p.ovr), true],
+    ['Potencial', p => p.pot, p => String(p.pot), true],
+    ['Idade', p => -p.idade, p => String(p.idade), true],
+    ['Pede/ano', p => -playerExpectations(p, g.settings.inflacao, emTemporada).aav, p => fmtM(playerExpectations(p, g.settings.inflacao, emTemporada).aav), true],
+    ['Anos', p => 0, p => String(playerExpectations(p, g.settings.inflacao, emTemporada).anos), false],
+    ['Cap depois', p => space - playerExpectations(p, g.settings.inflacao, emTemporada).aav, p => fmtM(space - playerExpectations(p, g.settings.inflacao, emTemporada).aav), true],
+    ['Vs. seu titular', p => p.ovr - Math.max(0, ...elenco.filter(x => x.pos === p.pos).map(x => x.ovr)), p => { const d = p.ovr - Math.max(0, ...elenco.filter(x => x.pos === p.pos).map(x => x.ovr)); return d > 0 ? `+${d}` : String(d); }, true],
+    ...keys.map(k => [k[0].toUpperCase() + k.slice(1), (p: Player) => p.attrs[k], (p: Player) => String(p.attrs[k]), true] as [string, (p: Player) => number, (p: Player) => string, boolean]),
+  ];
+  return (
+    <Panel title="Comparar" right={<button className="btn btn-sm btn-ghost" onClick={limpar}>Limpar</button>} pad={false}>
+      <div className="overflow-x-auto">
+        <table className="tbl">
+          <thead><tr><th />{ps.map(p => <th key={p.id} className="num"><div className="flex items-center justify-end gap-1"><PosBadge pos={p.pos} /><span className="max-w-[140px] truncate text-[12px] normal-case">{p.nome}</span><button className="text-faint hover:text-blood" aria-label={`Tirar ${p.nome}`} onClick={() => remover(p.id)}>✕</button></div></th>)}</tr></thead>
+          <tbody>
+            {linhas.map(([rot, val, fmt, cmpOk]) => {
+              const melhor = Math.max(...ps.map(val));
+              return (
+                <tr key={rot}>
+                  <td className="text-dim">{rot}</td>
+                  {ps.map(p => <td key={p.id} className={`num font-mono text-[12px] ${cmpOk && ps.length > 1 && val(p) === melhor ? 'font-bold text-grass' : ''}`}>{fmt(p)}</td>)}
+                </tr>
+              );
+            })}
+            <tr><td />{ps.map(p => <td key={p.id} className="num"><button className="btn btn-sm btn-gold" onClick={() => ofertar(p.id)}>Ofertar</button></td>)}</tr>
+          </tbody>
+        </table>
+      </div>
+    </Panel>
   );
 }

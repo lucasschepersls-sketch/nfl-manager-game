@@ -7,6 +7,7 @@
  * posição por conferência (titular) + 3 reservas por posição.
  * ============================================================ */
 
+import { addEvento } from './eventos';
 import type { Conf, GameState, Pos, ProBowlState, ProBowlVote, RichBox, Team } from './types';
 import { Rng, clamp } from './rng';
 import { passerRating } from './seasonStats';
@@ -312,7 +313,7 @@ export function selectProBowlRoster(s: GameState): void {
   const selecionados = new Set(s.probowl.votes.filter(v => v.isStarter || v.isReserve).map(v => v.playerId));
   for (const p of s.players) {
     if (!p.teamId || !PROBOWL_POSITIONS.includes(p.pos)) continue;
-    if (selecionados.has(p.id)) { p.moral = clamp(p.moral + 10, 25, 95); p.careerProBowls = (p.careerProBowls ?? 0) + 1; }
+    if (selecionados.has(p.id)) { p.moral = clamp(p.moral + 10, 25, 95); p.careerProBowls = (p.careerProBowls ?? 0) + 1; addEvento(p, s.settings.temporada, 'Selecionado ao Pro Bowl'); }
     else if (p.ovr >= 82) p.moral = clamp(p.moral - 7, 25, 95);
   }
   s.probowl.announced = true;

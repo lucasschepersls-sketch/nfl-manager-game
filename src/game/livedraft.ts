@@ -8,9 +8,42 @@ export interface TradeDownOffer { teamId: string; round: number; idx: number; ex
 /** Quem está com a escolha agora (picks trocadas valem: a ordem é das franquias originais). */
 export function pickOwnerAt(s: GameState, round: number, idx: number): string {
   const d = s.draftState!;
+  if (idx >= 32) return d.comp?.[round]?.[idx - 32] ?? d.order[31];
   const orig = d.order[idx];
   const slot = s.teams.findIndex(t => t.id === orig);
   return s.pickOwners?.[round - 1]?.[slot]?.owner ?? orig;
+}
+
+/** Tamanho da rodada: 32 + escolhas compensatórias. */
+export const roundSize = (d: NonNullable<GameState['draftState']>, round: number) => 32 + (d.comp?.[round]?.length ?? 0);
+/** Número geral da escolha atual, contando as compensatórias das rodadas anteriores. */
+export function overallPick(d: NonNullable<GameState['draftState']>): number {
+  let n = 0;
+  for (let r = 1; r < d.round; r++) n += roundSize(d, r);
+  return n + d.pick + 1;
+}
+
+/** Escolhas compensatórias: perdas líquidas de free agents (OVR 65+) viram picks extras nas rodadas 3–7. */
+export function computeCompPicks(s: GameState): { teamId: string; round: number; nome: string }[] {
+  const d = s.draftState;
+  if (!d) return [];
+  const mov = s.faMov ?? [];
+  const out: { teamId: string; round: number; nome: string; ovr: number }[] = [];
+  for (const t of s.teams) {
+    const perdas = mov.filter(m => m.de === t.id).sort((a, b) => b.ovr - a.ovr);
+    const ganhos = mov.filter(m => m.para === t.id).length;
+    const liquido = Math.min(4, perdas.length - ganhos);
+    for (let i = 0; i < liquido; i++) {
+      const m = perdas[i];
+      const round = m.ovr >= 80 ? 3 : m.ovr >= 75 ? 4 : m.ovr >= 71 ? 5 : m.ovr >= 68 ? 6 : 7;
+      out.push({ teamId: t.id, round, nome: m.nome, ovr: m.ovr });
+    }
+  }
+  out.sort((a, b) => a.round - b.round || b.ovr - a.ovr);
+  const sel = out.slice(0, 32);   // a NFL distribui até 32 por ano
+  d.comp = {};
+  for (const c of sel) (d.comp[c.round] ??= []).push(c.teamId);
+  return sel;
 }
 
 export function onClock(s: GameState): string | null {
@@ -24,7 +57,7 @@ export function onClock(s: GameState): string | null {
  * DL/EDGE ~7, OL ~5,5 (quase tudo OT), WR ~4,5, CB ~4,5, QB ~3,5, RB ~1,5, LB ~1,5, S ~1,5, TE ~1; K/P nenhum.
  * QB sobe mais que o talento indica; RB, LB, TE e S caem; K/P raramente antes da 4ª rodada.
  */
-export const POS_DRAFT_BONUS: Record<Player['pos'], number> = { QB: 6, DL: 3, CB: 7, WR: 3, OL: -1.5, S: -1, LB: -6, TE: -3.5, RB: -3, K: -18, P: -20 };
+export const POS_DRAFT_BONUS: Record<Player['pos'], number> = { QB: 5.5, DL: 2.5, CB: 3.5, WR: 2.5, OL: 2.5, S: -3.5, LB: -4.5, TE: -3.5, RB: -2, K: -18, P: -20 };
 /** Valor de consenso do prospecto: talento + peso da posição + interesse dos GMs. */
 export const draftValue = (x: Player) => x.pot * 0.7 + x.ovr * 0.3 + POS_DRAFT_BONUS[x.pos] + Math.min(5, (x.scout?.aiHeat ?? 0) * 0.15);
 const valor = draftValue;
@@ -33,7 +66,7 @@ const valor = draftValue;
 export function projectedPicks(s: GameState): Map<string, number> {
   const d = s.draftState;
   if (d?.projecao) return new Map(Object.entries(d.projecao));
-  const feitos = d ? (d.round - 1) * 32 + d.pick : 0;
+  const feitos = d ? overallPick(d) - 1 : 0;
   const ranked = [...s.draftClass].sort((a, b) => draftValue(b) - draftValue(a));
   return new Map(ranked.map((p, i) => [p.id, feitos + i + 1]));
 }
@@ -45,7 +78,7 @@ export function freezeProjection(s: GameState) {
 /** Chamar antes de remover o prospecto da classe. */
 export function logPick(s: GameState, teamId: string, p: Player) {
   const d = s.draftState!;
-  const n = (d.round - 1) * 32 + d.pick + 1;   // escolha geral
+  const n = overallPick(d);   // escolha geral
   // valores da classe inteira no início do draft: o "big board" de consenso
   if (!d.consenso) {
     const feitos = (d.log ?? []).length;
@@ -55,7 +88,7 @@ export function logPick(s: GameState, teamId: string, p: Player) {
   const rank = d.consenso.filter(v => v > me).length + 1;
   const tol = Math.max(2, Math.round(n * 0.16));
   const reacao: Reacao = rank + tol < n ? 'roubo' : rank > n + tol * 1.5 ? 'reach' : 'justo';
-  const orig = d.order[d.pick];
+  const orig = d.order[d.pick] ?? teamId;
   (d.log ??= []).push({ round: d.round, pick: d.pick + 1, teamId, playerId: p.id, nome: p.nome, pos: p.pos, college: p.scout?.college, reacao, via: orig !== teamId ? orig : undefined });
   if (d.log.length > 260) d.log.shift();
 }
@@ -70,7 +103,7 @@ export const reacaoTexto = (e: DraftLogEntry) => REACAO_TXT[e.reacao][(e.pick + 
 /** Ofertas para descer na ordem: o time sobe, você ganha a pick dele e uma escolha extra mais adiante. */
 export function tradeDownOffers(s: GameState): TradeDownOffer[] {
   const d = s.draftState;
-  if (!d || d.done || d.round >= 7 || onClock(s) !== s.userTeam) return [];
+  if (!d || d.done || d.round >= 7 || d.pick >= 32 || onClock(s) !== s.userTeam) return [];
   const out: TradeDownOffer[] = [];
   const cand: { round: number; idx: number }[] = [];
   for (let idx = d.pick + 3; idx < Math.min(32, d.pick + 12); idx++) cand.push({ round: d.round, idx });
@@ -109,7 +142,7 @@ export function acceptTradeDown(s: GameState, teamId: string): { ok: boolean; ms
 export interface TradeUpOffer { teamId: string; myIdx: number; extraRound: number; extraSlot: number }
 export function tradeUpOffer(s: GameState): TradeUpOffer | null {
   const d = s.draftState;
-  if (!d || d.done || d.round >= 7) return null;
+  if (!d || d.done || d.round >= 7 || d.pick >= 32) return null;
   const teamId = onClock(s);
   if (!teamId || teamId === s.userTeam) return null;
   let myIdx = -1;

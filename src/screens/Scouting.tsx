@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
 import { usePersistentState } from '../state/persist';
 import { useGame } from '../state/store';
-import { playersOf, projectFirstRound, teamById, SCOUT_HIRE_COST, fmtM } from '../game/season';
+import { playersOf, projectFirstRound, teamById, userPickNumbers, SCOUT_HIRE_COST, fmtM } from '../game/season';
 import { accuracyRange, estimateAspect, GRADE_MEANING, needGradeFor } from '../game/scouting';
 import { COLLEGES } from '../game/generate';
 import { Panel, PosBadge, GradeBadge, Bar, Icons, TeamCrest } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
-import { projectedPicks } from '../game/livedraft';
+import { POS_DRAFT_BONUS, projectedPicks } from '../game/livedraft';
 import { ProjBadge } from '../components/ProjBadge';
 import type { GradeLetter, Pos } from '../game/types';
 
@@ -27,9 +27,24 @@ export function ScoutingScreen() {
   const [needF, setNeedF] = useState(false);
   const [collegeF, setCollegeF] = useState<'ALL' | string>('ALL');
   const [boardF, setBoardF] = useState(false);
+  const [sleeperF, setSleeperF] = useState(false);
   const [ord, setOrd] = usePersistentState<'proj' | 'pot' | 'ovr' | 'need'>('scout.ord', 'proj');
   const proj = useMemo(() => projectedPicks(g), [g.draftClass, g.draftState?.projecao]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // seu board: o mesmo cálculo do consenso, mas com as SUAS estimativas de scouting
+  const meuRank = useMemo(() => {
+    const feitos = g.draftState && !g.draftState.done ? (g.draftState.round - 1) * 32 + g.draftState.pick : 0;
+    const val = (p: (typeof g.draftClass)[number]) => estimateAspect(p, 'pot').center * 0.7 + estimateAspect(p, 'ovr').center * 0.3 + POS_DRAFT_BONUS[p.pos];
+    const ranked = [...g.draftClass].sort((a, b) => val(b) - val(a));
+    return new Map(ranked.map((p, i) => [p.id, feitos + i + 1]));
+  }, [g.draftClass, g.draftState]);
+  const leitura = (id: string, reports: number): 'sleeper' | 'super' | null => {
+    if (reports < 1) return null;
+    const pr = proj.get(id), mr = meuRank.get(id);
+    if (pr == null || mr == null) return null;
+    const lim = Math.max(20, pr * 0.2);
+    return pr - mr >= lim ? 'sleeper' : mr - pr >= lim ? 'super' : null;
+  };
   const rows = useMemo(() => {
     let list = g.draftClass.map(p => {
       const ovr = estimateAspect(p, 'ovr');
@@ -42,12 +57,13 @@ export function ScoutingScreen() {
     if (needF) list = list.filter(r => GRADE_RANK[r.need] >= GRADE_RANK['B+']);
     if (collegeF !== 'ALL') list = list.filter(r => r.p.scout?.college === collegeF);
     if (boardF) list = list.filter(r => r.p.scout?.onBoard);
+    if (sleeperF) list = list.filter(r => leitura(r.p.id, r.p.scout?.reports ?? 0) === 'sleeper');
     return list.sort((a, b) =>
       ord === 'proj' ? (proj.get(a.p.id) ?? 999) - (proj.get(b.p.id) ?? 999)
       : ord === 'pot' ? b.pot.center - a.pot.center
         : ord === 'ovr' ? b.ovr.center - a.ovr.center
           : GRADE_RANK[b.need] - GRADE_RANK[a.need]);
-  }, [g.draftClass, myRoster, posF, gradeF, needF, collegeF, boardF, ord, proj]);
+  }, [g.draftClass, myRoster, posF, gradeF, needF, collegeF, boardF, sleeperF, ord, proj, meuRank]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const eliteCount = useMemo(
     () => g.draftClass.filter(p => p.ovr >= 90).length,
@@ -103,6 +119,7 @@ export function ScoutingScreen() {
         </select>
         <button className={`btn btn-sm ${needF ? 'btn-gold' : ''}`} onClick={() => setNeedF(v => !v)}>Só carências</button>
         <button className={`btn btn-sm ${boardF ? 'btn-gold' : ''}`} onClick={() => setBoardF(v => !v)}>Só no board</button>
+        <button className={`btn btn-sm ${sleeperF ? 'btn-gold' : ''}`} onClick={() => setSleeperF(v => !v)} title="Prospectos que o seu scouting vê bem acima do consenso">Só sleepers</button>
         <span className="mx-1 h-5 w-px bg-line" />
         {([['proj', 'Projeção'], ['pot', 'Potencial'], ['ovr', 'Overall'], ['need', 'Necessidade']] as const).map(([o, l]) => (
           <button key={o} className={`btn btn-sm ${ord === o ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setOrd(o)}>{l}</button>
@@ -115,7 +132,7 @@ export function ScoutingScreen() {
             <table className="tbl">
               <thead>
                 <tr>
-                  <th className="num" title="Escolha geral projetada pelo consenso, com peso de posição tirado dos drafts reais">Proj.</th><th>POS</th><th>Jogador</th><th>College</th>
+                  <th className="num" title="Escolha geral projetada pelo consenso, com peso de posição tirado dos drafts reais">Proj.</th><th className="num" title="Posição no SEU board, pelas suas estimativas de scouting">Seu</th><th>POS</th><th>Jogador</th><th>College</th>
                   <th className="num">Overall</th><th className="num">Potencial</th>
                   <th className="num">Need</th><th className="num">Speed</th><th className="num" title="Tempo nas 40 jardas no combine">40 jd</th>
                   <th className="num">Reports</th><th />
@@ -133,6 +150,11 @@ export function ScoutingScreen() {
                       style={isElite ? { boxShadow: 'inset 3px 0 0 var(--color-goldhi)' } : undefined}
                     >
                       <td className="num"><ProjBadge proj={proj.get(p.id)} /></td>
+                      <td className="num whitespace-nowrap">
+                        <span className="font-mono text-[12px] text-dim">#{meuRank.get(p.id)}</span>
+                        {leitura(p.id, sc.reports) === 'sleeper' && <span className="tag ml-1 border-grass/60 text-grass" title="Seu scouting vê este jogador bem acima do consenso — pode cair até você">sleeper</span>}
+                        {leitura(p.id, sc.reports) === 'super' && <span className="tag ml-1 border-blood/60 text-blood" title="O consenso gosta mais dele do que o seu scouting — cuidado com o hype">superestimado</span>}
+                      </td>
                       <td><PosBadge pos={p.pos} /></td>
                       <td>
                         <PlayerLink p={p} face />
@@ -182,7 +204,7 @@ export function ScoutingScreen() {
                   );
                 })}
                 {!rows.length && (
-                  <tr><td colSpan={11} className="py-8 text-center font-mono text-[12.5px] text-faint">Nenhum prospecto corresponde aos filtros.</td></tr>
+                  <tr><td colSpan={12} className="py-8 text-center font-mono text-[12.5px] text-faint">Nenhum prospecto corresponde aos filtros.</td></tr>
                 )}
               </tbody>
             </table>
@@ -217,6 +239,35 @@ export function ScoutingScreen() {
   );
 }
 
+/** Quem deve sobrar na sua próxima escolha, pela projeção de consenso. */
+function DisponiveisNaVez() {
+  const { st } = useGame();
+  const g = st.game!;
+  const proj = useMemo(() => projectedPicks(g), [g.draftClass, g.draftState?.projecao]); // eslint-disable-line react-hooks/exhaustive-deps
+  const picks = useMemo(() => userPickNumbers(g), [g]);
+  const n = picks[0];
+  if (!n) return null;
+  const tomados = new Set((g.draftState?.log ?? []).map(l => l.playerId));
+  const lista = g.draftClass
+    .filter(p => !tomados.has(p.id) && (proj.get(p.id) ?? 999) >= n - 2)
+    .sort((a, b) => (proj.get(a.id) ?? 999) - (proj.get(b.id) ?? 999))
+    .slice(0, 6);
+  return (
+    <div className="border-t border-line2 px-3 py-2">
+      <div className="mb-1 text-[12px] font-semibold text-ink">Prováveis na sua vez · #{n} (R{Math.ceil(n / 32)})</div>
+      {lista.map(p => (
+        <div key={p.id} className="flex items-center gap-2 py-1 text-[12.5px]">
+          <span className="w-10 text-right font-mono text-[11px] text-faint">#{proj.get(p.id)}</span>
+          <PosBadge pos={p.pos} />
+          <PlayerLink p={p} className="min-w-0 flex-1 truncate" />
+          <GradeBadge grade={estimateAspect(p, 'pot').grade} />
+        </div>
+      ))}
+      {picks.length > 1 && <div className="mt-1 font-mono text-[11px] text-faint">Suas outras escolhas: {picks.slice(1, 7).map(x => `#${x}`).join(', ')}{picks.length > 7 ? '…' : ''}</div>}
+    </div>
+  );
+}
+
 /** Projeção dos analistas para a 1ª rodada, com a ordem do draft atual ou a projetada pela campanha. */
 function MockDraftPanel() {
   const { st } = useGame();
@@ -242,6 +293,7 @@ function MockDraftPanel() {
           );
         })}
       </ol>
+      <DisponiveisNaVez />
       <p className="border-t border-line2 px-3.5 py-2 text-[11.5px] text-faint">Projeção pelo que os GMs sabem hoje; muda com scouting, combine e free agency.</p>
     </Panel>
   );

@@ -43,12 +43,23 @@ export const preferredStructure = (idade: number): ContractStructure =>
 
 /* ---------- valor de mercado (curva compartilhada) ---------- */
 const POS_MULT: Partial<Record<Pos, number>> = {
-  QB: 1.28, OL: 1.06, TE: 1.02, CB: 1.04, DL: 1.03, S: 1.01,
+  QB: 1.28, OL: 1.06, TE: 0.95, CB: 1.04, DL: 1.03, S: 0.88, LB: 0.88, RB: 0.78,
+  // especialistas ganham uma fração: o melhor K da NFL recebe ~$6M
+  K: 0.16, P: 0.13,
 };
-export function baseMarketValue(ovr: number, pos: Pos, idade: number, inflacao = 1): number {
-  const base = 0.62 + Math.pow(Math.max(0, ovr - 50) / 40, 4.4) * 33;
+export const POS_SALARY_MULT = POS_MULT;
+/** Teto de salário por posição (antes da inflação, cap base $220M): QB ~25%, demais ~15%, K/P ~3%. */
+const TETO_POS: Partial<Record<Pos, number>> = { QB: 56, K: 6, P: 5 };
+/** Curva de salário compartilhada: cresce rápido acima de 75 e satura perto do teto da posição. */
+export function salaryCurve(ovr: number, pos: Pos | undefined, idade: number): number {
+  const bruto = (0.62 + Math.pow(Math.max(0, ovr - 50) / 40, 4.4) * 38) * (pos ? POS_MULT[pos] ?? 1 : 1);
+  const teto = pos ? TETO_POS[pos] ?? 34 : 34;
+  const suave = teto * (1 - Math.exp(-bruto / teto));   // ~igual ao bruto lá embaixo, encosta no teto lá em cima
   const ageMult = idade <= 25 ? 1.1 : idade >= 31 ? 0.88 : 1;
-  return Math.max(0.6, Math.round(base * (POS_MULT[pos] ?? 1) * ageMult * inflacao * 10) / 10);
+  return suave * ageMult;
+}
+export function baseMarketValue(ovr: number, pos: Pos, idade: number, inflacao = 1): number {
+  return Math.max(0.6, Math.round(salaryCurve(ovr, pos, idade) * inflacao * 10) / 10);
 }
 
 /* ---------- contrato ---------- */

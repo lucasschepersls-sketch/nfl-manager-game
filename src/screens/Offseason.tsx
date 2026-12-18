@@ -2,7 +2,7 @@ import { useMemo, type ReactNode } from 'react';
 import { usePersistentState } from '../state/persist';
 import { capHitOf } from '../game/season';
 import {
-  renewCandidates, offseasonGrades, carencias, staffBuyout, junhoSplit, cortesJunhoRestantes, CORTES_JUNHO_MAX,
+  renewCandidates, offseasonGrades, carencias, cutImpact, staffBuyout, junhoSplit, cortesJunhoRestantes, CORTES_JUNHO_MAX, TENDER_NOME, tenderValor, opcao5Elegiveis, opcao5Valor,
 } from '../game/offseason';
 import { useGame } from '../state/store';
 import {
@@ -158,7 +158,7 @@ function FaseRenov({ g, pendentes, irPara }: { g: GameState; pendentes: Player[]
                   return (
                     <tr key={p.id}>
                       <td><PosBadge pos={p.pos} /></td>
-                      <td><PlayerLink p={p} face /></td>
+                      <td><PlayerLink p={p} face />{p.exTitular && <span className="tag ml-1.5 border-gold/60 text-gold" title="Era titular na temporada passada">titular</span>}</td>
                       <td className="num">{p.idade}</td>
                       <td className="num"><Ovr v={p.ovr} /></td>
                       <td><TipoTag p={p} /></td>
@@ -173,6 +173,14 @@ function FaseRenov({ g, pendentes, irPara }: { g: GameState; pendentes: Player[]
                           onClick={() => dispatch({ type: 'TAG_PENDING', playerId: p.id })}>
                           Tag {fmtM(tag)}
                         </button>
+                        {p.rfa && (
+                          <select className="sel ml-1.5" aria-label={`Tender de RFA para ${p.nome}`} value=""
+                            title="Tender: ele fica 1 ano por um valor fixo. Se outro time fizer offer sheet, você iguala ou recebe a escolha da rodada do tender."
+                            onChange={e => e.target.value && dispatch({ type: 'TENDER_RFA', playerId: p.id, nivel: +e.target.value as 0 | 1 | 2 })}>
+                            <option value="">Tender…</option>
+                            {([1, 2, 0] as const).map(n => <option key={n} value={n}>{TENDER_NOME[n]} · {fmtM(tenderValor(g, n))}</option>)}
+                          </select>
+                        )}
                       </td>
                     </tr>
                   );
@@ -182,6 +190,20 @@ function FaseRenov({ g, pendentes, irPara }: { g: GameState; pendentes: Player[]
           </div>
         )}
       </Panel>
+
+      {opcao5Elegiveis(g).length > 0 && (
+        <Panel title="Opção de 5º ano · escolhas de 1ª rodada" pad={false}>
+          {opcao5Elegiveis(g).map(p => (
+            <div key={p.id} className="flex flex-wrap items-center gap-2 border-b border-line2 px-4 py-2 text-[13px]">
+              <PosBadge pos={p.pos} /><PlayerLink p={p} /><Ovr v={p.ovr} />
+              <span className="text-faint">#{p.draft?.pick} em {p.draft?.ano}</span>
+              <button className="btn btn-sm btn-gold ml-auto" title="Adiciona o 5º ano ao contrato de novato, valor garantido"
+                onClick={() => dispatch({ type: 'OPCAO5', playerId: p.id })}>Exercer · {fmtM(opcao5Valor(g, p))} no 5º ano</button>
+            </div>
+          ))}
+          <p className="px-4 py-2 text-[12px] text-faint">Sem a opção, ele entra no último ano do contrato. Extensões de novatos só valem depois de 3 temporadas.</p>
+        </Panel>
+      )}
 
       <Panel title={`Último ano de contrato (${ultimoAno.length})`} pad={false}
         right={<button className="btn btn-sm btn-ghost" onClick={() => irPara('negociacoes')}>Negociar extensões »</button>}>
@@ -253,6 +275,30 @@ function FaseFA({ g, meusRfa, espaco, irPara }: { g: GameState; meusRfa: Player[
 
       <div className="space-y-4">
         <Carencias g={g} />
+        {(g.offerSheets?.length ?? 0) > 0 && (
+          <Panel title={`Offer sheets pelos seus RFAs (${g.offerSheets!.length})`} pad={false}>
+            {g.offerSheets!.map(sh => {
+              const p = g.players.find(x => x.id === sh.playerId);
+              const t = g.teams.find(x => x.id === sh.teamId);
+              if (!p || !t) return null;
+              return (
+                <div key={sh.playerId} className="border-b border-line2 px-4 py-2.5 text-[13px]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <PosBadge pos={p.pos} /><PlayerLink p={p} /><Ovr v={p.ovr} />
+                    <span className="flex items-center gap-1 text-dim"><TeamCrest {...t} size={16} />{t.sigla} oferece <b className="text-goldhi">{fmtM(sh.base)}/ano · {sh.anos}a</b></span>
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'OFFER_SHEET', playerId: p.id, igualar: true })}>Igualar</button>
+                    <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'OFFER_SHEET', playerId: p.id, igualar: false })}>
+                      Liberar {sh.comp ? `e levar a ${sh.comp}ª rodada de ${t.sigla}` : '(sem compensação)'}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+            <p className="px-4 py-2 text-[12px] text-faint">Sem resposta, você iguala ao fechar a Free Agency (se couber no cap).</p>
+          </Panel>
+        )}
         <Panel title={`Seus RFAs no mercado (${meusRfa.length})`} pad={false}>
           {meusRfa.length === 0 ? (
             <p className="px-4 py-4 text-[13px] text-faint">Nenhum RFA seu no mercado.</p>
@@ -464,7 +510,7 @@ function CortesJunho({ g }: { g: GameState }) {
     <Panel title="Cortes pós-1º de junho" pad={false} className="lg:col-span-2" right={<span className="text-[12px] text-faint">{restam} de {CORTES_JUNHO_MAX} restantes</span>}>
       <p className="px-4 pt-3 text-[12.5px] text-dim">O dead cap é dividido: parte nesta temporada, o resto na seguinte. Bom para liberar espaço agora.</p>
       {candidatos.length === 0 ? <p className="px-4 py-3 text-[13px] text-faint">Nenhum contrato longo que valha cortar assim.</p> : (
-        <table className="tbl mt-2">
+        <div className="mt-2 overflow-x-auto"><table className="tbl">
           <thead><tr><th>Jogador</th><th className="num">Libera agora</th><th className="num">Dead comum</th><th className="num">Dead junho</th><th /></tr></thead>
           <tbody>
             {candidatos.map(({ p, total, agora, prox, hit }) => (
@@ -474,11 +520,11 @@ function CortesJunho({ g }: { g: GameState }) {
                 <td className="num text-dim">{fmtM(total)}</td>
                 <td className="num text-dim" title="este ano + próximo">{fmtM(agora)} + {fmtM(prox)}</td>
                 <td className="text-right"><button className="btn btn-sm btn-ghost" disabled={restam <= 0}
-                  onClick={() => { if (window.confirm(`Dispensar ${p.nome} com corte pós-1º de junho?`)) dispatch({ type: 'RELEASE_JUNE', playerId: p.id }); }}>Cortar</button></td>
+                  onClick={() => { const ci = cutImpact(g, p, true); if (window.confirm(`${ci.estrela ? '⚠ ESTRELA DO ELENCO\n\n' : ''}Dispensar com corte pós-1º de junho?\n\n${ci.texto}`)) dispatch({ type: 'RELEASE_JUNE', playerId: p.id }); }}>Cortar</button></td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
     </Panel>
   );

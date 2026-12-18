@@ -6,7 +6,7 @@ import { estimateAspect, GRADE_MEANING } from '../game/scouting';
 import { Panel, PosBadge, Ovr, GradeBadge, Bar } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import type { Player } from '../game/types';
-import { onClock, projectedPicks, reacaoTexto, tradeDownOffers, tradeUpOffer } from '../game/livedraft';
+import { onClock, overallPick, projectedPicks, reacaoTexto, tradeDownOffers, tradeUpOffer } from '../game/livedraft';
 import { ProjBadge } from '../components/ProjBadge';
 import { TeamCrest } from '../components/ui';
 
@@ -55,8 +55,8 @@ export function DraftScreen() {
   const current = clockTeam ?? d.order[d.pick];
   const isUser = current === g.userTeam;
   const currentTeam = current ? teamById(g, current) : null;
-  const total = 7 * 32;
-  const done = (d.round - 1) * 32 + d.pick;
+  const total = 7 * 32 + Object.values(d.comp ?? {}).reduce((a, l) => a + l.length, 0);
+  const done = overallPick(d) - 1;
   const mine = playersOf(g, g.userTeam).filter(p => p.rookie && p.contrato === 4);
   const userPosInRound = d.order.indexOf(g.userTeam) + 1;
 
@@ -88,7 +88,9 @@ export function DraftScreen() {
                 {isUser
                   ? <span className="tag border-gold/60 text-gold blink">SUA ESCOLHA — selecione abaixo</span>
                   : <span className="font-mono text-[11.5px] text-dim">sala de guerra decidindo…</span>}
-                {currentTeam.id !== d.order[d.pick] && <span className="ml-2 text-[11.5px] text-faint">pick via {teamById(g, d.order[d.pick]).sigla}</span>}
+                {d.pick >= 32
+                  ? <span className="ml-2 text-[11.5px] text-grass">escolha compensatória</span>
+                  : currentTeam.id !== d.order[d.pick] && <span className="ml-2 text-[11.5px] text-faint">pick via {teamById(g, d.order[d.pick]).sigla}</span>}
               </div>
             </div>
           )}

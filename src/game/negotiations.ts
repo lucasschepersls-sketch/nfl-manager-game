@@ -5,7 +5,8 @@
  * o % com ±10 de personalidade.
  * ============================================================ */
 
-import type { ContractOffer, ContractStructure, Player, PlayerContract, Staff } from './types';
+import type { ContractOffer, ContractStructure, Player, PlayerContract, Pos, Staff } from './types';
+import { salaryCurve } from './contracts';
 import { Rng, clamp } from './rng';
 
 /* ---------- contrato estruturado ---------- */
@@ -42,10 +43,8 @@ export const STRUCT_LABEL: Record<ContractStructure, string> = {
 };
 
 /* ---------- valor de mercado ---------- */
-export function marketValue(ovr: number, idade: number, inflacao = 1): number {
-  const base = 0.62 + Math.pow(Math.max(0, ovr - 50) / 40, 4.4) * 33;
-  const ageMult = idade <= 25 ? 1.1 : idade >= 31 ? 0.88 : 1;
-  return Math.max(0.6, Math.round(base * ageMult * inflacao * 10) / 10);
+export function marketValue(ovr: number, idade: number, inflacao = 1, pos?: Pos): number {
+  return Math.max(0.6, Math.round(salaryCurve(ovr, pos, idade) * inflacao * 10) / 10);
 }
 
 /** Valor anual pedido pelo staff (nível 1..5 + experiência). */
@@ -58,7 +57,7 @@ export interface Expectations { anos: number; aav: number; }
 
 export function playerExpectations(p: Player, inflacao = 1, emTemporada = false): Expectations {
   const estrela = p.ovr >= 85 ? 1.15 : p.ovr >= 78 ? 1.05 : 1;
-  const valor = marketValue(p.ovr, p.idade, inflacao) * estrela;
+  const valor = marketValue(p.ovr, p.idade, inflacao, p.pos) * estrela;
   // com a temporada rolando, quem ficou sem time aceita contrato curto e mais barato
   if (emTemporada) return { anos: p.idade <= 27 && p.ovr >= 75 ? 2 : 1, aav: Math.max(0.9, Math.round(valor * 0.6 * 10) / 10) };
   const anos = p.idade < 25 ? 4 : p.idade <= 30 ? 3 : p.idade <= 33 ? 2 : 1;

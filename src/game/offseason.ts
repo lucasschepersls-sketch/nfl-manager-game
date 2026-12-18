@@ -2,13 +2,16 @@
    corte pós-1º de junho e boletim da offseason. */
 import { Rng, clamp, newSeed } from './rng';
 import { computeOvr, genName } from './data';
-import { calcExpectations, deadCapIfCut } from './contracts';
+import { calcExpectations, deadCapIfCut, makeContract } from './contracts';
+import { notify } from './messaging';
+import { addEvento } from './eventos';
+export { addEvento };
 import { staffMarketValue, playerHappiness } from './negotiations';
 import { OC_STYLES, DC_STYLES } from './coordinators';
 import {
-  capUsed, fmtM, playersOf, pushNews, teamById, pendentesDoUsuario, signFAWithOffer,
+  capUsed, fmtM, marketValue, playersOf, pushNews, teamById, pendentesDoUsuario, pendenteDoUsuario, signFAWithOffer,
 } from './season';
-import type { ContractOffer, GameState, Player, Pos, Staff, StaffRole } from './types';
+import type { ContractOffer, GameState, OfferSheet, Player, Pos, Staff, StaffRole } from './types';
 
 /** Quantos jogadores um elenco de 53 costuma ter por posição: base para apontar carências. */
 export const ALVO_POS: Record<Pos, number> = { QB: 3, RB: 4, WR: 6, TE: 3, OL: 9, DL: 9, LB: 7, CB: 6, S: 4, K: 1, P: 1 };
@@ -192,6 +195,7 @@ export function releaseJune(s: GameState, playerId: string): { ok: boolean; msg:
   team.deadCap = Math.round(((team.deadCap ?? 0) + agora) * 10) / 10;
   team.deadCapProx = Math.round(((team.deadCapProx ?? 0) + prox) * 10) / 10;
   s.players = s.players.filter(x => x.id !== p.id);
+  addEvento(p, s.settings.temporada, `Dispensado por ${teamById(s, s.userTeam).sigla} (pós-1º de junho)`);
   p.teamId = null; p.status = 'RES'; p.origem = s.userTeam;
   s.faPool.push(p);
   const c = s.cortesJunho && s.cortesJunho.temporada === s.settings.temporada ? s.cortesJunho : { temporada: s.settings.temporada, n: 0 };
@@ -200,4 +204,149 @@ export function releaseJune(s: GameState, playerId: string): { ok: boolean; msg:
   const msg = `${p.nome} dispensado (pós-1º de junho): dead cap ${fmtM(agora)} agora e ${fmtM(prox)} no ano seguinte. Cap livre ${fmtM(antes)} → ${fmtM(depois)}.`;
   pushNews(s, 'DISPENSA', msg);
   return { ok: true, msg };
+}
+
+/** Resumo do impacto de cortar um jogador: dead cap, cap liberado e efeito em vestiário/reputação. */
+export function cutImpact(s: GameState, p: Player, junho = false): { estrela: boolean; texto: string } {
+  const hit = p.contract?.capHits[0] ?? p.salario;
+  const dead = junho ? junhoSplit(p).agora : deadCapIfCut(p);
+  const libera = Math.round((hit - dead) * 10) / 10;
+  const estrela = p.ovr >= 85 || (p.status === 'TIT' && p.ovr >= 80);
+  const partes = [`dead cap ${fmtM(dead)}`, `libera ${fmtM(libera)} no cap`];
+  if (estrela) partes.push('o vestiário sente', p.status === 'TIT' && p.ovr >= 80 ? 'reputação −2' : '');
+  return { estrela, texto: `${p.nome} (${p.pos}, OVR ${p.ovr}${p.status === 'TIT' ? ', titular' : ''}): ${partes.filter(Boolean).join(', ')}.` };
+}
+
+
+/* ---------- tenders de RFA e offer sheets ---------- */
+export const TENDER_BASE: Record<0 | 1 | 2, number> = { 1: 7.5, 2: 5.3, 0: 3.3 };
+export const TENDER_NOME: Record<0 | 1 | 2, string> = { 1: '1ª rodada', 2: '2ª rodada', 0: 'básico' };
+export const tenderValor = (s: GameState, nivel: 0 | 1 | 2) => Math.round(TENDER_BASE[nivel] * s.settings.inflacao * 10) / 10;
+
+/** Aplica um tender a um RFA seu com contrato encerrado: fica 1 ano, e quem quiser levá-lo paga uma escolha. */
+export function tenderRfa(s: GameState, playerId: string, nivel: 0 | 1 | 2): { ok: boolean; msg: string } {
+  const p = s.faPool.find(x => x.id === playerId);
+  if (!p || !pendenteDoUsuario(s, p)) return { ok: false, msg: 'Só dá para aplicar tender na fase de renovações.' };
+  if (!p.rfa) return { ok: false, msg: `${p.nome} é UFA: tender só vale para RFAs.` };
+  const valor = tenderValor(s, nivel);
+  if (s.settings.cap - capUsed(s, s.userTeam) < valor) return { ok: false, msg: `Sem espaço no cap para o tender de ${fmtM(valor)}.` };
+  s.faPool = s.faPool.filter(x => x.id !== p.id);
+  p.teamId = s.userTeam; p.status = 'RES'; p.origem = undefined; p.rfa = false;
+  p.contrato = 1; p.salario = valor;
+  p.contract = makeContract({ years: 1, base: valor, bonus: 0, structure: 'BALANCED' });
+  p.tender = nivel; p.tenderAno = s.settings.temporada;
+  s.players.push(p);
+  logOff(s, 'renovados', p);
+  addEvento(p, s.settings.temporada, `Tender de RFA (${TENDER_NOME[nivel]}) · ${fmtM(valor)}`);
+  return { ok: true, msg: `Tender de ${TENDER_NOME[nivel]} em ${p.nome}: ${fmtM(valor)} por 1 ano.` };
+}
+
+/** Ao abrir a Free Agency, outros times podem fazer offer sheets pelos seus RFAs com tender. */
+export function rollOfferSheets(s: GameState, rng: Rng): number {
+  s.offerSheets = [];
+  const ano = s.settings.temporada;
+  for (const p of playersOf(s, s.userTeam)) {
+    if (p.tenderAno !== ano || p.tender == null) continue;
+    const nivel = p.tender;
+    const chance = nivel === 1 ? (p.ovr >= 80 ? 0.12 : 0)
+      : nivel === 2 ? (p.ovr >= 72 ? 0.28 : p.ovr >= 67 ? 0.1 : 0)
+        : (p.ovr >= 64 ? 0.42 : p.ovr >= 58 ? 0.15 : 0);
+    if (!rng.chance(chance)) continue;
+    const base = Math.round(marketValue(p, s.settings.inflacao) * rng.f(1.05, 1.25) * 10) / 10;
+    const candidatos = s.teams.filter((t, slot) => t.id !== s.userTeam
+      && s.settings.cap - capUsed(s, t.id) >= base
+      && (nivel === 0 || (s.pickOwners[nivel - 1]?.[slot]?.owner === t.id && !s.pickOwners[nivel - 1][slot].consumed)));
+    if (!candidatos.length) continue;
+    const t = rng.pick(candidatos);
+    const sheet: OfferSheet = { playerId: p.id, teamId: t.id, base, anos: rng.int(3, 4), comp: nivel === 0 ? null : nivel };
+    s.offerSheets.push(sheet);
+    notify(s, {
+      category: 'contract', priority: 'urgent', sender: 'Diretoria', senderIcon: '📝',
+      subject: `Offer sheet por ${p.nome}`,
+      body: `${t.cidade} ${t.nome} ofereceu a ${p.nome} (${p.pos}, OVR ${p.ovr}) ${fmtM(base)}/ano por ${sheet.anos} anos. Você pode igualar e mantê-lo, ou liberar${sheet.comp ? ` e receber a escolha de ${sheet.comp}ª rodada deles` : ' sem compensação (tender básico)'}. Decida no painel da offseason antes de fechar a Free Agency.`,
+      availableActions: [{ id: 'goto-off', label: 'Abrir offseason', kind: 'goto', screen: 'offseason' }],
+      alsoNews: 'OFFER SHEET',
+    });
+  }
+  return s.offerSheets.length;
+}
+
+/** Iguala (fica com o jogador pelo novo contrato) ou libera (leva a escolha de compensação). */
+export function resolveOfferSheet(s: GameState, playerId: string, igualar: boolean): { ok: boolean; msg: string } {
+  const sheet = s.offerSheets?.find(x => x.playerId === playerId);
+  const p = s.players.find(x => x.id === playerId);
+  if (!sheet || !p) return { ok: false, msg: 'Offer sheet não encontrada.' };
+  const t = teamById(s, sheet.teamId);
+  if (igualar) {
+    const extra = sheet.base - p.salario;
+    if (s.settings.cap - capUsed(s, s.userTeam) < extra) return { ok: false, msg: `Igualar custa mais ${fmtM(extra)} no cap e você não tem esse espaço.` };
+    p.contrato = sheet.anos; p.salario = sheet.base;
+    p.contract = makeContract({ years: sheet.anos, base: sheet.base, bonus: 0, structure: 'BALANCED' });
+    p.tender = undefined;
+    addEvento(p, s.settings.temporada, `Offer sheet de ${t.sigla} igualada · ${fmtM(sheet.base)}/ano por ${sheet.anos} anos`);
+    pushNews(s, 'OFFER SHEET', `${teamById(s, s.userTeam).sigla} iguala a oferta de ${t.sigla} e mantém ${p.nome} (${fmtM(sheet.base)}/ano).`);
+  } else {
+    p.teamId = t.id; p.status = 'RES'; p.tender = undefined; p.anosNoTime = 0;
+    p.contrato = sheet.anos; p.salario = sheet.base;
+    p.contract = makeContract({ years: sheet.anos, base: sheet.base, bonus: 0, structure: 'BALANCED' });
+    logOff(s, 'saidas', p);
+    addEvento(p, s.settings.temporada, `Assina offer sheet com ${t.sigla} · ${fmtM(sheet.base)}/ano`);
+    let ganho = '';
+    if (sheet.comp) {
+      const slot = s.teams.findIndex(x => x.id === t.id);
+      const cell = s.pickOwners[sheet.comp - 1]?.[slot];
+      if (cell && cell.owner === t.id && !cell.consumed) { cell.owner = s.userTeam; cell.from = t.id; ganho = ` e recebe a escolha de ${sheet.comp}ª rodada de ${t.sigla}`; }
+    }
+    pushNews(s, 'OFFER SHEET', `${p.nome} vai para ${t.cidade} ${t.nome}; ${teamById(s, s.userTeam).sigla} não iguala${ganho}.`);
+    ganho = ganho || ' (sem compensação)';
+    s.offerSheets = s.offerSheets!.filter(x => x !== sheet);
+    return { ok: true, msg: `${p.nome} liberado${ganho}.` };
+  }
+  s.offerSheets = s.offerSheets!.filter(x => x !== sheet);
+  return { ok: true, msg: `Oferta igualada: ${p.nome} fica.` };
+}
+
+/** Offer sheets sem resposta ao fechar a Free Agency: iguala se couber no cap. */
+export function autoResolveOfferSheets(s: GameState): void {
+  for (const sh of [...(s.offerSheets ?? [])]) {
+    const r = resolveOfferSheet(s, sh.playerId, true);
+    if (!r.ok) resolveOfferSheet(s, sh.playerId, false);
+  }
+}
+
+
+/* ---------- opção de 5º ano (escolhas de 1ª rodada) ---------- */
+/** Jogadores de 1ª rodada no último ano do contrato de novato (após 3 temporadas). */
+export function opcao5Elegiveis(s: GameState, teamId = s.userTeam): Player[] {
+  return playersOf(s, teamId).filter(p => p.draft?.round === 1 && !p.opcao5 && !p.tag
+    && s.settings.temporada - p.draft.ano === 3 && p.contrato === 1);
+}
+/** Valor da opção: média dos 10 maiores salários da posição, com desconto para quem não virou estrela. */
+export function opcao5Valor(s: GameState, p: Player): number {
+  const top = s.players.filter(x => x.pos === p.pos && x.teamId).map(x => x.salario).sort((a, b) => b - a).slice(3, 25);
+  const media = top.length ? top.reduce((a, b) => a + b, 0) / top.length : 5;
+  return Math.round(media * (p.ovr >= 82 ? 1 : 0.75) * 10) / 10;
+}
+export function exerceOpcao5(s: GameState, playerId: string): { ok: boolean; msg: string } {
+  const p = s.players.find(x => x.id === playerId);
+  if (!p || !opcao5Elegiveis(s, p.teamId ?? '').includes(p)) return { ok: false, msg: 'Jogador não elegível à opção de 5º ano.' };
+  const v = opcao5Valor(s, p);
+  p.opcao5 = true;
+  p.contrato = 2;
+  p.contract = makeContract({ years: 2, base: p.salario, bonus: 0, structure: 'BALANCED' });
+  p.contract.capHits[0] = p.salario;
+  p.contract.capHits[1] = v;
+  if (p.contract.guaranteedSalaryByYear) p.contract.guaranteedSalaryByYear[1] = v;
+  addEvento(p, s.settings.temporada, `Opção de 5º ano exercida · ${fmtM(v)} em ${s.settings.temporada + 2}`);
+  if (p.teamId === s.userTeam) logOff(s, 'renovados', p);
+  return { ok: true, msg: `Opção de 5º ano de ${p.nome} exercida: ${fmtM(v)} no 5º ano, totalmente garantido.` };
+}
+/** GMs exercem a opção dos seus jogadores de 1ª rodada que vingaram. */
+export function aiOpcao5(s: GameState): number {
+  let n = 0;
+  for (const t of s.teams) {
+    if (t.id === s.userTeam) continue;
+    for (const p of opcao5Elegiveis(s, t.id)) if (p.ovr >= 74 && exerceOpcao5(s, p.id).ok) n++;
+  }
+  return n;
 }
