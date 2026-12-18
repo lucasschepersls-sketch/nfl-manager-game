@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { usePersistentState } from '../state/persist';
 import { useGame } from '../state/store';
-import { canSign, capUsed, fmtM, teamById } from '../game/season';
+import { canSign, capUsed, faInSeason, faOpen, FA_MAX_ANOS_TEMPORADA, fmtM, teamById } from '../game/season';
 import { marketValue, playerExpectations, playerHappiness, makeContract, STRUCT_LABEL } from '../game/negotiations';
 import { Panel, PosBadge, Ovr, AttrCell, Bar } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
@@ -24,7 +24,9 @@ export function MarketScreen() {
   const { st, dispatch } = useGame();
   const g = st.game!;
   const off = g.settings.fase === 'OFF';
-  const marketOpen = off && g.offPhase === 2;
+  const marketOpen = faOpen(g);
+  const emTemporada = faInSeason(g);
+  const maxAnos = emTemporada ? FA_MAX_ANOS_TEMPORADA : 5;
   const [ord, setOrd] = usePersistentState<'ovr' | 'idade' | 'salario'>('market.ord', 'ovr');
   const [position, setPosition] = usePersistentState<Pos | 'ALL'>('market.pos', 'ALL');
   const [selId, setSelId] = useState<string | null>(null);
@@ -40,14 +42,23 @@ export function MarketScreen() {
 
   const openOffer = (p: Player) => {
     setSelId(p.id);
-    const exp = playerExpectations(p, g.settings.inflacao);
-    setOffer({ years: exp.anos, base: Math.round(exp.aav), bonus: Math.round(exp.aav * exp.anos * 0.1), structure: 'BALANCED' });
+    const exp = playerExpectations(p, g.settings.inflacao, emTemporada);
+    setOffer({ years: exp.anos, base: Math.max(1, Math.round(exp.aav)), bonus: emTemporada ? 0 : Math.round(exp.aav * exp.anos * 0.1), structure: 'BALANCED' });
   };
 
-  const hap = sel && offer ? playerHappiness(sel, offer, g.settings.inflacao, teamById(g, g.userTeam).reputacao) : null;
+  const hap = sel && offer ? playerHappiness(sel, offer, g.settings.inflacao, teamById(g, g.userTeam).reputacao, emTemporada) : null;
 
   return (
     <div className="space-y-4">
+      {emTemporada ? (
+        <div className="panel flex flex-wrap items-center justify-between gap-3 border-l-2 border-l-grass px-4 py-3">
+          <div>
+            <div className="font-disp text-[18px] font-bold text-goldhi">Free agents disponíveis na temporada</div>
+            <p className="font-body text-[13px] text-dim">Quem ficou sem time aceita contrato de 1 ou 2 anos e pede bem menos. Elenco cheio? Dispense alguém no Elenco antes de contratar.</p>
+          </div>
+          <span className="font-mono text-[12px] text-dim">Espaço no cap: <b className="text-goldhi">{fmtM(space)}</b></span>
+        </div>
+      ) : (
       <div className="panel flex flex-wrap items-center justify-between gap-3 border-l-2 border-l-gold px-4 py-3">
         <div>
           <div className="font-disp text-[18px] font-bold text-goldhi">Offseason · passo 2: montar o mercado</div>
@@ -57,10 +68,6 @@ export function MarketScreen() {
         <div className="flex gap-2"><button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'SCREEN', screen: 'planejamento' })}>Planejamento & Cap</button>
           {!marketOpen && <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'SCREEN', screen: 'offseason' })}>Ir para a fase atual »</button>}</div>
       </div>
-      {!off && (
-        <div className="border border-gold/40 px-4 py-3 font-mono text-[12.5px] text-dim">
-          🔒 <b className="text-gold">Mercado fecha durante a temporada.</b> A Free Agency abre na offseason.
-        </div>
       )}
       {off && !marketOpen && (
         <div className="border border-gold/40 px-4 py-3 font-mono text-[12.5px] text-dim">
@@ -94,15 +101,15 @@ export function MarketScreen() {
                   return (
                     <tr key={p.id}>
                       <td><PosBadge pos={p.pos} /></td>
-                      <td><PlayerLink p={p} /></td>
+                      <td><PlayerLink p={p} face /></td>
                       <td className="num">{p.idade}</td>
                       <td className="num"><Ovr v={p.ovr} /></td>
                       <td className="num">
                         {keys.map((k, i) => <span key={k}>{i > 0 && <span className="text-faint"> </span>}<AttrCell v={p.attrs[k]} /></span>)}
                       </td>
-                      <td className="num text-goldhi">{fmtM(marketValue(p.ovr, p.idade, g.settings.inflacao))}</td>
+                      <td className="num text-goldhi">{fmtM(emTemporada ? playerExpectations(p, g.settings.inflacao, true).aav : marketValue(p.ovr, p.idade, g.settings.inflacao))}</td>
                       <td>
-                        <button className="btn btn-sm btn-gold" disabled={!marketOpen || !chk.ok} title={!marketOpen ? 'A Free Agency abre após a fase de renovações' : chk.ok ? 'Fazer oferta' : chk.motivo}
+                        <button className="btn btn-sm btn-gold" disabled={!marketOpen} title={!marketOpen ? 'A Free Agency abre após a fase de renovações' : chk.ok ? 'Fazer oferta' : chk.motivo}
                           onClick={() => openOffer(p)}>Ofertar</button>
                       </td>
                     </tr>
@@ -122,13 +129,13 @@ export function MarketScreen() {
                 <PosBadge pos={sel.pos} />
                 <div>
                   <div className="font-disp text-[17px] font-bold ">{sel.nome}</div>
-                  <div className="font-mono text-[11px] text-faint">OVR {sel.ovr} · {sel.idade} anos · pede ~{fmtM(playerExpectations(sel, g.settings.inflacao).aav)}/ano</div>
+                  <div className="font-mono text-[11px] text-faint">OVR {sel.ovr} · {sel.idade} anos · pede ~{fmtM(playerExpectations(sel, g.settings.inflacao, emTemporada).aav)}/ano</div>
                 </div>
               </div>
 
               <label className="block">
                 <div className="mb-1 flex justify-between font-mono text-[11.5px] text-dim"><span>Duração</span><b className="text-ink">{offer.years} ano{offer.years > 1 ? 's' : ''}</b></div>
-                <input type="range" min={1} max={5} value={offer.years} className="w-full"
+                <input type="range" min={1} max={maxAnos} value={Math.min(offer.years, maxAnos)} className="w-full"
                   onChange={e => setOffer({ ...offer, years: +e.target.value })} />
               </label>
               <label className="mt-3 block">
@@ -170,8 +177,9 @@ export function MarketScreen() {
                 </div>
               </div>
 
+              {!canSign(g, sel).ok && <div className="mt-3 border border-blood/50 px-2 py-1.5 font-mono text-[11.5px] text-blood">{canSign(g, sel).motivo} {canSign(g, sel).motivo.includes('53') ? 'Dispense alguém no Elenco antes de assinar.' : ''}</div>}
               <button className="btn btn-gold mt-4 w-full"
-                disabled={!marketOpen}
+                disabled={!marketOpen || !canSign(g, sel).ok}
                 onClick={() => { dispatch({ type: 'SIGN_OFFER', playerId: sel.id, offer }); setSelId(null); setOffer(null); }}>
                 Apresentar oferta »
               </button>

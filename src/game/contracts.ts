@@ -12,7 +12,7 @@ import { Rng, clamp } from './rng';
 /* ---------- estruturas de pagamento ---------- */
 export const STRUCT_LABEL: Record<ContractStructure, string> = {
   FRONT: 'Frontloaded',
-  BALANCED: 'Balanced',
+  BALANCED: 'Balanceado',
   BACK: 'Backloaded',
 };
 export const STRUCT_DESC: Record<ContractStructure, string> = {

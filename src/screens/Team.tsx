@@ -155,7 +155,7 @@ export function RosterScreen() {
                 <tr key={p.id} className={p.lesao > 0 ? 'opacity-60' : ''}>
                   <td><PosBadge pos={p.pos} /></td>
                   <td className="max-w-[190px] truncate">
-                    <PlayerLink p={p} />
+                    <PlayerLink p={p} face />
                     {p.rookie && <span className="tag ml-2 border-gold/50 text-gold" title="Novato">R</span>}
                     {p.tag && <span className="tag ml-2 border-ice/60 text-ice" title="Franchise tag">TAG</span>}
                   </td>
@@ -440,7 +440,7 @@ export function MedicalScreen() {
               {dm.map(p => (
                 <tr key={p.id}>
                   <td><PosBadge pos={p.pos} /></td>
-                  <td><PlayerLink p={p} />{p.status === 'TIT' && <span className="tag ml-2 border-grass/60 text-grass">TIT</span>}</td>
+                  <td><PlayerLink p={p} face />{p.status === 'TIT' && <span className="tag ml-2 border-grass/60 text-grass">TIT</span>}</td>
                   <td className="text-blood">{p.sacrificio?.tipo ?? p.lesaoTipo}</td>
                   <td className="num font-bold text-goldhi">{p.sacrificio ? 'joga' : `${p.lesao} sem.`}</td>
                   <td className="min-w-[150px]">

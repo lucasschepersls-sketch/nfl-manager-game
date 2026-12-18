@@ -4,6 +4,7 @@ import { ATTR_FULL, ATTR_KEYS, OVR_WEIGHTS, POS_LABEL, POS_STATS } from '../game
 import { deadCapIfCut } from '../game/contracts';
 import { estimateAspect } from '../game/scouting';
 import { Ovr, PosBadge, TeamCrest } from './ui';
+import { Portrait } from './Portrait';
 import type { AttrKey, GameState, Player, PlayerStats } from '../game/types';
 
 export function findPlayer(g: GameState, id: string): Player | undefined {
@@ -11,11 +12,12 @@ export function findPlayer(g: GameState, id: string): Player | undefined {
 }
 
 /** Nome clicável que abre o cartão do jogador. */
-export function PlayerLink({ p, className = '' }: { p: Pick<Player, 'id' | 'nome'>; className?: string }) {
+export function PlayerLink({ p, className = '', face = false }: { p: Pick<Player, 'id' | 'nome'> & Partial<Pick<Player, 'teamId'>>; className?: string; face?: boolean }) {
   const { dispatch } = useGame();
   return (
-    <button type="button" className={`player-link ${className}`}
+    <button type="button" className={`player-link ${face ? 'inline-flex items-center gap-2' : ''} ${className}`}
       onClick={e => { e.stopPropagation(); dispatch({ type: 'OPEN_CARD', playerId: p.id }); }}>
+      {face && <Portrait p={{ id: p.id, nome: p.nome, teamId: p.teamId ?? null }} size={26} />}
       {p.nome}
     </button>
   );
@@ -102,7 +104,10 @@ export function PlayerCard() {
         className="player-card relative w-full max-w-[760px] overflow-hidden rounded-xl border border-line bg-panel"
         onClick={e => e.stopPropagation()}>
         <div className="flex items-center gap-4 border-b border-line2 py-4 pl-5 pr-14" style={{ borderTop: `5px solid ${team?.cor ?? 'var(--color-line)'}` }}>
-          {team && <TeamCrest cor={team.cor} cor2={team.cor2} sigla={team.sigla} conf={team.conf} size={54} />}
+          <div className="relative shrink-0">
+            <Portrait p={p} size={92} className="rounded-lg" />
+            {team && <span className="absolute -bottom-2 -right-2"><TeamCrest cor={team.cor} cor2={team.cor2} sigla={team.sigla} conf={team.conf} size={30} /></span>}
+          </div>
           <div className="min-w-0 flex-1">
             <h2 id="pc-name" className="font-hand break-words text-[26px] sm:truncate sm:text-[30px] leading-tight text-ink">{p.nome}</h2>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-dim">
@@ -233,7 +238,7 @@ function CompareCard({ g, a, b, onClose, onBack }: { g: GameState; a: Player; b:
     return (
       <th className="w-[38%] text-left">
         <div className="flex items-center gap-2">
-          {t && <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={28} />}
+          <Portrait p={p} size={48} />
           <button className="player-link font-hand text-[20px] leading-tight" onClick={() => dispatch({ type: 'OPEN_CARD', playerId: p.id })}>{p.nome}</button>
         </div>
         <div className="mt-0.5 flex items-center gap-1.5 text-[12px] font-normal text-faint"><PosBadge pos={p.pos} />{t ? t.sigla : p.scout ? 'Prospecto' : 'Free agent'}</div>

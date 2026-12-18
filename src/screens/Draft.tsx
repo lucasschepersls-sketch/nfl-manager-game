@@ -159,7 +159,7 @@ export function DraftScreen() {
                     <tr key={p.id} style={isElite ? { boxShadow: 'inset 3px 0 0 var(--color-goldhi)' } : undefined}>
                       <td><PosBadge pos={p.pos} /></td>
                       <td>
-                        <PlayerLink p={p} />
+                        <PlayerLink p={p} face />
                         {isElite && <span className="tag ml-2 border-goldhi/70 text-goldhi">★ A+</span>}
                         {p.scout?.onBoard && <span className="ml-1.5 text-grass" title="No seu board">📌</span>}
                         {(p.scout?.aiHeat ?? 0) > 0 && <span className="ml-1.5 text-goldhi" title={`${p.scout?.aiHeat} GM(s) da IA investigaram`}>🔥{p.scout?.aiHeat}</span>}

@@ -445,7 +445,7 @@ export interface OwnerGoal {
   status: 'active' | 'achieved' | 'missed';
 }
 
-export type PressResponse = 'accountability' | 'credit_team' | 'challenge';
+export type PressResponse = 'accountability' | 'credit_team' | 'challenge' | 'praise_player' | 'call_out' | 'protect_player' | 'confident' | 'humble' | 'deflect';
 export type JobInterviewResponse = 'win_now' | 'develop_youth' | 'culture';
 
 export interface HallOfFameEntry {
@@ -603,6 +603,10 @@ export interface TradeLogItem {
 export type OffPhase = 1 | 2 | 3 | 4;
 
 export interface GameState {
+  /** base de free agents reais ampliada já aplicada */
+  faReal2?: boolean;
+  /** o técnico garantiu vitória sobre este time na coletiva */
+  pressPromise?: { teamId: string; season: number };
   settings: LeagueSettings;
   teams: Team[];
   staff: Staff[];

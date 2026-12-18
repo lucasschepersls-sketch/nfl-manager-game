@@ -130,7 +130,7 @@ export function ScoutingScreen() {
                     >
                       <td><PosBadge pos={p.pos} /></td>
                       <td>
-                        <PlayerLink p={p} />
+                        <PlayerLink p={p} face />
                         {isElite && <span className="tag ml-2 border-goldhi/70 text-goldhi" title="Franchise player (A+)">★ A+</span>}
                         {sc.onBoard && <span className="ml-1.5 text-grass" title="No board">📌</span>}
                       </td>

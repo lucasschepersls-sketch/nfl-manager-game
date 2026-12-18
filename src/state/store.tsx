@@ -12,7 +12,7 @@ import {
 } from '../game/season';
 import { newSeed, Rng } from '../game/rng';
 import { restructureContract } from '../game/contracts';
-import { setPlayerOvr } from '../game/realRosters';
+import { buildRealFreeAgents, hasRealRosters, setPlayerOvr } from '../game/realRosters';
 import { autoStarters, setFormation } from '../game/formations';
 import { DEF_FORMS, OFF_FORMS, TEAMS_DEF } from '../game/data';
 import { newSlotId, writeSlot } from './saves';
@@ -68,6 +68,16 @@ export function normalizeSave(s: GameState | null): GameState | null {
       else for (const key of ['passingYds', 'passingTds', 'rushYds', 'rushTds', 'receivingYds', 'sacks', 'tackles'] as const) history.allTimeLeaders[key] ??= null;
     }
     if (!Array.isArray(s.faPool)) s.faPool = [];
+    // base de free agents reais ampliada: entra nos saves antigos quem ainda não está na liga
+    if (!s.faReal2 && hasRealRosters() && s.players.some(p => /^r\d/.test(p.id))) {
+      const nomes = new Set([...s.players, ...s.faPool].map(p => p.nome));
+      buildRealFreeAgents(new Rng(newSeed())).forEach((p, i) => {
+        if (nomes.has(p.nome)) return;
+        p.id = `rfa2-${i}`;
+        s.faPool.push(p);
+      });
+      s.faReal2 = true;
+    }
     if (!Array.isArray(s.draftClass)) s.draftClass = [];
     if (!Array.isArray(s.staff)) s.staff = [];
     if (!Array.isArray(s.jobOpenings)) s.jobOpenings = [];

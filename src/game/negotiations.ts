@@ -56,10 +56,13 @@ export function staffMarketValue(nivel: number, experiencia: number): number {
 /* ---------- expectativas ---------- */
 export interface Expectations { anos: number; aav: number; }
 
-export function playerExpectations(p: Player, inflacao = 1): Expectations {
-  const anos = p.idade < 25 ? 4 : p.idade <= 30 ? 3 : p.idade <= 33 ? 2 : 1;
+export function playerExpectations(p: Player, inflacao = 1, emTemporada = false): Expectations {
   const estrela = p.ovr >= 85 ? 1.15 : p.ovr >= 78 ? 1.05 : 1;
-  return { anos, aav: Math.round(marketValue(p.ovr, p.idade, inflacao) * estrela * 10) / 10 };
+  const valor = marketValue(p.ovr, p.idade, inflacao) * estrela;
+  // com a temporada rolando, quem ficou sem time aceita contrato curto e mais barato
+  if (emTemporada) return { anos: p.idade <= 27 && p.ovr >= 75 ? 2 : 1, aav: Math.max(0.9, Math.round(valor * 0.6 * 10) / 10) };
+  const anos = p.idade < 25 ? 4 : p.idade <= 30 ? 3 : p.idade <= 33 ? 2 : 1;
+  return { anos, aav: Math.round(valor * 10) / 10 };
 }
 
 export function staffExpectations(st: Staff): Expectations {
@@ -87,12 +90,12 @@ function yearsScore(oferta: number, pedido: number): number {
 }
 
 /** Negociação com JOGADOR. */
-export function playerHappiness(p: Player, o: ContractOffer, inflacao = 1, franchiseRep = 50): Happiness {
-  const exp = playerExpectations(p, inflacao);
+export function playerHappiness(p: Player, o: ContractOffer, inflacao = 1, franchiseRep = 50, emTemporada = false): Happiness {
+  const exp = playerExpectations(p, inflacao, emTemporada);
   const salario = salaryScore(o.base, exp.aav);
   const duracao = yearsScore(o.years, exp.anos);
-  // situação: último ano de contrato aceita mais fácil; estrela é exigente
-  const situacao = p.contrato <= 1 ? 90 : p.ovr >= 85 ? 60 : 75;
+  // situação: último ano de contrato aceita mais fácil; estrela é exigente; sem time na temporada, quer jogar
+  const situacao = emTemporada ? 92 : p.contrato <= 1 ? 90 : p.ovr >= 85 ? 60 : 75;
   // moral + bônus de assinatura ajuda
   const moral = clamp(p.moral + (o.bonus > 0 ? 8 : 0), 0, 100);
   const reputacao = clamp(Math.round((franchiseRep - 50) / 10), -3, 5);

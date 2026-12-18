@@ -33,7 +33,7 @@ import {
   makeContract, makeTagContract, negotiationHappiness, shouldHoldout, deadCapIfCut, migrateLegacyContract,
   STRUCT_LABEL,
 } from './contracts';
-import { playerHappiness, staffExpectations, staffHappiness } from './negotiations';
+import { playerExpectations, playerHappiness, staffExpectations, staffHappiness } from './negotiations';
 import { activeOwnerGoal, finalizeOwnerGoals, rollOwnerGoalsForNextSeason, updateOwnerGoalProgress } from './ownership';
 import { simulateTrainingWeek, type TrainingCenterState } from './training';
 import { computeStandings, rankDivision, conferenceOrder, generatePlayoffBracket, type TeamStanding } from './tiebreakers';
@@ -934,6 +934,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
   s.weekResults = results.filter(m => !isUser(m));
   s.lastResult = userRes;
   const sacrificios = resolvePlayThrough(s, rng);
+  if (fase === 'REG') aiInSeasonSignings(s, rng);
   if (sacrificios.length) notify(s, {
     category: 'injury', sender: 'Departamento médico', senderIcon: '⚕',
     subject: sacrificios.length === 1 ? 'Jogo no sacrifício' : `${sacrificios.length} jogadores no sacrifício`,
@@ -1781,6 +1782,41 @@ export function enforceAllCompliance(s: GameState) {
 const POS_MIN: Record<Pos, number> = { QB: 2, RB: 2, WR: 4, TE: 2, OL: 7, DL: 6, LB: 4, CB: 4, S: 3, K: 1, P: 1 };
 
 /** Quem sobra no mercado depois da free agency aceita bem menos do que pedia. */
+/**
+ * Durante a temporada, times da IA com titular fora por várias semanas
+ * buscam no mercado alguém melhor que o reserva da posição.
+ */
+export function aiInSeasonSignings(s: GameState, rng: Rng): string[] {
+  const feitas: string[] = [];
+  for (const t of s.teams) {
+    if (t.id === s.userTeam || !s.faPool.length || !rng.chance(0.5)) continue;
+    const elenco = playersOf(s, t.id);
+    const fora = elenco.filter(p => p.status === 'TIT' && p.lesao >= 3).sort((a, b) => b.ovr - a.ovr)[0];
+    if (!fora) continue;
+    const reserva = elenco.filter(p => p.pos === fora.pos && p.status === 'RES' && p.lesao === 0).sort((a, b) => b.ovr - a.ovr)[0];
+    const space = s.settings.cap - capUsed(s, t.id);
+    const alvo = s.faPool.filter(f => f.pos === fora.pos && f.idade <= 35 && lateSigningSalary(f) <= space && f.ovr >= (reserva?.ovr ?? 0) + 3)
+      .sort((a, b) => b.ovr - a.ovr)[0];
+    if (!alvo) continue;
+    const ativos = elenco.filter(p => p.status !== 'PS');
+    if (ativos.length >= 53) {
+      const corte = ativos.filter(p => p.status === 'RES' && !p.tag && p.pos !== fora.pos && p.lesao === 0
+        && ativos.filter(q => q.pos === p.pos).length > POS_MIN[p.pos])
+        .sort((a, b) => a.ovr - b.ovr)[0];
+      if (!corte) continue;
+      t.deadCap = Math.round(((t.deadCap ?? 0) + deadCapIfCut(corte)) * 10) / 10;
+      s.players = s.players.filter(x => x.id !== corte.id);
+      corte.teamId = null; corte.status = 'RES'; corte.origem = t.id;
+      s.faPool.push(corte);
+    }
+    signLate(s, alvo, t.id);
+    const txt = `${t.sigla} contrata ${alvo.nome} (${alvo.pos}, OVR ${alvo.ovr}) para cobrir a lesão de ${fora.nome}.`;
+    feitas.push(txt);
+    pushNews(s, 'CONTRATAÇÃO', txt);
+  }
+  return feitas;
+}
+
 export const lateSigningSalary = (f: Player) => Math.max(0.9, Math.round(f.salario * 0.5 * 10) / 10);
 
 function signLate(s: GameState, f: Player, teamId: string) {
@@ -2170,13 +2206,19 @@ export function canSign(s: GameState, p: Player): { ok: boolean; motivo: string 
   const ativos = playersOf(s, s.userTeam).filter(x => x.status !== 'PS').length;
   if (ativos >= 53) return { ok: false, motivo: 'Elenco ativo cheio (53).' };
   const usado = capUsed(s, s.userTeam);
-  if (usado + p.salario > s.settings.cap)
+  const custo = faInSeason(s) && !p.teamId ? playerExpectations(p, s.settings.inflacao, true).aav : p.salario;
+  if (usado + custo > s.settings.cap)
     return { ok: false, motivo: `Sem espaço no cap: restam ${fmtM(Math.max(0, Math.round((s.settings.cap - usado) * 10) / 10))}.` };
   return { ok: true, motivo: '' };
 }
 
+/** Free Agency: passo 2 da offseason e a temporada inteira (contratos curtos). */
+export const faOpen = (s: GameState) => s.settings.fase !== 'OFF' || s.offPhase === 2;
+export const faInSeason = (s: GameState) => s.settings.fase !== 'OFF';
+export const FA_MAX_ANOS_TEMPORADA = 2;
+
 export function signFA(s: GameState, playerId: string): { ok: boolean; msg: string } {
-  if (s.settings.fase !== 'OFF' || s.offPhase !== 2) return { ok: false, msg: 'A Free Agency abre após a fase de renovações.' };
+  if (!faOpen(s)) return { ok: false, msg: 'A Free Agency abre após a fase de renovações.' };
   const p = s.faPool.find(x => x.id === playerId);
   if (!p) return { ok: false, msg: 'Jogador indisponível.' };
   const chk = canSign(s, p);
@@ -2222,10 +2264,12 @@ export function releasePlayer(s: GameState, playerId: string): { ok: boolean; ms
 
 /** Contrata um free agent mediante oferta estruturada (Free Agency). */
 export function signFAWithOffer(s: GameState, p: Player, offer: ContractOffer): { ok: boolean; msg: string } {
-  if (s.settings.fase !== 'OFF' || s.offPhase !== 2) return { ok: false, msg: 'A Free Agency abre após a fase de renovações.' };
+  if (!faOpen(s)) return { ok: false, msg: 'A Free Agency abre após a fase de renovações.' };
   const chk = canSign(s, p);
   if (!chk.ok) return { ok: false, msg: chk.motivo };
+  const emTemporada = faInSeason(s);
   if (offer.years < 1 || offer.years > 5) return { ok: false, msg: 'Contratos têm de 1 a 5 anos.' };
+  if (emTemporada && offer.years > FA_MAX_ANOS_TEMPORADA) return { ok: false, msg: `Durante a temporada, contratos de free agents vão até ${FA_MAX_ANOS_TEMPORADA} anos.` };
   if (offer.base <= 0) return { ok: false, msg: 'Salário-base precisa ser positivo.' };
 
   const usado = capUsed(s, s.userTeam);
@@ -2235,9 +2279,9 @@ export function signFAWithOffer(s: GameState, p: Player, offer: ContractOffer): 
   }
 
   const team = teamById(s, s.userTeam);
-  const hap = playerHappiness(p, offer, s.settings.inflacao, team.reputacao);
+  const hap = playerHappiness(p, offer, s.settings.inflacao, team.reputacao, emTemporada);
   const aceita = acceptanceRoll(hap.value, new Rng(newSeed()));
-  const exp = calcExpectations(p, s.settings.inflacao);
+  const exp = emTemporada ? { ...playerExpectations(p, s.settings.inflacao, true), structure: 'BALANCED' as const } : calcExpectations(p, s.settings.inflacao);
 
   if (!aceita) {
     return { ok: false, msg: `${p.nome} recusou (${hap.value}% de felicidade). O agente quer ${fmtM(exp.aav)}/ano por ${exp.anos} ano(s), ${STRUCT_LABEL[exp.structure].toLowerCase()}.` };

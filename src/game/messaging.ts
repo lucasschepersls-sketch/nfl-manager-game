@@ -13,6 +13,7 @@ import { Rng, clamp } from './rng';
 import { computeStandings } from './tiebreakers';
 import { genName } from './data';
 import { activeOwnerGoal, ownerGoalScore } from './ownership';
+import { applyPressTone, buildPressQuestions, pressActions, resolvePressPromise, TONE_LABEL, type PressQuestion } from './press';
 
 /* ---------- metadados de categoria (ícone, rótulo, cor) ---------- */
 export const CATEGORY_META: Record<MessageCategory, { label: string; icon: string; color: string }> = {
@@ -767,146 +768,55 @@ export function sendBoardUpdate(s: GameState, perf: CoachPerformance): void {
   });
 }
 
-/** Coletiva pós-jogo com pergunta contextual e uma decisão real do técnico. */
+/** Coletiva pós-jogo: três perguntas montadas a partir da partida, respondidas uma de cada vez. */
 export function sendPostgameInterview(s: GameState, result: GameResult, rivalry: boolean, rng: Rng): void {
-  const home = result.casaId === s.userTeam;
-  const myScore = home ? result.placarCasa : result.placarFora;
-  const opponentScore = home ? result.placarFora : result.placarCasa;
-  const won = myScore > opponentScore;
-  const margin = Math.abs(myScore - opponentScore);
-  const myBox = home ? result.rich.casa : result.rich.fora;
-  const opponentBox = home ? result.rich.fora : result.rich.casa;
-  const opponent = teamOf(s, home ? result.foraId : result.casaId);
-  const recent = s.matches.filter(match => match.jogada && match.fase === s.settings.fase
-    && (match.casa === s.userTeam || match.fora === s.userTeam))
-    .sort((a, b) => b.rodada - a.rodada).slice(1, 4);
-  const recentLosses = recent.filter(match => {
-    const score = match.casa === s.userTeam ? match.placarCasa! : match.placarFora!;
-    const against = match.casa === s.userTeam ? match.placarFora! : match.placarCasa!;
-    return score < against;
-  }).length;
-
-  type PressTopic = { subject: string; question: string };
-  let topics: PressTopic[];
-  let focus: 'rivalry' | 'close_loss' | 'heavy_loss' | 'bounce_back' | 'clean_win' | 'turnovers' | 'high_scoring' | 'general_win' | 'general_loss' = won ? 'general_win' : 'general_loss';
-  if (rivalry) {
-    focus = 'rivalry';
-    topics = [
-      { subject: 'Coletiva: jogo de rivalidade', question: `O que esse resultado contra ${opponent.sigla} representa para o vestiário?` },
-      { subject: 'Clássico divisional: repercussão', question: `A rivalidade com ${opponent.cidade} ${opponent.nome} voltou a pesar. Como você avalia a resposta do time?` },
-      { subject: 'Após o clássico', question: `A torcida tratava este confronto como decisivo. O que você leva da partida?` },
-    ];
-  } else if (!won && margin <= 7) {
-    focus = 'close_loss';
-    topics = [
-      { subject: 'Coletiva: derrota apertada', question: `O ${s.teams.find(t => t.id === s.userTeam)!.sigla} teve chances de buscar o resultado. O que faltou no fim?` },
-      { subject: 'Margem mínima, cobrança máxima', question: 'A partida escapou por poucos pontos. Que ajuste faria diferença?' },
-      { subject: 'Sala de imprensa: decisão no detalhe', question: 'Você viu mais um problema de execução ou de tomada de decisão nesta derrota?' },
-    ];
-  } else if (!won && margin >= 20) {
-    focus = 'heavy_loss';
-    topics = [
-      { subject: 'Coletiva: resposta após derrota pesada', question: 'Como você vai recuperar a confiança do elenco depois de uma atuação tão difícil?' },
-      { subject: 'Crise em campo', question: 'A equipe ficou atrás cedo e não conseguiu reagir. O que muda já para a próxima semana?' },
-      { subject: 'Cobrança no vestiário', question: 'A margem no placar foi grande. Você assume a responsabilidade ou cobra uma resposta do grupo?' },
-    ];
-  } else if (won && recentLosses >= 2) {
-    focus = 'bounce_back';
-    topics = [
-      { subject: 'Coletiva: reação da franquia', question: 'A vitória interrompe uma sequência ruim. O que mudou na preparação desta semana?' },
-      { subject: 'Vitória para virar a página', question: 'Esse resultado pode mudar o clima do vestiário? Como manter o embalo?' },
-      { subject: 'Resposta sob pressão', question: 'O time precisava de uma resposta. O que mais te agradou na reação?' },
-    ];
-  } else if (myBox.tos === 0 && won) {
-    focus = 'clean_win';
-    topics = [
-      { subject: 'Coletiva: jogo sem turnovers', question: 'Sua equipe cuidou muito bem da bola. Isso foi prioridade no plano de jogo?' },
-      { subject: 'Vitória controlada', question: 'A disciplina com a bola foi decisiva. O que explica essa execução?' },
-    ];
-  } else if (myBox.tos >= 3 || opponentBox.tos >= 3) {
-    focus = 'turnovers';
-    topics = [
-      { subject: 'Coletiva: batalha de turnovers', question: 'As perdas de posse mudaram o jogo. Como você avalia a segurança da bola?' },
-      { subject: 'A posse em debate', question: 'O controle da bola foi determinante hoje. Como corrigir esse ponto?' },
-    ];
-  } else if (myScore + opponentScore >= 58) {
-    focus = 'high_scoring';
-    topics = [
-      { subject: 'Coletiva: noite de muitos pontos', question: 'Os ataques dominaram. Você sai satisfeito com o desempenho ofensivo?' },
-      { subject: 'Jogo aberto até o fim', question: 'O placar subiu rápido. O que você gostaria de ajustar defensivamente?' },
-    ];
-  } else {
-    topics = [
-      { subject: won ? 'Coletiva após a vitória' : 'Coletiva após a derrota', question: won ? 'Qual foi o principal fator para conquistar este resultado?' : 'Qual será a prioridade para corrigir o desempenho?' },
-      { subject: won ? 'A palavra do técnico' : 'Análise do vestiário', question: won ? 'O que mais te agradou na atuação do grupo?' : 'O que você espera ver de diferente na próxima partida?' },
-      { subject: 'Entrevista pós-jogo', question: 'Que mensagem você deixa para o elenco antes da próxima semana?' },
-    ];
+  const promessa = resolvePressPromise(s, result);
+  if (promessa) {
+    notify(s, { category: 'media', sender: 'Mídia NFL', senderIcon: '🎙️', subject: promessa.startsWith('Promessa cumprida') ? 'Promessa cumprida' : 'Promessa quebrada', body: promessa, priority: 'normal' });
+    publishNews(s, 'ENTREVISTA', promessa, { teamIds: [s.userTeam] });
   }
-  const topic = rng.pick(topics);
-  const responseChoices: Record<typeof focus, Record<PressResponse, string>> = {
-    rivalry: {
-      accountability: 'Eu assumo a responsabilidade pelo resultado, seja qual for.',
-      credit_team: 'O elenco respondeu à rivalidade com entrega; o mérito é do grupo.',
-      challenge: 'Esse capítulo acabou; vamos corrigir o que falta para o próximo duelo.',
-    },
-    close_loss: {
-      accountability: 'A decisão final passa por mim; vou rever como conduzi os minutos decisivos.',
-      credit_team: 'O grupo lutou até o fim; precisamos apoiar quem esteve em campo.',
-      challenge: 'Vamos treinar execução em terceiras descidas e situações de fim de jogo.',
-    },
-    heavy_loss: {
-      accountability: 'Eu preciso preparar melhor o time e assumo essa derrota.',
-      credit_team: 'O elenco precisa reagir unido; vou ajudá-lo a virar a página.',
-      challenge: 'A execução precisa melhorar em todas as fases, e vamos cobrar isso no treino.',
-    },
-    bounce_back: {
-      accountability: 'A preparação parte de mim; agora precisamos sustentar esse padrão.',
-      credit_team: 'O mérito é do grupo; os jogadores responderam à sequência adversa.',
-      challenge: 'Uma vitória não basta; vou cobrar consistência semana após semana.',
-    },
-    clean_win: {
-      accountability: 'A segurança da bola foi uma prioridade que eu estabeleci.',
-      credit_team: 'Os jogadores executaram o plano e protegeram a bola.',
-      challenge: 'Vamos manter esse cuidado sem perder agressividade.',
-    },
-    turnovers: {
-      accountability: 'Eu assumo parte da responsabilidade pelo controle da bola.',
-      credit_team: 'O grupo precisa transformar cada posse em vantagem para o time.',
-      challenge: 'Vamos reforçar decisões e segurança da bola já nos treinos.',
-    },
-    high_scoring: {
-      accountability: 'Eu preciso avaliar melhor os ajustes defensivos durante o jogo.',
-      credit_team: 'O ataque nos colocou em posição; vamos apoiar a defesa na resposta.',
-      challenge: 'Vamos corrigir as coberturas e os ajustes defensivos.',
-    },
-    general_win: {
-      accountability: 'A preparação começa comigo; esse resultado é responsabilidade coletiva.',
-      credit_team: 'O grupo executou e merece o crédito por essa vitória.',
-      challenge: 'Vamos usar a vitória como padrão e buscar mais consistência.',
-    },
-    general_loss: {
-      accountability: 'A responsabilidade pela preparação começa comigo.',
-      credit_team: 'O elenco precisa aprender com este jogo e se apoiar.',
-      challenge: 'Vamos corrigir os erros de execução antes da próxima partida.',
-    },
-  };
-  const choices = responseChoices[focus];
-  const opponentTitle = `${opponent.cidade} ${opponent.nome}`;
+  const { questions, won, my, against, opp } = buildPressQuestions(s, result, rivalry, rng);
+  const reporter = rng.pick(['Ana Ribeiro, ESPN', 'Marcos Tavares, NFL Network', 'Júlia Campos, The Athletic', 'Pedro Lima, rádio local', 'Carla Souza, jornal da cidade', 'Rafael Nunes, podcast da torcida']);
   notify(s, {
-    category: 'media', sender: 'Mídia NFL', senderIcon: '🎙️',
-    subject: `${topic.subject} · ${myScore}–${opponentScore}`,
-    body: `Na entrevista após o jogo contra ${opponentTitle}, a repórter pergunta:\n\n“${topic.question}”\n\nSua resposta vai moldar o tom da cobertura e a reação imediata do vestiário.`,
-    priority: (!won && margin >= 20) || rivalry ? 'normal' : 'low',
-    dataPayload: { pressConference: true, matchId: result.matchId, teamId: s.userTeam, outcome: won ? 'win' : 'loss' },
-    availableActions: [
-      { id: 'press_accountability', label: choices.accountability, kind: 'press_response', response: 'accountability' },
-      { id: 'press_credit', label: choices.credit_team, kind: 'press_response', response: 'credit_team' },
-      { id: 'press_challenge', label: choices.challenge, kind: 'press_response', response: 'challenge' },
-    ],
+    category: 'media', sender: 'Sala de imprensa', senderIcon: '🎙️',
+    subject: `Coletiva ${won ? 'após a vitória' : 'após a derrota'} sobre ${opp.sigla} · ${my}–${against}`,
+    body: `Três perguntas na sala de imprensa depois do jogo contra ${opp.cidade} ${opp.nome}. Cada resposta mexe com o vestiário e com a sua imagem.\n\n1. ${reporter}:\n“${questions[0].q}”`,
+    priority: (!won && Math.abs(my - against) >= 20) || rivalry ? 'normal' : 'low',
+    dataPayload: { pressConference: true, matchId: result.matchId, teamId: s.userTeam, outcome: won ? 'win' : 'loss', questions, step: 0 },
+    availableActions: pressActions(questions[0], 0),
   });
 }
 
 export function answerPressResponse(s: GameState, messageId: number, response: PressResponse): { ok: boolean; msg: string } {
+  const message = s.messages.find(item => item.id === messageId && item.dataPayload?.pressConference === true);
+  if (!message) return { ok: false, msg: 'Esta entrevista já foi respondida.' };
+  const qs = message.dataPayload?.questions as PressQuestion[] | undefined;
+  if (!qs) return answerLegacyPress(s, messageId, response);
+  const step = (message.dataPayload?.step as number) ?? 0;
+  const q = qs[step];
+  const answer = q?.answers.find(item => item.tone === response);
+  if (!q || !answer || !message.availableActions?.length) return { ok: false, msg: 'Esta entrevista já foi respondida.' };
+  const won = message.dataPayload?.outcome === 'win';
+  const efeito = applyPressTone(s, q, response, won);
+  message.body += `\n\nVocê: “${answer.label}”\n→ ${efeito}`;
+  const proxima = qs[step + 1];
+  const reporters = ['Outra repórter', 'Na sequência, um colunista', 'Da última fila', 'Um repórter da TV local'];
+  if (proxima) {
+    message.body += `\n\n${step + 2}. ${reporters[(step + messageId) % reporters.length]}:\n“${proxima.q}”`;
+    message.availableActions = pressActions(proxima, step + 1);
+    message.dataPayload = { ...message.dataPayload, step: step + 1 };
+  } else {
+    message.availableActions = undefined;
+    message.dataPayload = { ...message.dataPayload, step: step + 1, done: true };
+    const team = teamOf(s, s.userTeam);
+    message.body += `\n\nFim da coletiva. Moral do time ${team.moral}/100 · química ${team.quimica} · reputação ${team.reputacao}.`;
+  }
+  const team = teamOf(s, s.userTeam);
+  publishNews(s, 'ENTREVISTA', `Técnico do ${team.sigla}: “${answer.label}”`, { teamIds: [team.id] });
+  return { ok: true, msg: proxima ? `${TONE_LABEL[response]}: ${efeito}. Próxima pergunta.` : `${TONE_LABEL[response]}: ${efeito}. Coletiva encerrada.` };
+}
+
+function answerLegacyPress(s: GameState, messageId: number, response: PressResponse): { ok: boolean; msg: string } {
   const message = s.messages.find(item => item.id === messageId && item.dataPayload?.pressConference === true);
   const action = message?.availableActions?.find(item => item.kind === 'press_response' && item.response === response);
   if (!message || !action) return { ok: false, msg: 'Esta entrevista já foi respondida.' };

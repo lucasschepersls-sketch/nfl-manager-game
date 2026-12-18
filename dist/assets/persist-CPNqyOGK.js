@@ -1,1 +1,0 @@
-import{r as u}from"./index-IHiXU5y_.js";function f(o,r){const e=`tagm-ui:${o}`,[a,c]=u.useState(()=>{try{const t=localStorage.getItem(e);return t==null?r:JSON.parse(t)}catch{return r}});return[a,t=>{c(n=>{const s=typeof t=="function"?t(n):t;try{localStorage.setItem(e,JSON.stringify(s))}catch{}return s})}]}export{f as u};

@@ -245,7 +245,7 @@ on_team = {(p['nome'], p['pos']) for p in active + practice}
 cut = sorted((p for p in players if p['status'] == 'CUT' and (p['nome'], p['pos']) not in on_team and p['idade'] <= 34),
              key=lambda p: -p['score'])
 fa = []
-for pos, n in [('QB', 3), ('RB', 4), ('WR', 6), ('TE', 3), ('OL', 7), ('DL', 6), ('LB', 5), ('CB', 5), ('S', 4), ('K', 3), ('P', 2)]:
+for pos, n in [('QB', 8), ('RB', 12), ('WR', 18), ('TE', 9), ('OL', 20), ('DL', 18), ('LB', 14), ('CB', 14), ('S', 10), ('K', 4), ('P', 3)]:
     fa += [p for p in cut if p['pos'] == pos][:n]
 assign(fa, 'FA')
 

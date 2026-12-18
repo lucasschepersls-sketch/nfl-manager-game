@@ -3,6 +3,7 @@
  * diretoria, demissão/recolocação e resultados Pro Bowl/Super Bowl.
  * ============================================================ */
 
+import { TONE_LABEL } from '../game/press';
 import { useEffect, useMemo, useState } from 'react';
 import { useGame } from '../state/store';
 import { teamById, fmtM } from '../game/season';
@@ -302,6 +303,17 @@ export function InboxScreen() {
               {selected.category === 'super_bowl' && <SuperBowlPayload msg={selected} />}
 
               {selected.availableActions && selected.availableActions.length > 0 && (
+                selected.availableActions.every(a => a.kind === 'press_response') ? (
+                  <div className="mt-4 grid gap-2">
+                    {selected.availableActions.map(a => (
+                      <button key={a.id} onClick={() => runAction(a, selected.id)}
+                        className="flex items-start gap-3 border border-line bg-panel2 px-3 py-2 text-left transition-colors hover:border-gold">
+                        <span className="mt-0.5 shrink-0 rounded-sm bg-gold/15 px-1.5 py-0.5 font-mono text-[10.5px] text-goldhi">{TONE_LABEL[a.response as PressResponse] ?? 'Resposta'}</span>
+                        <span className="font-body text-[13.5px] text-ink">“{a.label}”</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
                 <div className="mt-4 flex flex-wrap gap-2">
                   {selected.availableActions.map(a => (
                     <button key={a.id} onClick={() => runAction(a, selected.id)} className="btn btn-gold text-[13px]">
@@ -309,6 +321,7 @@ export function InboxScreen() {
                     </button>
                   ))}
                 </div>
+                )
               )}
 
               <div className="mt-4 flex gap-2 border-t border-line2 pt-3">

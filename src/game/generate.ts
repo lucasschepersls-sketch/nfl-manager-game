@@ -238,6 +238,7 @@ export function newGame(userTeamId: string, seed: number): GameState {
     teams, staff, players,
     rivalries: buildRivalries(teams),
     faPool: real ? buildRealFreeAgents(rng) : buildFaPool(rng),
+    faReal2: real,
     draftClass: buildDraftClass(rng),
     draftState: null,
     matches,

@@ -76,6 +76,7 @@ const NAV: { s: Screen; label: string; glyph: ReactNode; grupo: string }[] = [
   { s: 'taticas', label: 'Táticas & Treino', glyph: Icons.tactics, grupo: 'Gestão' },
   { s: 'dm', label: 'Depto. Médico', glyph: Icons.medical, grupo: 'Gestão' },
   { s: 'negociacoes', label: 'Contratos', glyph: Icons.contract, grupo: 'Gestão' },
+  { s: 'mercado', label: 'Free Agents', glyph: Icons.contract, grupo: 'Gestão' },
   { s: 'trades', label: 'Trades', glyph: Icons.trade, grupo: 'Gestão' },
   { s: 'financas', label: 'Finanças', glyph: Icons.money, grupo: 'Gestão' },
   { s: 'jornal', label: 'Jornal da rodada', glyph: Icons.grid, grupo: 'Temporada' },
