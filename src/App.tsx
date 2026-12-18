@@ -50,6 +50,7 @@ const StorylinesScreen = L(() => import('./screens/League'), 'StorylinesScreen')
 const MarketScreen = L(() => import('./screens/Market'), 'MarketScreen');
 const DraftScreen = L(() => import('./screens/Draft'), 'DraftScreen');
 const OffseasonScreen = L(() => import('./screens/Offseason'), 'OffseasonScreen');
+const OffseasonStrip = L(() => import('./screens/Offseason'), 'OffseasonStrip');
 const ScoutingScreen = L(() => import('./screens/Scouting'), 'ScoutingScreen');
 const NegotiationsScreen = L(() => import('./screens/Negotiations'), 'NegotiationsScreen');
 const TradesScreen = L(() => import('./screens/Trades'), 'TradesScreen');
@@ -429,6 +430,7 @@ function Shell() {
         <Sidebar />
         <main className="min-w-0 flex-1 px-3 py-4 sm:px-5 sm:py-5">
           <div key={st.screen} className="reveal">
+            {st.game.settings.fase === 'OFF' && <Suspense fallback={null}><OffseasonStrip /></Suspense>}
             <FamilyTabs />
             <ErrorBoundary>
               <Content />

@@ -1449,7 +1449,7 @@ function endSeason(s: GameState, rng: Rng) {
 
   s.offPhase = 1;
   s.draftState = null;
-  pushNews(s, 'OFFSEASON', 'Fim dos playoffs! Offseason em 4 fases: 1) Renovações → 2) Free Agency → 3) Draft → 4) Validação.');
+  pushNews(s, 'OFFSEASON', 'Fim dos playoffs! Offseason em 4 fases: 1) Renovações (renove quem teve o contrato encerrado) → 2) Free Agency → 3) Draft → 4) Elenco final.');
 }
 
 function evaluateHallOfFame(s: GameState): void {
@@ -1472,10 +1472,10 @@ function evaluateHallOfFame(s: GameState): void {
 
 /* ---------- offseason guiada ---------- */
 export const OFF_PHASES: { n: 1 | 2 | 3 | 4; titulo: string; desc: string; destino: Screen }[] = [
-  { n: 1, titulo: 'Renovações', desc: 'Garanta suas estrelas antes da abertura do mercado.', destino: 'negociacoes' },
-  { n: 2, titulo: 'Free Agency', desc: 'Após as renovações, 31 franquias disputam os agentes livres.', destino: 'mercado' },
-  { n: 3, titulo: 'Draft de Novatos', desc: '7 rodadas para construir o futuro. Ordem pela campanha.', destino: 'draft' },
-  { n: 4, titulo: 'Validação Final', desc: 'Feche com 53 jogadores e dentro do cap para iniciar.', destino: 'offseason' },
+  { n: 1, titulo: 'Renovações', desc: 'Decida quem fica. Quem não renovar vai ao mercado.', destino: 'offseason' },
+  { n: 2, titulo: 'Free Agency', desc: 'Contrate agentes livres para cobrir as carências.', destino: 'mercado' },
+  { n: 3, titulo: 'Draft', desc: '7 rodadas de novatos, na ordem inversa da campanha.', destino: 'draft' },
+  { n: 4, titulo: 'Elenco final', desc: 'Feche com 53 jogadores e dentro do cap.', destino: 'offseason' },
 ];
 
 export function setupDraftOrder(s: GameState) {
@@ -1638,6 +1638,10 @@ export function advanceOffPhase(s: GameState): { ok: boolean; msg: string } {
   const ph = s.offPhase ?? 1;
   if (s.settings.fase !== 'OFF') return { ok: false, msg: 'A offseason ainda não começou.' };
   if (ph === 1) {
+    const saem = pendentesDoUsuario(s).map(p => p.nome);
+    const renovadosIA = aiReSignOwn(s, rng);
+    if (renovadosIA) pushNews(s, 'RENOVAÇÕES', `Antes do mercado abrir, os outros 31 times renovaram ${renovadosIA} jogadores com contrato encerrado.`);
+    if (saem.length) pushNews(s, 'FREE AGENCY', `Sem renovação, ${saem.slice(0, 3).join(', ')}${saem.length > 3 ? ` e mais ${saem.length - 3}` : ''} chegam ao mercado. RFAs ainda podem ser igualados.`);
     const combine = runCombine(s, rng);
     if (combine) pushNews(s, 'COMBINE', combine);
     aiScoutingWave(s, rng);
@@ -2212,6 +2216,46 @@ export function canSign(s: GameState, p: Player): { ok: boolean; motivo: string 
   return { ok: true, motivo: '' };
 }
 
+/** Fase 1 da offseason: jogadores do usuário com contrato encerrado ainda podem renovar antes do mercado abrir. */
+export const pendenteDoUsuario = (s: GameState, p: Player) =>
+  s.settings.fase === 'OFF' && (s.offPhase ?? 1) === 1 && !p.teamId && p.origem === s.userTeam;
+export const pendentesDoUsuario = (s: GameState) => s.faPool.filter(p => pendenteDoUsuario(s, p));
+
+/** Franchise tag num jogador com contrato encerrado: 1 ano pela média dos top 5 da posição. Uma por offseason. */
+export function tagPendingFA(s: GameState, playerId: string): { ok: boolean; msg: string } {
+  const p = s.faPool.find(x => x.id === playerId);
+  if (!p || !pendenteDoUsuario(s, p)) return { ok: false, msg: 'A franchise tag vale para seus jogadores com contrato encerrado, na fase de renovações.' };
+  if (s.tagTemporada === s.settings.temporada) return { ok: false, msg: 'Você já usou a franchise tag nesta offseason.' };
+  const value = franchiseTagValue(p.pos, s.players);
+  const usado = capUsed(s, s.userTeam);
+  if (usado + value > s.settings.cap) return { ok: false, msg: `Sem espaço no cap para a tag (${fmtM(value)}). Restam ${fmtM(Math.max(0, Math.round((s.settings.cap - usado) * 10) / 10))}.` };
+  s.faPool = s.faPool.filter(x => x.id !== p.id);
+  p.teamId = s.userTeam; p.status = 'RES'; p.origem = undefined; p.rfa = false;
+  p.contrato = 1; p.salario = value; p.contract = makeTagContract(value); p.tag = false; p.holdout = false;
+  s.players.push(p);
+  s.tagTemporada = s.settings.temporada;
+  pushNews(s, 'FRANCHISE TAG', `${p.nome} recebe a franchise tag: 1 ano garantido por ${fmtM(value)} (média dos top 5 de ${p.pos}).`);
+  return { ok: true, msg: `🏷 ${p.nome} fica mais um ano com a franchise tag (${fmtM(value)}).` };
+}
+
+/** Na virada para a Free Agency, os times da IA renovam parte dos próprios jogadores. */
+function aiReSignOwn(s: GameState, rng: Rng): number {
+  let n = 0;
+  for (const f of [...s.faPool]) {
+    if (!f.origem || f.origem === s.userTeam || f.teamId) continue;
+    const t = s.teams.find(x => x.id === f.origem);
+    if (!t) continue;
+    const chance = f.ovr >= 80 ? 0.7 : f.ovr >= 72 ? 0.5 : f.idade <= 25 ? 0.35 : 0.15;
+    if (!rng.chance(chance)) continue;
+    const exp = calcExpectations(f, s.settings.inflacao);
+    const ativos = playersOf(s, t.id).filter(p => p.status !== 'PS').length;
+    if (ativos >= 53 || capUsed(s, t.id) + exp.aav > s.settings.cap) continue;
+    assina(s, f, t.id, exp.aav, exp.anos);
+    n++;
+  }
+  return n;
+}
+
 /** Free Agency: passo 2 da offseason e a temporada inteira (contratos curtos). */
 export const faOpen = (s: GameState) => s.settings.fase !== 'OFF' || s.offPhase === 2;
 export const faInSeason = (s: GameState) => s.settings.fase !== 'OFF';
@@ -2264,7 +2308,8 @@ export function releasePlayer(s: GameState, playerId: string): { ok: boolean; ms
 
 /** Contrata um free agent mediante oferta estruturada (Free Agency). */
 export function signFAWithOffer(s: GameState, p: Player, offer: ContractOffer): { ok: boolean; msg: string } {
-  if (!faOpen(s)) return { ok: false, msg: 'A Free Agency abre após a fase de renovações.' };
+  const renovacao = pendenteDoUsuario(s, p);
+  if (!faOpen(s) && !renovacao) return { ok: false, msg: 'A Free Agency abre após a fase de renovações.' };
   const chk = canSign(s, p);
   if (!chk.ok) return { ok: false, msg: chk.motivo };
   const emTemporada = faInSeason(s);
@@ -2279,7 +2324,8 @@ export function signFAWithOffer(s: GameState, p: Player, offer: ContractOffer): 
   }
 
   const team = teamById(s, s.userTeam);
-  const hap = playerHappiness(p, offer, s.settings.inflacao, team.reputacao, emTemporada);
+  const hap0 = playerHappiness(p, offer, s.settings.inflacao, team.reputacao, emTemporada);
+  const hap = renovacao ? { ...hap0, value: Math.min(100, hap0.value + 10) } : hap0;  // lealdade ao clube
   const aceita = acceptanceRoll(hap.value, new Rng(newSeed()));
   const exp = emTemporada ? { ...playerExpectations(p, s.settings.inflacao, true), structure: 'BALANCED' as const } : calcExpectations(p, s.settings.inflacao);
 
@@ -2295,9 +2341,15 @@ export function signFAWithOffer(s: GameState, p: Player, offer: ContractOffer): 
   p.contrato = offer.years;
   p.salario = offer.base;
   p.holdout = false;
-  p.anosNoTime = 0;
+  p.rfa = false;
+  if (!renovacao) p.anosNoTime = 0;
   p.moral = clamp(p.moral + 12, 25, 95);
   s.players.push(p);
+  if (renovacao) {
+    pushNews(s, 'RENOVAÇÃO', `${p.nome} (${p.pos}, OVR ${p.ovr}) renova com ${team.cidade} ${team.nome}: ${offer.years} ano(s), ${fmtM(offer.base)}/ano.`);
+    sendContractMessage(s, p.nome, p.pos, offer.years, offer.base);
+    return { ok: true, msg: `✍️ ${p.nome} renovou! (${hap.value}%)` };
+  }
   addChurn(s, s.userTeam, 8);
   const reputation = adjustReputation(s, s.userTeam, p.ovr >= 85 ? 2 : p.ovr >= 75 ? 1 : 0);
   const chemAfter = teamChemistry(s, s.userTeam).score;

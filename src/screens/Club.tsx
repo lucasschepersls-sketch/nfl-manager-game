@@ -70,6 +70,11 @@ export function ClubHomeScreen() {
                 ⚠ {chk.erros.length} pendência{chk.erros.length > 1 ? 's' : ''}
               </button>
             )}
+            {fase === 'OFF' && (
+              <button className="btn btn-gold btn-sm" onClick={() => dispatch({ type: 'SCREEN', screen: 'offseason' })}>
+                Continuar offseason · fase {g.offPhase ?? 1}/4 »
+              </button>
+            )}
             {mensagensPendentes.length > 0 && (
               <button className={`btn btn-sm ${urgentes ? 'btn-danger' : 'btn-ghost'}`} onClick={() => dispatch({ type: 'SCREEN', screen: 'inbox' })}>
                 ✉ {mensagensPendentes.length} nova{mensagensPendentes.length === 1 ? '' : 's'}{urgentes ? ` · ${urgentes} urgente${urgentes === 1 ? '' : 's'}` : ''}

@@ -5,7 +5,7 @@ import { newGame, buildWorldFor, buildRivalries } from '../game/generate';
 import type { PlayCall } from '../game/engine';
 import { cancelPlayThrough, lockerTalk, playThroughPain, type LockerTalk } from '../game/locker';
 import {
-  advance, advanceOffPhase, applyTag, autoDraftAll, autoDraftUntilUser, autoFixRoster,
+  advance, advanceOffPhase, applyTag, tagPendingFA, autoDraftAll, autoDraftUntilUser, autoFixRoster,
   enforceAllCompliance, generateNFLSchedule, hireScoutStaff, negotiateContract, newSeason, recordFranchiseHistories,
   releasePlayer, renewPlayer, renewStaff, setStatus, setTactics, signFA, signFAWithOffer,
   upgrade, userDraftPick, userMatchThisWeek, validateRoster, standings, draftStep, aiPickFor, type LivePlan, type RankMap,
@@ -203,6 +203,7 @@ export type Action =
   | { type: 'RENEW'; playerId: string }
   | { type: 'RESTRUCTURE'; playerId: string }
   | { type: 'TAG'; playerId: string }
+  | { type: 'TAG_PENDING'; playerId: string }
   | { type: 'SET_STATUS'; playerId: string; status: PStatus }
   | { type: 'TACTICS'; corrida: number; agressividade: number }
   | { type: 'PLAYBOOK'; playbook: import('../game/types').PlaybookStyle }
@@ -383,6 +384,12 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       const g = structuredClone(st.game);
       const ok = applyTag(g, a.playerId);
       return { ...st, game: ok ? g : st.game, toast: ok ? 'Franchise tag aplicada.' : 'Não foi possível aplicar a tag.' };
+    }
+    case 'TAG_PENDING': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game);
+      const r = tagPendingFA(g, a.playerId);
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
     }
     case 'SET_STATUS': {
       if (!st.game) return st;

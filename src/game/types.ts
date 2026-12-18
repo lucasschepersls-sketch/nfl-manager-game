@@ -629,6 +629,8 @@ export interface GameState {
   lastResult: GameResult | null;
   weekResults: Match[];
   offPhase?: OffPhase;
+  /** temporada em que a franchise tag de offseason já foi usada */
+  tagTemporada?: number;
   scoutBudget: number;
   scoutBudgetMax: number;
   pickOwners: PickOwner[][];   // [round-1][slot] → posse atual das escolhas

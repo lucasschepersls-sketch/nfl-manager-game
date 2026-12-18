@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { usePersistentState } from '../state/persist';
 import { useGame } from '../state/store';
-import { canSign, capUsed, faInSeason, faOpen, FA_MAX_ANOS_TEMPORADA, fmtM, teamById } from '../game/season';
+import { canSign, capUsed, faInSeason, faOpen, pendenteDoUsuario, FA_MAX_ANOS_TEMPORADA, fmtM, teamById } from '../game/season';
 import { marketValue, playerExpectations, playerHappiness, makeContract, STRUCT_LABEL } from '../game/negotiations';
 import { Panel, PosBadge, Ovr, AttrCell, Bar } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
@@ -61,9 +61,8 @@ export function MarketScreen() {
       ) : (
       <div className="panel flex flex-wrap items-center justify-between gap-3 border-l-2 border-l-gold px-4 py-3">
         <div>
-          <div className="font-disp text-[18px] font-bold text-goldhi">Offseason · passo 2: montar o mercado</div>
-          <p className="font-body text-[13px] text-dim">Renove primeiro quem é prioridade. Depois, use o mapa de contratos para cobrir lacunas sem comprometer o cap.</p>
-          <div className="mt-1 font-mono text-[11.5px] text-faint">1 Renovações → <b className={marketOpen ? 'text-grass' : 'text-goldhi'}>2 Free Agency</b> → 3 Draft → 4 Validação do elenco</div>
+          <div className="font-disp text-[18px] font-bold text-goldhi">{marketOpen ? 'Free Agency aberta' : 'Mercado fechado até a Free Agency'}</div>
+          <p className="font-body text-[13px] text-dim">{marketOpen ? 'Cubra as carências sem comprometer o cap. Seus RFAs podem ser igualados aqui.' : 'Na fase de renovações, só os seus jogadores com contrato encerrado aceitam ofertas.'}</p>
         </div>
         <div className="flex gap-2"><button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'SCREEN', screen: 'planejamento' })}>Planejamento & Cap</button>
           {!marketOpen && <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'SCREEN', screen: 'offseason' })}>Ir para a fase atual »</button>}</div>
@@ -71,7 +70,7 @@ export function MarketScreen() {
       )}
       {off && !marketOpen && (
         <div className="border border-gold/40 px-4 py-3 font-mono text-[12.5px] text-dim">
-          🔒 <b className="text-gold">A Free Agency abre após a fase de renovações.</b> Conclua as renovações na tela de Offseason para liberar as ofertas.
+          🔒 <b className="text-gold">A Free Agency abre na fase 2.</b> Agora você pode fazer ofertas só aos seus jogadores com contrato encerrado.
         </div>
       )}
       <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
@@ -109,7 +108,7 @@ export function MarketScreen() {
                       </td>
                       <td className="num text-goldhi">{fmtM(emTemporada ? playerExpectations(p, g.settings.inflacao, true).aav : marketValue(p.ovr, p.idade, g.settings.inflacao))}</td>
                       <td>
-                        <button className="btn btn-sm btn-gold" disabled={!marketOpen} title={!marketOpen ? 'A Free Agency abre após a fase de renovações' : chk.ok ? 'Fazer oferta' : chk.motivo}
+                        <button className="btn btn-sm btn-gold" disabled={!marketOpen && !pendenteDoUsuario(g, p)} title={!marketOpen && !pendenteDoUsuario(g, p) ? 'A Free Agency abre na fase 2' : chk.ok ? 'Fazer oferta' : chk.motivo}
                           onClick={() => openOffer(p)}>Ofertar</button>
                       </td>
                     </tr>
@@ -179,7 +178,7 @@ export function MarketScreen() {
 
               {!canSign(g, sel).ok && <div className="mt-3 border border-blood/50 px-2 py-1.5 font-mono text-[11.5px] text-blood">{canSign(g, sel).motivo} {canSign(g, sel).motivo.includes('53') ? 'Dispense alguém no Elenco antes de assinar.' : ''}</div>}
               <button className="btn btn-gold mt-4 w-full"
-                disabled={!marketOpen || !canSign(g, sel).ok}
+                disabled={(!marketOpen && !pendenteDoUsuario(g, sel)) || !canSign(g, sel).ok}
                 onClick={() => { dispatch({ type: 'SIGN_OFFER', playerId: sel.id, offer }); setSelId(null); setOffer(null); }}>
                 Apresentar oferta »
               </button>
