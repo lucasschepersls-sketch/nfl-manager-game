@@ -6,6 +6,7 @@ import { teamById, playersOf, staffOf, capUsed, fmtM } from '../game/season';
 import { ATTR_KEYS, ATTR_FULL, UNIT_OF, POS_LABEL } from '../game/data';
 import { Panel, PosBadge, Ovr, Bar, AttrCell } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
+import { FranchiseMomentPanel } from './Club';
 import { deadCapIfCut } from '../game/contracts';
 import { canPlayThrough, riskOf } from '../game/locker';
 import type { AttrKey, Focus, Player, PlaybookStyle, Pos, Unit } from '../game/types';
@@ -246,6 +247,8 @@ export function PlanningScreen() {
       <div className="flex gap-2"><button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'SCREEN', screen: 'elenco' })}>Ver elenco</button>
         <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'SCREEN', screen: g.settings.fase === 'OFF' ? 'offseason' : 'mercado' })}>{g.settings.fase === 'OFF' ? 'Abrir plano da offseason »' : 'Planejar próxima offseason »'}</button></div>
     </div>
+
+    <FranchiseMomentPanel g={g} teamId={g.userTeam} />
 
     <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
       <Panel title="Salary cap da equipe" pad={false}>

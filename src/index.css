@@ -321,6 +321,15 @@ body::before {
   background: rgba(36, 87, 214, 0.07);
 }
 
+.family-tab {
+  flex-shrink: 0; padding: 8px 14px; margin-bottom: -1px;
+  font-family: var(--font-body); font-weight: 600; font-size: 14px;
+  color: var(--color-dim); background: none; border: none;
+  border-bottom: 2px solid transparent; cursor: pointer; white-space: nowrap;
+}
+.family-tab:hover { color: var(--color-ink); }
+.family-tab.on { color: var(--color-goldhi); border-bottom-color: var(--color-gold); }
+
 input[type="range"] { accent-color: var(--color-gold); }
 
 /* ---------- placar: escrito à mão no quadro ---------- */

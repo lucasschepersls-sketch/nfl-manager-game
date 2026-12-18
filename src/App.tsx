@@ -26,6 +26,7 @@ import { PlayerCard } from './components/PlayerCard';
 import { SearchPalette } from './components/Search';
 import { PlayControl, Shortcuts, UndoBar } from './components/Controls';
 import { exportSave, writeSlot } from './state/saves';
+import { usePersistentState } from './state/persist';
 import { currentTheme, followSystemTheme, setTeamPalette, teamDarkPalette } from './theme';
 
 /* As demais telas carregam sob demanda: a abertura do jogo baixa só o necessário. */
@@ -98,6 +99,51 @@ const NAV: { s: Screen; label: string; glyph: ReactNode; grupo: string }[] = [
   { s: 'conquistas', label: 'Conquistas', glyph: Icons.trophy, grupo: 'Histórico' },
   { s: 'history', label: 'Histórico da Franquia', glyph: Icons.standings, grupo: 'Histórico' },
 ];
+
+/* famílias: uma entrada no menu lateral, abas no topo da tela */
+type Familia = { id: string; label: string; glyph: ReactNode; grupo: string; telas: Screen[]; extra?: Screen[]; soOff?: boolean };
+const FAMILIAS: Familia[] = [
+  { id: 'home', label: 'Visão Geral', glyph: Icons.home, grupo: 'Clube', telas: ['home'] },
+  { id: 'inbox', label: 'Mensagens', glyph: InboxIcon, grupo: 'Clube', telas: ['inbox'] },
+  { id: 'offseason', label: 'Offseason', glyph: Icons.offseason, grupo: 'Clube', telas: ['offseason'], soOff: true },
+  { id: 'jobs', label: 'Carreira', glyph: JobsIcon, grupo: 'Clube', telas: ['jobs'] },
+  { id: 'elenco', label: 'Elenco', glyph: Icons.roster, grupo: 'Gestão', telas: ['elenco', 'depth', 'dm'] },
+  { id: 'taticas', label: 'Táticas & Treino', glyph: Icons.tactics, grupo: 'Gestão', telas: ['taticas'] },
+  { id: 'cap', label: 'Contratos & Cap', glyph: Icons.money, grupo: 'Gestão', telas: ['negociacoes', 'planejamento', 'financas'] },
+  { id: 'mercado', label: 'Mercado', glyph: Icons.trade, grupo: 'Gestão', telas: ['mercado', 'trades'] },
+  { id: 'jornal', label: 'Jornal da rodada', glyph: Icons.grid, grupo: 'Temporada', telas: ['jornal'] },
+  { id: 'calendario', label: 'Calendário', glyph: Icons.calendar, grupo: 'Temporada', telas: ['calendario', 'calendario-liga'] },
+  { id: 'classificacao', label: 'Classificação', glyph: Icons.standings, grupo: 'Temporada', telas: ['classificacao', 'previsoes', 'power-rankings', 'stats-teams'], extra: ['stats-off', 'stats-def', 'stats-st'] },
+  { id: 'draft', label: 'Draft & Scouting', glyph: Icons.draft, grupo: 'Liga', telas: ['draft', 'scouting'] },
+  { id: 'liga', label: 'Times da liga', glyph: Icons.grid, grupo: 'Liga', telas: ['elencos-liga', 'comparador', 'rivalidades', 'storylines', 'probowl'] },
+  { id: 'historico', label: 'Histórico', glyph: Icons.trophy, grupo: 'Liga', telas: ['history', 'recordes', 'hall-of-fame', 'conquistas'] },
+];
+const TAB_LABEL: Partial<Record<Screen, string>> = {
+  elenco: 'Elenco', depth: 'Depth chart', dm: 'Depto. médico',
+  negociacoes: 'Contratos', planejamento: 'Planejamento', financas: 'Finanças',
+  mercado: 'Free agents', trades: 'Trades',
+  calendario: 'Meu calendário', 'calendario-liga': 'Semana da liga',
+  classificacao: 'Classificação', previsoes: 'Previsões', 'power-rankings': 'Power rankings', 'stats-teams': 'Estatísticas',
+  draft: 'Draft', scouting: 'Scouting',
+  'elencos-liga': 'Elencos', comparador: 'Comparador', rivalidades: 'Rivalidades', storylines: 'Narrativas', probowl: 'Pro Bowl',
+  history: 'Franquia', recordes: 'Recordes', 'hall-of-fame': 'Hall of Fame', conquistas: 'Conquistas',
+};
+const familiaDe = (sc: Screen) => FAMILIAS.find(f => f.telas.includes(sc) || f.extra?.includes(sc));
+
+function FamilyTabs() {
+  const { st, dispatch } = useGame();
+  const f = familiaDe(st.screen);
+  if (!f || f.telas.length < 2) return null;
+  const ativa = f.extra?.includes(st.screen) ? f.telas[f.telas.length - 1] : st.screen;
+  return (
+    <nav className="family-tabs mb-4 flex gap-1 overflow-x-auto border-b border-line" aria-label={f.label}>
+      {f.telas.map(sc => (
+        <button key={sc} className={`family-tab ${ativa === sc ? 'on' : ''}`} aria-current={ativa === sc ? 'page' : undefined}
+          onClick={() => dispatch({ type: 'SCREEN', screen: sc })}>{TAB_LABEL[sc] ?? sc}</button>
+      ))}
+    </nav>
+  );
+}
 
 const FASE_LABEL: Record<string, string> = {
   PRE: 'Pré-Temporada', REG: 'Temporada Regular', PO: 'Playoffs', OFF: 'Offseason',
@@ -188,35 +234,34 @@ function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
 /* ---------- sidebar ---------- */
 function NavigationGroups({ onNavigate }: { onNavigate?: () => void }) {
   const { st, dispatch } = useGame();
-  const grupos = [...new Set(NAV.map(n => n.grupo))];
-  const activeGroup = NAV.find(n => n.s === st.screen)?.grupo ?? 'Clube';
-  const [openGroup, setOpenGroup] = useState(activeGroup);
-
-  useEffect(() => setOpenGroup(activeGroup), [activeGroup]);
+  const off = st.game?.settings.fase === 'OFF';
+  const visiveis = FAMILIAS.filter(f => !f.soOff || off || st.screen === 'offseason');
+  const grupos = [...new Set(visiveis.map(f => f.grupo))];
+  const ativa = familiaDe(st.screen)?.id;
+  const [fechados, setFechados] = usePersistentState<string[]>('nav-fechados', []);
+  const unreadMsgs = st.game ? st.game.messages.filter(m => !m.isRead && !m.isArchived) : [];
+  const unread = unreadMsgs.length;
+  const urgentUnread = unreadMsgs.filter(m => m.priority === 'urgent').length;
 
   return (
     <>
-      {grupos.map(gr => (
-        <section key={gr} className="mb-2">
-          <button className="flex w-full items-center justify-between px-4 py-2 font-mono text-[11.5px] text-faint hover:text-ink"
-            onClick={() => setOpenGroup(current => current === gr ? '' : gr)} aria-expanded={openGroup === gr}>
-            <span>{gr}</span><span aria-hidden>{openGroup === gr ? '−' : '+'}</span>
-          </button>
-          {openGroup === gr && NAV.filter(n => n.grupo === gr).map(n => {
-            const unreadMsgs = n.s === 'inbox' && st.game
-              ? st.game.messages.filter(m => !m.isRead && !m.isArchived)
-              : [];
-            const unread = unreadMsgs.length;
-            const urgentUnread = unreadMsgs.filter(m => m.priority === 'urgent').length;
-            return (
+      {grupos.map(gr => {
+        const aberto = !fechados.includes(gr);
+        return (
+          <section key={gr} className="mb-1.5">
+            <button className="flex w-full items-center justify-between px-4 py-1.5 font-mono text-[11.5px] text-faint hover:text-ink"
+              onClick={() => setFechados(cur => cur.includes(gr) ? cur.filter(x => x !== gr) : [...cur, gr])} aria-expanded={aberto}>
+              <span>{gr}</span><span aria-hidden>{aberto ? '−' : '+'}</span>
+            </button>
+            {visiveis.filter(f => f.grupo === gr && (aberto || f.id === ativa)).map(f => (
               <button
-                key={n.s}
-                className={`nav-item ${st.screen === n.s ? 'on' : ''}`}
-                onClick={() => { dispatch({ type: 'SCREEN', screen: n.s }); onNavigate?.(); }}
+                key={f.id}
+                className={`nav-item ${ativa === f.id ? 'on' : ''}`}
+                onClick={() => { if (ativa !== f.id) dispatch({ type: 'SCREEN', screen: f.telas[0] }); onNavigate?.(); }}
               >
-                <span className="flex shrink-0 items-center opacity-90">{n.glyph}</span>
-                <span className="truncate">{n.label}</span>
-                {unread > 0 && (
+                <span className="flex shrink-0 items-center opacity-90">{f.glyph}</span>
+                <span className="truncate">{f.label}</span>
+                {f.id === 'inbox' && unread > 0 && (
                   <span
                     className={[
                       'ml-auto inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 font-mono text-[10px] font-bold',
@@ -230,10 +275,10 @@ function NavigationGroups({ onNavigate }: { onNavigate?: () => void }) {
                   </span>
                 )}
               </button>
-            );
-          })}
-        </section>
-      ))}
+            ))}
+          </section>
+        );
+      })}
     </>
   );
 }
@@ -384,6 +429,7 @@ function Shell() {
         <Sidebar />
         <main className="min-w-0 flex-1 px-3 py-4 sm:px-5 sm:py-5">
           <div key={st.screen} className="reveal">
+            <FamilyTabs />
             <ErrorBoundary>
               <Content />
             </ErrorBoundary>
