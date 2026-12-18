@@ -129,6 +129,7 @@ const TAB_LABEL: Partial<Record<Screen, string>> = {
   'elencos-liga': 'Elencos', comparador: 'Comparador', rivalidades: 'Rivalidades', storylines: 'Narrativas', probowl: 'Pro Bowl',
   history: 'Franquia', recordes: 'Recordes', 'hall-of-fame': 'Hall of Fame', conquistas: 'Conquistas',
 };
+const TAB_ORDER = FAMILIAS.flatMap(f => f.telas.map(s => ({ s, grupo: f.id })));
 const familiaDe = (sc: Screen) => FAMILIAS.find(f => f.telas.includes(sc) || f.extra?.includes(sc));
 
 function FamilyTabs() {
@@ -240,6 +241,10 @@ function NavigationGroups({ onNavigate }: { onNavigate?: () => void }) {
   const grupos = [...new Set(visiveis.map(f => f.grupo))];
   const ativa = familiaDe(st.screen)?.id;
   const [fechados, setFechados] = usePersistentState<string[]>('nav-fechados', []);
+  const [ultima, setUltima] = usePersistentState<Record<string, Screen>>('nav-ultima', {});
+  useEffect(() => {
+    if (ativa && ultima[ativa] !== st.screen && FAMILIAS.find(f => f.id === ativa)?.telas.includes(st.screen)) setUltima(u => ({ ...u, [ativa]: st.screen }));
+  }, [ativa, st.screen]); // eslint-disable-line react-hooks/exhaustive-deps
   const unreadMsgs = st.game ? st.game.messages.filter(m => !m.isRead && !m.isArchived) : [];
   const unread = unreadMsgs.length;
   const urgentUnread = unreadMsgs.filter(m => m.priority === 'urgent').length;
@@ -258,7 +263,7 @@ function NavigationGroups({ onNavigate }: { onNavigate?: () => void }) {
               <button
                 key={f.id}
                 className={`nav-item ${ativa === f.id ? 'on' : ''}`}
-                onClick={() => { if (ativa !== f.id) dispatch({ type: 'SCREEN', screen: f.telas[0] }); onNavigate?.(); }}
+                onClick={() => { if (ativa !== f.id) dispatch({ type: 'SCREEN', screen: ultima[f.id] && f.telas.includes(ultima[f.id]) ? ultima[f.id] : f.telas[0] }); onNavigate?.(); }}
               >
                 <span className="flex shrink-0 items-center opacity-90">{f.glyph}</span>
                 <span className="truncate">{f.label}</span>
@@ -440,7 +445,7 @@ function Shell() {
       </div>
       <ErrorBoundary><PlayerCard /></ErrorBoundary>
       <SearchPalette nav={NAV} />
-      <Shortcuts order={NAV} />
+      <Shortcuts order={TAB_ORDER} />
       <UndoBar />
       <Toast />
     </div>

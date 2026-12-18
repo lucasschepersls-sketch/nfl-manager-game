@@ -1,4 +1,9 @@
 import { useMemo, type ReactNode } from 'react';
+import { usePersistentState } from '../state/persist';
+import { capHitOf } from '../game/season';
+import {
+  renewCandidates, offseasonGrades, carencias, staffBuyout, junhoSplit, cortesJunhoRestantes, CORTES_JUNHO_MAX,
+} from '../game/offseason';
 import { useGame } from '../state/store';
 import {
   OFF_PHASES, validateRosterDetailed, capUsed, playersOf, fmtM, teamById, marketValue, pendentesDoUsuario,
@@ -6,10 +11,8 @@ import {
 import { calcExpectations, franchiseTagValue } from '../game/contracts';
 import { Panel, Bar, PosBadge, Ovr, TeamCrest } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
-import type { GameState, Player, Pos, Screen } from '../game/types';
+import type { GameState, Player, Screen } from '../game/types';
 
-/** Quantos jogadores um elenco de 53 costuma ter por posição: base para apontar carências. */
-const ALVO_POS: Record<Pos, number> = { QB: 3, RB: 4, WR: 6, TE: 3, OL: 9, DL: 9, LB: 7, CB: 6, S: 4, K: 1, P: 1 };
 
 const PASSOS: Record<number, string[]> = {
   1: [
@@ -68,7 +71,7 @@ export function OffseasonScreen() {
             <h2 className="font-disp text-[28px] font-extrabold leading-tight">{OFF_PHASES[ph - 1].titulo}</h2>
           </div>
           <div className="flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-dim">
-            <span>Elenco <b className={ativos === 53 ? 'text-grass' : 'text-ink'}>{ativos}/53</b></span>
+            <span>Elenco <b className={ativos === 53 ? 'text-grass' : 'text-ink'}>{ativos}/53</b>{ativos < 53 && <span className="text-faint"> (faltam {53 - ativos})</span>}</span>
             <span>Cap livre <b className={espaco < 0 ? 'text-blood' : 'text-grass'}>{fmtM(espaco)}</b></span>
             <span title="Teto da próxima temporada, com o aumento da receita de TV">Cap {g.settings.temporada + 1} <b className="text-ink">{fmtM(Math.round(g.settings.cap * (1 + g.settings.tvGrowth / 100)))}</b></span>
           </div>
@@ -99,6 +102,12 @@ export function OffseasonScreen() {
       {ph === 2 && <FaseFA g={g} meusRfa={meusRfa} espaco={espaco} irPara={irPara} />}
       {ph === 3 && <FaseDraft g={g} irPara={irPara} />}
       {ph === 4 && <FaseValida g={g} rules={rules} allOk={allOk} nErr={nErr} ativos={ativos} folha={folha} espaco={espaco} irPara={irPara} />}
+
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        {ph <= 3 && <Minicamp g={g} />}
+        {ph <= 3 && <ComissaoMercado g={g} />}
+        {ph !== 3 && <CortesJunho g={g} />}
+      </div>
 
       <div className="panel flex flex-wrap items-center gap-4 px-5 py-3">
         <div className="min-w-[220px] flex-1 text-[13px] text-dim"><span className="mr-1.5 text-faint">Ao avançar:</span>{consequencias}</div>
@@ -135,6 +144,7 @@ function FaseRenov({ g, pendentes, irPara }: { g: GameState; pendentes: Player[]
     <div className="space-y-4">
       <Panel title={`Contratos encerrados (${pendentes.length})`} pad={false}
         right={<span className="text-[12px] text-faint">Renovar tem +10% de felicidade pela lealdade</span>}>
+        {ordenados.length > 0 && <RenovarLote g={g} />}
         {ordenados.length === 0 ? (
           <p className="px-4 py-5 text-[13px] text-dim">Nenhum jogador seu com contrato encerrado. Pode abrir a Free Agency.</p>
         ) : (
@@ -195,11 +205,7 @@ function FaseRenov({ g, pendentes, irPara }: { g: GameState; pendentes: Player[]
 }
 
 function Carencias({ g }: { g: GameState }) {
-  const ativos = playersOf(g, g.userTeam).filter(p => p.status !== 'PS');
-  const faltas = (Object.keys(ALVO_POS) as Pos[])
-    .map(pos => ({ pos, tem: ativos.filter(p => p.pos === pos).length, alvo: ALVO_POS[pos] }))
-    .filter(x => x.tem < x.alvo)
-    .sort((a, b) => (b.alvo - b.tem) - (a.alvo - a.tem));
+  const faltas = carencias(g);
   return (
     <Panel title="Carências do elenco" pad={false}>
       {faltas.length === 0
@@ -334,6 +340,7 @@ function FaseValida({ g, rules, allOk, nErr, ativos, folha, espaco, irPara }: {
       </Panel>
 
       <div className="space-y-4">
+        <Boletim g={g} />
         <Panel title="Elenco e cap">
           <div className="mb-1 flex justify-between text-[12.5px] text-dim"><span>Elenco ativo</span><b className={ativos === 53 ? 'text-grass' : 'text-blood'}>{ativos}/53</b></div>
           <Bar pct={(ativos / 53) * 100} color={ativos === 53 ? 'var(--color-grass)' : 'var(--color-blood)'} />
@@ -360,5 +367,136 @@ export function OffseasonStrip() {
       <span className="text-dim">{pend ? `${pend} contrato${pend === 1 ? '' : 's'} encerrado${pend === 1 ? '' : 's'} para decidir` : OFF_PHASES[ph - 1].desc}</span>
       <button className="btn btn-sm btn-gold ml-auto" onClick={() => dispatch({ type: 'SCREEN', screen: 'offseason' })}>Painel da offseason »</button>
     </div>
+  );
+}
+
+function RenovarLote({ g }: { g: GameState }) {
+  const { dispatch } = useGame();
+  const [min, setMin] = usePersistentState<number>('off.renovarMin', 70);
+  const { lista, custo } = renewCandidates(g, min);
+  const livre = Math.round((g.settings.cap - capUsed(g, g.userTeam)) * 10) / 10;
+  const depois = Math.round((livre - custo) * 10) / 10;
+  return (
+    <div className="flex flex-wrap items-center gap-3 border-b border-line2 bg-panel2 px-4 py-2.5 text-[13px]">
+      <label className="flex items-center gap-2 text-dim">Renovar todos com OVR
+        <select className="sel" value={min} onChange={e => setMin(Number(e.target.value))} aria-label="OVR mínimo para renovar em lote">
+          {[60, 65, 70, 75, 80].map(v => <option key={v} value={v}>{v}+</option>)}
+        </select>
+      </label>
+      <span className="text-dim">{lista.length} jogador{lista.length === 1 ? '' : 'es'} · <b className="text-goldhi">{fmtM(custo)}</b>/ano no cap · cap livre depois <b className={depois < 0 ? 'text-blood' : 'text-grass'}>{fmtM(depois)}</b></span>
+      <button className="btn btn-sm btn-gold ml-auto" disabled={!lista.length || depois < 0}
+        title={depois < 0 ? 'O custo passa do cap livre' : 'Oferece a cada um exatamente o que o agente pede'}
+        onClick={() => dispatch({ type: 'RENEW_ALL', minOvr: min })}>Renovar {lista.length}</button>
+    </div>
+  );
+}
+
+function Minicamp({ g }: { g: GameState }) {
+  const { dispatch } = useGame();
+  const feito = g.minicampTemporada === g.settings.temporada;
+  const jovens = playersOf(g, g.userTeam).filter(p => p.idade <= 25).length;
+  return (
+    <Panel title="Minicamp">
+      {feito
+        ? <p className="text-[13px] text-dim">Minicamp desta offseason já feito.</p>
+        : <>
+            <p className="text-[13px] text-dim">Treino com os {jovens} jogadores de até 25 anos. Uma vez por offseason.</p>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              <button className="btn btn-ghost flex-col items-start text-left" onClick={() => dispatch({ type: 'MINICAMP', intensidade: 'leve' })}>
+                <b>Leve</b><span className="text-[12px] font-normal opacity-85">Evolução pequena, sem risco.</span>
+              </button>
+              <button className="btn btn-ghost flex-col items-start text-left" onClick={() => dispatch({ type: 'MINICAMP', intensidade: 'intenso' })}>
+                <b>Intenso</b><span className="text-[12px] font-normal opacity-85">Evolui mais, 5% de chance de lesão leve.</span>
+              </button>
+            </div>
+          </>}
+    </Panel>
+  );
+}
+
+function ComissaoMercado({ g }: { g: GameState }) {
+  const { dispatch } = useGame();
+  const meus = g.staff.filter(x => x.teamId === g.userTeam);
+  const lista = [...(g.staffMercado ?? [])].sort((a, b) => a.funcao.localeCompare(b.funcao) || b.nivel - a.nivel);
+  const caixa = teamById(g, g.userTeam).dinheiro;
+  return (
+    <Panel title="Técnicos disponíveis" pad={false} right={<span className="text-[12px] text-faint">Caixa {fmtM(caixa)}</span>}>
+      {lista.length === 0 ? <p className="px-4 py-4 text-[13px] text-faint">Ninguém disponível.</p> : (
+        <div className="max-h-[300px] overflow-y-auto">
+          {lista.map(c => {
+            const atual = meus.find(x => x.funcao === c.funcao);
+            const multa = staffBuyout(atual);
+            const melhor = !atual || c.nivel > atual.nivel;
+            return (
+              <div key={c.id} className="flex items-center gap-3 border-b border-line2 px-4 py-2 text-[13px]">
+                <div className="min-w-0 flex-1">
+                  <div className="truncate"><b className="text-ink">{c.nome}</b> <span className="text-faint">· {c.funcao}</span></div>
+                  <div className="text-[12px] text-faint">
+                    <span className="text-goldhi">{'★'.repeat(c.nivel)}</span>{'☆'.repeat(5 - c.nivel)} · {fmtM(c.salario)}/ano · {c.contrato} anos
+                    {atual && <> · atual: {atual.nome} {'★'.repeat(atual.nivel)}</>}
+                  </div>
+                </div>
+                <button className={`btn btn-sm ${melhor ? 'btn-gold' : 'btn-ghost'}`} disabled={multa > caixa}
+                  title={multa ? `Rescisão de ${atual!.nome}: ${fmtM(multa)} do caixa` : 'Vaga aberta'}
+                  onClick={() => dispatch({ type: 'HIRE_STAFF', staffId: c.id })}>
+                  Contratar{multa ? ` (−${fmtM(multa)})` : ''}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <p className="border-t border-line2 px-4 py-2 text-[12px] text-faint">Nível dos coordenadores pesa nas jogadas; médico e preparador, nas lesões e na fadiga. Trocar alguém paga metade do contrato restante.</p>
+    </Panel>
+  );
+}
+
+function CortesJunho({ g }: { g: GameState }) {
+  const { dispatch } = useGame();
+  const restam = cortesJunhoRestantes(g);
+  const candidatos = playersOf(g, g.userTeam)
+    .filter(p => !p.tag && p.contrato >= 2)
+    .map(p => ({ p, ...junhoSplit(p), hit: capHitOf(p) }))
+    .filter(x => x.prox > 0 && x.hit - x.agora > 1)
+    .sort((a, b) => (b.hit - b.agora) - (a.hit - a.agora))
+    .slice(0, 6);
+  return (
+    <Panel title="Cortes pós-1º de junho" pad={false} className="lg:col-span-2" right={<span className="text-[12px] text-faint">{restam} de {CORTES_JUNHO_MAX} restantes</span>}>
+      <p className="px-4 pt-3 text-[12.5px] text-dim">O dead cap é dividido: parte nesta temporada, o resto na seguinte. Bom para liberar espaço agora.</p>
+      {candidatos.length === 0 ? <p className="px-4 py-3 text-[13px] text-faint">Nenhum contrato longo que valha cortar assim.</p> : (
+        <table className="tbl mt-2">
+          <thead><tr><th>Jogador</th><th className="num">Libera agora</th><th className="num">Dead comum</th><th className="num">Dead junho</th><th /></tr></thead>
+          <tbody>
+            {candidatos.map(({ p, total, agora, prox, hit }) => (
+              <tr key={p.id}>
+                <td><span className="inline-flex items-center gap-1.5"><PosBadge pos={p.pos} /><PlayerLink p={p} /><Ovr v={p.ovr} /></span></td>
+                <td className="num text-grass">{fmtM(Math.round((hit - agora) * 10) / 10)}</td>
+                <td className="num text-dim">{fmtM(total)}</td>
+                <td className="num text-dim" title="este ano + próximo">{fmtM(agora)} + {fmtM(prox)}</td>
+                <td className="text-right"><button className="btn btn-sm btn-ghost" disabled={restam <= 0}
+                  onClick={() => { if (window.confirm(`Dispensar ${p.nome} com corte pós-1º de junho?`)) dispatch({ type: 'RELEASE_JUNE', playerId: p.id }); }}>Cortar</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Panel>
+  );
+}
+
+function Boletim({ g }: { g: GameState }) {
+  const notas = offseasonGrades(g);
+  const cor = { grass: 'text-grass border-grass/60', gold: 'text-goldhi border-gold/60', blood: 'text-blood border-blood/60' };
+  return (
+    <Panel title="Boletim da offseason">
+      <div className="space-y-2.5">
+        {notas.map(n => (
+          <div key={n.area} className="flex items-center gap-3">
+            <span className={`grid h-9 w-9 shrink-0 place-items-center border-2 font-disp text-[18px] font-extrabold ${cor[n.tom]}`}>{n.nota}</span>
+            <div className="min-w-0"><div className="text-[13.5px] font-semibold text-ink">{n.area}</div><div className="text-[12px] text-dim">{n.detalhe}</div></div>
+          </div>
+        ))}
+      </div>
+    </Panel>
   );
 }

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { usePersistentState } from '../state/persist';
 import { useGame } from '../state/store';
+import { carencias } from '../game/offseason';
 import { canSign, capUsed, faInSeason, faOpen, pendenteDoUsuario, FA_MAX_ANOS_TEMPORADA, fmtM, teamById } from '../game/season';
 import { marketValue, playerExpectations, playerHappiness, makeContract, STRUCT_LABEL } from '../game/negotiations';
 import { Panel, PosBadge, Ovr, AttrCell, Bar } from '../components/ui';
@@ -29,13 +30,19 @@ export function MarketScreen() {
   const maxAnos = emTemporada ? FA_MAX_ANOS_TEMPORADA : 5;
   const [ord, setOrd] = usePersistentState<'ovr' | 'idade' | 'salario'>('market.ord', 'ovr');
   const [position, setPosition] = usePersistentState<Pos | 'ALL'>('market.pos', 'ALL');
+  const [soCarencias, setSoCarencias] = usePersistentState<boolean>('market.carencias', false);
+  const [todos, setTodos] = usePersistentState<boolean>('market.todos', false);
+  const [limite, setLimite] = useState(120);
+  const faltam = useMemo(() => new Set(carencias(g).map(c => c.pos)), [g]);
   const [selId, setSelId] = useState<string | null>(null);
   const [offer, setOffer] = useState<ContractOffer | null>(null);
 
   const pool = useMemo(() =>
-    g.faPool.filter(p => position === 'ALL' || p.pos === position)
+    g.faPool.filter(p => (position === 'ALL' || p.pos === position)
+        && (todos || p.ovr >= 50 || p.origem === g.userTeam)
+        && (!soCarencias || faltam.has(p.pos)))
       .sort((a, b) => ord === 'ovr' ? b.ovr - a.ovr : ord === 'idade' ? a.idade - b.idade : a.salario - b.salario),
-    [g.faPool, ord, position]);
+    [g.faPool, ord, position, todos, soCarencias, faltam, g.userTeam]);
 
   const sel = selId ? pool.find(p => p.id === selId) ?? null : null;
   const space = g.settings.cap - capUsed(g, g.userTeam);
@@ -68,21 +75,18 @@ export function MarketScreen() {
           {!marketOpen && <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'SCREEN', screen: 'offseason' })}>Ir para a fase atual »</button>}</div>
       </div>
       )}
-      {off && !marketOpen && (
-        <div className="border border-gold/40 px-4 py-3 font-mono text-[12.5px] text-dim">
-          🔒 <b className="text-gold">A Free Agency abre na fase 2.</b> Agora você pode fazer ofertas só aos seus jogadores com contrato encerrado.
-        </div>
-      )}
       <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
-        <Panel title={`Free Agency — ${pool.length} agente(s) exibido(s) de ${g.faPool.length}`} pad={false}
+        <Panel title={<span className="whitespace-nowrap">Agentes livres</span>} pad={false}
           right={
             <div className="flex items-center gap-2 font-mono text-[11px]">
-              <span className="text-faint">ordenar:</span>
+              <span className="whitespace-nowrap text-faint">{pool.length} de {g.faPool.length} ·</span>
               {(['ovr', 'idade', 'salario'] as const).map(o => (
                 <button key={o} className={`btn btn-sm ${ord === o ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setOrd(o)}>
                   {o === 'ovr' ? 'OVR' : o === 'idade' ? 'Idade' : 'Salário'}
                 </button>
               ))}
+              <button className={`btn btn-sm whitespace-nowrap ${soCarencias ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={soCarencias} title={`Posições abaixo do ideal: ${[...faltam].join(', ') || 'nenhuma'}`} onClick={() => setSoCarencias(v => !v)}>Só carências</button>
+              <button className={`btn btn-sm whitespace-nowrap ${todos ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={todos} title="Por padrão, jogadores com OVR abaixo de 50 ficam escondidos" onClick={() => setTodos(v => !v)}>Com OVR &lt; 50</button>
               <select className="sel" aria-label="Filtrar free agents por posição" value={position}
                 onChange={e => setPosition(e.target.value as Pos | 'ALL')}>
                 <option value="ALL">Todas posições</option>
@@ -94,7 +98,7 @@ export function MarketScreen() {
             <table className="tbl">
               <thead><tr><th>POS</th><th>Jogador</th><th className="num">Idade</th><th className="num">OVR</th><th className="num">Atributos</th><th className="num">Valor mercado</th><th /></tr></thead>
               <tbody>
-                {pool.map(p => {
+                {pool.slice(0, limite).map(p => {
                   const chk = canSign(g, p);
                   const keys = keyAttrs(p.pos);
                   return (
@@ -117,6 +121,7 @@ export function MarketScreen() {
                 {!pool.length && <tr><td colSpan={7} className="py-6 text-center text-faint">Mercado vazio.</td></tr>}
               </tbody>
             </table>
+            {pool.length > limite && <button className="btn btn-sm btn-ghost m-2" onClick={() => setLimite(l => l + 120)}>Mostrar mais {Math.min(120, pool.length - limite)} de {pool.length - limite}</button>}
           </div>
         </Panel>
 

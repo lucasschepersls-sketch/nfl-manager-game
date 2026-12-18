@@ -152,6 +152,8 @@ export interface Team {
   ownerStyle?: OwnerStyle;
   /** Dead cap acelerado por cortes nesta temporada. */
   deadCap?: number;
+  /** dead cap de cortes pós-1º de junho que cai na temporada seguinte */
+  deadCapProx?: number;
 }
 
 export type OwnerStyle = 'win_now' | 'patient' | 'development' | 'balanced';
@@ -631,6 +633,14 @@ export interface GameState {
   offPhase?: OffPhase;
   /** temporada em que a franchise tag de offseason já foi usada */
   tagTemporada?: number;
+  /** temporada em que o minicamp já foi feito */
+  minicampTemporada?: number;
+  /** cortes pós-1º de junho usados na offseason */
+  cortesJunho?: { temporada: number; n: number };
+  /** técnicos disponíveis na offseason */
+  staffMercado?: Staff[];
+  /** registro da offseason para o boletim */
+  offLog?: import('./offseason').OffLog;
   scoutBudget: number;
   scoutBudgetMax: number;
   pickOwners: PickOwner[][];   // [round-1][slot] → posse atual das escolhas

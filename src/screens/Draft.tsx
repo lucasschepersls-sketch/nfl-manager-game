@@ -6,7 +6,7 @@ import { estimateAspect, GRADE_MEANING } from '../game/scouting';
 import { Panel, PosBadge, Ovr, GradeBadge, Bar } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import type { Player } from '../game/types';
-import { onClock, reacaoTexto, tradeDownOffers } from '../game/livedraft';
+import { onClock, reacaoTexto, tradeDownOffers, tradeUpOffer } from '../game/livedraft';
 import { TeamCrest } from '../components/ui';
 
 export function DraftScreen() {
@@ -108,6 +108,21 @@ export function DraftScreen() {
           </div>
         </div>
       </div>
+
+      {!isUser && !d.done && (() => {
+        const up = tradeUpOffer(g);
+        if (!up) return null;
+        const t = teamById(g, up.teamId);
+        return (
+          <div className="panel flex flex-wrap items-center gap-3 px-5 py-3" style={{ borderLeft: '4px solid var(--color-ice)' }}>
+            <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={28} />
+            <div className="min-w-0 flex-1 text-[13px] text-dim">
+              <b className="text-ink">{t.sigla} aceita trocar a escolha {d.round}.{d.pick + 1}</b> pela sua {d.round}.{up.myIdx + 1} e uma pick sua de {up.extraRound}ª rodada.
+            </div>
+            <button className="btn btn-sm btn-ghost border-ice/60 text-ice" onClick={() => dispatch({ type: 'DRAFT_TRADE_UP' })}>Subir para a {d.round}.{d.pick + 1} »</button>
+          </div>
+        );
+      })()}
 
       {isUser && !d.done && (
         <div className="panel flex flex-wrap items-center gap-4 px-5 py-3" style={{ borderLeft: '4px solid var(--color-gold)' }}>

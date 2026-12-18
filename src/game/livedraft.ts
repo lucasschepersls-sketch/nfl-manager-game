@@ -83,3 +83,35 @@ export function acceptTradeDown(s: GameState, teamId: string): { ok: boolean; ms
   const t = s.teams.find(x => x.id === teamId)!;
   return { ok: true, msg: `Troca fechada: ${t.sigla} sobe para a escolha ${d.round}.${d.pick + 1}. Você fica com a ${offer.round}.${offer.idx + 1} e uma pick de ${offer.extraRound}ª rodada deles.` };
 }
+
+/** Oferta para subir: o time no relógio cede a escolha atual pela sua próxima nesta rodada + uma pick sua da rodada seguinte. */
+export interface TradeUpOffer { teamId: string; myIdx: number; extraRound: number; extraSlot: number }
+export function tradeUpOffer(s: GameState): TradeUpOffer | null {
+  const d = s.draftState;
+  if (!d || d.done || d.round >= 7) return null;
+  const teamId = onClock(s);
+  if (!teamId || teamId === s.userTeam) return null;
+  let myIdx = -1;
+  // valor justo: no topo da 1ª rodada só sobe poucas posições; nas rodadas finais, até 8
+  const maxGap = d.round === 1 ? (d.pick < 5 ? 2 : 4) : d.round === 2 ? 6 : 8;
+  for (let idx = d.pick + 1; idx <= Math.min(31, d.pick + maxGap); idx++) if (pickOwnerAt(s, d.round, idx) === s.userTeam) { myIdx = idx; break; }
+  if (myIdx < 0) return null;
+  const extraSlot = s.pickOwners[d.round]?.findIndex(c => c.owner === s.userTeam && !c.consumed) ?? -1;
+  if (extraSlot < 0) return null;
+  return { teamId, myIdx, extraRound: d.round + 1, extraSlot };
+}
+
+export function acceptTradeUp(s: GameState): { ok: boolean; msg: string } {
+  const d = s.draftState;
+  const o = tradeUpOffer(s);
+  if (!d || !o) return { ok: false, msg: 'Essa oferta não está mais na mesa.' };
+  const slotOf = (id: string) => s.teams.findIndex(t => t.id === id);
+  const atual = s.pickOwners[d.round - 1][slotOf(d.order[d.pick])];
+  const minha = s.pickOwners[d.round - 1][slotOf(d.order[o.myIdx])];
+  const extra = s.pickOwners[o.extraRound - 1][o.extraSlot];
+  atual.from ??= atual.owner; atual.owner = s.userTeam;
+  minha.from ??= minha.owner; minha.owner = o.teamId;
+  extra.from ??= extra.owner; extra.owner = o.teamId;
+  const t = s.teams.find(x => x.id === o.teamId)!;
+  return { ok: true, msg: `Você subiu para a escolha ${d.round}.${d.pick + 1}. ${t.sigla} fica com a sua ${d.round}.${o.myIdx + 1} e uma pick de ${o.extraRound}ª rodada.` };
+}

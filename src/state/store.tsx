@@ -18,7 +18,8 @@ import { DEF_FORMS, OFF_FORMS, TEAMS_DEF } from '../game/data';
 import { newSlotId, writeSlot } from './saves';
 import { runCombine } from '../game/combine';
 import { setCoordStyle } from '../game/coordinators';
-import { acceptTradeDown, onClock } from '../game/livedraft';
+import { acceptTradeDown, acceptTradeUp, onClock } from '../game/livedraft';
+import { ensureStaffMarket, hireStaff, releaseJune, renewAllPending, runMinicamp, type Intensidade } from '../game/offseason';
 import { checkAchievements } from '../game/achievements';
 import { simTargetReached, type SimTarget } from '../game/checks';
 import { executeProposal } from '../game/trades';
@@ -51,6 +52,7 @@ export function normalizeSave(s: GameState | null): GameState | null {
       p.careerStats = { ...zeroStats(), ...p.careerStats };
     }
     for (const t of s.teams) { const d = TEAMS_DEF.find(x => x.sigla === t.sigla); if (d) { t.cor = d.cor; t.cor2 = d.cor2; } }
+    if (s.settings.fase === 'OFF') ensureStaffMarket(s);
     if (s.settings.fase === 'OFF' && (s.offPhase ?? 0) >= 2 && s.draftClass?.length && !s.draftClass.some(p => p.scout?.combine)) runCombine(s, new Rng(newSeed()));
     for (const history of Object.values(s.historico)) {
       history.superBowls ??= 0;
@@ -216,6 +218,11 @@ export type Action =
   | { type: 'DRAFT_STEP' }
   | { type: 'DRAFT_TIMEOUT' }
   | { type: 'DRAFT_TRADE_DOWN'; teamId: string }
+  | { type: 'DRAFT_TRADE_UP' }
+  | { type: 'RENEW_ALL'; minOvr: number }
+  | { type: 'MINICAMP'; intensidade: Intensidade }
+  | { type: 'HIRE_STAFF'; staffId: string }
+  | { type: 'RELEASE_JUNE'; playerId: string }
   | { type: 'DRAFT_AUTO' }
   | { type: 'DRAFT_ALL' }
   | { type: 'ADVANCE_OFFPHASE' }
@@ -463,6 +470,20 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       const r = userDraftPick(g, p.id, true);
       return { ...st, game: r.ok ? g : st.game, toast: r.ok ? `⏱ O relógio zerou: a sala de guerra escolheu ${p.nome}.` : r.msg };
     }
+    case 'DRAFT_TRADE_UP':
+    case 'RENEW_ALL':
+    case 'MINICAMP':
+    case 'HIRE_STAFF':
+    case 'RELEASE_JUNE': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game);
+      const r = a.type === 'DRAFT_TRADE_UP' ? acceptTradeUp(g)
+        : a.type === 'RENEW_ALL' ? renewAllPending(g, a.minOvr)
+          : a.type === 'MINICAMP' ? runMinicamp(g, a.intensidade)
+            : a.type === 'HIRE_STAFF' ? hireStaff(g, a.staffId)
+              : releaseJune(g, a.playerId);
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
     case 'DRAFT_TRADE_DOWN': {
       if (!st.game) return st;
       const g = structuredClone(st.game);
@@ -634,6 +655,8 @@ function reducerCore(st: StoreState, a: Action): StoreState {
 const UNDOABLE: Partial<Record<Action['type'], string>> = {
   SIGN: 'contratação', SIGN_OFFER: 'contratação', RELEASE: 'corte', TRADE_PROPOSE: 'troca',
   RESTRUCTURE: 'reestruturação', TAG: 'franchise tag', RENEW: 'renovação',
+  TAG_PENDING: 'franchise tag', RENEW_ALL: 'renovação em lote', HIRE_STAFF: 'contratação de técnico',
+  RELEASE_JUNE: 'corte pós-1º de junho', DRAFT_TRADE_UP: 'troca no Draft', DRAFT_TRADE_DOWN: 'troca no Draft',
 };
 /** Ações que não mexem no jogo e por isso não apagam o "desfazer". */
 const KEEPS_UNDO = new Set<Action['type']>(['SEARCH', 'SCREEN', 'TOAST_CLEAR', 'OPEN_CARD', 'CLOSE_CARD', 'COMPARE', 'SAVE_STATUS', 'UNDO', 'LIVE_MODE']);

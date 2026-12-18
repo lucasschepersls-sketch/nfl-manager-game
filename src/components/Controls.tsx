@@ -84,7 +84,8 @@ export function UndoBar() {
 export const SHORTCUTS: [string, string][] = [
   ['Espaço', 'Jogar a semana'],
   ['/  ou  Ctrl+K', 'Buscar jogador ou tela'],
-  ['← →', 'Tela anterior / próxima do mesmo grupo'],
+  ['Espaço na offseason', 'Abrir o painel / avançar de fase'],
+  ['← →', 'Aba anterior / próxima'],
   ['G depois H', 'Visão geral'],
   ['G depois E', 'Elenco'],
   ['G depois D', 'Depth chart'],
@@ -114,6 +115,11 @@ export function Shortcuts({ order }: { order: { s: Screen; grupo: string }[] }) 
       if (e.key === '?') { setHelp(true); return; }
       if (e.key === ' ' && el.tagName !== 'BUTTON') {
         if (st.game.settings.fase !== 'OFF' && !st.live && st.screen !== 'partida') { e.preventDefault(); window.dispatchEvent(new Event('tagm-play')); }
+        else if (st.game.settings.fase === 'OFF') {
+          e.preventDefault();
+          if (st.screen !== 'offseason') dispatch({ type: 'SCREEN', screen: 'offseason' });
+          else dispatch({ type: (st.game.offPhase ?? 1) < 4 ? 'ADVANCE_OFFPHASE' : 'START_SEASON' });
+        }
         return;
       }
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
