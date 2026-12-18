@@ -6,6 +6,8 @@ import { accuracyRange, estimateAspect, GRADE_MEANING, needGradeFor } from '../g
 import { COLLEGES } from '../game/generate';
 import { Panel, PosBadge, GradeBadge, Bar, Icons, TeamCrest } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
+import { projectedPicks } from '../game/livedraft';
+import { ProjBadge } from '../components/ProjBadge';
 import type { GradeLetter, Pos } from '../game/types';
 
 const GRADE_RANK: Record<GradeLetter, number> = {
@@ -25,7 +27,8 @@ export function ScoutingScreen() {
   const [needF, setNeedF] = useState(false);
   const [collegeF, setCollegeF] = useState<'ALL' | string>('ALL');
   const [boardF, setBoardF] = useState(false);
-  const [ord, setOrd] = usePersistentState<'pot' | 'ovr' | 'need'>('scout.ord', 'pot');
+  const [ord, setOrd] = usePersistentState<'proj' | 'pot' | 'ovr' | 'need'>('scout.ord', 'proj');
+  const proj = useMemo(() => projectedPicks(g), [g.draftClass, g.draftState?.projecao]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const rows = useMemo(() => {
     let list = g.draftClass.map(p => {
@@ -40,10 +43,11 @@ export function ScoutingScreen() {
     if (collegeF !== 'ALL') list = list.filter(r => r.p.scout?.college === collegeF);
     if (boardF) list = list.filter(r => r.p.scout?.onBoard);
     return list.sort((a, b) =>
-      ord === 'pot' ? b.pot.center - a.pot.center
+      ord === 'proj' ? (proj.get(a.p.id) ?? 999) - (proj.get(b.p.id) ?? 999)
+      : ord === 'pot' ? b.pot.center - a.pot.center
         : ord === 'ovr' ? b.ovr.center - a.ovr.center
           : GRADE_RANK[b.need] - GRADE_RANK[a.need]);
-  }, [g.draftClass, myRoster, posF, gradeF, needF, collegeF, boardF, ord]);
+  }, [g.draftClass, myRoster, posF, gradeF, needF, collegeF, boardF, ord, proj]);
 
   const eliteCount = useMemo(
     () => g.draftClass.filter(p => p.ovr >= 90).length,
@@ -100,7 +104,7 @@ export function ScoutingScreen() {
         <button className={`btn btn-sm ${needF ? 'btn-gold' : ''}`} onClick={() => setNeedF(v => !v)}>Só carências</button>
         <button className={`btn btn-sm ${boardF ? 'btn-gold' : ''}`} onClick={() => setBoardF(v => !v)}>Só no board</button>
         <span className="mx-1 h-5 w-px bg-line" />
-        {([['pot', 'Potencial'], ['ovr', 'Overall'], ['need', 'Necessidade']] as const).map(([o, l]) => (
+        {([['proj', 'Projeção'], ['pot', 'Potencial'], ['ovr', 'Overall'], ['need', 'Necessidade']] as const).map(([o, l]) => (
           <button key={o} className={`btn btn-sm ${ord === o ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setOrd(o)}>{l}</button>
         ))}
       </div>
@@ -111,7 +115,7 @@ export function ScoutingScreen() {
             <table className="tbl">
               <thead>
                 <tr>
-                  <th>POS</th><th>Jogador</th><th>College</th>
+                  <th className="num" title="Escolha geral projetada pelo consenso, com peso de posição tirado dos drafts reais">Proj.</th><th>POS</th><th>Jogador</th><th>College</th>
                   <th className="num">Overall</th><th className="num">Potencial</th>
                   <th className="num">Need</th><th className="num">Speed</th><th className="num" title="Tempo nas 40 jardas no combine">40 jd</th>
                   <th className="num">Reports</th><th />
@@ -128,6 +132,7 @@ export function ScoutingScreen() {
                       className={sc.onBoard ? 'bg-[rgba(18,133,90,0.06)]' : undefined}
                       style={isElite ? { boxShadow: 'inset 3px 0 0 var(--color-goldhi)' } : undefined}
                     >
+                      <td className="num"><ProjBadge proj={proj.get(p.id)} /></td>
                       <td><PosBadge pos={p.pos} /></td>
                       <td>
                         <PlayerLink p={p} face />
@@ -177,7 +182,7 @@ export function ScoutingScreen() {
                   );
                 })}
                 {!rows.length && (
-                  <tr><td colSpan={10} className="py-8 text-center font-mono text-[12.5px] text-faint">Nenhum prospecto corresponde aos filtros.</td></tr>
+                  <tr><td colSpan={11} className="py-8 text-center font-mono text-[12.5px] text-faint">Nenhum prospecto corresponde aos filtros.</td></tr>
                 )}
               </tbody>
             </table>

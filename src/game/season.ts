@@ -8,7 +8,7 @@ import { resolvePlayThrough } from './locker';
 import { runCombine, mockDraft, type MockPick } from './combine';
 import { updateGameRecords, updateSeasonRecords } from './records';
 import { climaDaPartida, mesDaRodada } from './weather';
-import { logPick, pickOwnerAt } from './livedraft';
+import { draftValue, freezeProjection, logPick, pickOwnerAt, POS_DRAFT_BONUS } from './livedraft';
 import { buildDigest } from './weekly';
 import { ensureStaffMarket, logOff, offseasonGrades, suggestBase } from './offseason';
 import type {
@@ -1497,6 +1497,7 @@ export function setupDraftOrder(s: GameState) {
     return (ra.v - rb.v) || (ra.net - rb.net);
   });
   s.draftState = { round: 1, pick: 0, order, done: false };
+  freezeProjection(s);
   pushNews(s, 'DRAFT', `Ordem do Draft ${s.settings.temporada + 1}: ${teamById(s, order[0]).cidade} ${teamById(s, order[0]).nome} escolhe primeiro. Sua posição: ${order.indexOf(s.userTeam) + 1}.`);
 }
 
@@ -2002,9 +2003,10 @@ export function aiPickFor(s: GameState, teamId: string): Player | null {
   const scored = s.draftClass.map(p => ({
     p,
     // Kickers e punters quase sempre saem no fim do draft; exceções seguem possíveis para talentos raríssimos.
-    score: (bpa ? p.pot * 0.7 + p.ovr * 0.3 : p.pot * 0.4 + p.ovr * 0.3 + need(p.pos) * 22)
+    // rodadas 1–2: board de consenso (talento + peso da posição nos drafts reais); depois, necessidade pesa mais
+    score: (bpa ? draftValue(p) : p.pot * 0.4 + p.ovr * 0.3 + POS_DRAFT_BONUS[p.pos] * 0.5 + need(p.pos) * 22)
       - ((p.pos === 'K' || p.pos === 'P') ? (round <= 3 ? 60 : round <= 5 ? 34 : 8) : 0)
-      + (p.scout?.aiHeat ?? 0) * 1.2 + Math.random() * 6,
+      + Math.min(10, (p.scout?.aiHeat ?? 0) * 0.8) + Math.random() * 6,
   })).sort((a, b) => b.score - a.score);
   return scored[0].p;
 }

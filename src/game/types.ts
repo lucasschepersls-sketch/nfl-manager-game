@@ -556,6 +556,8 @@ export interface DraftState {
   log?: import('./livedraft').DraftLogEntry[];
   /** Big board de consenso (valores da classe no início do draft). */
   consenso?: number[];
+  /** Escolha geral projetada de cada prospecto, congelada no início do draft. */
+  projecao?: Record<string, number>;
 }
 
 /* ---------- trades ---------- */

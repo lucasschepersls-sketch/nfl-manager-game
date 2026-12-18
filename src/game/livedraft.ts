@@ -19,7 +19,28 @@ export function onClock(s: GameState): string | null {
   return pickOwnerAt(s, d.round, d.pick);
 }
 
-const valor = (x: Player) => x.pot * 0.7 + x.ovr * 0.3;
+/**
+ * Peso da posição no draft, calibrado pelas 1ªs rodadas reais de 2015 a 2024 (média por ano):
+ * DL/EDGE ~7, OL ~5,5 (quase tudo OT), WR ~4,5, CB ~4,5, QB ~3,5, RB ~1,5, LB ~1,5, S ~1,5, TE ~1; K/P nenhum.
+ * QB sobe mais que o talento indica; RB, LB, TE e S caem; K/P raramente antes da 4ª rodada.
+ */
+export const POS_DRAFT_BONUS: Record<Player['pos'], number> = { QB: 6, DL: 3, CB: 7, WR: 3, OL: -1.5, S: -1, LB: -6, TE: -3.5, RB: -3, K: -18, P: -20 };
+/** Valor de consenso do prospecto: talento + peso da posição + interesse dos GMs. */
+export const draftValue = (x: Player) => x.pot * 0.7 + x.ovr * 0.3 + POS_DRAFT_BONUS[x.pos] + Math.min(5, (x.scout?.aiHeat ?? 0) * 0.15);
+const valor = draftValue;
+
+/** Escolha geral projetada (#1…#224) de cada prospecto pelo board de consenso. */
+export function projectedPicks(s: GameState): Map<string, number> {
+  const d = s.draftState;
+  if (d?.projecao) return new Map(Object.entries(d.projecao));
+  const feitos = d ? (d.round - 1) * 32 + d.pick : 0;
+  const ranked = [...s.draftClass].sort((a, b) => draftValue(b) - draftValue(a));
+  return new Map(ranked.map((p, i) => [p.id, feitos + i + 1]));
+}
+/** Congela a projeção no início do draft, para medir quem caiu ou subiu. */
+export function freezeProjection(s: GameState) {
+  if (s.draftState) s.draftState.projecao = Object.fromEntries(projectedPicks(s));
+}
 
 /** Chamar antes de remover o prospecto da classe. */
 export function logPick(s: GameState, teamId: string, p: Player) {

@@ -6,14 +6,15 @@ import { estimateAspect, GRADE_MEANING } from '../game/scouting';
 import { Panel, PosBadge, Ovr, GradeBadge, Bar } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import type { Player } from '../game/types';
-import { onClock, reacaoTexto, tradeDownOffers, tradeUpOffer } from '../game/livedraft';
+import { onClock, projectedPicks, reacaoTexto, tradeDownOffers, tradeUpOffer } from '../game/livedraft';
+import { ProjBadge } from '../components/ProjBadge';
 import { TeamCrest } from '../components/ui';
 
 export function DraftScreen() {
   const { st, dispatch } = useGame();
   const g = st.game!;
   const d = g.draftState;
-  const [ord, setOrd] = usePersistentState<'pot' | 'ovr'>('draft.ord', 'pot');
+  const [ord, setOrd] = usePersistentState<'proj' | 'pot' | 'ovr'>('draft.ord', 'proj');
   const [aoVivo, setAoVivo] = usePersistentState('draft.live', true);
   const [relogio, setRelogio] = useState(90);
   const clockTeam = g.draftState && !g.draftState.done ? onClock(g) : null;
@@ -34,9 +35,11 @@ export function DraftScreen() {
     return () => clearTimeout(t);
   }, [aoVivo, minhaVez, relogio, dispatch]);
 
+  const proj = useMemo(() => projectedPicks(g), [g.draftClass, g.draftState?.projecao]); // eslint-disable-line react-hooks/exhaustive-deps
   const prospects = useMemo(() =>
-    [...g.draftClass].sort((a, b) => (ord === 'pot' ? b.pot - a.pot || b.ovr - a.ovr : b.ovr - a.ovr)),
-    [g.draftClass, ord]);
+    [...g.draftClass].sort((a, b) => ord === 'proj' ? (proj.get(a.id) ?? 999) - (proj.get(b.id) ?? 999)
+      : ord === 'pot' ? b.pot - a.pot || b.ovr - a.ovr : b.ovr - a.ovr),
+    [g.draftClass, ord, proj]);
 
   if (!d) {
     return (
@@ -155,16 +158,16 @@ export function DraftScreen() {
         <Panel title={`Prospectos universitários — ${g.draftClass.length} disponíveis`} pad={false}
           right={
             <div className="flex gap-2">
-              {(['pot', 'ovr'] as const).map(o => (
+              {(['proj', 'pot', 'ovr'] as const).map(o => (
                 <button key={o} className={`btn btn-sm ${ord === o ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setOrd(o)}>
-                  {o === 'pot' ? 'Potencial' : 'OVR atual'}
+                  {o === 'proj' ? 'Projeção' : o === 'pot' ? 'Potencial' : 'OVR atual'}
                 </button>
               ))}
             </div>
           }>
           <div className="max-h-[560px] overflow-y-auto">
             <table className="tbl">
-              <thead><tr><th>POS</th><th>Prospecto</th><th>College</th><th className="num">Idade</th><th className="num">Overall</th><th className="num">Potencial</th><th className="num">Rel.</th><th /></tr></thead>
+              <thead><tr><th className="num" title="Escolha geral projetada pelo consenso, com peso de posição tirado dos drafts reais">Proj.</th><th>POS</th><th>Prospecto</th><th>College</th><th className="num">Idade</th><th className="num">Overall</th><th className="num">Potencial</th><th className="num">Rel.</th><th /></tr></thead>
               <tbody>
                 {prospects.slice(0, 120).map((p: Player) => {
                   const ovr = estimateAspect(p, 'ovr');
@@ -172,6 +175,7 @@ export function DraftScreen() {
                   const isElite = p.ovr >= 90;
                   return (
                     <tr key={p.id} style={isElite ? { boxShadow: 'inset 3px 0 0 var(--color-goldhi)' } : undefined}>
+                      <td className="num"><ProjBadge proj={proj.get(p.id)} atual={d.done ? undefined : (d.round - 1) * 32 + d.pick + 1} /></td>
                       <td><PosBadge pos={p.pos} /></td>
                       <td>
                         <PlayerLink p={p} face />
