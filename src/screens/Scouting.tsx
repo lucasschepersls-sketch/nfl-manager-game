@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { usePersistentState } from '../state/persist';
+import { nomeBate, usePersistentState } from '../state/persist';
 import { useGame } from '../state/store';
 import { playersOf, projectFirstRound, teamById, userPickNumbers, SCOUT_HIRE_COST, fmtM } from '../game/season';
 import { accuracyRange, estimateAspect, GRADE_MEANING, needGradeFor } from '../game/scouting';
@@ -24,10 +24,11 @@ export function ScoutingScreen() {
 
   const [posF, setPosF] = usePersistentState<'ALL' | Pos>('scout.pos', 'ALL');
   const [gradeF, setGradeF] = usePersistentState<'ALL' | GradeLetter>('scout.grade', 'ALL');
-  const [needF, setNeedF] = useState(false);
-  const [collegeF, setCollegeF] = useState<'ALL' | string>('ALL');
-  const [boardF, setBoardF] = useState(false);
-  const [sleeperF, setSleeperF] = useState(false);
+  const [needF, setNeedF] = usePersistentState('scout.need', false);
+  const [collegeF, setCollegeF] = usePersistentState<'ALL' | string>('scout.college', 'ALL');
+  const [boardF, setBoardF] = usePersistentState('scout.board', false);
+  const [sleeperF, setSleeperF] = usePersistentState('scout.sleeper', false);
+  const [busca, setBusca] = useState('');
   const [ord, setOrd] = usePersistentState<'proj' | 'pot' | 'ovr' | 'need'>('scout.ord', 'proj');
   const proj = useMemo(() => projectedPicks(g), [g.draftClass, g.draftState?.projecao]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -57,13 +58,14 @@ export function ScoutingScreen() {
     if (needF) list = list.filter(r => GRADE_RANK[r.need] >= GRADE_RANK['B+']);
     if (collegeF !== 'ALL') list = list.filter(r => r.p.scout?.college === collegeF);
     if (boardF) list = list.filter(r => r.p.scout?.onBoard);
+    if (busca.trim()) list = list.filter(r => nomeBate(r.p.nome, busca));
     if (sleeperF) list = list.filter(r => leitura(r.p.id, r.p.scout?.reports ?? 0) === 'sleeper');
     return list.sort((a, b) =>
       ord === 'proj' ? (proj.get(a.p.id) ?? 999) - (proj.get(b.p.id) ?? 999)
       : ord === 'pot' ? b.pot.center - a.pot.center
         : ord === 'ovr' ? b.ovr.center - a.ovr.center
           : GRADE_RANK[b.need] - GRADE_RANK[a.need]);
-  }, [g.draftClass, myRoster, posF, gradeF, needF, collegeF, boardF, sleeperF, ord, proj, meuRank]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [g.draftClass, myRoster, posF, gradeF, needF, collegeF, boardF, sleeperF, ord, proj, meuRank, busca]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const eliteCount = useMemo(
     () => g.draftClass.filter(p => p.ovr >= 90).length,
@@ -96,6 +98,7 @@ export function ScoutingScreen() {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
+        <input type="search" aria-label="Buscar prospecto por nome" className="min-w-[150px] flex-1 border border-line bg-panel px-2 py-1.5 font-mono text-[11px] text-ink placeholder:text-faint focus:border-gold focus:outline-none sm:flex-none" placeholder="Buscar por nome..." value={busca} onChange={e => setBusca(e.target.value)} />
         <button className={`btn btn-sm ${posF === 'ALL' ? 'btn-gold' : ''}`} onClick={() => setPosF('ALL')}>Todas pos</button>
         {(['QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'CB', 'S', 'K', 'P'] as Pos[]).map(p => (
           <button key={p} className={`btn btn-sm ${posF === p ? 'btn-gold' : ''}`} onClick={() => setPosF(p)}>{p}</button>
@@ -120,6 +123,8 @@ export function ScoutingScreen() {
         <button className={`btn btn-sm ${needF ? 'btn-gold' : ''}`} onClick={() => setNeedF(v => !v)}>Só carências</button>
         <button className={`btn btn-sm ${boardF ? 'btn-gold' : ''}`} onClick={() => setBoardF(v => !v)}>Só no board</button>
         <button className={`btn btn-sm ${sleeperF ? 'btn-gold' : ''}`} onClick={() => setSleeperF(v => !v)} title="Prospectos que o seu scouting vê bem acima do consenso">Só sleepers</button>
+        {(posF !== 'ALL' || gradeF !== 'ALL' || needF || collegeF !== 'ALL' || boardF || sleeperF || busca) &&
+          <button className="btn btn-sm btn-ghost" onClick={() => { setPosF('ALL'); setGradeF('ALL'); setNeedF(false); setCollegeF('ALL'); setBoardF(false); setSleeperF(false); setBusca(''); }}>Limpar</button>}
         <span className="mx-1 h-5 w-px bg-line" />
         {([['proj', 'Projeção'], ['pot', 'Potencial'], ['ovr', 'Overall'], ['need', 'Necessidade']] as const).map(([o, l]) => (
           <button key={o} className={`btn btn-sm ${ord === o ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setOrd(o)}>{l}</button>

@@ -128,6 +128,12 @@ export function salaryFor(ovr: number, rng: Rng): number {
 }
 export const rookieSalary = (ovr: number) => Math.round((0.72 + Math.max(0, ovr - 45) * 0.055) * 10) / 10;
 
+/** Escala de novato pela escolha geral (NFL 2024, valor anual): #1 ~$10M, #32 ~$3,3M, 2ª rodada ~$1,6–2,6M, depois ~$1M. */
+export function rookieScale(pick: number): number {
+  const v = pick <= 32 ? 10.1 * Math.pow(pick, -0.33) : Math.max(0.9, 3.0 * Math.pow(pick / 33, -0.75));
+  return Math.round(v * 10) / 10;
+}
+
 export const CAP_BASE = 220;
 export const ROSTER_MAX = 53;
 export const PS_MAX = 10;

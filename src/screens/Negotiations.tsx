@@ -5,6 +5,7 @@ import {
   calcExpectations, negotiationHappiness, happinessVerdict, makeContract,
   STRUCT_DESC, STRUCT_LABEL,
 } from '../game/contracts';
+import { restructureSaving as restructureSavingVY } from '../game/contracts';
 import type { ContractStructure, Player } from '../game/types';
 import type { Pos } from '../game/types';
 import { Panel, PosBadge, Ovr, TeamCrest } from '../components/ui';
@@ -301,6 +302,12 @@ export function NegotiationsScreen() {
                 <button className="btn btn-ghost border-ice/60 text-ice"
                   onClick={() => dispatch({ type: 'RESTRUCTURE', playerId: sel.id })}>
                   Reestruturar contrato · liberar {fmtM(restructureSaving)}
+                </button>
+              )}
+              {sel && sel.contract && !sel.contract.restructured && sel.contract.capHits.length < 5 && (
+                <button className="btn btn-ghost border-blood/50 text-blood" title="Dilui o bônus em mais 2 anos fictícios: libera mais agora, mas o que sobrar vira dead cap quando o contrato acabar"
+                  onClick={() => dispatch({ type: 'RESTRUCTURE', playerId: sel.id, voidYears: 2 })}>
+                  Com 2 void years · liberar {fmtM(restructureSavingVY(sel, 2))}
                 </button>
               )}
               <button className="btn btn-ghost" onClick={() => dispatch({ type: 'SCREEN', screen: 'elenco' })}>Ver elenco</button>

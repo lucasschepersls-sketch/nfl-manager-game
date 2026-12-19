@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { usePersistentState } from '../state/persist';
+import { nomeBate, usePersistentState } from '../state/persist';
 import { useGame } from '../state/store';
 import { carencias } from '../game/offseason';
 import { canSign, capUsed, playersOf, faInSeason, faOpen, pendenteDoUsuario, FA_MAX_ANOS_TEMPORADA, fmtM, teamById } from '../game/season';
@@ -33,6 +33,7 @@ export function MarketScreen() {
   const [soCarencias, setSoCarencias] = usePersistentState<boolean>('market.carencias', false);
   const [todos, setTodos] = usePersistentState<boolean>('market.todos', false);
   const [limite, setLimite] = useState(120);
+  const [busca, setBusca] = useState('');
   const faltam = useMemo(() => new Set(carencias(g).map(c => c.pos)), [g]);
   const [selId, setSelId] = useState<string | null>(null);
   const [offer, setOffer] = useState<ContractOffer | null>(null);
@@ -42,9 +43,10 @@ export function MarketScreen() {
   const pool = useMemo(() =>
     g.faPool.filter(p => (position === 'ALL' || p.pos === position)
         && (todos || p.ovr >= 50 || p.origem === g.userTeam)
-        && (!soCarencias || faltam.has(p.pos)))
+        && (!soCarencias || faltam.has(p.pos))
+        && nomeBate(p.nome, busca))
       .sort((a, b) => ord === 'ovr' ? b.ovr - a.ovr : ord === 'idade' ? a.idade - b.idade : a.salario - b.salario),
-    [g.faPool, ord, position, todos, soCarencias, faltam, g.userTeam]);
+    [g.faPool, ord, position, todos, soCarencias, faltam, g.userTeam, busca]);
 
   const sel = selId ? pool.find(p => p.id === selId) ?? null : null;
   const space = g.settings.cap - capUsed(g, g.userTeam);
@@ -83,6 +85,7 @@ export function MarketScreen() {
           right={
             <div className="flex flex-wrap items-center justify-end gap-2 font-mono text-[11px]">
               <span className="whitespace-nowrap text-faint">{pool.length} de {g.faPool.length} ·</span>
+              <input type="search" aria-label="Buscar free agent por nome" className="min-w-[150px] flex-1 border border-line bg-panel px-2 py-1.5 font-mono text-[11px] text-ink placeholder:text-faint focus:border-gold focus:outline-none sm:flex-none" placeholder="Buscar por nome..." value={busca} onChange={e => setBusca(e.target.value)} />
               {(['ovr', 'idade', 'salario'] as const).map(o => (
                 <button key={o} className={`btn btn-sm ${ord === o ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setOrd(o)}>
                   {o === 'ovr' ? 'OVR' : o === 'idade' ? 'Idade' : 'Salário'}

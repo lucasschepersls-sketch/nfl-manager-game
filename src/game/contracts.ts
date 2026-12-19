@@ -135,13 +135,26 @@ export function deadCapIfCut(p: Player, yearIndex = 0): number {
   return Math.round((remainingBonus + guaranteedSalary) * 10) / 10;
 }
 
-export function restructureContract(p: Player): { ok: boolean; msg: string; saved?: number } {
-  if (!p.contract || p.contract.capHits.length < 2) return { ok: false, msg: 'O contrato precisa ter pelo menos 2 anos restantes.' };
+/** Quanto a reestruturação libera agora (com void years, o bônus é diluído por mais anos). */
+export function restructureSaving(p: Player, voidYears = 0): number {
+  if (!p.contract) return 0;
+  const n = p.contract.capHits.length;
+  const prorata = Math.min(5, n + voidYears);
+  return Math.max(0, Math.round((p.contract.capHits[0] - (p.salario * 0.4 + p.salario * 0.6 / prorata)) * 10) / 10);
+}
+
+/**
+ * Converte 60% do salário do ano em bônus diluído pelos anos restantes. Com void years (anos fictícios,
+ * até 5 de diluição no total), o alívio agora é maior, mas o que sobrar vira dead cap quando o contrato acabar.
+ */
+export function restructureContract(p: Player, voidYears = 0): { ok: boolean; msg: string; saved?: number } {
+  if (!p.contract || p.contract.capHits.length + voidYears < 2) return { ok: false, msg: 'O contrato precisa ter pelo menos 2 anos restantes (ou usar void years).' };
   if (p.contract.restructured) return { ok: false, msg: 'Este contrato já foi reestruturado.' };
   migrateLegacyContract(p);
   const signingBonus = p.salario * 0.6;
   const yearsRemaining = p.contract.capHits.length;
-  const bonusPerYear = signingBonus / yearsRemaining;
+  const vy = Math.max(0, Math.min(voidYears, 5 - yearsRemaining));
+  const bonusPerYear = signingBonus / (yearsRemaining + vy);
   const oldHit = p.contract.capHits[0];
   p.contract.capHits[0] = Math.round((p.salario * 0.4 + bonusPerYear) * 10) / 10;
   for (let i = 1; i < yearsRemaining; i++) {
@@ -153,7 +166,8 @@ export function restructureContract(p: Player): { ok: boolean; msg: string; save
   p.contract.guaranteedSalaryByYear ??= Array(yearsRemaining).fill(0);
   p.contract.guaranteed = Math.round((p.contract.guaranteed + signingBonus) * 10) / 10;
   p.contract.restructured = true;
-  return { ok: true, msg: `${p.nome}: cap do ano atual caiu ${Math.max(0, Math.round((oldHit - p.contract.capHits[0]) * 10) / 10)}M.`, saved: oldHit - p.contract.capHits[0] };
+  if (vy) p.contract.voidYears = vy;
+  return { ok: true, msg: `${vy ? `${vy} void year${vy > 1 ? 's' : ''} · ` : ''}${p.nome}: cap do ano atual caiu ${Math.max(0, Math.round((oldHit - p.contract.capHits[0]) * 10) / 10)}M.`, saved: oldHit - p.contract.capHits[0] };
 }
 
 /* ---------- expectativas do jogador ---------- */

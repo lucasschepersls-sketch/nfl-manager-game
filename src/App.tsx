@@ -54,6 +54,7 @@ const OffseasonStrip = L(() => import('./screens/Offseason'), 'OffseasonStrip');
 const ScoutingScreen = L(() => import('./screens/Scouting'), 'ScoutingScreen');
 const NegotiationsScreen = L(() => import('./screens/Negotiations'), 'NegotiationsScreen');
 const TradesScreen = L(() => import('./screens/Trades'), 'TradesScreen');
+const TradeMarketScreen = L(() => import('./screens/TradeMarket'), 'TradeMarketScreen');
 const InboxScreen = L(() => import('./screens/Inbox'), 'InboxScreen');
 const JobsScreen = L(() => import('./screens/Inbox'), 'JobsScreen');
 const StandingsScreen = L(() => import('./screens/Standings'), 'StandingsScreen');
@@ -111,7 +112,7 @@ const FAMILIAS: Familia[] = [
   { id: 'elenco', label: 'Elenco', glyph: Icons.roster, grupo: 'Gestão', telas: ['elenco', 'depth', 'dm'] },
   { id: 'taticas', label: 'Táticas & Treino', glyph: Icons.tactics, grupo: 'Gestão', telas: ['taticas'] },
   { id: 'cap', label: 'Contratos & Cap', glyph: Icons.money, grupo: 'Gestão', telas: ['negociacoes', 'planejamento', 'financas'] },
-  { id: 'mercado', label: 'Mercado', glyph: Icons.trade, grupo: 'Gestão', telas: ['mercado', 'trades'] },
+  { id: 'mercado', label: 'Mercado', glyph: Icons.trade, grupo: 'Gestão', telas: ['mercado', 'trades', 'mercado-trocas'] },
   { id: 'jornal', label: 'Jornal da rodada', glyph: Icons.grid, grupo: 'Temporada', telas: ['jornal'] },
   { id: 'calendario', label: 'Calendário', glyph: Icons.calendar, grupo: 'Temporada', telas: ['calendario', 'calendario-liga'] },
   { id: 'classificacao', label: 'Classificação', glyph: Icons.standings, grupo: 'Temporada', telas: ['classificacao', 'previsoes', 'power-rankings', 'stats-teams'], extra: ['stats-off', 'stats-def', 'stats-st'] },
@@ -122,7 +123,7 @@ const FAMILIAS: Familia[] = [
 const TAB_LABEL: Partial<Record<Screen, string>> = {
   elenco: 'Elenco', depth: 'Depth chart', dm: 'Depto. médico',
   negociacoes: 'Contratos', planejamento: 'Planejamento', financas: 'Finanças',
-  mercado: 'Free agents', trades: 'Trades',
+  mercado: 'Free agents', trades: 'Trades', 'mercado-trocas': 'Mercado de trocas',
   calendario: 'Meu calendário', 'calendario-liga': 'Semana da liga',
   classificacao: 'Classificação', previsoes: 'Previsões', 'power-rankings': 'Power rankings', 'stats-teams': 'Estatísticas',
   draft: 'Draft', scouting: 'Scouting',
@@ -195,7 +196,7 @@ function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
         </button>
 
         <button className="mobile-nav-trigger btn btn-sm btn-ghost ml-auto" onClick={onOpenMenu} aria-label="Abrir menu de navegação">
-          <span aria-hidden>☰</span><span>Menu</span>
+          <span aria-hidden>☰</span><span className="max-[420px]:sr-only">Menu</span>
         </button>
 
         <span className={`phase-chip tag ml-2 ${fase === 'OFF' ? 'border-gold/60 text-gold' : fase === 'PO' ? 'border-blood/60 text-blood' : 'border-grass/50 text-grass'}`}>
@@ -364,6 +365,7 @@ function ScreenView() {
     case 'dm': return <MedicalScreen />;
     case 'negociacoes': return <NegotiationsScreen />;
     case 'trades': return <TradesScreen />;
+    case 'mercado-trocas': return <TradeMarketScreen />;
     case 'mercado': return <MarketScreen />;
     case 'financas': return <FinanceScreen />;
     case 'calendario': return <ScheduleScreen />;

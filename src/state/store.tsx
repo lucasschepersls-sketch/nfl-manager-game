@@ -19,6 +19,7 @@ import { newSlotId, writeSlot } from './saves';
 import { runCombine } from '../game/combine';
 import { setCoordStyle } from '../game/coordinators';
 import { acceptTradeDown, acceptTradeUp, onClock } from '../game/livedraft';
+import { responderOferta } from '../game/aitrades';
 import { ensureStaffMarket, hireStaff, releaseJune, renewAllPending, resolveOfferSheet, exerceOpcao5, runMinicamp, tenderRfa, type Intensidade } from '../game/offseason';
 import { checkAchievements } from '../game/achievements';
 import { simTargetReached, type SimTarget } from '../game/checks';
@@ -213,7 +214,7 @@ export type Action =
   | { type: 'SIGN'; playerId: string }
   | { type: 'RELEASE'; playerId: string }
   | { type: 'RENEW'; playerId: string }
-  | { type: 'RESTRUCTURE'; playerId: string }
+  | { type: 'RESTRUCTURE'; playerId: string; voidYears?: number }
   | { type: 'TAG'; playerId: string }
   | { type: 'TAG_PENDING'; playerId: string }
   | { type: 'SET_STATUS'; playerId: string; status: PStatus }
@@ -221,6 +222,7 @@ export type Action =
   | { type: 'PLAYBOOK'; playbook: import('../game/types').PlaybookStyle }
   | { type: 'FORMATION'; ataque?: import('../game/types').OffForm; defesa?: import('../game/types').DefForm }
   | { type: 'AUTO_DEPTH' }
+  | { type: 'RESPOND_TRADE'; id: string; aceitar: boolean }
   | { type: 'SWAP_STARTER'; outId: string | null; inId: string }
   | { type: 'UPGRADE'; kind: 'estadio' | 'centroTreino' }
   | { type: 'FOCUS'; focus: Focus }
@@ -399,7 +401,7 @@ function reducerCore(st: StoreState, a: Action): StoreState {
     case 'RESTRUCTURE': {
       if (!st.game) return st;
       const g = structuredClone(st.game);
-      const r = restructureContract(g.players.find(p => p.id === a.playerId)!);
+      const r = restructureContract(g.players.find(p => p.id === a.playerId)!, a.voidYears ?? 0);
       return { ...st, game: r.ok ? g : st.game, toast: r.msg };
     }
     case 'TAG': {
@@ -449,6 +451,12 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       setStatus(g, a.inId, 'TIT');
       const ok = entra && g.players.find(p => p.id === a.inId)?.status === 'TIT';
       return { ...st, game: ok ? g : st.game, toast: ok ? `${entra!.nome} é titular.` : 'Troca não permitida (limite de 11 titulares por lado ou elenco cheio).' };
+    }
+    case 'RESPOND_TRADE': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game);
+      const r = responderOferta(g, a.id, a.aceitar);
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
     }
     case 'AUTO_DEPTH': {
       if (!st.game) return st;
@@ -705,7 +713,7 @@ const UNDOABLE: Partial<Record<Action['type'], string>> = {
   SIGN: 'contratação', SIGN_OFFER: 'contratação', RELEASE: 'corte', TRADE_PROPOSE: 'troca',
   RESTRUCTURE: 'reestruturação', TAG: 'franchise tag', RENEW: 'renovação',
   TAG_PENDING: 'franchise tag', RENEW_ALL: 'renovação em lote', HIRE_STAFF: 'contratação de técnico',
-  RELEASE_JUNE: 'corte pós-1º de junho', TENDER_RFA: 'tender', OFFER_SHEET: 'offer sheet', OPCAO5: 'opção de 5º ano', DRAFT_TRADE_UP: 'troca no Draft', DRAFT_TRADE_DOWN: 'troca no Draft',
+  RELEASE_JUNE: 'corte pós-1º de junho', TENDER_RFA: 'tender', OFFER_SHEET: 'offer sheet', OPCAO5: 'opção de 5º ano', RESPOND_TRADE: 'troca', DRAFT_TRADE_UP: 'troca no Draft', DRAFT_TRADE_DOWN: 'troca no Draft',
 };
 /** Ações que não mexem no jogo e por isso não apagam o "desfazer". */
 const KEEPS_UNDO = new Set<Action['type']>(['SEARCH', 'SCREEN', 'TOAST_CLEAR', 'OPEN_CARD', 'CLOSE_CARD', 'COMPARE', 'SAVE_STATUS', 'UNDO', 'LIVE_MODE']);

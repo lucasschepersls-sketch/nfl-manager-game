@@ -4,6 +4,7 @@ import { playersOf, teamById } from '../game/season';
 import { DEF_FORMS, OFF_FORMS, startersFor } from '../game/data';
 import { Panel, PosBadge, Ovr } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
+import { UnitRadar } from '../components/UnitRadar';
 import type { DefForm, GameState, OffForm, Player, Pos } from '../game/types';
 
 type Spot = [Pos, number, number, number]; // posição, índice no depth chart, x%, y%
@@ -41,6 +42,26 @@ function forcaUnidades(g: GameState, teamId: string) {
   return { ataque: de(OFF_POS), defesa: de(DEF_POS), st: de(ST_POS) };
 }
 
+
+/** Drag & drop: soltar um jogador sobre outro da mesma posição troca titular ↔ reserva. */
+const DND = 'text/x-tag-player';
+function useDrop(roster: Player[]) {
+  const { dispatch } = useGame();
+  return (e: React.DragEvent, pos: Pos, alvo: Player | null | undefined) => {
+    e.preventDefault();
+    const id = e.dataTransfer.getData(DND);
+    const veio = roster.find(p => p.id === id);
+    if (!veio || veio.pos !== pos || veio.id === alvo?.id) return;
+    if (veio.status !== 'TIT') dispatch({ type: 'SWAP_STARTER', outId: alvo?.status === 'TIT' ? alvo.id : null, inId: veio.id });
+    else if (alvo && alvo.status !== 'TIT') dispatch({ type: 'SWAP_STARTER', outId: veio.id, inId: alvo.id });
+  };
+}
+const arrastavel = (p: Player) => ({
+  draggable: true,
+  onDragStart: (e: React.DragEvent) => { e.dataTransfer.setData(DND, p.id); e.dataTransfer.effectAllowed = 'move'; },
+});
+const aceita = (e: React.DragEvent) => { if (e.dataTransfer.types.includes(DND)) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; } };
+
 interface Alerta { texto: string; sai: Player | null; entra: Player }
 
 /** Problemas que custam jogos: titular lesionado, reserva melhor no banco, vaga vazia. */
@@ -69,6 +90,7 @@ function alertas(roster: Player[], slots: Partial<Record<Pos, number>>): Alerta[
 function Field({ spots, label, roster, ataque, sel, onSel }: {
   spots: Spot[]; label: string; roster: Player[]; ataque: boolean; sel: string | null; onSel: (k: string, pos: Pos, i: number) => void;
 }) {
+  const solta = useDrop(roster);
   return (
     <div className="overflow-x-auto">
       <div className="depth-field relative min-w-[620px]" style={{ height: 290 }} aria-label={label}>
@@ -81,8 +103,10 @@ function Field({ spots, label, roster, ataque, sel, onSel }: {
               className={`depth-spot absolute -translate-x-1/2 -translate-y-1/2 text-left ${sel === k ? 'ring-2 ring-gold' : ''} ${p?.lesao ? 'border-blood/70' : ''}`}
               style={{ left: `${x}%`, top: `${y}%` }}
               aria-pressed={sel === k}
-              title={p ? `${p.nome} · ${pos} · ${p.ovr}${p.lesao ? ' · lesionado' : ''} — clique para trocar` : `${pos} vazio — clique para escolher`}
-              onClick={() => onSel(k, pos, i)}>
+              title={p ? `${p.nome} · ${pos} · ${p.ovr}${p.lesao ? ' · lesionado' : ''} — clique ou arraste um reserva para cá` : `${pos} vazio — clique ou arraste alguém`}
+              onClick={() => onSel(k, pos, i)}
+              {...(p ? arrastavel(p) : {})}
+              onDragOver={aceita} onDrop={e => solta(e, pos, p)}>
               <div className="flex items-center justify-between gap-1"><PosBadge pos={pos} />{p && <Ovr v={p.ovr} />}</div>
               <div className={`mt-0.5 truncate text-[11.5px] ${p?.lesao ? 'text-blood line-through' : 'text-ink'}`}>{p ? lastName(p.nome) : 'vazio'}</div>
             </button>
@@ -129,6 +153,7 @@ function Troca({ roster, pos, i, fechar }: { roster: Player[]; pos: Pos; i: numb
 
 function Depth({ posList, roster, slots, cols = 'sm:grid-cols-2 xl:grid-cols-3' }: { posList: Pos[]; roster: Player[]; slots: Partial<Record<Pos, number>>; cols?: string }) {
   const { dispatch } = useGame();
+  const solta = useDrop(roster);
   const promote = (p: Player) => {
     const tit = depthOf(roster, p.pos).filter(x => x.status === 'TIT');
     const vagas = slots[p.pos] ?? 1;
@@ -150,7 +175,9 @@ function Depth({ posList, roster, slots, cols = 'sm:grid-cols-2 xl:grid-cols-3' 
             </div>
             <ol className="space-y-0.5">
               {lista.map((p, i) => (
-                <li key={p.id} className={`flex items-center gap-2 text-[12.5px] ${i < vagas ? 'font-semibold text-ink' : 'text-dim'}`}>
+                <li key={p.id} {...arrastavel(p)} onDragOver={aceita} onDrop={e => solta(e, pos, p)}
+                  title="Arraste sobre outro jogador da posição para trocar"
+                  className={`flex cursor-grab items-center gap-2 rounded text-[12.5px] active:cursor-grabbing ${i < vagas ? 'font-semibold text-ink' : 'text-dim'}`}>
                   <span className="w-4 text-right font-mono text-faint">{i + 1}</span>
                   <span className={`min-w-0 flex-1 truncate ${p.lesao ? 'text-blood' : ''}`}><PlayerLink p={p} />{p.lesao ? ` (${p.lesao} sem.)` : ''}{p.holdout ? ' · holdout' : ''}</span>
                   <span className="hidden font-mono text-[11px] text-faint sm:inline">{p.idade}a</span>
@@ -219,7 +246,7 @@ export function DepthChartScreen() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-[640px] text-[13px] text-dim">
-          Clique num jogador do campo para trocá-lo. A formação define quantos titulares cada posição leva; trocar a formação remonta o depth chart com os melhores saudáveis.
+          Clique num jogador do campo para trocá-lo, ou arraste um reserva sobre o titular. A formação define quantos titulares cada posição leva; trocar a formação remonta o depth chart com os melhores saudáveis.
         </p>
         <button className="btn btn-gold" onClick={() => dispatch({ type: 'AUTO_DEPTH' })}>Montar com os melhores</button>
       </div>
@@ -229,6 +256,10 @@ export function DepthChartScreen() {
         <Unidade rot="Defesa (titulares)" v={ranks.meu.defesa} r={ranks.defesa} />
         <Unidade rot="Special teams" v={ranks.meu.st} r={ranks.st} />
       </div>
+
+      <Panel title="Unidades contra a média da liga">
+        <UnitRadar g={g} teamId={t.id} />
+      </Panel>
 
       {avisos.length > 0 && (
         <Panel title={`Ajustes sugeridos (${avisos.length})`} pad={false}>

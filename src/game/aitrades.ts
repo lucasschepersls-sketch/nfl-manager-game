@@ -1,11 +1,11 @@
 /* Trocas entre times da IA: durante a temporada (até o deadline) e no início do draft. */
 import { addEvento } from './eventos';
 import { addChurn } from './franchise';
-import { publishNews } from './messaging';
+import { notify, publishNews } from './messaging';
 import { computeStandings } from './tiebreakers';
 import { ALVO_POS } from './offseason';
 import type { Rng } from './rng';
-import { capUsed, playersOf, teamById } from './season';
+import { capHitOf, capUsed, fmtM, playersOf, teamById } from './season';
 import { playerValue, TRADE_DEADLINE_WEEK } from './trades';
 import type { GameState, Player, Pos } from './types';
 
@@ -48,7 +48,7 @@ export function aiAiTrade(s: GameState, rng: Rng): string | null {
       const pb = excedente(s, b.id).find(x => x.pos !== pa.pos && melhorNaPos(s, a.id, x.pos) < x.ovr - 2
         && Math.abs(playerValue(x) - playerValue(pa)) <= Math.max(6, playerValue(pa) * 0.2));
       if (!pb) continue;
-      const deltaA = pb.salario - pa.salario;
+      const deltaA = capHitOf(pb) - capHitOf(pa);
       if (capUsed(s, a.id) + deltaA > s.settings.cap || capUsed(s, b.id) - deltaA > s.settings.cap) continue;
       mover(s, pa, b.id); mover(s, pb, a.id);
       addChurn(s, a.id, 6); addChurn(s, b.id, 6);
@@ -101,8 +101,23 @@ export function modoDoTime(s: GameState, teamId: string, tab = computeStandings(
   return 'meio';
 }
 
+/**
+ * Peso de cada posição no mercado do deadline (trocas de 2019 a 2024): EDGE/DL, CB e WR são os mais negociados;
+ * QB e especialistas quase nunca mudam de time no meio da temporada.
+ */
+export const PESO_DEADLINE: Record<Pos, number> = { DL: 1.25, CB: 1.2, WR: 1.15, OL: 1.0, S: 1.0, LB: 0.95, RB: 0.85, TE: 0.85, QB: 0.5, K: 0.1, P: 0.1 };
+
+/** Veteranos que um time em rebuild coloca no mercado. */
+export function vendaveis(s: GameState, teamId: string): Player[] {
+  return ativos(s, teamId).filter(p => p.idade >= 27 && p.ovr >= 75 && p.lesao === 0 && !p.holdout && !p.tag && p.pos !== 'K' && p.pos !== 'P');
+}
+/** Posições em que o titular do time é fraco (OVR abaixo de 74). */
+export function carenciasDeTroca(s: GameState, teamId: string): Pos[] {
+  return (['QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'CB', 'S'] as Pos[]).filter(pos => melhorNaPos(s, teamId, pos) < 74);
+}
+
 /** Valor em rodada de draft de um veterano: estrela vale 1ª; aluguel de 1 ano e 31+ anos valem menos. */
-function rodadaPorJogador(p: Player): number {
+export function rodadaPorJogador(p: Player): number {
   let r = p.ovr >= 88 ? 1 : p.ovr >= 83 ? 2 : p.ovr >= 79 ? 3 : p.ovr >= 75 ? 4 : 5;
   if (p.contrato <= 1) r++;
   if (p.idade >= 31) r++;
@@ -122,12 +137,11 @@ export function aiDeadlineDeals(s: GameState, rng: Rng): string[] {
   const out: string[] = [];
   for (const v of rng.shuffle([...vendedores])) {
     if (out.length >= max) break;
-    const vets = ativos(s, v.id).filter(p => p.idade >= 27 && p.ovr >= 75 && p.lesao === 0 && !p.holdout && !p.tag && p.pos !== 'K' && p.pos !== 'P')
-      .sort((a, b) => b.ovr - a.ovr);
+    const vets = vendaveis(s, v.id).sort((a, b) => b.ovr * PESO_DEADLINE[b.pos] - a.ovr * PESO_DEADLINE[a.pos]);
     for (const p of vets.slice(0, 3)) {
       const comprador = rng.shuffle([...compradores]).find(c =>
         ativos(s, c.id).length < 53 && melhorNaPos(s, c.id, p.pos) <= p.ovr - 3
-        && capUsed(s, c.id) + p.salario <= s.settings.cap);
+        && capUsed(s, c.id) + capHitOf(p) <= s.settings.cap);
       if (!comprador) continue;
       const round = rodadaPorJogador(p);
       // o comprador paga com a escolha daquela rodada (ou a mais próxima abaixo)
@@ -147,4 +161,83 @@ export function aiDeadlineDeals(s: GameState, rng: Rng): string[] {
     }
   }
   return out;
+}
+
+/* ---------- ofertas da IA para o usuário no deadline ---------- */
+export interface OfertaTroca {
+  id: string; teamId: string; playerId: string; round: number;
+  /** vender: você entrega o jogador e recebe a escolha; comprar: você recebe o jogador e entrega a escolha. */
+  tipo: 'vender' | 'comprar';
+  semana: number;
+}
+
+/** Semanas 6 a 9: se você está em rebuild, times all-in ligam pelos seus veteranos; se está all-in, vendedores te oferecem reforços. */
+export function ofertasParaUsuario(s: GameState, rng: Rng): number {
+  const sem = s.settings.semana;
+  s.ofertasTroca = (s.ofertasTroca ?? []).filter(o => o.semana >= sem - 1 && sem <= TRADE_DEADLINE_WEEK);
+  if (s.settings.fase !== 'REG' || sem < 6 || sem > TRADE_DEADLINE_WEEK || !rng.chance(0.55)) return 0;
+  const tab = computeStandings(s);
+  const meu = modoDoTime(s, s.userTeam, tab);
+  const ias = s.teams.filter(t => t.id !== s.userTeam);
+  let oferta: OfertaTroca | null = null;
+  if (meu === 'rebuild') {
+    const p = rng.shuffle(vendaveis(s, s.userTeam)).sort((a, b) => b.ovr * PESO_DEADLINE[b.pos] - a.ovr * PESO_DEADLINE[a.pos])[0];
+    const comp = p && ias.find(c => modoDoTime(s, c.id, tab) === 'all_in' && ativos(s, c.id).length < 53 && melhorNaPos(s, c.id, p.pos) <= p.ovr - 3
+      && capUsed(s, c.id) + capHitOf(p) <= s.settings.cap && s.pickOwners[rodadaPorJogador(p) - 1]?.some(x => x.owner === c.id && !x.consumed));
+    if (p && comp) oferta = { id: `of${Date.now()}${rng.int(0, 999)}`, teamId: comp.id, playerId: p.id, round: rodadaPorJogador(p), tipo: 'vender', semana: sem };
+  } else if (meu === 'all_in') {
+    const precisa = carenciasDeTroca(s, s.userTeam);
+    for (const v of rng.shuffle(ias.filter(t => modoDoTime(s, t.id, tab) === 'rebuild'))) {
+      const p = vendaveis(s, v.id).filter(x => precisa.includes(x.pos) && x.ovr > melhorNaPos(s, s.userTeam, x.pos) + 2).sort((a, b) => b.ovr - a.ovr)[0];
+      if (p && s.pickOwners[rodadaPorJogador(p) - 1]?.some(x => x.owner === s.userTeam && !x.consumed)) {
+        oferta = { id: `of${Date.now()}${rng.int(0, 999)}`, teamId: v.id, playerId: p.id, round: rodadaPorJogador(p), tipo: 'comprar', semana: sem };
+        break;
+      }
+    }
+  }
+  if (!oferta || s.ofertasTroca.some(o => o.playerId === oferta!.playerId)) return 0;
+  s.ofertasTroca.push(oferta);
+  const t = teamById(s, oferta.teamId);
+  const p = s.players.find(x => x.id === oferta!.playerId)!;
+  notify(s, {
+    category: 'trade', priority: 'urgent', sender: `GM do ${t.sigla}`, senderIcon: '📞',
+    subject: oferta.tipo === 'vender' ? `${t.sigla} quer ${p.nome}` : `${t.sigla} oferece ${p.nome}`,
+    body: oferta.tipo === 'vender'
+      ? `O ${t.cidade} ${t.nome} está all-in e oferece a escolha de ${oferta.round}ª rodada por ${p.nome} (${p.pos}, OVR ${p.ovr}). A oferta vale até o fim da semana que vem.`
+      : `O ${t.cidade} ${t.nome} está em rebuild e entrega ${p.nome} (${p.pos}, OVR ${p.ovr}, ${fmtM(p.salario)}) pela sua escolha de ${oferta.round}ª rodada. A oferta vale até o fim da semana que vem.`,
+    availableActions: [{ id: 'goto-mt', label: 'Ver mercado de trocas', kind: 'goto', screen: 'mercado-trocas' }],
+  });
+  return 1;
+}
+
+export function responderOferta(s: GameState, id: string, aceitar: boolean): { ok: boolean; msg: string } {
+  const o = s.ofertasTroca?.find(x => x.id === id);
+  if (!o) return { ok: false, msg: 'Essa oferta expirou.' };
+  s.ofertasTroca = s.ofertasTroca!.filter(x => x.id !== id);
+  if (!aceitar) return { ok: true, msg: 'Oferta recusada.' };
+  if (s.settings.semana > TRADE_DEADLINE_WEEK) return { ok: false, msg: 'O trade deadline já passou.' };
+  const p = s.players.find(x => x.id === o.playerId);
+  const t = teamById(s, o.teamId);
+  const dono = o.tipo === 'vender' ? o.teamId : s.userTeam;
+  const cell = s.pickOwners[o.round - 1]?.find(c => c.owner === dono && !c.consumed);
+  if (!p || !cell) return { ok: false, msg: 'A troca não é mais possível.' };
+  if (o.tipo === 'comprar') {
+    if (p.teamId !== o.teamId) return { ok: false, msg: 'A troca não é mais possível.' };
+    if (ativos(s, s.userTeam).length >= 53) return { ok: false, msg: 'Elenco cheio (53): dispense alguém antes.' };
+    if (capUsed(s, s.userTeam) + capHitOf(p) > s.settings.cap) return { ok: false, msg: `Sem espaço no teto para ${fmtM(p.salario)}.` };
+  } else {
+    if (p.teamId !== s.userTeam) return { ok: false, msg: 'A troca não é mais possível.' };
+    if (ativos(s, o.teamId).length >= 53 || capUsed(s, o.teamId) + capHitOf(p) > s.settings.cap) return { ok: false, msg: `${t.sigla} não tem mais espaço para ${p.nome}.` };
+  }
+  cell.from ??= cell.owner; cell.owner = o.tipo === 'vender' ? s.userTeam : o.teamId;
+  mover(s, p, o.tipo === 'vender' ? o.teamId : s.userTeam);
+  addChurn(s, s.userTeam, 6);
+  const meu = teamById(s, s.userTeam).sigla;
+  const txt = o.tipo === 'vender'
+    ? `${meu} envia ${p.nome} (${p.pos}) para ${t.sigla} por uma escolha de ${o.round}ª rodada.`
+    : `${meu} recebe ${p.nome} (${p.pos}) de ${t.sigla} por uma escolha de ${o.round}ª rodada.`;
+  s.tradeLog.unshift({ id: Date.now(), temporada: s.settings.temporada, semana: s.settings.semana, fase: s.settings.fase, a: s.userTeam, b: o.teamId,
+    aGives: o.tipo === 'vender' ? `${p.nome} (${p.pos})` : `R${o.round}`, bGives: o.tipo === 'vender' ? `R${o.round}` : `${p.nome} (${p.pos})`, aceita: true });
+  publishNews(s, 'TRADE', txt, { teamIds: [s.userTeam, o.teamId] });
+  return { ok: true, msg: txt };
 }

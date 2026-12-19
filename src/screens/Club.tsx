@@ -10,6 +10,7 @@ import {
 import { teamStage, teamChemistry, STAGE_ZONES, chemistryLabel, stageLabel } from '../game/franchise';
 import { activeOwnerGoal, OWNER_STYLE_LABEL } from '../game/ownership';
 import { TeamCrest, Bar, Panel, SeqBadge } from '../components/ui';
+import { DeadlineChip } from '../components/DeadlineChip';
 import type { GameState, Team } from '../game/types';
 
 export function ClubHomeScreen() {
@@ -64,6 +65,7 @@ export function ClubHomeScreen() {
             </div>
           </div>
           <div className="ml-auto flex flex-wrap items-center gap-2">
+            <DeadlineChip />
             {!chk.ok && (
               <button className="btn btn-danger btn-sm" onClick={() => dispatch({ type: 'SCREEN', screen: fase === 'OFF' ? 'offseason' : 'elenco' })}
                 title={chk.erros.join('\n')}>

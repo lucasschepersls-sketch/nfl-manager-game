@@ -8,7 +8,8 @@ import { resolvePlayThrough } from './locker';
 import { runCombine, mockDraft, type MockPick } from './combine';
 import { updateGameRecords, updateSeasonRecords } from './records';
 import { climaDaPartida, mesDaRodada } from './weather';
-import { aiAiTrade, aiDeadlineDeals, aiDraftDayTrades } from './aitrades';
+import { TRADE_DEADLINE_WEEK } from './trades';
+import { aiAiTrade, aiDeadlineDeals, aiDraftDayTrades, ofertasParaUsuario } from './aitrades';
 import { computeCompPicks, draftValue, freezeProjection, logPick, overallPick, pickOwnerAt, POS_DRAFT_BONUS, roundSize } from './livedraft';
 import { buildDigest } from './weekly';
 import { addEvento, aiOpcao5, autoResolveOfferSheets, ensureStaffMarket, logOff, offseasonGrades, rollOfferSheets, suggestBase } from './offseason';
@@ -17,7 +18,7 @@ import type {
 } from './types';
 import { zeroStats, zeroTeamStats } from './types';
 import { Rng, clamp, newSeed } from './rng';
-import { computeOvr, genName, POS_ORDER, POS_STATS, PS_MAX, rookieSalary, salaryFor, startersFor } from './data';
+import { computeOvr, genName, POS_ORDER, POS_STATS, PS_MAX, rookieSalary, rookieScale, salaryFor, startersFor } from './data';
 import { bestFormations } from './formations';
 export { autoStarters, bestFormations, setFormation } from './formations';
 import type { Side } from './engine';
@@ -33,7 +34,7 @@ import { addChurn, adjustReputation, recalcChemistry, teamChemistry } from './fr
 import {
   acceptanceRoll, calcExpectations, franchiseTagValue, happinessVerdict,
   makeContract, makeTagContract, negotiationHappiness, shouldHoldout, deadCapIfCut, migrateLegacyContract,
-  STRUCT_LABEL, salaryCurve,
+  STRUCT_LABEL, salaryCurve, restructureContract, restructureSaving,
 } from './contracts';
 import { playerExpectations, playerHappiness, staffExpectations, staffHappiness } from './negotiations';
 import { activeOwnerGoal, finalizeOwnerGoals, rollOwnerGoalsForNextSeason, updateOwnerGoalProgress } from './ownership';
@@ -56,8 +57,13 @@ export const fmtRecord = (v: number, d: number, e: number): string =>
 /** Cap hit atual: contrato estruturado (ano 1) ou salário simples. */
 export const capHitOf = (p: Player) =>
   p.contract && p.contract.capHits.length ? p.contract.capHits[0] : p.salario;
-export const capUsed = (s: GameState, teamId: string) =>
-  Math.round((playersOf(s, teamId).reduce((sum, p) => sum + capHitOf(p), 0) + (teamById(s, teamId).deadCap ?? 0)) * 10) / 10;
+/** Teto usado: salários + dead cap − rollover (o rollover funciona como crédito no teto do time). */
+export const capUsed = (s: GameState, teamId: string) => {
+  const t = teamById(s, teamId);
+  return Math.round((playersOf(s, teamId).reduce((sum, p) => sum + capHitOf(p), 0) + (t.deadCap ?? 0) - (t.rollover ?? 0)) * 10) / 10;
+};
+/** Até 12% do teto que sobrou na temporada vira crédito na seguinte. */
+export const ROLLOVER_MAX = 0.12;
 
 export const crowdPressure = (t: Team) => {
   const h = t.histCampanha ?? [0.5];
@@ -209,380 +215,8 @@ function publishResultCoverage(s: GameState, results: Match[], userResult: GameR
   }
 }
 
-/* ============================================================
- * CALENDÁRIO OFICIAL DA NFL — 17 jogos por time
- * ============================================================ */
-export interface SchedTeam { id: string; conf: Conf; div: number; }
-interface Game { casa: string; fora: string; isDiv: boolean; }
-export type RankMap = Map<string, number>;
-
-const ROT3: [number, number][][] = [[[0, 1], [2, 3]], [[0, 2], [1, 3]], [[0, 3], [1, 2]]];
-const pairs3 = (step: number) => ROT3[((step % 3) + 3) % 3];
-
-function buildMatchups(teams: SchedTeam[], year: number, ranks: RankMap): Game[] {
-  const games: Game[] = [];
-  const byDiv = new Map<string, SchedTeam[]>();
-  for (const t of teams) {
-    const k = `${t.conf}-${t.div}`;
-    byDiv.set(k, [...(byDiv.get(k) ?? []), t]);
-  }
-  const divOf = (conf: Conf, div: number) => byDiv.get(`${conf}-${div}`)!;
-  const rankOf = (id: string) => ranks.get(id) ?? 1;
-  const divByRank = (conf: Conf, div: number) =>
-    [...divOf(conf, div)].sort((a, b) => rankOf(a.id) - rankOf(b.id));
-
-  const intra = pairs3(year);
-  const parity = year % 2;
-
-  for (const conf of ['AFC', 'NFC'] as Conf[]) {
-    for (let d = 0; d < 4; d++) {
-      const div = divOf(conf, d);
-      for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) {
-        games.push({ casa: div[i].id, fora: div[j].id, isDiv: true });
-        games.push({ casa: div[j].id, fora: div[i].id, isDiv: true });
-      }
-    }
-    for (const [da, db] of intra) {
-      const A = divByRank(conf, da); const B = divByRank(conf, db);
-      for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
-        const aHosts = (i + j + parity) % 2 === 0;
-        games.push(aHosts ? { casa: A[i].id, fora: B[j].id, isDiv: false } : { casa: B[j].id, fora: A[i].id, isDiv: false });
-      }
-    }
-    const [[p0, p1], [p2, p3]] = intra;
-    const edges: [number, number][] = [[p0, p2], [p2, p1], [p1, p3], [p3, p0]];
-    for (const [dh, da] of edges) {
-      const H = divByRank(conf, dh); const A = divByRank(conf, da);
-      for (let r = 0; r < 4; r++) {
-        const h = H[r]; const a = A[r];
-        if (h && a) games.push({ casa: h.id, fora: a.id, isDiv: false });
-      }
-    }
-  }
-
-  for (let d = 0; d < 4; d++) {
-    const oppDiv = (d + year) % 4;
-    const A = divByRank('AFC', d); const B = divByRank('NFC', oppDiv);
-    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
-      const aHosts = (i + j + parity) % 2 === 0;
-      games.push(aHosts ? { casa: A[i].id, fora: B[j].id, isDiv: false } : { casa: B[j].id, fora: A[i].id, isDiv: false });
-    }
-  }
-
-  // O 17º jogo cruza conferências: cada time da AFC recebe exatamente um
-  // adversário da NFC, com mando alternando por temporada. Iterar só sobre
-  // uma conferência evita criar o mesmo par duas vezes.
-  for (const t of teams) {
-    if (t.conf !== 'AFC') continue;
-    const targetDiv = (t.div + year + 2) % 4;
-    const opp = divByRank('NFC', targetDiv)[rankOf(t.id) - 1];
-    if (!opp) continue;
-    games.push(year % 2 === 0
-      ? { casa: t.id, fora: opp.id, isDiv: false }
-      : { casa: opp.id, fora: t.id, isDiv: false });
-  }
-
-  const seen = new Set<string>();
-  return games.filter(g => {
-    const k = `${g.casa}>${g.fora}`;
-    if (seen.has(k)) return false;
-    seen.add(k);
-    return true;
-  });
-}
-
-function validateMatchups(teams: SchedTeam[], games: Game[]): string | null {
-  const count = new Map<string, number>();
-  const home = new Map<string, number>();
-  const divVs = new Map<string, Map<string, number>>();
-  const pairCount = new Map<string, number>();
-  for (const g of games) {
-    count.set(g.casa, (count.get(g.casa) ?? 0) + 1);
-    count.set(g.fora, (count.get(g.fora) ?? 0) + 1);
-    home.set(g.casa, (home.get(g.casa) ?? 0) + 1);
-    const pk = [g.casa, g.fora].sort().join('|');
-    pairCount.set(pk, (pairCount.get(pk) ?? 0) + 1);
-    if (g.isDiv) for (const [a, b] of [[g.casa, g.fora], [g.fora, g.casa]] as const) {
-      const m = divVs.get(a) ?? new Map<string, number>();
-      m.set(b, (m.get(b) ?? 0) + 1);
-      divVs.set(a, m);
-    }
-  }
-  for (const [pk, n] of pairCount) {
-    if (n > 2) return `confronto ${pk.replace('|', ' × ')} acontece ${n}x (máx. 2)`;
-    const [a, b] = pk.split('|');
-    const ta = teams.find(t => t.id === a)!; const tb = teams.find(t => t.id === b)!;
-    const sameDiv = ta.conf === tb.conf && ta.div === tb.div;
-    if (n === 2 && !sameDiv) return `confronto não-divisão ${pk.replace('|', ' × ')} acontece 2x`;
-  }
-  for (const t of teams) {
-    const n = count.get(t.id) ?? 0;
-    if (n !== 17) return `${t.id} tem ${n} jogos (esperado 17)`;
-    const h = home.get(t.id) ?? 0;
-    if (h < 8 || h > 9) return `${t.id} tem ${h} jogos em casa (esperado 8-9)`;
-    const mo = divVs.get(t.id) ?? new Map();
-    if ([...mo.values()].reduce((a, b) => a + b, 0) !== 6) return `${t.id} sem 6 jogos de divisão`;
-  }
-  return null;
-}
-
-function fallbackSchedule(teams: SchedTeam[]): Game[] {
-  const games: Game[] = [];
-  for (const conf of ['AFC', 'NFC'] as Conf[]) {
-    const arr = teams.filter(t => t.conf === conf);
-    for (let d = 0; d < 4; d++) {
-      const div = arr.filter(t => t.div === d);
-      for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) {
-        games.push({ casa: div[i].id, fora: div[j].id, isDiv: true });
-        games.push({ casa: div[j].id, fora: div[i].id, isDiv: true });
-      }
-    }
-    const skip = new Map<string, string>();
-    for (let d = 0; d < 4; d++) {
-      const div = arr.filter(t => t.div === d);
-      skip.set(div[0].id, div[1].id); skip.set(div[1].id, div[0].id);
-      skip.set(div[2].id, div[3].id); skip.set(div[3].id, div[2].id);
-    }
-    for (let i = 0; i < 16; i++) for (let j = i + 1; j < 16; j++) {
-      const a = arr[i]; const b = arr[j];
-      if (skip.get(a.id) === b.id) continue;
-      games.push((i + j) % 2 === 0 ? { casa: a.id, fora: b.id, isDiv: false } : { casa: b.id, fora: a.id, isDiv: false });
-    }
-  }
-  return games;
-}
-
-function repairMatchups(teams: SchedTeam[], raw: Game[]): Game[] {
-  const games = [...raw];
-  const count = () => {
-    const c = new Map<string, number>(); const h = new Map<string, number>();
-    for (const g of games) {
-      c.set(g.casa, (c.get(g.casa) ?? 0) + 1); c.set(g.fora, (c.get(g.fora) ?? 0) + 1);
-      h.set(g.casa, (h.get(g.casa) ?? 0) + 1);
-    }
-    return { c, h };
-  };
-  for (let guard = 0; guard < 800; guard++) {
-    const { h } = count();
-    const low = teams.find(t => (h.get(t.id) ?? 0) < 8);
-    const high = teams.find(t => (h.get(t.id) ?? 0) > 9);
-    if (!low && !high) break;
-    let flipped = false;
-    for (let i = 0; i < games.length; i++) {
-      const g = games[i];
-      if (g.isDiv) continue;
-      if (low && g.fora === low.id && (h.get(g.casa) ?? 0) <= 9) { games[i] = { ...g, casa: g.fora, fora: g.casa }; flipped = true; break; }
-      if (high && g.casa === high.id && (h.get(g.fora) ?? 0) <= 8) { games[i] = { ...g, casa: g.fora, fora: g.casa }; flipped = true; break; }
-    }
-    if (!flipped) break;
-  }
-  return games;
-}
-
-function assignWeeks(teams: SchedTeam[], games: Game[], rng: Rng): { weeks: Game[][]; week18: Game[] } {
-  const byDiv = new Map<string, SchedTeam[]>();
-  for (const t of teams) {
-    const k = `${t.conf}-${t.div}`;
-    byDiv.set(k, [...(byDiv.get(k) ?? []), t]);
-  }
-  // semana 18 = divisão (um confronto por par de rivais)
-  const week18: Game[] = [];
-  const w18Keys = new Set<string>();
-  for (const [key, tms] of byDiv) {
-    if (tms.length < 4) continue;
-    const flip = (key.length + tms[0].id.length) % 2 === 1;
-    const pairs: [SchedTeam, SchedTeam][] = flip
-      ? [[tms[0], tms[2]], [tms[1], tms[3]]]
-      : [[tms[0], tms[1]], [tms[2], tms[3]]];
-    for (const [a, b] of pairs) {
-      const legs = games.filter(g => g.isDiv &&
-        ((g.casa === a.id && g.fora === b.id) || (g.casa === b.id && g.fora === a.id)) &&
-        !w18Keys.has(`${g.casa}>${g.fora}`));
-      if (!legs.length) continue;
-      const pick = legs[(a.id.length + b.id.length) % legs.length];
-      week18.push(pick);
-      w18Keys.add(`${pick.casa}>${pick.fora}`);
-    }
-  }
-  const rest = games.filter(g => !w18Keys.has(`${g.casa}>${g.fora}`));
-
-  // bye weeks 5-14 (índices 4..13): 8 semanas com 4 folgas (paridade par —
-  // sempre dá para emparelhar os demais), sem rivais de divisão na mesma semana
-  const bye = new Map<string, number>();
-  {
-    const byeWeeks = rng.shuffle([4, 5, 6, 7, 8, 9, 10, 11, 12, 13]).slice(0, 8);
-    const slots = new Map<number, string[]>();
-    for (const w of byeWeeks) slots.set(w, []);
-    for (const key of rng.shuffle([...byDiv.keys()])) {
-      const usedByDiv = new Set<number>();
-      for (const t of rng.shuffle(byDiv.get(key)!)) {
-        const open = byeWeeks
-          .filter(w => !usedByDiv.has(w) && (slots.get(w)?.length ?? 0) < 4)
-          .sort((a, b) => (slots.get(a)!.length - slots.get(b)!.length) || (rng.next() - 0.5));
-        const w = open[0] ?? byeWeeks[0];
-        slots.get(w)!.push(t.id);
-        usedByDiv.add(w);
-        bye.set(t.id, w);
-      }
-    }
-  }
-
-  /* Alocação semanas 1..17 — mínimos conflitos.
-     INVARIANTE GARANTIDO: nenhum time joga duas vezes na mesma semana.
-     Cada time tem 16 jogos nas 17 semanas (1 bye + 1 folga), então sempre
-     existe uma solução perfeita; o algoritmo a encontra por reparo iterativo. */
-  const N = 17;
-  // semana[i] = lista de jogos; busy[i] = set de times ocupados na semana i
-  const weeks: Game[][] = Array.from({ length: N }, () => []);
-  const busy: Set<string>[] = Array.from({ length: N }, () => new Set<string>());
-  for (let w = 0; w < N; w++) {
-    for (const t of teams) if (bye.get(t.id) === w) busy[w].add(t.id);
-  }
-  // em qual semana cada jogo está (-1 = não alocado)
-  const weekOf = new Array<number>(rest.length).fill(-1);
-
-  const conflictsAt = (w: number, g: Game): number => {
-    let c = 0;
-    if (busy[w].has(g.casa)) c++;
-    if (busy[w].has(g.fora)) c++;
-    return c;
-  };
-
-  // 1) Inicialização gulosa: cada jogo na semana com menos conflitos
-  const order = rng.shuffle(rest.map((_, i) => i));
-  for (const gi of order) {
-    const g = rest[gi];
-    let bestW = 0; let bestC = Infinity;
-    for (let w = 0; w < N; w++) {
-      const c = conflictsAt(w, g);
-      if (c < bestC || (c === bestC && rng.next() < 0.5)) { bestC = c; bestW = w; }
-    }
-    weekOf[gi] = bestW;
-    weeks[bestW].push(g);
-    busy[bestW].add(g.casa); busy[bestW].add(g.fora);
-  }
-
-  // 2) Reparo por mínimos conflitos até não haver choque de times
-  const isConflicted = (gi: number): boolean => {
-    const w = weekOf[gi]; const g = rest[gi];
-    let cntC = 0; let cntF = 0;
-    for (const other of weeks[w]) {
-      if (other === g) continue;
-      if (other.casa === g.casa || other.fora === g.casa) cntC++;
-      if (other.casa === g.fora || other.fora === g.fora) cntF++;
-    }
-    return cntC > 0 || cntF > 0;
-  };
-
-  for (let iter = 0; iter < 20000; iter++) {
-    const conflicted = rest.map((_, i) => i).filter(isConflicted);
-    if (conflicted.length === 0) break;
-    const gi = conflicted[rng.int(0, conflicted.length - 1)];
-    const g = rest[gi];
-    const from = weekOf[gi];
-    // semana com menos conflitos para este jogo (excluindo a atual para forçar movimento)
-    let bestW = from; let bestC = Infinity;
-    for (let w = 0; w < N; w++) {
-      const c = conflictsAt(w, g) + weeks[w].length * 0.001; // leve preferência por semanas vazias
-      if (w !== from && (c < bestC || (c === bestC && rng.next() < 0.5))) { bestC = c; bestW = w; }
-    }
-    if (bestW === from) continue;
-    // move o jogo
-    weeks[from] = weeks[from].filter(x => x !== g);
-    busy[from] = new Set(weeks[from].flatMap(x => [x.casa, x.fora]));
-    for (const t of teams) if (bye.get(t.id) === from) busy[from].add(t.id);
-    weeks[bestW].push(g);
-    busy[bestW] = new Set(weeks[bestW].flatMap(x => [x.casa, x.fora]));
-    for (const t of teams) if (bye.get(t.id) === bestW) busy[bestW].add(t.id);
-    weekOf[gi] = bestW;
-  }
-
-  // 3) Correção forçada do invariante: nenhum time 2x na mesma semana.
-  //    Remove duplicatas e as redistribui em semanas livres.
-  const overflow: Game[] = [];
-  for (let w = 0; w < N; w++) {
-    const seen = new Set<string>();
-    const kept: Game[] = [];
-    for (const g of weeks[w]) {
-      if (seen.has(g.casa) || seen.has(g.fora)) {
-        overflow.push(g); // conflito: retira da semana
-      } else {
-        seen.add(g.casa); seen.add(g.fora);
-        kept.push(g);
-      }
-    }
-    weeks[w] = kept;
-  }
-  // redistribui o que sobrou em semanas com ambos os times livres
-  for (const g of [...overflow]) {
-    for (let w = 0; w < N; w++) {
-      const busyW = new Set(weeks[w].flatMap(x => [x.casa, x.fora]));
-      for (const t of teams) if (bye.get(t.id) === w) busyW.add(t.id);
-      if (!busyW.has(g.casa) && !busyW.has(g.fora)) {
-        weeks[w].push(g);
-        overflow.splice(overflow.indexOf(g), 1);
-        break;
-      }
-    }
-  }
-  // Nunca descarte partidas: além de deixar franquias com menos de 17 jogos,
-  // isso fazia algumas semanas parecerem ausentes na temporada seguinte.
-  // Em um grafo válido sempre há espaço; este último recurso preserva o jogo
-  // na semana com menos conflitos para que a validação/reparo possa detectá-lo.
-  for (const g of overflow) {
-    let bestW = 0;
-    let bestConflicts = Infinity;
-    for (let w = 0; w < N; w++) {
-      const occupied = new Set(weeks[w].flatMap(x => [x.casa, x.fora]));
-      for (const t of teams) if (bye.get(t.id) === w) occupied.add(t.id);
-      const conflicts = Number(occupied.has(g.casa)) + Number(occupied.has(g.fora));
-      if (conflicts < bestConflicts) { bestConflicts = conflicts; bestW = w; }
-    }
-    weeks[bestW].push(g);
-  }
-  if (overflow.length > 0) {
-    console.warn(`Calendário: ${overflow.length} jogo(s) alocado(s) em semana com conflito para preservar todas as partidas.`);
-  }
-
-  return { weeks, week18 };
-}
-
-export function initialRanks(teams: { id: string; conf: Conf; div: number; s: number }[], rng: Rng): RankMap {
-  const map: RankMap = new Map();
-  const byDiv = new Map<string, { id: string; s: number }[]>();
-  for (const t of teams) {
-    const k = `${t.conf}-${t.div}`;
-    byDiv.set(k, [...(byDiv.get(k) ?? []), { id: t.id, s: t.s * 100 + rng.int(0, 9) }]);
-  }
-  for (const list of byDiv.values()) {
-    list.sort((a, b) => b.s - a.s);
-    list.forEach((x, i) => map.set(x.id, i + 1));
-  }
-  return map;
-}
-
-export function generateNFLSchedule(teams: SchedTeam[], year: number, ranks: RankMap, rng: Rng): Match[] {
-  let games = buildMatchups(teams, year, ranks);
-  games = repairMatchups(teams, games);
-  const err = validateMatchups(teams, games);
-  if (err) {
-    console.warn('Calendário oficial falhou, usando fallback:', err);
-    games = repairMatchups(teams, fallbackSchedule(teams));
-  } else {
-    console.info('✓ Calendário NFL ok: 32×17 jogos, 6 de divisão por time.');
-  }
-  const { weeks, week18 } = assignWeeks(teams, games, rng);
-  const ms: Match[] = [];
-  weeks.forEach((weekGames, w) => weekGames.forEach((g, i) => ms.push({
-    id: `reg-${w + 1}-${g.casa}-${i}-${year}`, fase: 'REG', rodada: w + 1,
-    casa: g.casa, fora: g.fora, placarCasa: null, placarFora: null, jogada: false,
-  })));
-  week18.forEach((g, i) => ms.push({
-    id: `reg-18-${g.casa}-${i}-${year}`, fase: 'REG', rodada: 18,
-    casa: g.casa, fora: g.fora, placarCasa: null, placarFora: null, jogada: false,
-  }));
-  return ms;
-}
+export * from './schedule';
+import { generateNFLSchedule, initialRanks, type RankMap } from './schedule';
 
 /**
  * 🧹 Reset de Pré-temporada: ao virar para a temporada regular, zera tudo que os
@@ -603,156 +237,8 @@ export function resetPreseasonStats(s: GameState): void {
   pushNews(s, 'RESET', 'Classificação e estatísticas zeradas após a Pré-temporada. A temporada regular começa limpa — todos os times 0-0.');
 }
 
-/* ================= classificação ================= */
-export interface TableRow {
-  teamId: string; j: number; v: number; e: number; d: number;
-  pf: number; pc: number; net: number; seq: string;
-  /* métricas oficiais de desempate (NFL) — preenchidas via tiebreakers */
-  winPct?: number; divPct?: number; confPct?: number;
-  sov?: number; sos?: number;
-  tiebreakNote?: string | null;
-  tiebreakKey?: string;   // chave curta do critério de desempate (H2H, DIV, SOV…)
-  gamesBehind?: number;   // jogos atrás do líder
-  tiedAbove?: boolean;    // mesma campanha do time de cima
-  divRec?: string;        // recorde dentro da divisão "4-2"
-  isChamp?: boolean;
-  seed?: number | null;
-}
-export { computeStandings, rankDivision, conferenceOrder, generatePlayoffBracket };
-export function standings(s: GameState): TableRow[] {
-  const rows: TableRow[] = s.teams.map(t => ({ teamId: t.id, j: 0, v: 0, e: 0, d: 0, pf: 0, pc: 0, net: 0, seq: '' }));
-  const byId = new Map(rows.map(r => [r.teamId, r]));
-  for (const m of s.matches) {
-    // apenas partidas da temporada regular contam para a classificação
-    if (m.fase !== 'REG') continue;
-    if (!m.jogada || m.placarCasa == null || m.placarFora == null) continue;
-    const rc = byId.get(m.casa)!; const rf = byId.get(m.fora)!;
-    rc.j++; rf.j++;
-    rc.pf += m.placarCasa; rc.pc += m.placarFora;
-    rf.pf += m.placarFora; rf.pc += m.placarCasa;
-    if (m.placarCasa > m.placarFora) { rc.v++; rf.d++; rc.seq += 'V '; rf.seq += 'D '; }
-    else if (m.placarCasa < m.placarFora) { rf.v++; rc.d++; rf.seq += 'V '; rc.seq += 'D '; }
-    else { rc.e++; rf.e++; rc.seq += 'E '; rf.seq += 'E '; }
-  }
-  for (const r of rows) { r.net = r.pf - r.pc; r.seq = r.seq.trim().split(' ').slice(-5).join(' '); }
-  return rows;
-}
-/** Tabela da divisão ordenada pelos 15 tiebreakers oficiais da NFL. */
-export function divisionTable(s: GameState, conf: Conf, div: number): TableRow[] {
-  const st = computeStandings(s);
-  const ordered = rankDivision(s, conf, div, st);
-  const base = new Map(standings(s).map(r => [r.teamId, r]));
-  return ordered.map((t: TeamStanding) => {
-    const b = base.get(t.teamId)!;
-    return {
-      ...b,
-      winPct: t.winPct, divPct: t.divPct, confPct: t.confPct,
-      sov: t.sov, sos: t.sos,
-      tiebreakNote: t.tiebreakNote ?? undefined, tiebreakKey: t.tiebreakKey,
-      gamesBehind: t.gamesBehind, tiedAbove: t.tiedAbove,
-      divRec: `${t.divWins}-${t.divLosses}${t.divTies ? `-${t.divTies}` : ''}`,
-      isChamp: t.isDivisionChampion,
-    };
-  });
-}
-
-/** Conferência inteira ordenada (campeões 1–4 + wild cards 5–7 + bolha), com GB e desempates. */
-export function conferenceTable(s: GameState, conf: Conf): TableRow[] {
-  const st = computeStandings(s);
-  const ordered = conferenceOrder(s, conf, st);
-  const base = new Map(standings(s).map(r => [r.teamId, r]));
-  return ordered.map((t: TeamStanding) => {
-    const b = base.get(t.teamId)!;
-    return {
-      ...b,
-      winPct: t.winPct, divPct: t.divPct, confPct: t.confPct,
-      sov: t.sov, sos: t.sos,
-      tiebreakNote: t.tiebreakNote ?? undefined, tiebreakKey: t.tiebreakKey,
-      gamesBehind: t.gamesBehind, tiedAbove: t.tiedAbove,
-      divRec: `${t.divWins}-${t.divLosses}${t.divTies ? `-${t.divTies}` : ''}`,
-      isChamp: t.isDivisionChampion, seed: t.playoffSeed,
-    };
-  });
-}
-/**
- * Seeds 1–7 da conferência pelos tiebreakers oficiais.
- * Regra de ouro: campeões de divisão (1–4) SEMPRE à frente dos wild cards (5–7).
- */
-export function conferenceSeeds(s: GameState, conf: Conf): { teamId: string; seed: number }[] {
-  return conferenceOrder(s, conf)
-    .filter(t => t.playoffSeed != null)
-    .sort((a, b) => a.playoffSeed! - b.playoffSeed!)
-    .map(t => ({ teamId: t.teamId, seed: t.playoffSeed! }));
-}
-export function playoffZone(s: GameState, conf: Conf): Set<string> {
-  return new Set(conferenceSeeds(s, conf).map(x => x.teamId));
-}
-
-export function generatePowerRankings(s: GameState): PowerRankingEntry[] {
-  const table = standings(s);
-  const scoreFor = (teamId: string) => {
-    const row = table.find(x => x.teamId === teamId)!;
-    const played = s.matches.filter(m => m.jogada && (m.casa === teamId || m.fora === teamId));
-    const opponents = played.map(m => m.casa === teamId ? m.fora : m.casa);
-    const sos = opponents.length ? opponents.reduce((sum, id) => sum + teamStrength(s, id), 0) / opponents.length / 100 : 0.5;
-    const recent = played.slice(-3);
-    const recentPerformance = recent.length ? recent.reduce((sum, m) => {
-      const home = m.casa === teamId;
-      return sum + (home ? (m.placarCasa! > m.placarFora! ? 1 : m.placarCasa === m.placarFora ? 0.5 : 0) : (m.placarFora! > m.placarCasa! ? 1 : m.placarFora === m.placarCasa ? 0.5 : 0));
-    }, 0) / recent.length : 0.5;
-    return row.v / Math.max(1, row.j) * 40 + row.net * 0.1 + sos * 20 + recentPerformance * 30;
-  };
-  return s.teams.map(t => ({ teamId: t.id, rank: 0, score: Math.round(scoreFor(t.id) * 10) / 10 }))
-    .sort((a, b) => b.score - a.score || teamStrength(s, b.teamId) - teamStrength(s, a.teamId))
-    .map((entry, index) => ({ ...entry, rank: index + 1 }));
-}
-
-export function recordPowerRankings(s: GameState, week: number): void {
-  if (s.powerRankings.some(snapshot => snapshot.season === s.settings.temporada && snapshot.week === week)) return;
-  s.powerRankings.push({ season: s.settings.temporada, week, entries: generatePowerRankings(s) });
-}
-
-export function updateSeasonStorylines(s: GameState): void {
-  const table = standings(s);
-  const next: GameState['seasonStorylines'] = [];
-  const previous = new Map(s.seasonStorylines.map(story => [story.type, story]));
-  const add = (type: GameState['seasonStorylines'][number]['type'], description: string, affectedTeams: string[]) => {
-    const old = previous.get(type);
-    next.push({ type, description, affectedTeams, weeksActive: (old?.weeksActive ?? 0) + 1 });
-  };
-  for (const conf of ['AFC', 'NFC'] as Conf[]) {
-    const teams = table.filter(row => teamById(s, row.teamId).conf === conf && row.v >= 8);
-    if (teams.length >= 3) add('strong_division', `${conf} domina a temporada: ${teams.length} times já alcançaram 8 vitórias.`, teams.map(row => row.teamId));
-  }
-  const rookie = s.players.filter(p => p.rookie && p.pos === 'QB' && p.teamId && p.stats.py >= 2000 && p.stats.jogos <= 8).sort((a, b) => b.stats.py - a.stats.py)[0];
-  if (rookie) add('rookie_record', `${rookie.nome} está quebrando recordes: ${rookie.stats.py} jardas nas primeiras ${rookie.stats.jogos} partidas.`, [rookie.teamId!]);
-  const historicDefense = s.teams.map(team => {
-    const games = table.find(row => row.teamId === team.id)?.j ?? 0;
-    const stats = s.teamSeasonStats.find(row => row.teamId === team.id);
-    return { team, average: stats && games ? stats.pointsAllowed / games : 99 };
-  }).filter(row => row.average < 15).sort((a, b) => a.average - b.average)[0];
-  if (historicDefense) add('historic_defense', `A defesa dos ${historicDefense.team.nome} permite ${historicDefense.average.toFixed(1)} pontos por jogo — ritmo histórico.`, [historicDefense.team.id]);
-  for (const conf of ['AFC', 'NFC'] as Conf[]) {
-    const leaders = table.filter(row => teamById(s, row.teamId).conf === conf).sort((a, b) => (b.v + b.e * 0.5) - (a.v + a.e * 0.5) || b.net - a.net).slice(0, 3);
-    if (leaders.length === 3 && leaders[0].v === leaders[2].v) add('seed_race', `Corrida pelo #1 seed na ${conf}: três franquias estão empatadas com ${leaders[0].v} vitórias.`, leaders.map(row => row.teamId));
-  }
-  s.seasonStorylines = next;
-}
-
-/* ================= estatísticas acumuladas da temporada ================= */
-/** Retorna (ou cria) o acumulador de estatísticas de uma franquia. */
-export function getTeamStats(s: GameState, teamId: string): TeamSeasonStats {
-  let st = s.teamSeasonStats.find(x => x.teamId === teamId);
-  if (!st) { st = zeroTeamStats(teamId, s.settings.temporada); s.teamSeasonStats.push(st); }
-  return st;
-}
-/** Todas as franquias com seus acumuladores (times sem jogo ainda aparecem zerados). */
-export function teamStatsTable(s: GameState): TeamSeasonStats[] {
-  return s.teams.map(t => {
-    const found = s.teamSeasonStats.find(x => x.teamId === t.id);
-    return found ?? zeroTeamStats(t.id, s.settings.temporada);
-  });
-}
+export * from './standings';
+import { conferenceSeeds, generatePowerRankings, recordPowerRankings, standings, updateSeasonStorylines, teamStatsTable, getTeamStats, divisionTable, conferenceTable, playoffZone, type TableRow } from './standings';
 
 /* ================= avanço de semana ================= */
 export interface AdvanceOutcome { match?: GameResult; eliminado?: boolean; }
@@ -869,7 +355,11 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
   autoArchiveInfo(s);
   const rng = new Rng(newSeed());
   if (fase === 'REG' && rng.chance(0.3)) aiAiTrade(s, rng);
-  if (fase === 'REG') aiDeadlineDeals(s, rng);
+  if (fase === 'REG') { aiDeadlineDeals(s, rng); ofertasParaUsuario(s, rng); }
+  if (fase === 'REG' && semana >= 6 && semana <= TRADE_DEADLINE_WEEK) {
+    const faltam = TRADE_DEADLINE_WEEK - semana;
+    pushNews(s, 'TRADE DEADLINE', faltam === 0 ? 'Hoje é o trade deadline: depois desta semana, só trocas de jogador por jogador.' : `Faltam ${faltam} semana${faltam > 1 ? 's' : ''} para o trade deadline (semana ${TRADE_DEADLINE_WEEK}).`);
+  }
   const results: Match[] = [];
   const weekGames: GameResult[] = [];
   const weekBoxes: WeekBox[] = [];
@@ -1315,10 +805,20 @@ function payExpenses(s: GameState): void {
   }
 }
 
+/** Última idade de auge por posição: a queda começa depois dela. */
+export const PICO_POS: Record<Pos, number> = { RB: 26, WR: 29, TE: 29, OL: 31, DL: 29, LB: 28, CB: 28, S: 29, QB: 33, K: 36, P: 36 };
+
 function endSeason(s: GameState, rng: Rng) {
   s.settings.fase = 'OFF'; s.settings.semana = 0;
   payExpenses(s);
   // Dead cap da temporada encerrada já foi contabilizado; novos cortes agora contam para o próximo ano.
+  // rollover: o espaço que sobrou nesta temporada passa para a próxima
+  for (const team of s.teams) {
+    const sobra = s.settings.cap - capUsed(s, team.id);
+    team.rollover = Math.round(clamp(sobra, 0, s.settings.cap * ROLLOVER_MAX) * 10) / 10;
+  }
+  const meuRoll = teamById(s, s.userTeam).rollover ?? 0;
+  if (meuRoll >= 1) pushNews(s, 'ROLLOVER', `${fmtM(meuRoll)} de espaço não usado passam para o teto da próxima temporada.`);
   for (const team of s.teams) { team.deadCap = team.deadCapProx ?? 0; team.deadCapProx = 0; }
   // quem passou a temporada inteira sem time se aposenta (exceto talentos raros ainda jovens)
   if (s.faInicioTemporada?.length) {
@@ -1378,7 +878,12 @@ function endSeason(s: GameState, rng: Rng) {
     p.idade++;
     const t = p.teamId ? teamById(s, p.teamId) : null;
     const ct = t ? t.centroTreino : 2;
-    let growth = p.idade <= 23 ? 2.1 : p.idade <= 26 ? 1.2 : p.idade <= 29 ? 0.2 : p.idade <= 31 ? -1.1 : p.idade <= 33 ? -2.3 : -3.6;
+    // curva de idade por posição (dados de carreira da NFL): RB cai cedo, QB e K/P duram muito mais
+    const desloc = p.idade > 26 ? PICO_POS[p.pos] - 29 : 0;
+    const ef = p.idade - desloc;
+    let growth = ef <= 23 ? 2.1 : ef <= 26 ? 1.2 : ef <= 29 ? 0.2 : ef <= 31 ? -1.1 : ef <= 33 ? -2.3 : -3.6;
+    // pico tardio alonga o platô, não cria crescimento depois dos 26
+    if (p.idade > 26) growth = Math.min(growth, 0.2);
     growth += (ct - 2) * 0.45;
     if (growth > 0 && p.ovr >= p.pot - 2) growth *= 0.25;
     // teto: quem já chegou ao potencial só oscila; a elite (88+) evolui mais devagar
@@ -1403,7 +908,7 @@ function endSeason(s: GameState, rng: Rng) {
     p.ovr = computeOvr(p.pos, p.attrs);
     p.lesao = 0; p.lesaoTipo = null; p.lesaoTotal = 0;
     p.rookie = false;
-    const retireP = p.idade >= 32 ? (p.idade - 31) * 0.12 + (p.ovr < 70 ? 0.18 : 0) : 0;
+    const retireP = ef >= 32 ? (ef - 31) * 0.12 + (p.ovr < 70 ? 0.18 : 0) : 0;
     if (rng.chance(retireP)) {
       aposentados.push(p.nome);
       if (p.teamId) {
@@ -1443,6 +948,13 @@ function endSeason(s: GameState, rng: Rng) {
       continue;
     }
     p.exTitular = p.status === 'TIT';
+    // void years: o bônus que ainda não foi contabilizado acelera como dead cap
+    // o último ano já contabilizou a sua parcela do bônus
+    const sobraBonus = (p.contract?.bonusRemaining ?? 0) - (p.contract?.bonusPerYear ?? 0);
+    if (p.teamId && sobraBonus > 0.1 && p.contract?.voidYears) {
+      const t = teamById(s, p.teamId);
+      t.deadCap = Math.round(((t.deadCap ?? 0) + sobraBonus) * 10) / 10;
+    }
     p.origem = p.teamId ?? undefined;
     p.teamId = null; p.status = 'RES';
     p.contract = undefined;
@@ -1923,6 +1435,15 @@ export function fillRoster(s: GameState, teamId: string, rng: Rng, opts: { setSt
 
   // sem espaço: corta quem libera cap de verdade com o pior custo-benefício (reservas primeiro)
   const abreEspaco = (): boolean => {
+    // antes de cortar, a IA reestrutura uma estrela com 2 void years (como os times reais fazem)
+    if (teamId !== s.userTeam) {
+      const estrela = ativos().filter(p => p.contract && !p.contract.restructured && capHitOf(p) >= s.settings.cap * 0.06 && p.idade <= 31)
+        .sort((a, b) => capHitOf(b) - capHitOf(a))[0];
+      if (estrela && restructureSaving(estrela, 2) >= 1.5) {
+        const r = restructureContract(estrela, 2);
+        if (r.ok) { feitas.push(`reestruturação de ${estrela.nome}`); addEvento(estrela, s.settings.temporada, `Contrato reestruturado (2 void years) · libera ${fmtM(r.saved ?? 0)}`); return true; }
+      }
+    }
     const candidatos = ativos().filter(p => !p.tag && !assinados.has(p.id) && capHitOf(p) - deadCapIfCut(p) >= 1.5
       && ativos().filter(q => q.pos === p.pos).length > POS_MIN[p.pos]);
     const ordem = (l: Player[]) => l.sort((a, b) => capHitOf(b) / b.ovr - capHitOf(a) / a.ovr)[0];
@@ -2044,135 +1565,8 @@ export function autoFixRoster(s: GameState): { msg: string } {
 }
 
 /* ---------- contratação de olheiro (aumenta o budget de scouting) ---------- */
-export const SCOUT_HIRE_COST = 3.5; // $M por temporada
-export function hireScoutStaff(s: GameState): { ok: boolean; msg: string } {
-  const t = teamById(s, s.userTeam);
-  if (t.dinheiro < SCOUT_HIRE_COST)
-    return { ok: false, msg: `Caixa insuficiente: olheiro extra custa ${fmtM(SCOUT_HIRE_COST)}/ano.` };
-  const myStaff = s.staff.filter(x => x.teamId === t.id);
-  const extras = myStaff.filter(x => x.funcao === 'Olheiro Extra').length;
-  if (extras >= 3) return { ok: false, msg: 'Limite de 3 olheiros extras atingido.' };
-  t.dinheiro = Math.round((t.dinheiro - SCOUT_HIRE_COST) * 10) / 10;
-  s.staff.push({
-    id: `st${Date.now()}${Math.floor(Math.random() * 999)}`, teamId: t.id,
-    nome: genName(new Rng(newSeed())), funcao: 'Olheiro Extra', nivel: 3,
-    experiencia: 8, salario: SCOUT_HIRE_COST, bonus: 0, contrato: 2, moral: 70,
-  });
-  s.scoutBudgetMax = scoutBudgetMaxFor(s.staff.filter(x => x.teamId === t.id));
-  s.scoutBudget += 2;
-  pushNews(s, 'SCOUTING', `${t.sigla} contrata olheiro extra por ${fmtM(SCOUT_HIRE_COST)}/ano. Budget de scouting +2.`);
-  return { ok: true, msg: `Olheiro extra contratado! Budget agora é ${s.scoutBudget} ponto(s).` };
-}
-
-/* ---------- draft ---------- */
-/** Adiciona um prospecto ao time, aplicando a surpresa de combine (se houver). */
-function commitPick(s: GameState, p: Player, teamId: string, rng: Rng): string | null {
-  s.draftClass = s.draftClass.filter(x => x.id !== p.id);
-  p.teamId = teamId; p.status = 'RES'; p.contrato = 4; p.salario = rookieSalary(p.ovr);
-  p.draftedBy = teamId;
-  const d = s.draftState;
-  if (d) {
-    const n = overallPick(d);
-    p.draft = { ano: s.settings.temporada, round: d.round, pick: n, teamId };
-    addEvento(p, s.settings.temporada, `Draftado por ${teamById(s, teamId).sigla} · R${d.round}, escolha #${n}`);
-  }
-  s.players.push(p);
-  return applyDraftSurprise(p, rng);
-}
-
-export function aiPickFor(s: GameState, teamId: string): Player | null {
-  if (!s.draftClass.length) return null;
-  const roster = playersOf(s, teamId);
-  const need = (pos: Player['pos']) => {
-    const n = roster.filter(p => p.pos === pos && p.status !== 'PS').length;
-    return n <= 1 ? 2 : n <= 3 ? 1 : 0;
-  };
-  const bpa = s.draftState!.round <= 2;
-  const round = s.draftState!.round;
-  const scored = s.draftClass.map(p => ({
-    p,
-    // Kickers e punters quase sempre saem no fim do draft; exceções seguem possíveis para talentos raríssimos.
-    // rodadas 1–2: board de consenso (talento + peso da posição nos drafts reais); depois, necessidade pesa mais
-    score: (bpa ? draftValue(p) : p.pot * 0.4 + p.ovr * 0.3 + POS_DRAFT_BONUS[p.pos] * 0.5 + need(p.pos) * 22)
-      - ((p.pos === 'K' || p.pos === 'P') ? (round <= 3 ? 60 : round <= 5 ? 34 : 8) : 0)
-      + Math.min(10, (p.scout?.aiHeat ?? 0) * 0.8) + Math.random() * 6,
-  })).sort((a, b) => b.score - a.score);
-  return scored[0].p;
-}
-
-/** Avança a escolha da IA até chegar na vez do usuário (ou fim). */
-function runAiPicks(s: GameState, untilUser: boolean, rng: Rng, max = 400) {
-  const d = s.draftState!;
-  let guard = 0;
-  while (!d.done && guard++ < max && s.draftClass.length) {
-    const teamId = pickOwnerAt(s, d.round, d.pick);
-    if (untilUser && teamId === s.userTeam) break;
-    const pick = aiPickFor(s, teamId);
-    if (!pick) { d.done = true; break; }
-    logPick(s, teamId, pick);
-    commitPick(s, pick, teamId, rng);
-    d.pick++;
-    if (d.pick >= roundSize(d, d.round)) {
-      d.pick = 0; d.round++;
-      if (d.round > 7) { d.done = true; pushNews(s, 'DRAFT', `Draft ${s.settings.temporada + 1} encerrado após 7 rodadas.`); }
-    }
-  }
-}
-
-function advanceDraft(s: GameState, live = false) {
-  const d = s.draftState!;
-  if (!s.draftClass.length) { d.done = true; return; }
-  d.pick++;
-  if (d.pick >= roundSize(d, d.round)) {
-    d.pick = 0; d.round++;
-    if (d.round > 7) { d.done = true; pushNews(s, 'DRAFT', `Draft ${s.settings.temporada + 1} encerrado após 7 rodadas.`); return; }
-  }
-  if (!live) runAiPicks(s, true, new Rng(newSeed()));
-}
-
-/** Draft ao vivo: uma escolha da IA por vez. */
-export function draftStep(s: GameState) {
-  const d = s.draftState;
-  if (!d || d.done) return;
-  runAiPicks(s, true, new Rng(newSeed()), 1);
-}
-
-export function userDraftPick(s: GameState, playerId: string, live = false): { ok: boolean; msg: string } {
-  const d = s.draftState;
-  if (!d || d.done) return { ok: false, msg: 'O draft não está em andamento.' };
-  if (pickOwnerAt(s, d.round, d.pick) !== s.userTeam) return { ok: false, msg: 'Não é a sua escolha.' };
-  const p = s.draftClass.find(x => x.id === playerId);
-  if (!p) return { ok: false, msg: 'Prospecto indisponível.' };
-  const ativos = playersOf(s, s.userTeam).filter(x => x.status !== 'PS').length;
-  if (ativos >= 53) return { ok: false, msg: 'Elenco cheio (53). Dispense alguém antes de draftar.' };
-  const capBefore = s.settings.cap - capUsed(s, s.userTeam);
-  const chemBefore = teamChemistry(s, s.userTeam).score;
-  const rng = new Rng(newSeed());
-  const round = d.round;
-  logPick(s, s.userTeam, p);
-  const surprise = commitPick(s, p, s.userTeam, rng);
-  addChurn(s, s.userTeam, 3);   // novato entra no vestiário — leve ajuste de química
-  const reputation = adjustReputation(s, s.userTeam, p.pot >= 88 ? 1 : 0);
-  const capAfter = s.settings.cap - capUsed(s, s.userTeam);
-  const chemAfter = teamChemistry(s, s.userTeam).score;
-  pushNews(s, 'DRAFT', `Rodada ${round}: você escolhe ${p.nome} (${p.pos}, OVR ${p.ovr}, POT ${p.pot}). Cap livre: ${fmtM(capBefore)} → ${fmtM(capAfter)}; química: ${chemBefore} → ${chemAfter}; reputação ${reputation.before} → ${reputation.after}.`);
-  sendDraftMessage(s, round, p.nome, p.pos, p.scout?.college ?? 'universidade');
-  if (surprise) pushNews(s, 'COMBINE', surprise);
-  advanceDraft(s, live);
-  return { ok: true, msg: surprise ? `${p.nome} draftado! ${surprise}` : `${p.nome} draftado!` };
-}
-
-export function autoDraftUntilUser(s: GameState) {
-  const d = s.draftState;
-  if (!d || d.done) return;
-  runAiPicks(s, true, new Rng(newSeed()));
-}
-export function autoDraftAll(s: GameState) {
-  const d = s.draftState;
-  if (!d || d.done) return;
-  runAiPicks(s, false, new Rng(newSeed()));
-  d.done = true;
-}
+export * from './draft';
+import { aiPickFor } from './draft';
 
 /* ============================================================
  * 💰 SISTEMA DE INFLAÇÃO DA LIGA

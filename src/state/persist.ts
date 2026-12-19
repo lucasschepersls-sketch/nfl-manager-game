@@ -18,3 +18,10 @@ export function usePersistentState<T>(key: string, initial: T): [T, Dispatch<Set
   };
   return [v, set];
 }
+
+/** Busca por nome sem diferenciar acentos e maiúsculas. */
+export function nomeBate(nome: string, q: string) {
+  const n = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const t = n(q.trim());
+  return !t || n(nome).includes(t);
+}

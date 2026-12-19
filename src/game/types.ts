@@ -15,7 +15,7 @@ export type Screen =
   | 'home' | 'elenco' | 'depth' | 'planejamento' | 'taticas' | 'calendario' | 'classificacao' | 'previsoes'
   | 'mercado' | 'draft' | 'financas' | 'dm' | 'partida' | 'scouting'
   | 'offseason' | 'staff' | 'negociacoes' | 'trades' | 'calendario-liga'
-  | 'stats-teams' | 'stats-off' | 'stats-def' | 'stats-st' | 'probowl' | 'hall-of-fame' | 'recordes' | 'conquistas' | 'jornal' | 'history' | 'rivalidades' | 'elencos-liga' | 'comparador' | 'power-rankings' | 'storylines' | 'inbox' | 'jobs';
+  | 'mercado-trocas' | 'stats-teams' | 'stats-off' | 'stats-def' | 'stats-st' | 'probowl' | 'hall-of-fame' | 'recordes' | 'conquistas' | 'jornal' | 'history' | 'rivalidades' | 'elencos-liga' | 'comparador' | 'power-rankings' | 'storylines' | 'inbox' | 'jobs';
 
 export type StatsTab = 'teams' | 'off' | 'def' | 'st';
 
@@ -82,6 +82,8 @@ export interface PlayerContract {
   capHits: number[];      // cap hit por ano (base_i + bônus amortizado)
   guaranteed: number;     // compromisso garantido restante (bônus + salários ainda garantidos)
   restructured?: boolean;
+  /** Anos fictícios usados para diluir bônus: o restante vira dead cap quando o contrato acaba. */
+  voidYears?: number;
 }
 
 export interface Player {
@@ -165,6 +167,8 @@ export interface Team {
   deadCap?: number;
   /** dead cap de cortes pós-1º de junho que cai na temporada seguinte */
   deadCapProx?: number;
+  /** Espaço não usado na temporada passada que rola para esta (regra da NFL desde 2021). */
+  rollover?: number;
 }
 
 export type OwnerStyle = 'win_now' | 'patient' | 'development' | 'balanced';
@@ -661,6 +665,8 @@ export interface GameState {
   /** registro da offseason para o boletim */
   /** Offer sheets de outros times pelos seus RFAs com tender. */
   offerSheets?: OfferSheet[];
+  /** Ofertas de troca da IA para o usuário no deadline. */
+  ofertasTroca?: import('./aitrades').OfertaTroca[];
   /** Saídas e chegadas de free agents nesta offseason (base das compensatórias). */
   faMov?: { de: string; para: string; ovr: number; nome: string }[];
   offLog?: import('./offseason').OffLog;

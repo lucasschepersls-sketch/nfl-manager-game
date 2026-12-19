@@ -44,8 +44,8 @@ export function RosterScreen() {
   const g = st.game!;
   const t = teamById(g, g.userTeam);
   const [filter, setFilter] = usePersistentState<'ALL' | Unit | 'PS'>('roster.unit', 'ALL');
-  const [position, setPosition] = useState<Pos | 'ALL'>('ALL');
-  const [playerStatus, setPlayerStatus] = useState<'ALL' | 'TIT' | 'RES' | 'PS' | 'INJURED'>('ALL');
+  const [position, setPosition] = usePersistentState<Pos | 'ALL'>('roster.pos', 'ALL');
+  const [playerStatus, setPlayerStatus] = usePersistentState<'ALL' | 'TIT' | 'RES' | 'PS' | 'INJURED'>('roster.status', 'ALL');
   const [search, setSearch] = useState('');
   const [sort, setSort] = usePersistentState<{ k: SortKey; dir: 1 | -1 }>('roster.sort', { k: 'ovr', dir: -1 });
   const [confirmId, setConfirmId] = useState<string | null>(null);
@@ -260,6 +260,7 @@ export function PlanningScreen() {
           <div><div className="font-mono text-[11.5px] text-faint">Teto atual</div><b className="font-disp text-[21px] text-goldhi">{fmtM(g.settings.cap)}</b></div>
         </div>
         <div className="border-b border-line2 px-3 py-2 font-body text-[12px] text-dim">Dead cap já comprometido nesta temporada <b className="float-right font-mono text-goldhi">{fmtM(team.deadCap ?? 0)}</b></div>
+        <div className="border-b border-line2 px-3 py-2 font-body text-[12px] text-dim" title="Até 12% do teto que sobrou na temporada passada vira crédito nesta">Rollover da temporada passada <b className="float-right font-mono text-grass">+{fmtM(team.rollover ?? 0)}</b></div>
         <div className="p-3">
           <div className="mb-2 font-mono text-[11.5px] text-faint">Maiores cap hits · temporada {g.settings.temporada}</div>
           {topContracts.map(p => <div key={p.id} className="flex items-center justify-between border-t border-line2 py-1.5 font-body text-[13px]">
