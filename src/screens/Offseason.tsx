@@ -1,3 +1,4 @@
+import { TagBotao } from '../components/TagBotao';
 import { useMemo, type ReactNode } from 'react';
 import { usePersistentState } from '../state/persist';
 import { capHitOf } from '../game/season';
@@ -9,7 +10,7 @@ import { useGame } from '../state/store';
 import {
   OFF_PHASES, validateRosterDetailed, capUsed, playersOf, fmtM, teamById, marketValue, pendentesDoUsuario,
 } from '../game/season';
-import { calcExpectations, franchiseTagValue } from '../game/contracts';
+import { calcExpectations } from '../game/contracts';
 import { estimateAspect } from '../game/scouting';
 import { Panel, Bar, PosBadge, Ovr, TeamCrest } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
@@ -125,7 +126,6 @@ function TipoTag({ p }: { p: Player }) {
 
 function FaseRenov({ g, pendentes, irPara }: { g: GameState; pendentes: Player[]; irPara: (s: Screen) => void }) {
   const { dispatch } = useGame();
-  const tagUsada = g.tagTemporada === g.settings.temporada;
   const ultimoAno = playersOf(g, g.userTeam).filter(p => !p.tag && p.contrato <= 1).sort((a, b) => b.ovr - a.ovr);
   const ordenados = [...pendentes].sort((a, b) => b.ovr - a.ovr);
 
@@ -143,7 +143,6 @@ function FaseRenov({ g, pendentes, irPara }: { g: GameState; pendentes: Player[]
               <tbody>
                 {ordenados.map(p => {
                   const exp = calcExpectations(p, g.settings.inflacao);
-                  const tag = franchiseTagValue(p.pos, g.players);
                   return (
                     <tr key={p.id}>
                       <td><PosBadge pos={p.pos} /></td>
@@ -157,11 +156,7 @@ function FaseRenov({ g, pendentes, irPara }: { g: GameState; pendentes: Player[]
                           onClick={() => dispatch({ type: 'SIGN_OFFER', playerId: p.id, offer: { years: exp.anos, base: exp.aav, bonus: 0, structure: exp.structure } })}>
                           Renovar
                         </button>
-                        <button className="btn btn-sm btn-ghost" disabled={tagUsada}
-                          title={tagUsada ? 'A franchise tag já foi usada nesta offseason' : `1 ano por ${fmtM(tag)} (média dos 5 maiores salários de ${p.pos})`}
-                          onClick={() => dispatch({ type: 'TAG_PENDING', playerId: p.id })}>
-                          Tag {fmtM(tag)}
-                        </button>
+                        <TagBotao p={p} pendente compacto />
                         {p.rfa && (
                           <select className="sel ml-1.5" aria-label={`Tender de RFA para ${p.nome}`} value=""
                             title="Tender: ele fica 1 ano por um valor fixo. Se outro time fizer offer sheet, você iguala ou recebe a escolha da rodada do tender."

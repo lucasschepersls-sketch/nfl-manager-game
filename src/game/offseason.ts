@@ -333,7 +333,7 @@ export function aiExtensoes(s: GameState, rng: Rng): number {
 
 /** Semana 10: avisa o usuário de quem pode fazer holdout quando entrar no último ano de contrato. */
 export function avisoHoldout(s: GameState) {
-  const r = playersOf(s, s.userTeam).map(p => ({ p, r: riscoHoldout(p, s.settings.inflacao) })).filter(x => x.r).sort((a, b) => b.p.ovr - a.p.ovr);
+  const r = playersOf(s, s.userTeam).map(p => ({ p, r: riscoHoldout(p, s.settings.inflacao, s.settings.temporada) })).filter(x => x.r).sort((a, b) => b.p.ovr - a.p.ovr);
   if (!r.length) return;
   const top = r[0];
   notify(s, {

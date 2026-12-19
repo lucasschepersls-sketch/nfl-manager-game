@@ -68,6 +68,8 @@ export interface ContractOffer {
   structure: ContractStructure;
   /** Incentivo por desempenho: não conta no cap ao assinar; pago se bater a meta. */
   incentivo?: { tipo: IncentivoTipo; valor: number };
+  /** Cláusula de corte: depois deste ano, nada é garantido e o bônus já foi todo contabilizado. */
+  saidaApos?: number;
 }
 export type IncentivoTipo = 'meta' | 'probowl' | 'jogos';
 
@@ -88,6 +90,8 @@ export interface PlayerContract {
   restructured?: boolean;
   /** Anos fictícios usados para diluir bônus: o restante vira dead cap quando o contrato acaba. */
   voidYears?: number;
+  /** Anos (a partir de agora) até a saída livre: depois deles, cortar não gera dead cap. */
+  saidaApos?: number;
 }
 
 export interface Player {
@@ -114,6 +118,12 @@ export interface Player {
   careerProBowls?: number;
   careerChampionships?: number;
   holdout?: boolean;
+  /** semanas fora do time no holdout atual */
+  holdoutSemanas?: number;
+  /** temporadas em que recebeu a franchise tag */
+  tagAnos?: number[];
+  /** risco de faltar ao camp por causa da tag (resolvido no início do camp) */
+  tagRisco?: 'baixo' | 'medio' | 'alto';
   stats: PlayerStats;
   careerStats?: PlayerStats;
   scout?: ProspectInfo;
@@ -697,6 +707,10 @@ export interface GameState {
   cortesJunho?: { temporada: number; n: number };
   /** cortes pós-1º de junho feitos pela IA nesta offseason (para o resumo) */
   /** extensões feitas pela IA na temporada (para a prévia da próxima free agency) */
+  /** estrelas taggeadas pela IA antes do mercado abrir */
+  /** contratações da free agency (todas as franquias) para o ranking */
+  faAssinaturas?: { temporada: number; lista: { id: string; teamId: string; de?: string; anos: number; aav: number; mv: number; ovr: number }[] };
+  tagsIA?: { temporada: number; lista: { id: string; teamId: string; valor: number }[] };
   extensoesIA?: { temporada: number; lista: { id: string; teamId: string; base: number; anos: number; semana: number }[] };
   cortesJunhoIA?: { temporada: number; lista: { id: string; de: string; motivo: 'rebuild' | 'espaço' }[] };
   /** técnicos disponíveis na offseason */

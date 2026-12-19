@@ -71,13 +71,18 @@ export function makeContract(o: ContractOffer): PlayerContract {
   const years = clamp(o.years, 1, 5);
   const total = Math.round(o.base * years * 10) / 10;
   const ws = weightsFor(o.structure, years);
-  const amort = o.bonus / years;
-  const capHits = ws.map(w => Math.round((total * w / 100 + amort) * 10) / 10);
+  const saida = o.saidaApos && o.saidaApos < years ? clamp(o.saidaApos, 1, years - 1) : 0;
+  // com cláusula de corte, o bônus é diluído só até a saída: depois dela, cortar não deixa dead cap
+  const amort = o.bonus / (saida || years);
+  const capHits = ws.map((w, i) => Math.round((total * w / 100 + (!saida || i < saida ? amort : 0)) * 10) / 10);
   const baseAno1 = total * ws[0] / 100;
   const guaranteedSalaryByYear = [Math.round(baseAno1 * GUARANTEED_FACTOR[o.structure] * 10) / 10, ...Array(years - 1).fill(0)];
   const guaranteed = Math.round((o.bonus + guaranteedSalaryByYear.reduce((sum, value) => sum + value, 0)) * 10) / 10;
-  return { years, total, bonus: o.bonus, bonusPerYear: Math.round(amort * 10) / 10, bonusRemaining: o.bonus, guaranteedSalaryByYear, structure: o.structure, capHits, guaranteed };
+  return { years, total, bonus: o.bonus, bonusPerYear: Math.round(amort * 10) / 10, bonusRemaining: o.bonus, guaranteedSalaryByYear, structure: o.structure, capHits, guaranteed, ...(saida ? { saidaApos: saida } : {}) };
 }
+/** Quanto o jogador desconta da oferta por aceitar anos sem garantia (cláusula de corte): 5% do salário por ano livre. */
+export const custoSaida = (o: ContractOffer): number =>
+  o.saidaApos && o.saidaApos < o.years ? Math.round(o.base * 0.05 * (o.years - o.saidaApos) * 10) / 10 : 0;
 export const offerCapHit = (o: ContractOffer): number => makeContract(o).capHits[0];
 
 function legacyContractTiming(p: Player): { bonusPerYear: number; elapsedYears: number } {
@@ -166,7 +171,7 @@ export function restructureContract(p: Player, voidYears = 0): { ok: boolean; ms
   p.contract.bonusPerYear = Math.round(((p.contract.bonusPerYear ?? (p.contract.bonus - signingBonus) / yearsRemaining) + bonusPerYear) * 10) / 10;
   p.contract.guaranteedSalaryByYear ??= Array(yearsRemaining).fill(0);
   p.contract.guaranteed = Math.round((p.contract.guaranteed + signingBonus) * 10) / 10;
-  p.contract.restructured = true;
+  p.contract.restructured = true; p.contract.saidaApos = undefined;   // o bônus novo se espalha por todos os anos
   if (vy) p.contract.voidYears = vy;
   return { ok: true, msg: `${vy ? `${vy} void year${vy > 1 ? 's' : ''} · ` : ''}${p.nome}: cap do ano atual caiu ${Math.max(0, Math.round((oldHit - p.contract.capHits[0]) * 10) / 10)}M.`, saved: oldHit - p.contract.capHits[0] };
 }
@@ -202,7 +207,7 @@ export function negotiationHappiness(
   const mv = exp.aav;
 
   // salário: +10% = 100 · no valor = 70 · -10% = 40 (linear, clamp)
-  const ratio = mv > 0 ? (o.base + valorPercebido(p, o.incentivo)) / mv : 2;
+  const ratio = mv > 0 ? (o.base + valorPercebido(p, o.incentivo) - custoSaida(o)) / mv : 2;
   const salary = clamp(Math.round(70 + (ratio - 1) * 300), 0, 100);
 
   // duração: exato = 100 · ±1 = 70 · ±2 = 40 · além = 10
@@ -239,22 +244,24 @@ export function happinessVerdict(total: number): { label: string; tone: 'good' |
 
 /* ---------- regras especiais ---------- */
 /** Holdout: último ano de contrato + happiness-baseline < 40% → recusa jogar. */
-export function shouldHoldout(p: Player, inflacao: number): boolean {
-  if (p.contrato !== 1 || p.tag || p.holdout) return false;
-  if (p.ovr < 74) return false; // só jogadores relevantes pressionam
+/** Contrato de novato: só pode ser estendido depois de 3 temporadas completas, então não faz holdout antes. */
+const novato = (p: Player, temporada?: number) => !!(temporada && p.draft && !p.opcao5 && temporada - p.draft.ano < 3);
+export function shouldHoldout(p: Player, inflacao: number, temporada?: number): boolean {
+  if (p.contrato !== 1 || p.tag || p.holdout || novato(p, temporada)) return false;
+  if (p.ovr < 78) return false; // só jogadores relevantes pressionam
   const mv = baseMarketValue(p.ovr, p.pos, p.idade, inflacao);
   const ratio = mv > 0 ? p.salario / mv : 1;
-  // salário muito abaixo do mercado → happiness-baseline < 40%
-  return ratio < 0.88;
+  // salário bem abaixo do mercado (20%+) → happiness-baseline < 40%
+  return ratio < 0.8;
 }
 
 /** Risco de holdout na próxima offseason: entra no último ano mal pago (mesma regra de shouldHoldout).
  *  Devolve o quanto o salário está abaixo do mercado (0..1), ou null se não há risco. */
-export function riscoHoldout(p: Player, inflacao: number): { gap: number; mercado: number } | null {
-  if (p.contrato !== 2 || p.tag || p.holdout || p.ovr < 74) return null;
+export function riscoHoldout(p: Player, inflacao: number, temporada?: number): { gap: number; mercado: number } | null {
+  if (p.contrato !== 2 || p.tag || p.holdout || p.ovr < 77 || novato(p, temporada === undefined ? undefined : temporada + 1)) return null;
   const mv = baseMarketValue(p.ovr, p.pos, p.idade, inflacao * 1.04);
   const ratio = mv > 0 ? p.salario / mv : 1;
-  return ratio < 0.88 ? { gap: 1 - ratio, mercado: mv } : null;
+  return ratio < 0.8 ? { gap: 1 - ratio, mercado: mv } : null;
 }
 
 /** Franchise Tag: 1 ano, salário médio dos top 5 da posição na liga. */

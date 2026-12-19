@@ -14,6 +14,7 @@ import { arquivarCurva } from './curvas';
 import { registrarRecusa } from './agente';
 import { resolverIncentivos } from './incentivos';
 import { aiAjustarEstilos, evoluirComissao } from './coordinators';
+import { aiFranchiseTags, aiResolverHoldouts, holdoutsDeTag, registrarTag, semanaDeHoldout, tagSeguida, valorTag } from './holdout';
 import { semanaDoPS } from './practicesquad';
 import { abrirCamp, aoDispensar, resolverWaivers, semanaDeCamp } from './camp';
 import { FA_LEILAO_OVR, registrarProposta, resolverLeilao } from './fabid';
@@ -451,7 +452,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
   let trainingResults: { playerId: string; nome: string; improvements: Record<string, number> }[] = [];
   if (fase === 'REG' || fase === 'PRE') {
     const snapsObj = Object.fromEntries(snapsPorJogadorSemana);
-    trainingResults = simulateTrainingWeek(s.players, s.trainingState, snapsObj);
+    trainingResults = simulateTrainingWeek(s.players.filter(p => !p.holdout), s.trainingState, snapsObj);   // em holdout não treina
     
     // Notícia se houver evoluções relevantes
     if (trainingResults.length > 0) {
@@ -463,7 +464,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
     }
   }
 
-  if (fase === 'PRE' || fase === 'REG') resolverWaivers(s);
+  if (fase === 'PRE' || fase === 'REG') { resolverWaivers(s); semanaDeHoldout(s, rng); }
   semanaDoPS(s, rng);
   if (fase === 'PRE') semanaDeCamp(s, rng, semana >= 2);
   if (fase === 'PRE' || (fase === 'REG' && semana === 9)) aiAjustarEstilos(s);   // fim do camp e depois do prazo de trocas
@@ -946,6 +947,7 @@ function endSeason(s: GameState, rng: Rng) {
   if (aposentados.length)
     pushNews(s, 'APOSENTADORIAS', `${aposentados.length} veteranos penduram as chuteiras, incluindo ${aposentados.slice(0, 2).join(' e ')}.`);
 
+  aiFranchiseTags(s, rng);
   for (const p of [...s.players]) {
     // consome a temporada que passou do contrato estruturado
     if (p.contract && p.contract.capHits.length > 1) {
@@ -956,6 +958,7 @@ function endSeason(s: GameState, rng: Rng) {
       guarantees.shift();
       p.contract.guaranteedSalaryByYear = guarantees;
       p.contract.years = p.contract.capHits.length;
+      if (p.contract.saidaApos) p.contract.saidaApos = Math.max(0, p.contract.saidaApos - 1);
       p.contract.guaranteed = Math.round((p.contract.bonusRemaining + guarantees.reduce((sum, value) => sum + value, 0)) * 10) / 10;
       p.salario = p.contract.capHits[0];
     }
@@ -963,7 +966,7 @@ function endSeason(s: GameState, rng: Rng) {
     if (p.contrato > 0) continue;
     if (p.tag) {
       // franchise tag: 1 ano pelo valor de mercado da posição (top 5)
-      const value = franchiseTagValue(p.pos, s.players);
+      const value = valorTag(s, p);
       p.contrato = 1;
       p.salario = value;
       p.contract = makeTagContract(value);
@@ -995,11 +998,11 @@ function endSeason(s: GameState, rng: Rng) {
   for (const p of s.players) {
     if (!p.teamId) continue;
     if (p.holdout) { porTime.set(p.teamId, p); continue; }
-    if (!shouldHoldout(p, s.settings.inflacao)) continue;
+    if (!shouldHoldout(p, s.settings.inflacao, s.settings.temporada)) continue;
     const atual = porTime.get(p.teamId);
     if (!atual || (!atual.holdout && p.ovr > atual.ovr)) porTime.set(p.teamId, p);
   }
-  for (const p of porTime.values()) { p.holdout = true; holdouts.push(p.nome); }
+  for (const p of porTime.values()) { if (!p.holdout) p.holdoutSemanas = 0; p.holdout = true; holdouts.push(p.nome); }
   if (holdouts.length)
     pushNews(s, 'HOLDOUT', `${holdouts.slice(0, 3).join(', ')}${holdouts.length > 3 ? ` e mais ${holdouts.length - 3}` : ''} em holdout — recusam jogar até renovar. Negocie em Contratos.`);
 
@@ -1059,6 +1062,7 @@ export function setupDraftOrder(s: GameState) {
 export function aiFreeAgency(s: GameState, rng: Rng) {
   const matches = rfaMatchPass(s, rng);
   const disputas = biddingPass(s, rng);
+  aiResolverHoldouts(s, rng);
   const ext = aiFrontLoadExtensions(s);
   if (ext.length) pushNews(s, 'EXTENSÃO', `Com espaço sobrando no teto, ${ext.slice(0, 3).join('; ')}${ext.length > 3 ? ` e mais ${ext.length - 3}` : ''}.`);
   if (matches.length)
@@ -1093,9 +1097,24 @@ function aiFrontLoadExtensions(s: GameState): string[] {
 
 const structPorIdade = (idade: number): ContractStructure => idade >= 30 ? 'FRONT' : idade <= 27 ? 'BACK' : 'BALANCED';
 
+/** Guarda a contratação para o ranking da free agency (só na offseason; renovação com o próprio time não conta). */
+function registrarAssinatura(s: GameState, f: Player, teamId: string, aav: number, anos: number) {
+  if (s.settings.fase !== 'OFF' || f.origem === teamId || f.ovr < 60) return;
+  if (!s.faAssinaturas || s.faAssinaturas.temporada !== s.settings.temporada) s.faAssinaturas = { temporada: s.settings.temporada, lista: [] };
+  s.faAssinaturas.lista.push({ id: f.id, teamId, de: f.origem, anos, aav: Math.round(aav * 10) / 10, mv: marketValue(f, s.settings.inflacao), ovr: f.ovr });
+}
+
+/** Nota do contrato: valor de mercado contra o que foi pago por ano (barato = A, caro = F). */
+export function notaContratoFA(x: { aav: number; mv: number; anos: number }, idade?: number): string {
+  let r = x.mv / Math.max(0.1, x.aav);
+  if (idade && idade >= 31 && x.anos >= 3) r -= 0.1;   // veterano com contrato longo pesa
+  return r >= 1.06 ? 'A' : r >= 0.98 ? 'B' : r >= 0.9 ? 'C' : r >= 0.8 ? 'D' : 'F';
+}
+
 /** Assina um FA por um time (remove do pool, aplica contrato estruturado). */
 export function assina(s: GameState, f: Player, teamId: string, base: number, years: number) {
   s.faPool = s.faPool.filter(x => x.id !== f.id);
+  registrarAssinatura(s, f, teamId, base, years);
   if (f.origem && f.origem !== teamId && f.ovr >= 65 && !f.rfa) (s.faMov ??= []).push({ de: f.origem, para: teamId, ovr: f.ovr, nome: f.nome });
   f.teamId = teamId; f.status = 'RES'; f.origem = undefined; f.rfa = false; f.incentivo = undefined;
   f.salario = base; f.contrato = years;
@@ -1274,6 +1293,7 @@ export function advanceOffPhase(s: GameState): { ok: boolean; msg: string } {
     }
     for (const p of playersOf(s, s.userTeam)) if (p.rookie && p.jogosCarreira === 0) logOff(s, 'draftados', p, s.draftState?.log?.find(e => e.playerId === p.id)?.round);
     aiCortesJunho(s);
+    aiResolverHoldouts(s, rng);   // segunda rodada de conversas antes do camp
     s.offPhase = 4;
     pushNews(s, 'OFFSEASON', 'Draft encerrado. Fase 4: valide elenco (53) e salary cap.');
     return { ok: true, msg: 'Fase 4 — Validação final.' };
@@ -1714,7 +1734,7 @@ export function newSeason(prev: GameState, buildWorld: (s: GameState, rng: Rng, 
   // temporada nova começa com o depth chart montado; você só ajusta se quiser
   s.irRetornos = 0;
   if (s.depthAuto !== false) autoStartersF(s, s.userTeam);
-  abrirCamp(s); aiAjustarEstilos(s);
+  abrirCamp(s); aiAjustarEstilos(s); holdoutsDeTag(s);
   s.waiverPedidos = [];
   for (const p of s.faPool) p.waiver = undefined;
   return s;
@@ -1754,7 +1774,8 @@ export function tagPendingFA(s: GameState, playerId: string): { ok: boolean; msg
   const p = s.faPool.find(x => x.id === playerId);
   if (!p || !pendenteDoUsuario(s, p)) return { ok: false, msg: 'A franchise tag vale para seus jogadores com contrato encerrado, na fase de renovações.' };
   if (s.tagTemporada === s.settings.temporada) return { ok: false, msg: 'Você já usou a franchise tag nesta offseason.' };
-  const value = franchiseTagValue(p.pos, s.players);
+  const value = valorTag(s, p);
+  const seguida = tagSeguida(s, p);
   const usado = capUsed(s, s.userTeam);
   if (usado + value > s.settings.cap) return { ok: false, msg: `Sem espaço no cap para a tag (${fmtM(value)}). Restam ${fmtM(Math.max(0, Math.round((s.settings.cap - usado) * 10) / 10))}.` };
   s.faPool = s.faPool.filter(x => x.id !== p.id);
@@ -1762,8 +1783,9 @@ export function tagPendingFA(s: GameState, playerId: string): { ok: boolean; msg
   p.contrato = 1; p.salario = value; p.contract = makeTagContract(value); p.tag = false; p.holdout = false;
   s.players.push(p);
   s.tagTemporada = s.settings.temporada;
+  registrarTag(s, p);
   logOff(s, 'renovados', p);
-  pushNews(s, 'FRANCHISE TAG', `${p.nome} recebe a franchise tag: 1 ano garantido por ${fmtM(value)} (média dos top 5 de ${p.pos}).`);
+  pushNews(s, 'FRANCHISE TAG', `${p.nome} recebe a franchise tag: 1 ano garantido por ${fmtM(value)} (${seguida ? '120% do salário anterior, 2ª tag seguida' : `média dos top 5 de ${p.pos}`}).`);
   addEvento(p, s.settings.temporada, `Franchise tag · ${fmtM(value)}`);
   return { ok: true, msg: `🏷 ${p.nome} fica mais um ano com a franchise tag (${fmtM(value)}).` };
 }
@@ -1885,6 +1907,7 @@ export function efetivarFA(s: GameState, p: Player, offer: ContractOffer, hapVal
   const capBefore = s.settings.cap - usado;
   const chemBefore = teamChemistry(s, s.userTeam).score;
   s.faPool = s.faPool.filter(x => x.id !== p.id);
+  if (!renovacao) registrarAssinatura(s, p, s.userTeam, offer.base + offer.bonus / Math.max(1, offer.years), offer.years);
   if (!renovacao && p.origem && p.origem !== s.userTeam && p.ovr >= 65 && !p.rfa && s.settings.fase === 'OFF') (s.faMov ??= []).push({ de: p.origem, para: s.userTeam, ovr: p.ovr, nome: p.nome });
   p.teamId = s.userTeam; p.status = 'RES'; p.origem = undefined;
   p.contract = makeContract(offer);
@@ -2021,8 +2044,9 @@ export function renewPlayer(s: GameState, playerId: string): { ok: boolean; msg:
 export function applyTag(s: GameState, playerId: string): boolean {
   const p = s.players.find(x => x.id === playerId);
   if (!p || p.teamId !== s.userTeam || p.contrato !== 1 || p.tag || s.tagTemporada === s.settings.temporada) return false;
-  const value = franchiseTagValue(p.pos, s.players);
+  const value = valorTag(s, p);
   p.tag = true;
+  registrarTag(s, p);
   addEvento(p, s.settings.temporada, 'Recebe a franchise tag');
   s.tagTemporada = s.settings.temporada;
   p.contract = makeTagContract(value);

@@ -1,4 +1,7 @@
 import { IncentivoEditor } from '../components/IncentivoEditor';
+import { SaidaEditor } from '../components/SaidaEditor';
+import { TagBotao } from '../components/TagBotao';
+import { HOLDOUT_LIMITE } from '../game/holdout';
 import type { ContractOffer, IncentivoTipo } from '../game/types';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useGame } from '../state/store';
@@ -56,13 +59,14 @@ export function NegotiationsScreen() {
   const [bonus, setBonus] = useState(0);
   const [incentivo, setIncentivo] = useState<{ tipo: IncentivoTipo; valor: number } | undefined>(undefined);
   const [structure, setStructure] = useState<ContractStructure>('BALANCED');
+  const [saidaApos, setSaidaApos] = useState<number | undefined>(undefined);
 
   const pulaReset = useRef(false);   // "Ajustar" uma contraproposta: mantém os números do agente
   const ajustar = (id: string, o: ContractOffer) => {
     if (!rows.some(r => r.p.id === id)) return false;
     pulaReset.current = id !== sel?.id;
     setPosition('ALL'); setSelId(id);
-    setYears(o.years); setBase(o.base); setBonus(o.bonus); setStructure(o.structure); setIncentivo(o.incentivo);
+    setYears(o.years); setBase(o.base); setBonus(o.bonus); setStructure(o.structure); setIncentivo(o.incentivo); setSaidaApos(o.saidaApos);
     return true;
   };
   useEffect(() => {
@@ -73,12 +77,12 @@ export function NegotiationsScreen() {
     setBase(Math.round(exp.aav * 10) / 10);
     setBonus(Math.round(exp.aav * exp.anos * 0.1 * 10) / 10);
     setStructure(exp.structure);
-    setIncentivo(undefined);
+    setIncentivo(undefined); setSaidaApos(undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selId, sel?.id, infl]);
 
   const exp = sel ? calcExpectations(sel, infl) : null;
-  const offer = { years, base, bonus, structure, incentivo };
+  const offer: ContractOffer = { years, base, bonus, structure, incentivo, saidaApos: saidaApos && saidaApos < years ? saidaApos : undefined };
   const renovando = !!sel && rows.some(r => r.p.id === sel.id && r.kind === 'renovacao');
   const hap0 = sel ? negotiationHappiness(sel, offer, infl, { lealdade: true }) : null;
   // renovação de contrato encerrado segue a regra do mercado (com bônus de lealdade), como no motor
@@ -104,7 +108,7 @@ export function NegotiationsScreen() {
       <Contrapropostas onAjustar={ajustar} />
       {holdoutCount > 0 && (
         <div className="qb-banner flex items-center gap-3 border border-blood/60 bg-[rgba(210,31,60,0.12)] px-4 py-2.5 font-disp text-[15px] font-bold text-blood">
-          ⚠ {holdoutCount} jogador(es) em holdout — recusam jogar até renovar. Priorize-os abaixo.
+          ⚠ {holdoutCount} jogador(es) em holdout: não treinam nem jogam, e a moral cai 3 por semana. Sem acordo, voltam contrariados na semana {HOLDOUT_LIMITE}.
         </div>
       )}
 
@@ -137,11 +141,13 @@ export function NegotiationsScreen() {
                       {p.idade}a · OVR <Ovr v={p.ovr} /> · {fmtM(p.salario)}/ano
                     </span>
                   </span>
-                  {kind === 'holdout' && <span className="tag blink border-blood/70 text-blood">HOLDOUT</span>}
-                  {kind === 'renovacao' && <span className="tag border-blood/60 text-blood" title="Contrato encerrado: sem acordo, vai ao mercado quando a Free Agency abrir">VENCIDO</span>}
-                  {kind === 'ultimo' && <span className="tag border-gold/60 text-gold">ÚLTIMO ANO</span>}
-                  {kind === 'extensao' && <span className="tag border-ice/60 text-ice">EXTENSÃO</span>}
-                  {kind === 'extensao' && riscoHoldout(p, infl) && <span className="tag border-gold/70 text-gold" title={`Ganha ${Math.round(riscoHoldout(p, infl)!.gap * 100)}% abaixo do mercado: no último ano de contrato, pode se recusar a jogar`}>RISCO DE HOLDOUT</span>}
+                  <span className="flex shrink-0 flex-col items-end gap-1">
+                  {kind === 'holdout' && <span className="tag whitespace-nowrap blink border-blood/70 text-blood">HOLDOUT</span>}
+                  {kind === 'renovacao' && <span className="tag whitespace-nowrap border-blood/60 text-blood" title="Contrato encerrado: sem acordo, vai ao mercado quando a Free Agency abrir">VENCIDO</span>}
+                  {kind === 'ultimo' && <span className="tag whitespace-nowrap border-gold/60 text-gold">ÚLTIMO ANO</span>}
+                  {kind === 'extensao' && <span className="tag whitespace-nowrap border-ice/60 text-ice">EXTENSÃO</span>}
+                  {kind === 'extensao' && riscoHoldout(p, infl, g.settings.temporada) && <span className="tag whitespace-nowrap border-gold/70 text-gold" title={`Ganha ${Math.round(riscoHoldout(p, infl, g.settings.temporada)!.gap * 100)}% abaixo do mercado: no último ano de contrato, pode se recusar a jogar`}>RISCO HOLDOUT</span>}
+                  </span>
                 </button>
               );
             })}
@@ -157,7 +163,7 @@ export function NegotiationsScreen() {
                   <div className="flex items-center gap-3">
                     <PosBadge pos={sel.pos} />
                     <h2 className="truncate font-disp text-[30px] font-extrabold leading-none ">{sel.nome}</h2>
-                    {sel.holdout && <span className="tag blink border-blood/70 text-blood">EM HOLDOUT</span>}
+                    {sel.holdout && <span className="tag whitespace-nowrap blink border-blood/70 text-blood" title={`Moral ${sel.moral}, caindo 3 por semana`}>EM HOLDOUT{sel.holdoutSemanas ? ` · ${sel.holdoutSemanas} sem.` : ''}</span>}
                   </div>
                   <div className="mt-1 font-mono text-[12px] text-dim">
                     {sel.idade} anos · OVR <Ovr v={sel.ovr} /> · moral {sel.moral} · {sel.jogosCarreira} jogos na carreira
@@ -212,6 +218,7 @@ export function NegotiationsScreen() {
                   <div className="mt-0.5 font-mono text-[11.5px] text-faint">amortizado igualmente nos {years} ano(s) — ajuda a convencer sem elevar tanto o cap hit do ano 1</div>
                 </div>
                 <IncentivoEditor p={sel} base={base} valor={incentivo} onChange={setIncentivo} />
+                <SaidaEditor offer={offer} onChange={setSaidaApos} />
 
                 <div>
                   <div className="mb-2 font-disp text-[15px] font-semibold text-dim">Estrutura de pagamento</div>
@@ -324,11 +331,7 @@ export function NegotiationsScreen() {
                 onClick={() => dispatch(renovando ? { type: 'SIGN_OFFER', playerId: sel.id, offer } : { type: 'NEGOTIATE', playerId: sel.id, offer })}>
                 Apresentar oferta de {years} ano{years > 1 ? 's' : ''} · {fmtM(base)}/ano »
               </button>
-              {sel.contrato === 1 && !sel.tag && (
-                <button className="btn" onClick={() => dispatch({ type: 'TAG', playerId: sel.id })}>
-                  Aplicar Franchise Tag
-                </button>
-              )}
+              {((sel.contrato === 1 && !sel.tag) || renovando) && <TagBotao p={sel} pendente={renovando} />}
               {canRestructure && (
                 <button className="btn btn-ghost border-ice/60 text-ice"
                   onClick={() => dispatch({ type: 'RESTRUCTURE', playerId: sel.id })}>

@@ -80,12 +80,20 @@ function rodar(seed: number) {
   snapshot(g, 'início');
   const recs: string[] = [];
   const capSem1: string[] = [];
+  const holdoutsSem1: number[] = [];
+  const tagsIA: number[] = [];
+  const notasFA: Record<string, number> = {};
   for (let season = 0; season < N; season++) {
     const ano = g.settings.temporada;
     let guard = 0;
     while (g.settings.fase !== 'OFF' && guard++ < 60) {
       try { g = S.advance(g).state; } catch (e) { bad(`advance ${ano} ${g.settings.fase} s${g.settings.semana}: ${(e as Error).message}`); break; }
-      if (g.settings.fase === 'REG' && g.settings.semana === 9) check(g, `${ano} sem9`);
+      if (g.settings.fase === 'REG' && g.settings.semana === 9) {
+        check(g, `${ano} sem9`);
+        const ainda = g.players.filter(p => p.teamId && p.holdout);
+        if (ainda.length) bad(`${ano}: ${ainda.length} holdout(s) ainda ativos depois da semana 8: ${ainda.map(p => p.nome).join(', ')}`);
+      }
+      if (g.settings.fase === 'REG' && g.settings.semana === 1) { const h = g.players.filter(p => p.teamId && p.holdout); holdoutsSem1.push(h.length); if (verbose) recs.push(`  holdouts sem1: ${h.map(p => `${p.nome}${p.teamId === g.userTeam ? '*' : ''}${(p.tagAnos ?? []).includes(g.settings.temporada - 1) ? '(tag)' : ''} ${S.fmtM(g.settings.cap - S.capUsed(g, p.teamId!))}`).join(', ')}`); }
       if (g.settings.fase === 'REG' && g.settings.semana === 1) {
         const livres = g.teams.filter(t => t.id !== g.userTeam).map(t => g.settings.cap - S.capUsed(g, t.id)).sort((a, b) => a - b);
         capSem1.push(`${ano}: cap ${g.settings.cap.toFixed(0)} livre mediana ${livres[15].toFixed(1)} méd ${(livres.reduce((a, b) => a + b, 0) / livres.length).toFixed(1)} máx ${livres[livres.length - 1].toFixed(1)}`);
@@ -95,6 +103,7 @@ function rodar(seed: number) {
     const me = S.standings(g).find(r => r.teamId === g.userTeam)!;
     recs.push(`${ano}: ${me.v}-${me.d} | trades IA ${g.tradeLog.filter(t => t.temporada === ano && t.a !== g.userTeam && t.b !== g.userTeam).length} | msgs não-arquivadas ${g.messages.filter(m => !m.isArchived).length}`);
     check(g, `${ano} fim`);
+    tagsIA.push(g.tagsIA?.temporada === ano ? g.tagsIA.lista.length : 0);
     // offseason como um usuário diligente
     try {
       const pend = S.pendentesDoUsuario(g);
@@ -107,6 +116,8 @@ function rodar(seed: number) {
       const top = [...g.faPool].sort((a, b) => b.ovr - a.ovr).slice(0, 3);
       for (const p of top) S.signFAWithOffer(g, p, { years: 2, base: Math.max(1, S.marketValue(p, g.settings.inflacao) * 1.1), bonus: 0, structure: 'BALANCED' });
       recs.push(`  ${S.advanceOffPhase(g).msg}`);
+      if (verbose) recs.push(`  holdouts pós-FA: ${g.players.filter(p => p.teamId && p.holdout).length}`);
+      for (const x of g.faAssinaturas?.temporada === ano ? g.faAssinaturas.lista : []) { const n = S.notaContratoFA(x); notasFA[n] = (notasFA[n] ?? 0) + 1; }
       const comp = g.draftState?.comp ?? {};
       const nComp = Object.values(comp).reduce((a, l) => a + l.length, 0);
       recs.push(`  compensatórias ${nComp} (user ${Object.values(comp).flat().filter(t => t === g.userTeam).length}) | classe ${g.draftClass.length}`);
@@ -128,6 +139,7 @@ function rodar(seed: number) {
       // save/load roundtrip
       g = normalizeSave(JSON.parse(JSON.stringify(g)))!;
     } catch (e) { bad(`offseason ${ano}: ${(e as Error).stack?.split('\n').slice(0, 3).join(' | ')}`); break; }
+    if (verbose) recs.push(`  holdouts nova temporada: ${g.players.filter(p => p.teamId && p.holdout).length}`);
     check(g, `${g.settings.temporada} nova`);
     snapshot(g, `${g.settings.temporada}`);
   }
@@ -152,6 +164,7 @@ function rodar(seed: number) {
     }
   }
   console.log('IA assina e corta no mesmo ano:', churn, ex.join('; '));
+  console.log('Holdouts na semana 1:', holdoutsSem1.join(' / '), '| tags da IA:', tagsIA.join(' / '), '| notas FA:', ['A', 'B', 'C', 'D', 'F'].map(k => `${k} ${notasFA[k] ?? 0}`).join(' '));
   if (churn) { console.log('✗ IA cortou jogadores que tinha acabado de contratar'); totalIssues += 1; }
   { const cs = g.staff.filter(x => x.teamId && x.funcao.startsWith('Coordenador')); const d = [1, 2, 3, 4, 5].map(n => cs.filter(x => x.nivel === n).length); console.log('Coordenadores por nível ★1-5:', d.join(' / ')); }
   if (verbose) console.log(capSem1.join('\n'));

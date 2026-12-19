@@ -5,7 +5,7 @@
 import { valorPercebido } from './incentivos';
 import type { ContractOffer, GameState, IncentivoTipo, Player } from './types';
 import { Rng, clamp } from './rng';
-import { makeContract, calcExpectations } from './contracts';
+import { makeContract, calcExpectations, custoSaida } from './contracts';
 import { assina, capUsed, efetivarFA, fmtM, marketValue, playersOf, pushNews, teamById, teamStrength } from './season';
 
 export const FA_LEILAO_OVR = 74;
@@ -77,7 +77,7 @@ export function registrarProposta(s: GameState, p: Player, offer: ContractOffer,
 
 export function situacao(s: GameState, prop: PropostaLeilao) {
   const f = s.faPool.find(x => x.id === prop.playerId);
-  const minha = f ? notaProposta(s, f, s.userTeam, aavDe(prop.offer) + valorPercebido(f, prop.offer.incentivo), prop.offer.years) : 0;
+  const minha = f ? notaProposta(s, f, s.userTeam, aavDe(prop.offer) + valorPercebido(f, prop.offer.incentivo) - custoSaida(prop.offer), prop.offer.years) : 0;
   let melhorRival: PropostaRival | null = null; let notaRival = -1;
   for (const r of prop.rivais) {
     const n = f ? notaProposta(s, f, r.teamId, r.base + valorPercebido(f, r.inc), r.years) : 0;

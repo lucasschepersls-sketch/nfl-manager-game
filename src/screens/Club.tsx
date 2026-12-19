@@ -434,10 +434,10 @@ function PrecisaDeVoce({ g, erros }: { g: GameState; erros: string[] }) {
     ...contrapropostasAtivas(g).map(c => ({ k: `c${c.playerId}`, txt: `Contraproposta do agente de ${c.nome}`, tom: 'gold' as const, acao: () => go('negociacoes'), botao: 'Ver' })),
     ...(() => {
       // um holdout por time: avisa o mais valioso em risco
-      const r = playersOf(g, g.userTeam).map(p => ({ p, r: riscoHoldout(p, g.settings.inflacao) })).filter(x => x.r).sort((a, b) => b.p.ovr - a.p.ovr)[0];
+      const r = playersOf(g, g.userTeam).map(p => ({ p, r: riscoHoldout(p, g.settings.inflacao, g.settings.temporada) })).filter(x => x.r).sort((a, b) => b.p.ovr - a.p.ovr)[0];
       return r ? [{ k: `h${r.p.id}`, txt: `${r.p.nome} pode fazer holdout na offseason: ganha ${Math.round(r.r!.gap * 100)}% abaixo do mercado`, tom: 'gold' as const, acao: () => go('negociacoes'), botao: 'Estender' }] : [];
     })(),
-    ...holdouts.map(p => ({ k: p.id, txt: `${p.nome} está em holdout`, tom: 'blood' as const, acao: () => go('negociacoes'), botao: 'Negociar' })),
+    ...holdouts.map(p => ({ k: p.id, txt: `${p.nome} está em holdout${p.holdoutSemanas ? ` há ${p.holdoutSemanas} semana(s)` : ''}: não treina nem joga, moral ${p.moral}`, tom: 'blood' as const, acao: () => go('negociacoes'), botao: 'Negociar' })),
     ...msgs.slice(0, 4).map(m => ({ k: `m${m.id}`, txt: m.subject, tom: (m.priority === 'urgent' ? 'blood' : 'gold') as 'blood' | 'gold', acao: () => go('inbox'), botao: 'Abrir' })),
   ];
   const seeds = conferenceSeeds(g, t.conf);

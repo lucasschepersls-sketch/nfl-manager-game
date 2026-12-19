@@ -221,6 +221,66 @@ export function RosterScreen() {
 const ROSTER_POSITIONS: Pos[] = ['QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'CB', 'S', 'K', 'P'];
 
 /** Visão de planejamento de contratos, necessidade por posição e impacto no cap. */
+/** Linha do tempo do cap: teto projetado, contratos, dead cap e espaço de cada temporada, num só lugar. */
+function CapTimeline() {
+  const { st } = useGame();
+  const g = st.game!;
+  const team = teamById(g, g.userTeam);
+  const todos = playersOf(g, team.id);
+  const anos = [0, 1, 2, 3].map(i => {
+    const teto = Math.round(g.settings.cap * Math.pow(1 + g.settings.tvGrowth / 100, i));
+    const contratos = Math.round(todos.reduce((t, p) => t + (p.contract?.capHits?.[i] ?? (i === 0 ? p.salario : 0)), 0) * 10) / 10;
+    const dead = i === 0 ? (team.deadCap ?? 0) : i === 1 ? (team.deadCapProx ?? 0) : 0;
+    const credito = i === 0 ? (team.rollover ?? 0) : 0;
+    const sob = todos.filter(p => (p.contract?.capHits?.length ?? p.contrato) > i).length;
+    const vencem = todos.filter(p => (p.contract?.capHits?.length ?? p.contrato) === i + 1);
+    const livres = todos.filter(p => p.contract?.saidaApos != null && p.contract.saidaApos <= i && (p.contract.capHits.length > i));
+    const maiores = [...todos].filter(p => (p.contract?.capHits?.[i] ?? (i === 0 ? p.salario : 0)) > 0)
+      .sort((a, b) => (b.contract?.capHits?.[i] ?? 0) - (a.contract?.capHits?.[i] ?? 0)).slice(0, 3);
+    return { i, ano: g.settings.temporada + i, teto, contratos, dead, credito, livre: Math.round((teto + credito - contratos - dead) * 10) / 10, sob, vencem, livres, maiores };
+  });
+  const escala = Math.max(...anos.map(a => Math.max(a.teto + a.credito, a.contratos + a.dead)));
+  const pct = (v: number) => `${Math.max(0, v / escala * 100)}%`;
+  return (
+    <Panel title="Linha do tempo do cap" pad={false}
+      right={<span className="flex items-center gap-3 text-[11.5px] text-faint">
+        <span><i className="mr-1 inline-block h-2 w-2 bg-gold align-middle" />contratos</span>
+        <span><i className="mr-1 inline-block h-2 w-2 bg-blood align-middle" />dead cap</span>
+        <span><i className="mr-1 inline-block h-2 w-2 bg-grass/60 align-middle" />espaço</span>
+      </span>}>
+      {anos.map(a => (
+        <div key={a.ano} className={`grid gap-x-4 gap-y-1 border-b border-line2 px-3 py-2.5 md:grid-cols-[64px_1fr_230px] ${a.i === 0 ? 'bg-raise/40' : ''}`}>
+          <div className="font-disp text-[20px] font-extrabold leading-none text-ink">{a.ano}<div className="mt-1 font-mono text-[10.5px] font-normal text-faint">{a.i === 0 ? 'agora' : `+${a.i} ano${a.i > 1 ? 's' : ''}`}</div></div>
+          <div className="min-w-0">
+            <div className="relative flex h-4 w-full overflow-hidden bg-panel2" title={`Teto ${fmtM(a.teto)}${a.credito ? ` + rollover ${fmtM(a.credito)}` : ''}`}>
+              <div className="h-full bg-gold" style={{ width: pct(a.contratos) }} />
+              {a.dead > 0 && <div className="h-full bg-blood" style={{ width: pct(a.dead) }} />}
+              {a.livre > 0 && <div className="h-full bg-grass/60" style={{ width: pct(a.livre) }} />}
+              <div className="absolute inset-y-0 w-px bg-ink/70" style={{ left: pct(a.teto + a.credito) }} />
+            </div>
+            <div className="mt-1 flex flex-wrap gap-x-3 font-mono text-[11px] text-dim">
+              <span>contratos <b className="text-goldhi">{fmtM(a.contratos)}</b></span>
+              {a.dead > 0 && <span>dead cap <b className="text-blood">{fmtM(a.dead)}</b></span>}
+              {a.credito > 0 && <span>rollover <b className="text-grass">+{fmtM(a.credito)}</b></span>}
+              <span>{a.sob} sob contrato</span>
+              {a.maiores.length > 0 && <span className="truncate text-faint">maiores: {a.maiores.map(p => `${p.nome.split(' ').slice(-1)[0]} ${fmtM(p.contract?.capHits?.[a.i] ?? p.salario)}`).join(' · ')}</span>}
+            </div>
+          </div>
+          <div className="text-right">
+            <div className={`font-disp text-[20px] font-extrabold leading-none ${a.livre < 0 ? 'text-blood' : 'text-grass'}`}>{fmtM(a.livre)}</div>
+            <div className="mt-1 font-mono text-[10.5px] text-faint">
+              teto {fmtM(a.teto)}{a.i > 0 ? ' (proj.)' : ''}
+              {a.vencem.length > 0 && <> · {a.vencem.length} vence{a.vencem.length > 1 ? 'm' : ''}</>}
+              {a.livres.length > 0 && <> · <span className="text-ice" title={a.livres.map(p => p.nome).join(', ')}>{a.livres.length} sem garantia</span></>}
+            </div>
+          </div>
+        </div>
+      ))}
+      <p className="px-3 py-2 font-body text-[11px] text-faint">O teto futuro usa o crescimento atual da receita de TV ({g.settings.tvGrowth}%/ano). O dead cap de {g.settings.temporada + 1} vem dos cortes pós-1º de junho e dos incentivos batidos. “Sem garantia” são contratos com cláusula de corte: cortar não deixa dead cap.</p>
+    </Panel>
+  );
+}
+
 export function PlanningScreen() {
   const { st, dispatch } = useGame();
   const g = st.game!;
@@ -228,8 +288,6 @@ export function PlanningScreen() {
   const roster = playersOf(g, team.id).filter(p => (p.status !== 'PS' && p.status !== 'IR'));
   const [position, setPosition] = useState<Pos | 'ALL'>('ALL');
   const [sort, setSort] = usePersistentState<'cap' | 'expiring' | 'position'>('plan.sort', 'cap');
-  const cap = capUsed(g, team.id);
-  const capSpace = g.settings.cap - cap;
   const rows = roster.filter(p => position === 'ALL' || p.pos === position).sort((a, b) => {
     if (sort === 'expiring') return a.contrato - b.contrato || b.ovr - a.ovr;
     if (sort === 'position') return ROSTER_POSITIONS.indexOf(a.pos) - ROSTER_POSITIONS.indexOf(b.pos) || b.ovr - a.ovr;
@@ -241,7 +299,6 @@ export function PlanningScreen() {
     const core = group.filter(p => p.ovr >= 75 && p.contrato > 1).length;
     return { pos, count: group.length, ending, core };
   });
-  const topContracts = [...roster].sort((a, b) => (b.contract?.capHits[0] ?? b.salario) - (a.contract?.capHits[0] ?? a.salario)).slice(0, 5);
 
   return <div className="space-y-4">
     <div className="panel flex flex-wrap items-center justify-between gap-3 px-4 py-3">
@@ -253,62 +310,8 @@ export function PlanningScreen() {
 
     <FranchiseMomentPanel g={g} teamId={g.userTeam} />
 
-    <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
-      <Panel title="Salary cap da equipe" pad={false}>
-        <div className="grid grid-cols-3 gap-2 border-b border-line2 p-3 text-center">
-          <div><div className="font-mono text-[11.5px] text-faint">Cap usado</div><b className="font-disp text-[21px] text-ink">{fmtM(cap)}</b></div>
-          <div><div className="font-mono text-[11.5px] text-faint">Espaço</div><b className={`font-disp text-[21px] ${capSpace < 0 ? 'text-blood' : 'text-grass'}`}>{fmtM(capSpace)}</b></div>
-          <div><div className="font-mono text-[11.5px] text-faint">Teto atual</div><b className="font-disp text-[21px] text-goldhi">{fmtM(g.settings.cap)}</b></div>
-        </div>
-        <div className="border-b border-line2 px-3 py-2 font-body text-[12px] text-dim">Dead cap já comprometido nesta temporada <b className="float-right font-mono text-goldhi">{fmtM(team.deadCap ?? 0)}</b></div>
-        {(team.deadCapProx ?? 0) > 0 && <div className="border-b border-line2 px-3 py-2 font-body text-[12px] text-dim" title="Parte dos cortes pós-1º de junho e incentivos batidos que cai no cap da próxima temporada">Dead cap já marcado para {g.settings.temporada + 1} <b className="float-right font-mono text-blood">{fmtM(team.deadCapProx ?? 0)}</b></div>}
-        <div className="border-b border-line2 px-3 py-2 font-body text-[12px] text-dim" title="Até 12% do teto que sobrou na temporada passada vira crédito nesta">Rollover da temporada passada <b className="float-right font-mono text-grass">+{fmtM(team.rollover ?? 0)}</b></div>
-        <div className="p-3">
-          <div className="mb-2 font-mono text-[11.5px] text-faint">Maiores cap hits · temporada {g.settings.temporada}</div>
-          {topContracts.map(p => <div key={p.id} className="flex items-center justify-between border-t border-line2 py-1.5 font-body text-[13px]">
-            <span><b className="mr-2 font-mono text-[11.5px] text-goldhi">{p.pos}</b>{p.nome}<span className="ml-2 text-[11px] text-faint">{p.contrato} ano{p.contrato === 1 ? '' : 's'}</span></span>
-            <b className="font-mono text-ink">{fmtM(p.contract?.capHits[0] ?? p.salario)}</b>
-          </div>)}
-        </div>
-      </Panel>
-      <Panel title="Mapa de contratos por posição" pad={false}>
-        <div className="grid grid-cols-[52px_1fr_72px_90px] gap-2 border-b border-line2 px-3 py-2 font-mono text-[11px] text-faint"><span>Pos.</span><span>Base atual</span><span className="text-right">Fim em 1 ano</span><span className="text-right">Titulares 75+</span></div>
-        {needs.map(n => <div key={n.pos} className="grid grid-cols-[52px_1fr_72px_90px] items-center gap-2 px-3 py-1.5 font-mono text-[11px]">
-          <b className="text-goldhi">{n.pos}</b><div className="flex items-center gap-2"><span className="w-5 text-dim">{n.count}</span><div className="h-1.5 flex-1 bg-panel2"><div className="h-full bg-grass/70" style={{ width: `${Math.min(100, n.count / 8 * 100)}%` }} /></div></div>
-          <span className={`text-right ${n.ending ? 'text-goldhi' : 'text-faint'}`}>{n.ending || '—'}</span><span className="text-right text-ink">{n.core}</span>
-        </div>)}
-        <p className="border-t border-line2 px-3 py-2 font-body text-[11px] text-faint">Contratos no último ano pedem decisão: renovar, substituir na Free Agency ou buscar reposição no Draft.</p>
-      </Panel>
-    </div>
+    <CapTimeline />
 
-    {(() => {
-      const todos = playersOf(g, team.id);
-      const anos = [0, 1, 2, 3].map(i => {
-        const teto = Math.round(g.settings.cap * Math.pow(1 + g.settings.tvGrowth / 100, i));
-        const contratos = todos.reduce((t, p) => t + (p.contract?.capHits?.[i] ?? (i === 0 ? p.salario : 0)), 0);
-        const dead = i === 0 ? (team.deadCap ?? 0) : i === 1 ? (team.deadCapProx ?? 0) : 0;
-        const sob = todos.filter(p => (p.contract?.capHits?.length ?? p.contrato) > i).length;
-        return { ano: g.settings.temporada + i, teto, contratos, dead, livre: teto - contratos - dead, sob };
-      });
-      return (
-        <Panel title="Compromissos por temporada" pad={false}>
-          <div className="overflow-x-auto"><table className="tbl">
-            <thead><tr><th>Temporada</th><th className="num">Teto projetado</th><th className="num">Contratos</th><th className="num">Dead cap</th><th className="num">Espaço</th><th className="num">Sob contrato</th></tr></thead>
-            <tbody>{anos.map(a => (
-              <tr key={a.ano}>
-                <td className="font-mono">{a.ano}</td>
-                <td className="num">{fmtM(a.teto)}</td>
-                <td className="num text-goldhi">{fmtM(Math.round(a.contratos * 10) / 10)}</td>
-                <td className={`num ${a.dead > 0 ? 'text-blood' : 'text-faint'}`}>{a.dead > 0 ? fmtM(a.dead) : '—'}</td>
-                <td className={`num font-bold ${a.livre < 0 ? 'text-blood' : 'text-grass'}`}>{fmtM(Math.round(a.livre * 10) / 10)}</td>
-                <td className="num">{a.sob}</td>
-              </tr>
-            ))}</tbody>
-          </table></div>
-          <p className="border-t border-line2 px-3 py-2 font-body text-[11px] text-faint">O dead cap de {g.settings.temporada + 1} vem dos cortes pós-1º de junho e dos incentivos batidos. O teto projetado usa o crescimento atual da receita de TV.</p>
-        </Panel>
-      );
-    })()}
 
     <Panel title={`Contratos e projeção · ${rows.length} jogadores`} pad={false} right={<div className="flex items-center gap-2"><select aria-label="Filtrar contratos por posição" className="sel" value={position} onChange={e => setPosition(e.target.value as Pos | 'ALL')}><option value="ALL">Todas as posições</option>{ROSTER_POSITIONS.map(p => <option key={p}>{p}</option>)}</select>
       <select aria-label="Ordenar contratos" className="sel" value={sort} onChange={e => setSort(e.target.value as typeof sort)}><option value="cap">Maior cap hit</option><option value="expiring">Contrato mais curto</option><option value="position">Posição</option></select></div>}>
@@ -322,6 +325,14 @@ export function PlanningScreen() {
       </tbody></table></div>
       <div className="border-t border-line2 px-3 py-2 font-body text-[11px] text-faint">O custo de corte soma o bônus de assinatura ainda não amortizado, que é acelerado no cap, e os salários garantidos restantes em cada ano. Cortes atualizam o dead cap da equipe e reduzem o espaço disponível.</div>
     </Panel>
+    <Panel title="Mapa de contratos por posição" pad={false}>
+        <div className="grid grid-cols-[52px_1fr_72px_90px] gap-2 border-b border-line2 px-3 py-2 font-mono text-[11px] text-faint"><span>Pos.</span><span>Base atual</span><span className="text-right">Fim em 1 ano</span><span className="text-right">Titulares 75+</span></div>
+        {needs.map(n => <div key={n.pos} className="grid grid-cols-[52px_1fr_72px_90px] items-center gap-2 px-3 py-1.5 font-mono text-[11px]">
+          <b className="text-goldhi">{n.pos}</b><div className="flex items-center gap-2"><span className="w-5 text-dim">{n.count}</span><div className="h-1.5 flex-1 bg-panel2"><div className="h-full bg-grass/70" style={{ width: `${Math.min(100, n.count / 8 * 100)}%` }} /></div></div>
+          <span className={`text-right ${n.ending ? 'text-goldhi' : 'text-faint'}`}>{n.ending || '—'}</span><span className="text-right text-ink">{n.core}</span>
+        </div>)}
+        <p className="border-t border-line2 px-3 py-2 font-body text-[11px] text-faint">Contratos no último ano pedem decisão: renovar, substituir na Free Agency ou buscar reposição no Draft.</p>
+      </Panel>
   </div>;
 }
 

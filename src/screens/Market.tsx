@@ -3,9 +3,10 @@ import { nomeBate, usePersistentState } from '../state/persist';
 import { useGame } from '../state/store';
 import { carencias } from '../game/offseason';
 import { IncentivoEditor } from '../components/IncentivoEditor';
+import { SaidaEditor } from '../components/SaidaEditor';
 import { textoIncentivo } from '../game/incentivos';
 import { FA_DIAS, FA_LEILAO_OVR, leilaoAtual, situacao } from '../game/fabid';
-import { canSign, capUsed, playersOf, faInSeason, faOpen, pendenteDoUsuario, FA_MAX_ANOS_TEMPORADA, fmtM, teamById } from '../game/season';
+import { canSign, capUsed, playersOf, faInSeason, faOpen, pendenteDoUsuario, FA_MAX_ANOS_TEMPORADA, fmtM, notaContratoFA, teamById } from '../game/season';
 import { marketValue, playerExpectations, playerHappiness, makeContract, STRUCT_LABEL } from '../game/negotiations';
 import { Panel, PosBadge, Ovr, AttrCell, Bar } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
@@ -87,6 +88,8 @@ export function MarketScreen() {
       )}
       <LeilaoPainel abrir={id => { const p = g.faPool.find(x => x.id === id); if (p) openOffer(p); }} />
       {g.settings.fase !== 'OFF' && <ProximaClasse />}
+      {g.settings.fase === 'OFF' && (g.offPhase ?? 1) <= 2 && <TagsDaIA />}
+      <RankingFA />
       {cmp.length > 0 && <Comparador ids={cmp} limpar={() => setCmp([])} remover={togCmp} ofertar={id => { const p = g.faPool.find(x => x.id === id); if (p) openOffer(p); }} space={space} emTemporada={emTemporada} />}
       <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
         <Panel title={<span className="whitespace-nowrap">Agentes livres</span>} pad={false}
@@ -181,6 +184,7 @@ export function MarketScreen() {
                   onChange={e => setOffer({ ...offer, bonus: +e.target.value })} />
               </label>
               <IncentivoEditor p={sel} base={offer.base} valor={offer.incentivo} onChange={inc => setOffer({ ...offer, incentivo: inc })} />
+              <SaidaEditor offer={offer} onChange={n => setOffer({ ...offer, saidaApos: n })} />
               <div className="mt-3">
                 <div className="mb-1 font-mono text-[11.5px] text-dim">Estrutura</div>
                 <div className="flex gap-1.5">
@@ -375,6 +379,62 @@ function LeilaoPainel({ abrir }: { abrir: (id: string) => void }) {
 }
 
 /** Na temporada: quem deve chegar à próxima free agency e quem já saiu da lista por extensão. */
+const COR_NOTA: Record<string, string> = { A: 'text-grass', B: 'text-grass', C: 'text-gold', D: 'text-blood', F: 'text-blood' };
+
+/** As 25 maiores contratações da free agency na liga, com a nota de cada contrato. */
+function RankingFA() {
+  const { st } = useGame();
+  const g = st.game!;
+  const [aberto, setAberto] = useState(false);
+  const fa = g.faAssinaturas;
+  // na offseason mostra a atual; na temporada, a que acabou de passar
+  if (!fa || (fa.temporada !== g.settings.temporada && fa.temporada !== g.settings.temporada - 1) || !fa.lista.length) return null;
+  const todas = [...fa.lista].sort((a, b) => b.aav * b.anos - a.aav * a.anos).slice(0, 25);
+  const minhas = todas.filter(x => x.teamId === g.userTeam);
+  const notas = todas.map(x => notaContratoFA(x, g.players.find(p => p.id === x.id)?.idade));
+  const lista = todas.slice(0, aberto ? 25 : 8);
+  return (
+    <Panel title={`Maiores contratações da free agency ${fa.temporada}`} pad={false}
+      right={<span className="text-[12px] text-faint">{fa.lista.length} contratos · {minhas.length} seus no top 25 · nota = valor de mercado ÷ salário</span>}>
+      <table className="tbl">
+        <thead><tr><th className="num">#</th><th>POS</th><th>Jogador</th><th>De → Para</th><th className="num">OVR</th><th className="num">Contrato</th><th className="num">Mercado</th><th className="num">Nota</th></tr></thead>
+        <tbody>{lista.map((x, i) => {
+          const p = g.players.find(y => y.id === x.id);
+          if (!p) return null;
+          const minha = x.teamId === g.userTeam;
+          return (
+            <tr key={x.id} className={minha ? 'bg-raise' : undefined}>
+              <td className="num text-faint">{i + 1}</td><td><PosBadge pos={p.pos} /></td><td><PlayerLink p={p} /></td>
+              <td className="whitespace-nowrap text-dim">{x.de ? teamById(g, x.de).sigla : 'livre'} → <b className={minha ? 'text-goldhi' : 'text-ink'}>{teamById(g, x.teamId).sigla}</b></td>
+              <td className="num"><Ovr v={x.ovr} /></td>
+              <td className="num whitespace-nowrap text-goldhi">{fmtM(x.aav)} × {x.anos}</td>
+              <td className="num text-dim">{fmtM(x.mv)}</td>
+              <td className={`num font-bold ${COR_NOTA[notas[i]]}`}>{notas[i]}</td>
+            </tr>
+          );
+        })}</tbody>
+      </table>
+      {todas.length > 8 && <button className="btn btn-sm btn-ghost m-2" onClick={() => setAberto(v => !v)}>{aberto ? 'Mostrar menos' : `Ver as ${todas.length}`}</button>}
+    </Panel>
+  );
+}
+
+function TagsDaIA() {
+  const { st } = useGame();
+  const g = st.game!;
+  const lista = g.tagsIA?.temporada === g.settings.temporada ? g.tagsIA.lista : [];
+  if (!lista.length) return null;
+  return (
+    <Panel title="Fora do mercado pela franchise tag" right={<span className="text-[12px] text-faint">{lista.length} estrela(s) · 1 ano garantido</span>}>
+      <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-[12.5px]">
+        {lista.map(e => { const p = g.players.find(x => x.id === e.id); return p ? (
+          <li key={e.id} className="flex items-center gap-2"><PosBadge pos={p.pos} /><PlayerLink p={p} /><span className="text-faint">OVR {p.ovr} · {teamById(g, e.teamId).sigla} · {fmtM(e.valor)}{p.tagRisco && p.tagRisco !== 'baixo' ? ` · risco de holdout ${p.tagRisco === 'alto' ? 'alto' : 'médio'}` : ''}</span></li>
+        ) : null; })}
+      </ul>
+    </Panel>
+  );
+}
+
 function ProximaClasse() {
   const { st } = useGame();
   const g = st.game!;
@@ -405,7 +465,7 @@ function ProximaClasse() {
               ) : null; })}
             </ul>
           )}
-          <p className="mt-2 text-[11.5px] text-faint">Contratos encerrados vão ao mercado na próxima offseason, se o time não renovar antes.</p>
+          <p className="mt-2 text-[11.5px] text-faint">Contratos encerrados vão ao mercado na próxima offseason, se o time não renovar antes. No fim da temporada, a IA ainda pode usar a franchise tag nas estrelas (OVR 84+, até 30 anos).</p>
         </div>
       </div>
     </Panel>
