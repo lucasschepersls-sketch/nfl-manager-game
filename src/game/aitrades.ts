@@ -2,6 +2,7 @@
 import { addEvento } from './eventos';
 import { addChurn } from './franchise';
 import { publishNews } from './messaging';
+import { computeStandings } from './tiebreakers';
 import { ALVO_POS } from './offseason';
 import type { Rng } from './rng';
 import { capUsed, playersOf, teamById } from './season';
@@ -83,6 +84,67 @@ export function aiDraftDayTrades(s: GameState, rng: Rng): string[] {
     publishNews(s, 'DRAFT · TROCA', txt, { teamIds: [quem, desce] });
     s.tradeLog.unshift({ id: Date.now() + k, temporada: s.settings.temporada, semana: s.settings.semana, fase: s.settings.fase, a: quem, b: desce, aGives: `R1.${sobeIdx + 1} + R2`, bGives: `R1.${alvoIdx + 1}`, aceita: true });
     out.push(txt);
+  }
+  return out;
+}
+
+/* ---------- deadline: vendedores (rebuild) × compradores (all-in) ---------- */
+
+type Modo = 'rebuild' | 'all_in' | 'meio';
+/** Postura de cada time no meio da temporada, pela campanha e pela idade do elenco. */
+export function modoDoTime(s: GameState, teamId: string, tab = computeStandings(s)): Modo {
+  const r = tab.get(teamId);
+  const jogos = r ? r.wins + r.losses + r.ties : 0;
+  if (!r || jogos < 4) return 'meio';
+  if (r.winPct <= 0.35) return 'rebuild';
+  if (r.winPct >= 0.6) return 'all_in';
+  return 'meio';
+}
+
+/** Valor em rodada de draft de um veterano: estrela vale 1ª; aluguel de 1 ano e 31+ anos valem menos. */
+function rodadaPorJogador(p: Player): number {
+  let r = p.ovr >= 88 ? 1 : p.ovr >= 83 ? 2 : p.ovr >= 79 ? 3 : p.ovr >= 75 ? 4 : 5;
+  if (p.contrato <= 1) r++;
+  if (p.idade >= 31) r++;
+  return Math.min(7, r);
+}
+
+/** Semanas 6 a 9: times em rebuild vendem veteranos; times all-in pagam com escolhas pela carência. */
+export function aiDeadlineDeals(s: GameState, rng: Rng): string[] {
+  const sem = s.settings.semana;
+  if (s.settings.fase !== 'REG' || sem < 6 || sem > TRADE_DEADLINE_WEEK) return [];
+  const tab = computeStandings(s);
+  const ias = s.teams.filter(t => t.id !== s.userTeam);
+  const vendedores = ias.filter(t => modoDoTime(s, t.id, tab) === 'rebuild');
+  const compradores = ias.filter(t => modoDoTime(s, t.id, tab) === 'all_in');
+  // quanto mais perto do deadline, mais negócios
+  const max = sem === TRADE_DEADLINE_WEEK ? 3 : sem >= 8 ? 2 : 1;
+  const out: string[] = [];
+  for (const v of rng.shuffle([...vendedores])) {
+    if (out.length >= max) break;
+    const vets = ativos(s, v.id).filter(p => p.idade >= 27 && p.ovr >= 75 && p.lesao === 0 && !p.holdout && !p.tag && p.pos !== 'K' && p.pos !== 'P')
+      .sort((a, b) => b.ovr - a.ovr);
+    for (const p of vets.slice(0, 3)) {
+      const comprador = rng.shuffle([...compradores]).find(c =>
+        ativos(s, c.id).length < 53 && melhorNaPos(s, c.id, p.pos) <= p.ovr - 3
+        && capUsed(s, c.id) + p.salario <= s.settings.cap);
+      if (!comprador) continue;
+      const round = rodadaPorJogador(p);
+      // o comprador paga com a escolha daquela rodada (ou a mais próxima abaixo)
+      let cell = null as null | { owner: string; from: string | null; consumed?: boolean };
+      let rr = round;
+      for (; rr <= 7 && !cell; rr++) cell = s.pickOwners[rr - 1]?.find(c => c.owner === comprador.id && !c.consumed) ?? null;
+      if (!cell) continue;
+      rr--;
+      cell.from ??= cell.owner; cell.owner = v.id;
+      mover(s, p, comprador.id);
+      addChurn(s, comprador.id, 4);
+      const txt = `${comprador.sigla} (all-in) leva ${p.nome} (${p.pos}, OVR ${p.ovr}, ${p.idade} anos) de ${v.sigla}, que acumula uma escolha de ${rr}ª rodada para o rebuild.`;
+      s.tradeLog.unshift({ id: Date.now() + out.length, temporada: s.settings.temporada, semana: sem, fase: s.settings.fase, a: v.id, b: comprador.id, aGives: `${p.nome} (${p.pos})`, bGives: `R${rr}`, aceita: true });
+      publishNews(s, sem === TRADE_DEADLINE_WEEK ? 'TRADE DEADLINE' : 'TRADE', txt, { teamIds: [v.id, comprador.id] });
+      out.push(txt);
+      break;
+    }
   }
   return out;
 }

@@ -8,7 +8,7 @@ import { resolvePlayThrough } from './locker';
 import { runCombine, mockDraft, type MockPick } from './combine';
 import { updateGameRecords, updateSeasonRecords } from './records';
 import { climaDaPartida, mesDaRodada } from './weather';
-import { aiAiTrade, aiDraftDayTrades } from './aitrades';
+import { aiAiTrade, aiDeadlineDeals, aiDraftDayTrades } from './aitrades';
 import { computeCompPicks, draftValue, freezeProjection, logPick, overallPick, pickOwnerAt, POS_DRAFT_BONUS, roundSize } from './livedraft';
 import { buildDigest } from './weekly';
 import { addEvento, aiOpcao5, autoResolveOfferSheets, ensureStaffMarket, logOff, offseasonGrades, rollOfferSheets, suggestBase } from './offseason';
@@ -869,6 +869,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
   autoArchiveInfo(s);
   const rng = new Rng(newSeed());
   if (fase === 'REG' && rng.chance(0.3)) aiAiTrade(s, rng);
+  if (fase === 'REG') aiDeadlineDeals(s, rng);
   const results: Match[] = [];
   const weekGames: GameResult[] = [];
   const weekBoxes: WeekBox[] = [];
@@ -1523,10 +1524,36 @@ export function setupDraftOrder(s: GameState) {
 export function aiFreeAgency(s: GameState, rng: Rng) {
   const matches = rfaMatchPass(s, rng);
   const disputas = biddingPass(s, rng);
+  const ext = aiFrontLoadExtensions(s);
+  if (ext.length) pushNews(s, 'EXTENSÃO', `Com espaço sobrando no teto, ${ext.slice(0, 3).join('; ')}${ext.length > 3 ? ` e mais ${ext.length - 3}` : ''}.`);
   if (matches.length)
     pushNews(s, 'RFA', `Direito de match exercido: ${matches.slice(0, 2).join('; ')}${matches.length > 2 ? `… e mais ${matches.length - 2}.` : '.'}`);
   if (disputas.length)
     pushNews(s, 'FREE AGENCY', `Mercado em leilão: ${disputas.slice(0, 3).join('; ')}${disputas.length > 3 ? `… e mais ${disputas.length - 3}.` : '.'}`);
+}
+
+/** Times com muito espaço estendem jovens titulares antecipando dinheiro (contrato frontloaded), como na NFL. */
+function aiFrontLoadExtensions(s: GameState): string[] {
+  const out: string[] = [];
+  for (const t of s.teams) {
+    if (t.id === s.userTeam) continue;
+    let guard = 0;
+    while (s.settings.cap - capUsed(s, t.id) > s.settings.cap * 0.09 && guard++ < 3) {
+      const alvo = playersOf(s, t.id).filter(p => p.status === 'TIT' && p.contrato <= 2 && !p.tag && !p.holdout && p.idade <= 28 && p.ovr >= 74
+        && !(p.draft && s.settings.temporada - p.draft.ano < 3))
+        .sort((a, b) => b.ovr - a.ovr)[0];
+      if (!alvo) break;
+      const exp = calcExpectations(alvo, s.settings.inflacao);
+      const base = Math.round(exp.aav * 1.05 * 10) / 10;
+      const bonus = Math.round(base * 0.6 * 10) / 10;
+      const novo = makeContract({ years: 4, base, bonus, structure: 'FRONT' });
+      if (capUsed(s, t.id) - capHitOf(alvo) + novo.capHits[0] > s.settings.cap * 0.97) break;
+      alvo.contract = novo; alvo.contrato = 4; alvo.salario = novo.capHits[0];
+      addEvento(alvo, s.settings.temporada, `Estende com ${t.sigla} · ${fmtM(base)}/ano por 4 anos`);
+      if (alvo.ovr >= 82) out.push(`${t.sigla} estende ${alvo.nome} (${alvo.pos}, ${fmtM(base)}/ano)`);
+    }
+  }
+  return out;
 }
 
 const structPorIdade = (idade: number): ContractStructure => idade >= 30 ? 'FRONT' : idade <= 27 ? 'BACK' : 'BALANCED';
@@ -1571,7 +1598,8 @@ function biddingPass(s: GameState, rng: Rng): string[] {
     if (t.id === s.userTeam) continue;
     let space = s.settings.cap - capUsed(s, t.id);
     if (space < 1) continue;
-    const moves = 1 + Math.min(2, Math.floor(space / 25));
+    // quem tem muito espaço vai às compras (times reais gastam quase todo o teto)
+    const moves = 1 + Math.min(4, Math.floor(space / (s.settings.cap * 0.06)));
     const reconstruindo = teamStrength(s, t.id) < 68;
     // GM considera: necessidade da posição, cap space, rating (e juventude se rebuild)
     const ranked = [...s.faPool].map(f => {
@@ -1886,13 +1914,16 @@ export function fillRoster(s: GameState, teamId: string, rng: Rng, opts: { setSt
   const ativos = () => playersOf(s, teamId).filter(p => p.status !== 'PS');
   const space = () => s.settings.cap - capUsed(s, teamId);
   const cortados = new Set<string>();   // quem foi cortado aqui não volta pelo salário de fim de mercado
+  const assinados = new Set<string>();  // quem chegou agora não é cortado logo em seguida
+  // guarda o mínimo para as vagas que ainda faltam: não gasta tudo numa estrela e depois corta
+  const reserva = () => 0.9 * Math.max(0, 53 - ativos().length - 1);
   const melhorFA = (pos?: Pos) => s.faPool
-    .filter(f => (!pos || f.pos === pos) && !cortados.has(f.id) && lateSigningSalary(f) <= space())
+    .filter(f => (!pos || f.pos === pos) && !cortados.has(f.id) && lateSigningSalary(f) <= space() - reserva())
     .sort((a, b) => b.ovr - a.ovr)[0];
 
   // sem espaço: corta quem libera cap de verdade com o pior custo-benefício (reservas primeiro)
   const abreEspaco = (): boolean => {
-    const candidatos = ativos().filter(p => !p.tag && capHitOf(p) - deadCapIfCut(p) >= 1.5
+    const candidatos = ativos().filter(p => !p.tag && !assinados.has(p.id) && capHitOf(p) - deadCapIfCut(p) >= 1.5
       && ativos().filter(q => q.pos === p.pos).length > POS_MIN[p.pos]);
     const ordem = (l: Player[]) => l.sort((a, b) => capHitOf(b) / b.ovr - capHitOf(a) / a.ovr)[0];
     const caro = ordem(candidatos.filter(p => p.status === 'RES')) ?? ordem(candidatos.filter(p => p.pos !== 'QB'));
@@ -1920,7 +1951,7 @@ export function fillRoster(s: GameState, teamId: string, rng: Rng, opts: { setSt
       if (!f && (pos === 'K' || pos === 'P' || pos === 'QB')) f = replacementPlayer(pos, rng);
       if (!f) break;
       if (!s.faPool.includes(f)) s.faPool.push(f);
-      signLate(s, f, teamId);
+      signLate(s, f, teamId); assinados.add(f.id);
       feitas.push(`${pos} contratado (${f.nome})`);
     }
   }
@@ -1948,7 +1979,7 @@ export function fillRoster(s: GameState, teamId: string, rng: Rng, opts: { setSt
     const f = melhorFA() ?? (space() >= 0.9 || ativos().length < 46 ? replacementPlayer(rng.pick(['WR', 'OL', 'DL', 'CB', 'LB'] as Pos[]), rng) : undefined);
     if (!f) break;
     if (!s.faPool.includes(f)) s.faPool.push(f);
-    signLate(s, f, teamId);
+    signLate(s, f, teamId); assinados.add(f.id);
   }
   // 4) titulares: os melhores de cada posição
   if (opts.setStarters) {
@@ -2314,7 +2345,8 @@ function aiReSignOwn(s: GameState, rng: Rng): number {
     if (!f.origem || f.origem === s.userTeam || f.teamId) continue;
     const t = s.teams.find(x => x.id === f.origem);
     if (!t) continue;
-    const chance = f.ovr >= 80 ? 0.7 : f.ovr >= 72 ? 0.5 : f.idade <= 25 ? 0.35 : 0.15;
+    const folga = (s.settings.cap - capUsed(s, t.id)) / s.settings.cap;
+    const chance = (f.ovr >= 80 ? 0.7 : f.ovr >= 72 ? 0.5 : f.idade <= 25 ? 0.35 : 0.15) + (folga > 0.15 ? 0.2 : 0);
     if (!rng.chance(chance)) continue;
     const exp = calcExpectations(f, s.settings.inflacao);
     const ativos = playersOf(s, t.id).filter(p => p.status !== 'PS').length;
