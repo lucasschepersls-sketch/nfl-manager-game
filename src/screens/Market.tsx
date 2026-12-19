@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { nomeBate, usePersistentState } from '../state/persist';
 import { useGame } from '../state/store';
 import { carencias } from '../game/offseason';
+import { FA_DIAS, FA_LEILAO_OVR, leilaoAtual, situacao } from '../game/fabid';
 import { canSign, capUsed, playersOf, faInSeason, faOpen, pendenteDoUsuario, FA_MAX_ANOS_TEMPORADA, fmtM, teamById } from '../game/season';
 import { marketValue, playerExpectations, playerHappiness, makeContract, STRUCT_LABEL } from '../game/negotiations';
 import { Panel, PosBadge, Ovr, AttrCell, Bar } from '../components/ui';
@@ -80,6 +81,7 @@ export function MarketScreen() {
           {!marketOpen && <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'SCREEN', screen: 'offseason' })}>Ir para a fase atual »</button>}</div>
       </div>
       )}
+      <LeilaoPainel abrir={id => { const p = g.faPool.find(x => x.id === id); if (p) openOffer(p); }} />
       {cmp.length > 0 && <Comparador ids={cmp} limpar={() => setCmp([])} remover={togCmp} ofertar={id => { const p = g.faPool.find(x => x.id === id); if (p) openOffer(p); }} space={space} emTemporada={emTemporada} />}
       <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
         <Panel title={<span className="whitespace-nowrap">Agentes livres</span>} pad={false}
@@ -120,8 +122,14 @@ export function MarketScreen() {
                       </td>
                       <td className="num text-goldhi">{fmtM(emTemporada ? playerExpectations(p, g.settings.inflacao, true).aav : marketValue(p.ovr, p.idade, g.settings.inflacao, p.pos))}</td>
                       <td>
+                        {p.waiver ? (
+                          <button className={`btn btn-sm ${(g.waiverPedidos ?? []).includes(p.id) ? 'btn-gold' : ''}`} disabled={p.waiver.de === g.userTeam}
+                            title={`Em waivers (dispensado pelo ${teamById(g, p.waiver.de).sigla}). Quem leva assume o contrato; pior campanha tem prioridade.`}
+                            onClick={() => dispatch({ type: 'WAIVER_PEDIR', playerId: p.id })}>{(g.waiverPedidos ?? []).includes(p.id) ? 'Pedido ✓' : 'Waiver'}</button>
+                        ) : (
                         <button className="btn btn-sm btn-gold" disabled={!marketOpen && !pendenteDoUsuario(g, p)} title={!marketOpen && !pendenteDoUsuario(g, p) ? 'A Free Agency abre na fase 2' : chk.ok ? 'Fazer oferta' : chk.motivo}
                           onClick={() => openOffer(p)}>Ofertar</button>
+                        )}
                       </td>
                     </tr>
                   );
@@ -189,6 +197,9 @@ export function MarketScreen() {
                 </div>
               </div>
 
+              {g.offPhase === 2 && off && sel.ovr >= FA_LEILAO_OVR && !sel.rfa && (
+                <div className="mt-3 border border-gold/50 px-2 py-1.5 text-[12px] text-dim">Leilão: outros times também vão oferecer. A sua proposta entra na disputa e ele decide em até {FA_DIAS} dias.</div>
+              )}
               {!canSign(g, sel).ok && <div className="mt-3 border border-blood/50 px-2 py-1.5 font-mono text-[11.5px] text-blood">{canSign(g, sel).motivo} {canSign(g, sel).motivo.includes('53') ? 'Dispense alguém no Elenco antes de assinar.' : ''}</div>}
               <button className="btn btn-gold mt-4 w-full"
                 disabled={(!marketOpen && !pendenteDoUsuario(g, sel)) || !canSign(g, sel).ok}
@@ -274,6 +285,39 @@ function Comparador({ ids, limpar, remover, ofertar, space, emTemporada }: { ids
           </tbody>
         </table>
       </div>
+    </Panel>
+  );
+}
+
+function LeilaoPainel({ abrir }: { abrir: (id: string) => void }) {
+  const { st, dispatch } = useGame();
+  const g = st.game!;
+  const L = leilaoAtual(g);
+  if (!L) return g.settings.fase === 'OFF' && g.offPhase === 2 ? (
+    <p className="panel px-4 py-2.5 text-[13px] text-dim">Free agents com OVR {FA_LEILAO_OVR}+ abrem leilão: sua proposta disputa com outros times e o jogador decide em até {FA_DIAS} dias.</p>
+  ) : null;
+  return (
+    <Panel title={`Leilão da free agency · dia ${Math.min(L.dia, FA_DIAS)} de ${FA_DIAS}`} pad={false}
+      right={<button className="btn btn-sm btn-gold" disabled={L.dia > FA_DIAS} onClick={() => dispatch({ type: 'FA_DIA' })}>{L.dia > FA_DIAS ? 'Dias encerrados' : 'Encerrar o dia »'}</button>}>
+      {L.propostas.length === 0 && <p className="px-4 py-3 text-[13px] text-faint">Nenhuma proposta em aberto. Ofereça contrato a um free agent OVR {FA_LEILAO_OVR}+ para entrar na disputa.</p>}
+      {L.propostas.map(pr => {
+        const f = g.faPool.find(x => x.id === pr.playerId);
+        if (!f) return null;
+        const sit = situacao(g, pr);
+        return (
+          <div key={pr.playerId} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line2 px-4 py-2 text-[13px] last:border-b-0">
+            <span className="min-w-[150px] flex-1"><b className="text-ink">{f.nome}</b> <span className="text-faint">{f.pos} · OVR {f.ovr}</span></span>
+            <span className="text-dim">Você: <b className="text-ink">{fmtM(pr.offer.base)}</b>/ano × {pr.offer.years}</span>
+            <span className="text-dim">{pr.rivais.length} rival(is){sit.melhorRival ? <> · melhor: {teamById(g, sit.melhorRival.teamId).sigla} {fmtM(sit.melhorRival.base)} × {sit.melhorRival.years}</> : null}</span>
+            <b style={{ color: sit.lidera ? 'var(--color-grass)' : 'var(--color-blood)' }}>{sit.lidera ? 'Você lidera' : 'Você está atrás'}</b>
+            <span className="text-faint">decide no dia {pr.decideDia}</span>
+            <span className="flex gap-1">
+              <button className="btn btn-sm" onClick={() => abrir(f.id)}>Melhorar</button>
+              <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'FA_RETIRAR', playerId: f.id })}>Retirar</button>
+            </span>
+          </div>
+        );
+      })}
     </Panel>
   );
 }

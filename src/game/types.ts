@@ -114,6 +114,9 @@ export interface Player {
   stats: PlayerStats;
   careerStats?: PlayerStats;
   scout?: ProspectInfo;
+  waiver?: { de: string; semanas: number };
+  testaMercado?: number;  // temporada em que desistiu de renovar e foi testar o mercado
+  semExtensao?: number;   // temporada em que encerrou as conversas de extensão // dispensado e em waivers
   origem?: string;
   rfa?: boolean;   // Restricted FA: time de origem tem direito de match
   /** Tender de RFA aplicado nesta offseason: 1 = 1ª rodada, 2 = 2ª rodada, 0 = básico. */
@@ -597,6 +600,8 @@ export interface DraftState {
   projecao?: Record<string, number>;
   /** Escolhas compensatórias no fim das rodadas 3–7: rodada → times, em ordem. */
   comp?: Record<number, string[]>;
+  /** Negociações da escolha atual na sala de guerra (chave = rodada.escolha). */
+  negoc?: { key: string; m: Record<string, 'mais' | 'desligou'> };
 }
 
 /* ---------- trades ---------- */
@@ -711,6 +716,13 @@ export interface GameState {
   jobOpenings: JobOpening[];           // vagas de técnico abertas
   ownerGoals?: OwnerGoal[];
   coachFired: boolean;                 // usuário foi demitido (aguardando recolocação)
+  psProtecao?: { chave: string; ids: string[] }; // protegidos do practice squad nesta semana
+  psAssedio?: { playerId: string; teamId: string }[]; // times querendo jogadores do seu PS
+  reuniao?: import('./donoreuniao').Reuniao; // reunião anual com o dono
+  contrapropostas?: import('./agente').Contraproposta[]; // contrapropostas dos agentes
+  camp?: import('./camp').Camp;        // disputas de posição do training camp
+  waiverPedidos?: string[];             // seus pedidos nos waivers
+  faLeilao?: import('./fabid').LeilaoFA; // propostas concorrentes por estrelas da free agency
   curvas?: import('./curvas').CurvaTemporada[]; // pontos por jogo das temporadas passadas do seu time
   scoutRegiao?: string;               // região de foco dos olheiros (uma por ciclo de draft)
   compStaff?: { teamId: string; nome: string; para: string }[]; // coordenadores levados para HC → pick R3

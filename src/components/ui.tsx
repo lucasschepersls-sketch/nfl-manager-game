@@ -3,12 +3,12 @@ import { applyTheme, currentTheme, followSystemTheme, type Theme } from '../them
 import type { Conf, Pos } from '../game/types';
 import { UNIT_OF } from '../game/data';
 
-export function Panel({ title, right, children, className = '', pad = true }: {
+export function Panel({ title, right, children, className = '', pad = true, id }: {
   title?: React.ReactNode; right?: React.ReactNode; children: React.ReactNode;
-  className?: string; pad?: boolean;
+  className?: string; pad?: boolean; id?: string;
 }) {
   return (
-    <section className={`panel ${className}`}>
+    <section id={id} className={`panel scroll-mt-20 ${className}`}>
       {title != null && (
         <header className="panel-hd">
           <h2>{title}</h2>

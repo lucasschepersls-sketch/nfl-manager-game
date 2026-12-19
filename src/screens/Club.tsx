@@ -1,4 +1,7 @@
+import { useState } from 'react';
 import { usePersistentState } from '../state/persist';
+import { chancesReuniao, META_TXT, ORCAMENTO_TXT, PEDIDO_TXT, reuniaoPendente, type MetaPosicao, type Orcamento, type Pedido } from '../game/donoreuniao';
+import { contrapropostasAtivas } from '../game/agente';
 import { useGame } from '../state/store';
 import { LOCKER_INFO, weekKey, type LockerTalk } from '../game/locker';
 import { climaDaPartida, mesDaRodada } from '../game/weather';
@@ -89,6 +92,8 @@ export function ClubHomeScreen() {
       {fase === 'OFF' && <SeasonRecap g={g} />}
       {(fase === 'PO' || fase === 'OFF') && <HomePlayoffBracket g={g} />}
 
+      {fase === 'PRE' && <ReuniaoDono g={g} />}
+      {fase === 'PRE' && g.camp && g.camp.temporada === g.settings.temporada && <CampPainel g={g} />}
       <ResumoSemana g={g} erros={chk.erros} podeDesfazer={!!st.semanaAnterior} />
 
       <div className="grid gap-4 lg:grid-cols-3">
@@ -310,6 +315,70 @@ function PlanoDeJogo({ g, oppId }: { g: GameState; oppId: string }) {
 }
 
 /** Tudo que espera uma decisão sua, num lugar só; o resto da home é contexto. */
+function ReuniaoDono({ g }: { g: GameState }) {
+  const { dispatch } = useGame();
+  const [orc, setOrc] = useState<Orcamento>('normal');
+  const [meta, setMeta] = useState<MetaPosicao>('aceitar');
+  const [ped, setPed] = useState<Pedido>('nenhum');
+  const goal = activeOwnerGoal(g);
+  if (g.reuniao?.temporada === g.settings.temporada) return (
+    <Panel title="Reunião com o dono" right={<span className="text-[12px] text-faint">feita</span>}>
+      <ul className="space-y-0.5 text-[13px] text-dim">{g.reuniao.resumo.map((r, i) => <li key={i}>{r}</li>)}</ul>
+    </Panel>
+  );
+  if (!reuniaoPendente(g) || !goal) return null;
+  const ch = chancesReuniao(g, orc, meta);
+  const grupo = <T extends string>(titulo: string, ops: Record<T, string>, v: T, set: (x: T) => void, extra?: (k: T) => string) => (
+    <fieldset className="min-w-[220px] flex-1">
+      <legend className="mb-1 text-[12px] text-faint">{titulo}</legend>
+      {(Object.keys(ops) as T[]).map(k => (
+        <label key={k} className="flex cursor-pointer items-start gap-2 py-0.5 text-[13px]">
+          <input type="radio" className="mt-1" checked={v === k} onChange={() => set(k)} />
+          <span className={v === k ? 'text-ink' : 'text-dim'}>{ops[k]}{extra?.(k)}</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+  return (
+    <Panel id="reuniao-dono" title="Reunião com o dono" right={<span className="text-[12px] text-faint">uma vez por pré-temporada</span>}>
+      <p className="mb-3 text-[13px] text-dim">Meta proposta: <b className="text-ink">{goal.title}</b>. {goal.description}</p>
+      <div className="flex flex-wrap gap-x-6 gap-y-3">
+        {grupo('Orçamento da temporada', ORCAMENTO_TXT, orc, setOrc)}
+        {grupo('A meta', META_TXT, meta, setMeta, k => k === 'aliviar' ? ` · ${ch.aliviar}%` : '')}
+        {grupo('Pedido de investimento', PEDIDO_TXT, ped, setPed, k => k !== 'nenhum' ? ` · ${ch.pedido}%` : '')}
+      </div>
+      <button className="btn btn-gold mt-3" onClick={() => dispatch({ type: 'REUNIAO', orcamento: orc, meta, pedido: ped })}>Fazer a reunião</button>
+    </Panel>
+  );
+}
+
+function CampPainel({ g }: { g: GameState }) {
+  const { dispatch } = useGame();
+  const c = g.camp!;
+  if (!c.disputas.length) return null;
+  return (
+    <Panel title="Training camp: disputas de posição" right={<span className="text-[12px] text-faint">{c.encerrado ? 'encerrado' : `decide no fim da semana 2`}</span>} pad={false}>
+      {c.disputas.map(d => {
+        const tit = g.players.find(p => p.id === d.titularId), des = g.players.find(p => p.id === d.desafianteId);
+        if (!tit || !des) return null;
+        const pct = 50 + d.placar / 2;
+        return (
+          <div key={d.pos} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line2 px-4 py-2 text-[13px] last:border-b-0">
+            <b className="w-8 text-faint">{d.pos}</b>
+            <button className={`btn btn-sm ${d.favorito === 'titular' ? 'btn-gold' : 'btn-ghost'}`} disabled={c.encerrado} title="Dar mais snaps com o 1º time" onClick={() => dispatch({ type: 'CAMP_FAVORECER', pos: d.pos, quem: 'titular' })}>{tit.nome} · {tit.ovr}</button>
+            <div className="relative h-2 min-w-[90px] flex-1 overflow-hidden rounded bg-raise" title={d.placar > 0 ? `${des.nome} à frente` : d.placar < 0 ? `${tit.nome} à frente` : 'Empatados'}>
+              <div className="absolute inset-y-0 left-0 bg-ice" style={{ width: `${100 - pct}%` }} />
+              <div className="absolute inset-y-0 right-0 bg-gold" style={{ width: `${pct}%` }} />
+            </div>
+            <button className={`btn btn-sm ${d.favorito === 'desafiante' ? 'btn-gold' : 'btn-ghost'}`} disabled={c.encerrado} title="Dar mais snaps com o 1º time" onClick={() => dispatch({ type: 'CAMP_FAVORECER', pos: d.pos, quem: 'desafiante' })}>{des.nome} · {des.ovr}{des.idade <= 24 ? ' (jovem)' : ''}</button>
+          </div>
+        );
+      })}
+      <p className="px-4 py-2 text-[12px] text-faint">Clique num nome para dar a ele mais snaps com o primeiro time. Quem fechar a pré-temporada na frente fica com a vaga.</p>
+    </Panel>
+  );
+}
+
 function ResumoSemana({ g, erros, podeDesfazer }: { g: GameState; erros: string[]; podeDesfazer: boolean }) {
   const { dispatch } = useGame();
   const r = g.lastResult;
@@ -360,6 +429,8 @@ function PrecisaDeVoce({ g, erros }: { g: GameState; erros: string[] }) {
     ...erros.slice(0, 3).map((e, i) => ({ k: `e${i}`, txt: e, tom: 'blood' as const, acao: () => go(g.settings.fase === 'OFF' ? 'offseason' : 'elenco'), botao: 'Resolver' })),
     ...(erros.length > 3 ? [{ k: 'emais', txt: `+${erros.length - 3} pendência(s) de elenco`, tom: 'blood' as const, acao: () => go('elenco'), botao: 'Ver' }] : []),
     ...ofertas.map(o => ({ k: o.id, txt: `${teamById(g, o.teamId).sigla} ${o.tipo === 'vender' ? 'quer um jogador seu' : 'oferece um jogador'} por uma ${o.round}ª rodada`, tom: 'gold' as const, acao: () => go('trades'), botao: 'Ver oferta' })),
+    ...(reuniaoPendente(g) ? [{ k: 'dono', txt: 'O dono quer a reunião da pré-temporada', tom: 'gold' as const, acao: () => document.getElementById('reuniao-dono')?.scrollIntoView({ behavior: 'smooth' }), botao: 'Ver' }] : []),
+    ...contrapropostasAtivas(g).map(c => ({ k: `c${c.playerId}`, txt: `Contraproposta do agente de ${c.nome}`, tom: 'gold' as const, acao: () => go(g.settings.fase === 'OFF' ? 'offseason' : 'negociacoes'), botao: 'Ver' })),
     ...holdouts.map(p => ({ k: p.id, txt: `${p.nome} está em holdout`, tom: 'blood' as const, acao: () => go('negociacoes'), botao: 'Negociar' })),
     ...msgs.slice(0, 4).map(m => ({ k: `m${m.id}`, txt: m.subject, tom: (m.priority === 'urgent' ? 'blood' : 'gold') as 'blood' | 'gold', acao: () => go('inbox'), botao: 'Abrir' })),
   ];

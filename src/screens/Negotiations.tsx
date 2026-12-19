@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useGame } from '../state/store';
+import { Contrapropostas } from '../components/Contrapropostas';
 import { teamById, playersOf, capUsed, capHitOf, fmtM } from '../game/season';
 import {
   calcExpectations, negotiationHappiness, happinessVerdict, makeContract,
@@ -80,6 +81,7 @@ export function NegotiationsScreen() {
 
   return (
     <div className="space-y-5">
+      <Contrapropostas />
       {holdoutCount > 0 && (
         <div className="qb-banner flex items-center gap-3 border border-blood/60 bg-[rgba(210,31,60,0.12)] px-4 py-2.5 font-disp text-[15px] font-bold text-blood">
           ⚠ {holdoutCount} jogador(es) em holdout — recusam jogar até renovar. Priorize-os abaixo.

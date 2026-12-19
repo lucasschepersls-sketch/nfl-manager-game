@@ -139,19 +139,27 @@ export function DraftScreen() {
           )}
           <div className="min-w-0 flex-1">
             <div className="text-[13.5px] font-semibold text-ink">Telefone tocando na sala de guerra</div>
-            {tradeDownOffers(g).length === 0
-              ? <div className="text-[12.5px] text-dim">Nenhuma oferta para descer nesta escolha.{aoVivo ? ' Se o relógio zerar, o scout escolhe por você.' : ''}</div>
-              : <div className="mt-1.5 flex flex-wrap gap-2">
-                {tradeDownOffers(g).map(o => {
-                  const t = teamById(g, o.teamId);
-                  return (
-                    <button key={o.teamId} className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'DRAFT_TRADE_DOWN', teamId: o.teamId })}>
-                      <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={16} />
-                      {t.sigla} oferece a escolha {o.round}.{o.idx + 1} + pick de {o.extraRound}ª rodada
-                    </button>
-                  );
-                })}
-              </div>}
+            {(() => {
+              // ao vivo, as ligações chegam ao longo do relógio e cada uma vale por 35 segundos
+              const todas = tradeDownOffers(g).map((o, i) => ({ o, chega: 85 - i * 14, vence: 85 - i * 14 - 35 }));
+              const visiveis = aoVivo ? todas.filter(x => relogio <= x.chega && relogio > x.vence) : todas;
+              if (!visiveis.length) return <div className="text-[12.5px] text-dim">{todas.length && aoVivo && relogio > todas[todas.length - 1].vence ? 'Aguardando ligações…' : 'Nenhuma oferta para descer nesta escolha.'}{aoVivo ? ' Se o relógio zerar, o scout escolhe por você.' : ''}</div>;
+              return (
+                <div className="mt-1.5 grid gap-2">
+                  {visiveis.map(({ o, vence }) => {
+                    const t = teamById(g, o.teamId);
+                    return (
+                      <div key={o.teamId} className="flex flex-wrap items-center gap-2 text-[12.5px]">
+                        <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={18} />
+                        <span className="min-w-0 flex-1 text-dim"><b className="text-ink">{t.sigla}</b> oferece a {o.round}.{o.idx + 1} + pick de {o.extraRound}ª rodada{o.futuro ? ` de ${g.settings.temporada + 2}` : ''}{o.melhorada ? ' (oferta final)' : ''}{aoVivo && <span className="ml-1 text-faint">· {relogio - vence}s</span>}</span>
+                        <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'DRAFT_TRADE_DOWN', teamId: o.teamId })}>Aceitar</button>
+                        {!o.melhorada && <button className="btn btn-sm btn-ghost" title="45% de chance de melhorar a pick extra; senão o time desliga" onClick={() => dispatch({ type: 'DRAFT_PEDIR_MAIS', teamId: o.teamId })}>Pedir mais</button>}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}

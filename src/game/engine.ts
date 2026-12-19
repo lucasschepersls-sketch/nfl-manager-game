@@ -22,7 +22,7 @@ interface ScrimRes {
 interface DriveOutcome { pts: number; secs: number; net: number; passY: number; rushY: number; tos: number; firstDowns: number; safety?: boolean; kickoff?: boolean; nextStart?: number; }
 
 import { CLIMA, type ClimaDef } from './weather';
-import { styleOf } from './coordinators';
+import { encaixeEstilo, styleOf } from './coordinators';
 import { unitChemistry } from './unitchem';
 import { FOCOS } from './gameplan';
 const CLIMAS: { c: ClimaDef; w: number }[] = [
@@ -363,8 +363,9 @@ export class NFLMatchEngine {
     const home = isCasa && !this.opts?.neutro ? clamp(1.0 + side.pressao / 85, 1.0, 2.2) : 0;
     // química de vestiário: elencos estáveis executam melhor (±1.6 de rating)
     const chem = ((side.team.quimica ?? 65) - 60) / 25;
-    const oc = (staffLvl('Coordenador Ofensivo') - 3) * 1.4;
-    const dc = (staffLvl('Coordenador Defensivo') - 3) * 1.2;
+    const fit = encaixeEstilo(side.players, side.staff);   // estilo que combina com o elenco rende mais
+    const oc = (staffLvl('Coordenador Ofensivo') - 3) * 1.4 + fit.oc;
+    const dc = (staffLvl('Coordenador Defensivo') - 3) * 1.2 + fit.dc;
     u.passOff += home + moral + chem + this.clima.pass + oc;
     u.runOff += home + moral + chem + this.clima.run + oc * 0.7;
     u.runDef += home + moral * 0.6 + chem * 0.8 + this.clima.run * 0.4 + dc;

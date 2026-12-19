@@ -1,0 +1,118 @@
+/**
+ * Leilão da free agency: na abertura do mercado (fase 2 da offseason), os melhores free agents
+ * recebem propostas de vários times e decidem em até 3 dias. Quem está atrás pode melhorar a oferta.
+ */
+import type { ContractOffer, GameState, Player } from './types';
+import { Rng, clamp } from './rng';
+import { makeContract, calcExpectations } from './contracts';
+import { assina, capUsed, efetivarFA, fmtM, marketValue, playersOf, pushNews, teamById, teamStrength } from './season';
+
+export const FA_LEILAO_OVR = 74;
+export const FA_DIAS = 3;
+
+export interface PropostaRival { teamId: string; base: number; years: number }
+export interface PropostaLeilao { playerId: string; offer: ContractOffer; hap: number; rivais: PropostaRival[]; decideDia: number }
+export interface LeilaoFA { temporada: number; dia: number; propostas: PropostaLeilao[] }
+
+/** Ruído fixo por jogador e time (a decisão não muda a cada clique). */
+function ruido(id: string, teamId: string): number {
+  let h = 2166136261;
+  for (const c of id + teamId) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
+  return ((h >>> 0) % 1000) / 1000 * 0.05;
+}
+
+/** Quanto o jogador gosta de uma proposta: dinheiro pesa 60%, anos 20%, time competitivo e reputação 20%. */
+export function notaProposta(s: GameState, f: Player, teamId: string, aav: number, years: number): number {
+  const mv = Math.max(0.1, marketValue(f, s.settings.inflacao));
+  const expAnos = Math.max(1, calcExpectations(f, s.settings.inflacao).anos);
+  const sal = clamp(aav / mv, 0.4, 1.4);
+  const dur = clamp(years / expAnos, 0.4, 1.3);
+  const comp = 0.5 + teamStrength(s, teamId) / 200 + (teamById(s, teamId).reputacao - 50) / 200;
+  return sal * 0.6 + dur * 0.2 + comp * 0.2 + ruido(f.id, teamId);
+}
+
+const aavDe = (o: ContractOffer) => o.base + o.bonus / Math.max(1, o.years);
+
+export function leilaoAtual(s: GameState): LeilaoFA | null {
+  return s.faLeilao && s.faLeilao.temporada === s.settings.temporada && s.settings.fase === 'OFF' && s.offPhase === 2 ? s.faLeilao : null;
+}
+
+function gerarRivais(s: GameState, f: Player, rng: Rng): PropostaRival[] {
+  const mv = marketValue(f, s.settings.inflacao);
+  const anos = calcExpectations(f, s.settings.inflacao).anos;
+  const n = f.ovr >= 85 ? 3 : f.ovr >= 80 ? 2 : 1;
+  return s.teams
+    .filter(t => t.id !== s.userTeam && s.settings.cap - capUsed(s, t.id) > mv * 1.1)
+    .map(t => {
+      const qtd = playersOf(s, t.id).filter(p => p.pos === f.pos && p.status !== 'PS' && p.status !== 'IR').length;
+      return { t, k: (qtd <= 1 ? 3 : qtd <= 2 ? 2 : 0) + rng.f(0, 2) };
+    })
+    .sort((a, b) => b.k - a.k)
+    .slice(0, n + (rng.chance(0.4) ? 1 : 0))
+    .map(({ t }) => ({ teamId: t.id, base: Math.round(mv * rng.f(0.9, 1.12) * 10) / 10, years: clamp(anos + (rng.chance(0.3) ? 1 : 0), 1, 5) }));
+}
+
+/** Registra (ou melhora) a sua proposta por uma estrela do mercado. */
+export function registrarProposta(s: GameState, p: Player, offer: ContractOffer, hap: number): { ok: boolean; msg: string } {
+  if (!s.faLeilao || s.faLeilao.temporada !== s.settings.temporada) s.faLeilao = { temporada: s.settings.temporada, dia: 1, propostas: [] };
+  const L = s.faLeilao;
+  const atual = L.propostas.find(x => x.playerId === p.id);
+  const rng = new Rng(s.settings.temporada * 977 + p.id.length * 13 + L.dia);
+  if (atual) { atual.offer = offer; atual.hap = hap; }
+  else L.propostas.push({ playerId: p.id, offer, hap, rivais: gerarRivais(s, p, rng), decideDia: Math.min(FA_DIAS, L.dia + (p.ovr >= 82 ? 2 : 1)) });
+  const prop = L.propostas.find(x => x.playerId === p.id)!;
+  const st = situacao(s, prop);
+  return { ok: true, msg: `Proposta enviada a ${p.nome}. ${prop.rivais.length} outro(s) time(s) na disputa · ${st.lidera ? 'você lidera' : `você está atrás do ${teamById(s, st.melhorRival!.teamId).sigla}`}. Decide no dia ${prop.decideDia}.` };
+}
+
+export function situacao(s: GameState, prop: PropostaLeilao) {
+  const f = s.faPool.find(x => x.id === prop.playerId);
+  const minha = f ? notaProposta(s, f, s.userTeam, aavDe(prop.offer), prop.offer.years) : 0;
+  let melhorRival: PropostaRival | null = null; let notaRival = -1;
+  for (const r of prop.rivais) {
+    const n = f ? notaProposta(s, f, r.teamId, r.base, r.years) : 0;
+    if (n > notaRival) { notaRival = n; melhorRival = r; }
+  }
+  return { minha, notaRival, melhorRival, lidera: minha >= notaRival };
+}
+
+export function retirarProposta(s: GameState, playerId: string): { ok: boolean; msg: string } {
+  if (!s.faLeilao) return { ok: false, msg: 'Nenhuma proposta.' };
+  s.faLeilao.propostas = s.faLeilao.propostas.filter(x => x.playerId !== playerId);
+  return { ok: true, msg: 'Proposta retirada.' };
+}
+
+/** Passa um dia da free agency: rivais atrás sobem a oferta e quem chegou ao dia de decidir assina. */
+export function resolverLeilao(s: GameState, rng: Rng, tudo = false): { ok: boolean; msg: string } {
+  const L = s.faLeilao;
+  if (!L || L.temporada !== s.settings.temporada) return { ok: false, msg: 'Nenhum leilão em andamento.' };
+  if (!tudo && L.dia > FA_DIAS) return { ok: false, msg: 'Os dias de leilão acabaram: avance a offseason.' };
+  const fechados: string[] = [];
+  for (const prop of [...L.propostas]) {
+    const f = s.faPool.find(x => x.id === prop.playerId);
+    if (!f) { L.propostas = L.propostas.filter(x => x !== prop); continue; }
+    let st = situacao(s, prop);
+    // quem está perdendo tenta cobrir uma vez por dia
+    for (const r of prop.rivais) {
+      if (r === st.melhorRival && st.notaRival >= st.minha) continue;
+      const espaco = s.settings.cap - capUsed(s, r.teamId);
+      if (rng.chance(0.45) && r.base * 1.07 <= espaco) r.base = Math.round(r.base * 1.07 * 10) / 10;
+    }
+    st = situacao(s, prop);
+    if (!tudo && L.dia < prop.decideDia) continue;
+    L.propostas = L.propostas.filter(x => x !== prop);
+    const hit = makeContract(prop.offer).capHits[0];
+    const cabe = capUsed(s, s.userTeam) + hit <= s.settings.cap && playersOf(s, s.userTeam).filter(p => p.status !== 'PS' && p.status !== 'IR').length < 53;
+    if ((st.lidera || !st.melhorRival) && cabe) {
+      efetivarFA(s, f, prop.offer, prop.hap);
+      fechados.push(`✍️ ${f.nome} escolheu você`);
+    } else if (st.melhorRival) {
+      const r = st.melhorRival;
+      assina(s, f, r.teamId, r.base, r.years);
+      pushNews(s, 'FREE AGENCY', `${f.nome} (${f.pos}, OVR ${f.ovr}) escolhe ${teamById(s, r.teamId).sigla}: ${fmtM(r.base)}/ano por ${r.years} anos, à frente de ${prop.rivais.length} proposta(s).`);
+      fechados.push(`${f.nome} foi para o ${teamById(s, r.teamId).sigla}${!cabe ? ' (sua oferta não cabia no cap/elenco)' : ''}`);
+    }
+  }
+  if (!tudo) L.dia++;
+  return { ok: true, msg: fechados.length ? fechados.join(' · ') : `Dia ${L.dia - 1} encerrado: ninguém decidiu ainda.` };
+}

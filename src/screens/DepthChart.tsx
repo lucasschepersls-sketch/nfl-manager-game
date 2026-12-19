@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import { podeIrAoPS, protegidos, PS_PROTEGE_MAX } from '../game/practicesquad';
+import { PS_MAX } from '../game/data';
 import { useGame } from '../state/store';
 import { playersOf, teamById } from '../game/season';
 import { DEF_FORMS, OFF_FORMS, startersFor } from '../game/data';
@@ -230,6 +232,8 @@ export function DepthChartScreen() {
     return { meu, ataque: rank('ataque'), defesa: rank('defesa'), st: rank('st') };
   }, [g, t.id]);
   const ps = roster.filter(p => p.status === 'PS').sort((a, b) => b.ovr - a.ovr);
+  const prot = protegidos(g);
+  const candidatosPS = roster.filter(podeIrAoPS).sort((a, b) => a.ovr - b.ovr).slice(0, 25);
   const ativos = roster.length - ps.length;
 
   const pick = (lado: 'of' | 'df') => (k: string, pos: Pos, i: number) => setSel(s => s?.k === k && s.lado === lado ? null : { k, pos, i, lado });
@@ -297,16 +301,31 @@ export function DepthChartScreen() {
           <Depth posList={ST_POS} roster={roster} slots={slots} cols="sm:grid-cols-2" />
         </Panel>
         <Panel title={`Practice squad (${ps.length}/10)`} pad={false}
-          right={<span className="text-[12px] text-faint">Elenco ativo {ativos}/53</span>}>
-          {ps.length === 0 ? <p className="px-4 py-4 text-[13px] text-faint">Ninguém no practice squad.</p> : ps.map(p => (
-            <div key={p.id} className="flex items-center gap-2 border-b border-line2 px-4 py-1.5 text-[12.5px] last:border-0">
-              <PosBadge pos={p.pos} /><span className="min-w-0 flex-1 truncate"><PlayerLink p={p} /></span>
-              <span className="font-mono text-[11px] text-faint">{p.idade}a</span><Ovr v={p.ovr} />
-              <button className="btn btn-ghost !px-2 !py-0.5 text-[11px]" disabled={ativos >= 53}
-                title={ativos >= 53 ? 'Elenco ativo cheio (53)' : 'Sobe para o elenco ativo'}
-                onClick={() => dispatch({ type: 'SET_STATUS', playerId: p.id, status: 'RES' })}>Ativar</button>
+          right={<span className="text-[12px] text-faint">Elenco ativo {ativos}/53 · protegidos {prot.length}/{PS_PROTEGE_MAX}</span>}>
+          {ps.length === 0 ? <p className="px-4 py-4 text-[13px] text-faint">Ninguém no practice squad.</p> : ps.map(p => {
+            const assedio = (g.psAssedio ?? []).find(a => a.playerId === p.id);
+            const protegido = prot.includes(p.id);
+            return (
+              <div key={p.id} className={`flex flex-wrap items-center gap-2 border-b border-line2 px-4 py-1.5 text-[12.5px] last:border-0 ${assedio ? 'bg-blood/5' : ''}`}>
+                <PosBadge pos={p.pos} /><span className="min-w-0 flex-1 truncate"><PlayerLink p={p} />{assedio && <span className="ml-1 text-[11px] text-blood">· {teamById(g, assedio.teamId).sigla} quer levá-lo</span>}</span>
+                <span className="font-mono text-[11px] text-faint">{p.idade}a · pot {p.pot}</span><Ovr v={p.ovr} />
+                <button className={`btn !px-2 !py-0.5 text-[11px] ${protegido ? 'btn-gold' : 'btn-ghost'}`} title="Protegido não pode ser contratado por outro time nesta semana"
+                  onClick={() => dispatch({ type: 'PS_PROTEGER', playerId: p.id })}>{protegido ? 'Protegido' : 'Proteger'}</button>
+                <button className="btn btn-ghost !px-2 !py-0.5 text-[11px]" disabled={ativos >= 53}
+                  title={ativos >= 53 ? 'Elenco ativo cheio (53)' : 'Sobe para o elenco ativo'}
+                  onClick={() => dispatch({ type: 'SET_STATUS', playerId: p.id, status: 'RES' })}>Ativar</button>
+              </div>
+            );
+          })}
+          {ps.length < PS_MAX && candidatosPS.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 border-t border-line2 px-4 py-2 text-[12.5px]">
+              <span className="text-faint">Rebaixar ao PS:</span>
+              <select className="sel min-w-0 flex-1" aria-label="Reserva para o practice squad" value="" onChange={e => e.target.value && dispatch({ type: 'PS_REBAIXAR', playerId: e.target.value })}>
+                <option value="">Escolha um reserva de até 26 anos…</option>
+                {candidatosPS.map(p => <option key={p.id} value={p.id}>{p.pos} {p.nome} · {p.ovr} ({p.idade}a)</option>)}
+              </select>
             </div>
-          ))}
+          )}
         </Panel>
       </div>
     </div>

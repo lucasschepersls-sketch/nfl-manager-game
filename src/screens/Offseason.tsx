@@ -4,6 +4,7 @@ import { capHitOf } from '../game/season';
 import {
   renewCandidates, offseasonGrades, carencias, cutImpact, staffBuyout, interesseStaff, junhoSplit, cortesJunhoRestantes, CORTES_JUNHO_MAX, TENDER_NOME, tenderValor, opcao5Elegiveis, opcao5Valor,
 } from '../game/offseason';
+import { Contrapropostas } from '../components/Contrapropostas';
 import { useGame } from '../state/store';
 import {
   OFF_PHASES, validateRosterDetailed, capUsed, playersOf, fmtM, teamById, marketValue, pendentesDoUsuario,
@@ -98,6 +99,7 @@ export function OffseasonScreen() {
         </ul>
       </div>
 
+      {ph === 1 && <Contrapropostas />}
       {ph === 1 && <FaseRenov g={g} pendentes={pendentes} irPara={irPara} />}
       {ph === 2 && <FaseFA g={g} meusRfa={meusRfa} espaco={espaco} irPara={irPara} />}
       {ph === 3 && <FaseDraft g={g} irPara={irPara} />}

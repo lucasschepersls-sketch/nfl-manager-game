@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { DC_STYLES, OC_STYLES, styleOf, type CoordStyle } from '../game/coordinators';
+import { DC_STYLES, OC_STYLES, encaixeEstilo, rotuloEncaixe, styleOf, type CoordStyle } from '../game/coordinators';
 import { usePersistentState } from '../state/persist';
 import { IR_MIN_SEMANAS, IR_RETORNOS, RECAIDA_SEMANAS, podeIr, podeVoltarIr } from '../game/injuries';
 import { useGame } from '../state/store';
@@ -578,6 +578,7 @@ function CoordinatorsPanel() {
   const { st, dispatch } = useGame();
   const g = st.game!;
   const staff = g.staff.filter(x => x.teamId === g.userTeam);
+  const fit = encaixeEstilo(g.players.filter(p => p.teamId === g.userTeam), staff);
   const roles = [
     { role: 'Coordenador Ofensivo' as const, titulo: 'Ataque', opts: OC_STYLES },
     { role: 'Coordenador Defensivo' as const, titulo: 'Defesa', opts: DC_STYLES },
@@ -598,7 +599,12 @@ function CoordinatorsPanel() {
                     onClick={() => dispatch({ type: 'COORD_STYLE', role, estilo: k as CoordStyle })}>{o.label}</button>
                 ))}
               </div>
-              <p className="mt-1.5 text-[12px] text-faint">{(opts as Record<string, { desc: string }>)[cur]?.desc}</p>
+              <p className="mt-1.5 text-[12px] text-faint">{(opts as Record<string, { desc: string }>)[cur]?.desc}
+                {cur !== 'equilibrado' && (() => { const r = rotuloEncaixe(role === 'Coordenador Ofensivo' ? fit.oc : fit.dc); return <> Hoje o estilo <b style={{ color: r.cor }}>{r.txt}</b>.</>; })()}
+                {(() => { const meus = g.players.filter(p => p.teamId === g.userTeam); const ataque = role === 'Coordenador Ofensivo';
+                  const melhor = (Object.keys(opts) as CoordStyle[]).map(k => ({ k, v: encaixeEstilo(meus, staff, ataque ? { oc: k } : { dc: k })[ataque ? 'oc' : 'dc'] })).sort((a, b) => b.v - a.v)[0];
+                  return melhor.k !== cur && melhor.v >= 0.4 ? <> O elenco pede <b className="text-ink">{(opts as Record<string, { label?: string }>)[melhor.k]?.label ?? melhor.k}</b>.</> : null; })()}
+                {c && <> Nível {'★'.repeat(c.nivel)} · {c.experiencia} anos de experiência; evolui com bons resultados.</>}</p>
             </div>
           );
         })}

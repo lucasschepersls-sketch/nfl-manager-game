@@ -33,3 +33,48 @@ export function setCoordStyle(s: GameState, role: 'Coordenador Ofensivo' | 'Coor
   const label = role === 'Coordenador Ofensivo' ? OC_STYLES[estilo as OcStyle].label : DC_STYLES[estilo as DcStyle].label;
   return { ok: true, msg: `${c.nome} passa a chamar jogadas no estilo ${label.toLowerCase()}.` };
 }
+
+/* ---------- encaixe do estilo com o elenco ---------- */
+import type { Player } from './types';
+
+const media = (ps: Player[], pos: string[], n: number) => {
+  const l = ps.filter(p => pos.includes(p.pos) && p.status !== 'PS' && p.status !== 'IR').sort((a, b) => b.ovr - a.ovr).slice(0, n);
+  return l.length ? l.reduce((t, p) => t + p.ovr, 0) / l.length : 60;
+};
+
+/** −1 (o elenco briga com o estilo) a +1 (encaixe perfeito), para cada coordenador. */
+export function encaixeEstilo(players: Player[], staff: Staff[], forca?: { oc?: CoordStyle; dc?: CoordStyle }): { oc: number; dc: number } {
+  const ocs = forca?.oc ?? styleOf(staff, 'Coordenador Ofensivo'), dcs = forca?.dc ?? styleOf(staff, 'Coordenador Defensivo');
+  const passe = (media(players, ['QB'], 1) * 2 + media(players, ['WR', 'TE'], 3) * 3) / 5;
+  const chao = (media(players, ['RB'], 1) * 2 + media(players, ['OL'], 5) * 3) / 5;
+  const pressao = media(players, ['DL', 'LB'], 5);
+  const cobertura = media(players, ['CB', 'S'], 4);
+  const f = (d: number) => Math.max(-1, Math.min(1, d / 6));
+  return {
+    oc: ocs === 'agressivo' ? f(passe - chao) : ocs === 'conservador' ? f(chao - passe) : 0,
+    dc: dcs === 'blitz' ? f(pressao - cobertura) : dcs === 'cobertura' ? f(cobertura - pressao) : 0,
+  };
+}
+
+export function rotuloEncaixe(v: number): { txt: string; cor: string } {
+  if (v >= 0.4) return { txt: 'encaixa bem no elenco', cor: 'var(--color-grass)' };
+  if (v <= -0.4) return { txt: 'briga com o elenco', cor: 'var(--color-blood)' };
+  return { txt: 'encaixe neutro', cor: 'var(--color-dim)' };
+}
+
+/* ---------- evolução da comissão no fim da temporada ---------- */
+export function evoluirComissao(s: GameState, campanha: Map<string, { winPct: number; playoffs: boolean }>, rng: { chance: (p: number) => boolean }): string[] {
+  const meus: string[] = [];
+  for (const m of s.staff) {
+    if (!m.teamId || m.isHuman) continue;
+    m.experiencia += 1;
+    const c = campanha.get(m.teamId);
+    const sobe = 0.05 + (c?.playoffs ? 0.1 : 0) + ((c?.winPct ?? 0.5) - 0.5) * 0.3 + (m.experiencia < 8 ? 0.05 : 0) - (m.nivel >= 4 ? 0.04 : 0);
+    const cai = (m.experiencia > 24 ? 0.14 : 0.03) + ((c?.winPct ?? 0.5) < 0.3 ? 0.05 : 0);
+    const antes = m.nivel;
+    if (m.nivel < 5 && rng.chance(Math.max(0, sobe))) m.nivel++;
+    else if (m.nivel > 1 && rng.chance(cai)) m.nivel--;
+    if (m.teamId === s.userTeam && m.nivel !== antes) meus.push(`${m.nome} (${m.funcao.toLowerCase()}) ${m.nivel > antes ? 'evoluiu' : 'caiu'} para ${'★'.repeat(m.nivel)}`);
+  }
+  return meus;
+}

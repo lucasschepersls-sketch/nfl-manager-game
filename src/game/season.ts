@@ -11,6 +11,11 @@ import { climaDaPartida, mesDaRodada } from './weather';
 import { TRADE_DEADLINE_WEEK } from './trades';
 import { aiAiTrade, aiDeadlineDeals, aiDraftDayTrades, ofertasParaUsuario } from './aitrades';
 import { arquivarCurva } from './curvas';
+import { registrarRecusa } from './agente';
+import { evoluirComissao } from './coordinators';
+import { semanaDoPS } from './practicesquad';
+import { abrirCamp, aoDispensar, resolverWaivers, semanaDeCamp } from './camp';
+import { FA_LEILAO_OVR, registrarProposta, resolverLeilao } from './fabid';
 import { computeCompPicks, draftValue, freezeProjection, logPick, overallPick, pickOwnerAt, POS_DRAFT_BONUS, roundSize } from './livedraft';
 import { buildDigest } from './weekly';
 import { tickInjuries } from './injuries';
@@ -457,6 +462,9 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
     }
   }
 
+  if (fase === 'PRE' || fase === 'REG') resolverWaivers(s);
+  semanaDoPS(s, rng);
+  if (fase === 'PRE') semanaDeCamp(s, rng, semana >= 2);
   if (fase === 'PRE') {
     if (semana >= 2) {
       resetPreseasonStats(s);   // 🧹 zera classificação e stats antes da temporada regular
@@ -850,6 +858,12 @@ function endSeason(s: GameState, rng: Rng) {
 
   // 📧 avaliação de fim de temporada: pode resultar em demissão
   arquivarCurva(s);
+  {
+    const st = computeStandings(s);
+    const camp = new Map(s.teams.map(t => [t.id, { winPct: st.get(t.id)?.winPct ?? 0.5, playoffs: st.get(t.id)?.playoffSeed != null }]));
+    const meus = evoluirComissao(s, camp, rng);
+    if (meus.length) notify(s, { category: 'front_office', sender: 'Diretoria', senderIcon: '🏢', priority: 'normal', subject: 'Balanço da comissão técnica', body: meus.join('.\n') + '.', availableActions: [{ id: 'goto_staff', label: 'Ver comissão', kind: 'goto', screen: 'staff' }] });
+  }
   if (!checkEndSeasonFiring(s, rng)) ownerFiresCoordinator(s, rng);
   blackMonday(s, rng);
   resolveCoachVacancies(s, rng, true);
@@ -1075,7 +1089,7 @@ function aiFrontLoadExtensions(s: GameState): string[] {
 const structPorIdade = (idade: number): ContractStructure => idade >= 30 ? 'FRONT' : idade <= 27 ? 'BACK' : 'BALANCED';
 
 /** Assina um FA por um time (remove do pool, aplica contrato estruturado). */
-function assina(s: GameState, f: Player, teamId: string, base: number, years: number) {
+export function assina(s: GameState, f: Player, teamId: string, base: number, years: number) {
   s.faPool = s.faPool.filter(x => x.id !== f.id);
   if (f.origem && f.origem !== teamId && f.ovr >= 65 && !f.rfa) (s.faMov ??= []).push({ de: f.origem, para: teamId, ovr: f.ovr, nome: f.nome });
   f.teamId = teamId; f.status = 'RES'; f.origem = undefined; f.rfa = false;
@@ -1226,6 +1240,7 @@ export function advanceOffPhase(s: GameState): { ok: boolean; msg: string } {
     return { ok: true, msg: 'Fase 2 — Free Agency aberta.' };
   }
   if (ph === 2) {
+    resolverLeilao(s, new Rng(newSeed()), true);
     autoResolveOfferSheets(s);
     aiFreeAgency(s, rng);
     const perdidos = stealUnmatchedRfas(s, rng);
@@ -1361,7 +1376,7 @@ export function enforceCapCompliance(s: GameState, teamId: string): Player[] {
     s.players = s.players.filter(x => x.id !== alvo.id);
     addEvento(alvo, s.settings.temporada, `Dispensado por ${teamById(s, teamId).sigla} (teto salarial)`);
     alvo.teamId = null; alvo.status = 'RES'; alvo.origem = teamId;
-    s.faPool.push(alvo);
+    s.faPool.push(alvo); aoDispensar(s, alvo, alvo.origem!);
     cortados.push(alvo);
   }
   return cortados;
@@ -1400,7 +1415,7 @@ export function aiInSeasonSignings(s: GameState, rng: Rng): string[] {
       t.deadCap = Math.round(((t.deadCap ?? 0) + deadCapIfCut(corte)) * 10) / 10;
       s.players = s.players.filter(x => x.id !== corte.id);
       corte.teamId = null; corte.status = 'RES'; corte.origem = t.id;
-      s.faPool.push(corte);
+      s.faPool.push(corte); aoDispensar(s, corte, corte.origem!);
     }
     signLate(s, alvo, t.id);
     const txt = `${t.sigla} contrata ${alvo.nome} (${alvo.pos}, OVR ${alvo.ovr}) para cobrir a lesão de ${fora.nome}.`;
@@ -1493,7 +1508,7 @@ export function fillRoster(s: GameState, teamId: string, rng: Rng, opts: { setSt
     s.players = s.players.filter(x => x.id !== sobra.id);
     addEvento(sobra, s.settings.temporada, `Dispensado por ${teamById(s, teamId).sigla}`);
     sobra.teamId = null; sobra.status = 'RES'; sobra.origem = teamId;
-    s.faPool.push(sobra);
+    s.faPool.push(sobra); aoDispensar(s, sobra, sobra.origem!);
     feitas.push(`corte de ${sobra.nome}`);
   }
   // 3) completa até 53 com o melhor que cabe no teto
@@ -1692,6 +1707,9 @@ export function newSeason(prev: GameState, buildWorld: (s: GameState, rng: Rng, 
   // temporada nova começa com o depth chart montado; você só ajusta se quiser
   s.irRetornos = 0;
   if (s.depthAuto !== false) autoStartersF(s, s.userTeam);
+  abrirCamp(s);
+  s.waiverPedidos = [];
+  for (const p of s.faPool) p.waiver = undefined;
   return s;
 }
 
@@ -1709,6 +1727,7 @@ export const FOCUS_INFO: Record<Focus, { label: string; desc: string }> = {
 };
 
 export function canSign(s: GameState, p: Player): { ok: boolean; motivo: string } {
+  if (p.waiver) return { ok: false, motivo: 'Em waivers nesta semana: faça um pedido e torça pela prioridade.' };
   const ativos = playersOf(s, s.userTeam).filter(x => (x.status !== 'PS' && x.status !== 'IR')).length;
   if (ativos >= 53) return { ok: false, motivo: 'Elenco ativo cheio (53).' };
   const usado = capUsed(s, s.userTeam);
@@ -1720,7 +1739,7 @@ export function canSign(s: GameState, p: Player): { ok: boolean; motivo: string 
 
 /** Fase 1 da offseason: jogadores do usuário com contrato encerrado ainda podem renovar antes do mercado abrir. */
 export const pendenteDoUsuario = (s: GameState, p: Player) =>
-  s.settings.fase === 'OFF' && (s.offPhase ?? 1) === 1 && !p.teamId && p.origem === s.userTeam && p.contrato <= 0;  // cortados não voltam por aqui
+  s.settings.fase === 'OFF' && (s.offPhase ?? 1) === 1 && !p.teamId && p.origem === s.userTeam && p.contrato <= 0 && p.testaMercado !== s.settings.temporada;  // cortados não voltam por aqui
 export const pendentesDoUsuario = (s: GameState) => s.faPool.filter(p => pendenteDoUsuario(s, p));
 
 /** Franchise tag num jogador com contrato encerrado: 1 ano pela média dos top 5 da posição. Uma por offseason. */
@@ -1802,7 +1821,7 @@ export function releasePlayer(s: GameState, playerId: string): { ok: boolean; ms
   s.players = s.players.filter(x => x.id !== playerId);
   addEvento(p, s.settings.temporada, `Dispensado por ${teamById(s, s.userTeam).sigla}`);
   p.teamId = null; p.status = 'RES'; p.origem = s.userTeam;
-  s.faPool.push(p);
+  s.faPool.push(p); aoDispensar(s, p, s.userTeam);
   addChurn(s, s.userTeam, 6);    // corte abala o vestiário
   const reputation = importantStarter ? adjustReputation(s, s.userTeam, -2) : { before: team.reputacao, after: team.reputacao };
   const chemAfter = teamChemistry(s, s.userTeam).score;
@@ -1813,7 +1832,7 @@ export function releasePlayer(s: GameState, playerId: string): { ok: boolean; ms
 }
 
 /** Contrata um free agent mediante oferta estruturada (Free Agency). */
-export function signFAWithOffer(s: GameState, p: Player, offer: ContractOffer): { ok: boolean; msg: string } {
+export function signFAWithOffer(s: GameState, p: Player, offer: ContractOffer, forcar = false): { ok: boolean; msg: string } {
   const renovacao = pendenteDoUsuario(s, p);
   if (!faOpen(s) && !renovacao) return { ok: false, msg: 'A Free Agency abre após a fase de renovações.' };
   const chk = canSign(s, p);
@@ -1832,14 +1851,29 @@ export function signFAWithOffer(s: GameState, p: Player, offer: ContractOffer): 
   const team = teamById(s, s.userTeam);
   const hap0 = playerHappiness(p, offer, s.settings.inflacao, team.reputacao, emTemporada);
   const hap = renovacao ? { ...hap0, value: Math.min(100, hap0.value + 10) } : hap0;  // lealdade ao clube
-  const aceita = acceptanceRoll(hap.value, new Rng(newSeed()));
+  const aceita = forcar || acceptanceRoll(hap.value, new Rng(newSeed()));
   const exp = emTemporada ? { ...playerExpectations(p, s.settings.inflacao, true), structure: 'BALANCED' as const } : calcExpectations(p, s.settings.inflacao);
 
-  if (!aceita) {
+  if (!aceita && !(!renovacao && !emTemporada && s.offPhase === 2 && p.ovr >= FA_LEILAO_OVR && !p.rfa && hap.value >= 35)) {
     const sug = suggestBase(p, offer, s.settings.inflacao, team.reputacao, emTemporada, renovacao ? 10 : 0);
+    if (renovacao) {
+      const contra = suggestBase(p, offer, s.settings.inflacao, team.reputacao, false, 10, 88) ?? exp.aav * 1.15;
+      return registrarRecusa(s, p, { years: exp.anos, base: Math.round(contra * 10) / 10, bonus: offer.bonus, structure: exp.structure }, hap.value);
+    }
     return { ok: false, msg: `${p.nome} recusou (${hap.value}% de felicidade). O agente quer ${fmtM(exp.aav)}/ano por ${exp.anos} ano(s), ${STRUCT_LABEL[exp.structure].toLowerCase()}.${sug ? ` Sugestão: ${fmtM(sug)}/ano por ${emTemporada ? offer.years : exp.anos} ano(s) dá cerca de 75% de chance.` : ''}` };
   }
 
+  // estrelas na abertura da free agency: a proposta entra no leilão contra outros times
+  if (!renovacao && !emTemporada && s.offPhase === 2 && p.ovr >= FA_LEILAO_OVR && !p.rfa) return registrarProposta(s, p, offer, hap.value);
+  return efetivarFA(s, p, offer, hap.value);
+}
+
+/** Aplica a assinatura do free agent com o usuário (já aceita). */
+export function efetivarFA(s: GameState, p: Player, offer: ContractOffer, hapValue: number): { ok: boolean; msg: string } {
+  const renovacao = pendenteDoUsuario(s, p);
+  const team = teamById(s, s.userTeam);
+  const hap = { value: hapValue };
+  const usado = capUsed(s, s.userTeam);
   const capBefore = s.settings.cap - usado;
   const chemBefore = teamChemistry(s, s.userTeam).score;
   s.faPool = s.faPool.filter(x => x.id !== p.id);
@@ -1896,7 +1930,7 @@ export function renewStaff(s: GameState, staffId: string, offer: ContractOffer):
  * happiness (±10 de personalidade). Vale para renovação e extensão antecipada.
  */
 export function negotiateContract(
-  s: GameState, playerId: string, o: ContractOffer,
+  s: GameState, playerId: string, o: ContractOffer, forcar = false,
 ): { ok: boolean; msg: string; aceita?: boolean; hap?: number } {
   if (s.settings.fase === 'OFF' && (s.offPhase ?? 1) !== 1)
     return { ok: false, msg: 'A fase de renovações já foi encerrada.' };
@@ -1921,7 +1955,8 @@ export function negotiateContract(
   }
 
   const hap = negotiationHappiness(p, o, s.settings.inflacao, { lealdade: true });
-  const aceita = acceptanceRoll(hap.total, new Rng(newSeed()));
+  if (!forcar && p.semExtensao === s.settings.temporada) return { ok: false, msg: `${p.nome} encerrou as conversas até o fim da temporada.` };
+  const aceita = forcar || acceptanceRoll(hap.total, new Rng(newSeed()));
   const veredicto = happinessVerdict(hap.total);
 
   if (!aceita) {
@@ -1931,13 +1966,13 @@ export function negotiateContract(
         : hap.structure < 50 ? 'estrutura de pagamento'
           : 'conjunto da proposta';
     pushNews(s, 'NEGOCIAÇÃO', `${p.nome} recusa a oferta (${hap.total}% de felicidade — pesou o ${motivo}).`);
-    return { ok: false, msg: `${p.nome} recusou: ${veredicto.label.toLowerCase()} (${hap.total}%). O agente quer ${fmtM(Math.round(calcExpectations(p, s.settings.inflacao).aav * 10) / 10)}/ano por ${calcExpectations(p, s.settings.inflacao).anos} ano(s).${(() => {
+    {
       const e = calcExpectations(p, s.settings.inflacao);
-      for (let b = Math.max(0.5, o.base); b <= o.base * 3 + 5; b = Math.round((b * 1.04 + 0.1) * 10) / 10)
-        if (negotiationHappiness(p, { ...o, years: e.anos, structure: e.structure, base: b }, s.settings.inflacao, { lealdade: true }).total >= 75)
-          return ` Sugestão: ${fmtM(b)}/ano por ${e.anos} ano(s), ${STRUCT_LABEL[e.structure].toLowerCase()}, dá cerca de 75% de chance.`;
-      return '';
-    })()}`, aceita, hap: hap.total };
+      let b = Math.max(0.5, o.base);
+      for (; b <= o.base * 3 + 5; b = Math.round((b * 1.04 + 0.1) * 10) / 10)
+        if (negotiationHappiness(p, { ...o, years: e.anos, structure: e.structure, base: b }, s.settings.inflacao, { lealdade: true }).total >= 88) break;
+      return registrarRecusa(s, p, { years: e.anos, base: Math.round(b * 10) / 10, bonus: o.bonus, structure: e.structure }, hap.total);
+    }
   }
 
   const moralBefore = p.moral;
