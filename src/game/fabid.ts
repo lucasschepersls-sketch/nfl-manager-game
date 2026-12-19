@@ -113,11 +113,14 @@ export function resolverLeilao(s: GameState, rng: Rng, tudo = false): { ok: bool
     L.propostas = L.propostas.filter(x => x !== prop);
     const hit = makeContract(prop.offer).capHits[0];
     const cabe = capUsed(s, s.userTeam) + hit <= s.settings.cap && playersOf(s, s.userTeam).filter(p => p.status !== 'PS' && p.status !== 'IR').length < 53;
+    const registra = (vencedor: string) => { f.leilao = { temporada: s.settings.temporada, vencedor, lances: (prop.hist ?? []).slice(-14) }; };
     if ((st.lidera || !st.melhorRival) && cabe) {
+      registra(s.userTeam);
       efetivarFA(s, f, prop.offer, prop.hap);
       fechados.push(`✍️ ${f.nome} escolheu você`);
     } else if (st.melhorRival) {
       const r = st.melhorRival;
+      registra(r.teamId);
       assina(s, f, r.teamId, r.base, r.years);
       if (r.inc?.valor) f.incentivo = { ...r.inc, anos: r.years };
       pushNews(s, 'FREE AGENCY', `${f.nome} (${f.pos}, OVR ${f.ovr}) escolhe ${teamById(s, r.teamId).sigla}: ${fmtM(r.base)}/ano por ${r.years} anos${r.inc?.valor ? ` + ${fmtM(r.inc.valor)} em incentivos` : ''}, à frente de ${prop.rivais.length} proposta(s).`);

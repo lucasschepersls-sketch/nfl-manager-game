@@ -248,6 +248,15 @@ export function shouldHoldout(p: Player, inflacao: number): boolean {
   return ratio < 0.88;
 }
 
+/** Risco de holdout na próxima offseason: entra no último ano mal pago (mesma regra de shouldHoldout).
+ *  Devolve o quanto o salário está abaixo do mercado (0..1), ou null se não há risco. */
+export function riscoHoldout(p: Player, inflacao: number): { gap: number; mercado: number } | null {
+  if (p.contrato !== 2 || p.tag || p.holdout || p.ovr < 74) return null;
+  const mv = baseMarketValue(p.ovr, p.pos, p.idade, inflacao * 1.04);
+  const ratio = mv > 0 ? p.salario / mv : 1;
+  return ratio < 0.88 ? { gap: 1 - ratio, mercado: mv } : null;
+}
+
 /** Franchise Tag: 1 ano, salário médio dos top 5 da posição na liga. */
 export function franchiseTagValue(pos: Pos, allPlayers: Player[]): number {
   const top = allPlayers

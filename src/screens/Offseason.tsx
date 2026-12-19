@@ -355,8 +355,9 @@ function FaseValida({ g, rules, allOk, nErr, ativos, folha, espaco, irPara }: {
     <>
     <UdfaPromissores g={g} />
     <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
-      <Panel title="Checklist do elenco" pad={false}
+      <Panel title="Elenco final: notas e pendências" pad={false}
         right={allOk ? <span className="tag border-grass/60 text-grass">Tudo certo</span> : <span className="tag border-blood/60 text-blood">{nErr} pendência{nErr > 1 ? 's' : ''}</span>}>
+        <BoletimFaixa g={g} />
         <div className="divide-y divide-line2">
           {rules.map(r => (
             <div key={r.id} className={`flex items-center gap-3 px-4 py-2.5 ${r.ok ? '' : 'bg-blood/5'}`}>
@@ -377,14 +378,6 @@ function FaseValida({ g, rules, allOk, nErr, ativos, folha, espaco, irPara }: {
       </Panel>
 
       <div className="space-y-4">
-        <Boletim g={g} />
-        <Panel title="Elenco e cap">
-          <div className="mb-1 flex justify-between text-[12.5px] text-dim"><span>Elenco ativo</span><b className={ativos === 53 ? 'text-grass' : 'text-blood'}>{ativos}/53</b></div>
-          <Bar pct={(ativos / 53) * 100} color={ativos === 53 ? 'var(--color-grass)' : 'var(--color-blood)'} />
-          <div className="mb-1 mt-3 flex justify-between text-[12.5px] text-dim"><span>Folha salarial</span><b className={folha <= g.settings.cap ? 'text-ink' : 'text-blood'}>{fmtM(folha)} / {fmtM(g.settings.cap)}</b></div>
-          <Bar pct={(folha / g.settings.cap) * 100} color={folha > g.settings.cap ? 'var(--color-blood)' : 'var(--color-grass)'} />
-          <p className="mt-2 text-[12px] text-faint">Espaço livre: <b className={espaco < 0 ? 'text-blood' : 'text-grass'}>{fmtM(espaco)}</b></p>
-        </Panel>
         <Carencias g={g} />
       </div>
     </div>
@@ -535,22 +528,22 @@ function CortesJunho({ g }: { g: GameState }) {
   );
 }
 
-function Boletim({ g }: { g: GameState }) {
+/** Notas da offseason em faixa compacta, no topo do checklist da fase 4. */
+function BoletimFaixa({ g }: { g: GameState }) {
   const notas = offseasonGrades(g);
   const cor = { grass: 'text-grass border-grass/60', gold: 'text-goldhi border-gold/60', blood: 'text-blood border-blood/60' };
   return (
-    <Panel title="Boletim da offseason">
-      <div className="space-y-2.5">
-        {notas.map(n => (
-          <div key={n.area} className="flex items-center gap-3">
-            <span className={`grid h-9 w-9 shrink-0 place-items-center border-2 font-disp text-[18px] font-extrabold ${cor[n.tom]}`}>{n.nota}</span>
-            <div className="min-w-0"><div className="text-[13.5px] font-semibold text-ink">{n.area}</div><div className="text-[12px] text-dim">{n.detalhe}</div></div>
-          </div>
-        ))}
-      </div>
-    </Panel>
+    <div className="grid gap-2 border-b border-line2 p-3 sm:grid-cols-2">
+      {notas.map(n => (
+        <div key={n.area} className="flex items-center gap-2.5" title={n.detalhe}>
+          <span className={`grid h-8 w-8 shrink-0 place-items-center border-2 font-disp text-[16px] font-extrabold ${cor[n.tom]}`}>{n.nota}</span>
+          <div className="min-w-0"><div className="text-[13px] font-semibold text-ink">{n.area}</div><div className="truncate text-[11.5px] text-dim">{n.detalhe}</div></div>
+        </div>
+      ))}
+    </div>
   );
 }
+
 
 /** Calendário da offseason, com as datas de referência da NFL real. */
 const MARCOS: { n: number; quando: string; itens: [string, string][] }[] = [

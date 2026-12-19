@@ -86,6 +86,7 @@ export function MarketScreen() {
       </div>
       )}
       <LeilaoPainel abrir={id => { const p = g.faPool.find(x => x.id === id); if (p) openOffer(p); }} />
+      {g.settings.fase !== 'OFF' && <ProximaClasse />}
       {cmp.length > 0 && <Comparador ids={cmp} limpar={() => setCmp([])} remover={togCmp} ofertar={id => { const p = g.faPool.find(x => x.id === id); if (p) openOffer(p); }} space={space} emTemporada={emTemporada} />}
       <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
         <Panel title={<span className="whitespace-nowrap">Agentes livres</span>} pad={false}
@@ -369,6 +370,44 @@ function LeilaoPainel({ abrir }: { abrir: (id: string) => void }) {
           </div>
         );
       })}
+    </Panel>
+  );
+}
+
+/** Na temporada: quem deve chegar à próxima free agency e quem já saiu da lista por extensão. */
+function ProximaClasse() {
+  const { st } = useGame();
+  const g = st.game!;
+  const [aberto, setAberto] = useState(false);
+  const classe = g.players.filter(p => p.teamId && p.teamId !== g.userTeam && p.contrato === 1 && !p.tag).sort((a, b) => b.ovr - a.ovr);
+  const ext = g.extensoesIA?.temporada === g.settings.temporada ? g.extensoesIA.lista : [];
+  const top = classe.slice(0, aberto ? 30 : 5);
+  return (
+    <Panel title="Próxima classe de free agents" pad={false}
+      right={<span className="text-[12px] text-faint">{classe.filter(p => p.ovr >= 80).length} com OVR 80+ · {ext.length} já estenderam</span>}>
+      <div className="grid gap-0 lg:grid-cols-[1.6fr_1fr]">
+        <div className="border-line2 lg:border-r">
+          <table className="tbl">
+            <thead><tr><th>POS</th><th>Jogador</th><th>Time</th><th className="num">Idade</th><th className="num">OVR</th><th className="num">Salário</th></tr></thead>
+            <tbody>{top.map(p => (
+              <tr key={p.id}><td><PosBadge pos={p.pos} /></td><td><PlayerLink p={p} /></td><td className="text-dim">{teamById(g, p.teamId!).sigla}</td>
+                <td className="num">{p.idade}</td><td className="num"><Ovr v={p.ovr} /></td><td className="num text-goldhi">{fmtM(p.salario)}</td></tr>
+            ))}</tbody>
+          </table>
+          {classe.length > 5 && <button className="btn btn-sm btn-ghost m-2" onClick={() => setAberto(v => !v)}>{aberto ? 'Mostrar menos' : `Ver mais (${Math.min(30, classe.length)})`}</button>}
+        </div>
+        <div className="p-3">
+          <div className="mb-1.5 text-[12.5px] font-semibold text-ink">Saíram da classe por extensão</div>
+          {ext.length === 0 ? <p className="text-[12.5px] text-faint">Ninguém estendeu ainda. A IA costuma renovar seus destaques nas semanas 6 e 13.</p> : (
+            <ul className="space-y-1 text-[12.5px]">
+              {ext.map(e => { const p = g.players.find(x => x.id === e.id); return p ? (
+                <li key={e.id} className="flex flex-wrap items-center gap-x-2"><PosBadge pos={p.pos} /><PlayerLink p={p} /><span className="text-faint">{teamById(g, e.teamId).sigla} · {e.anos}a · {fmtM(e.base)}/ano · sem. {e.semana}</span></li>
+              ) : null; })}
+            </ul>
+          )}
+          <p className="mt-2 text-[11.5px] text-faint">Contratos encerrados vão ao mercado na próxima offseason, se o time não renovar antes.</p>
+        </div>
+      </div>
     </Panel>
   );
 }

@@ -2,7 +2,7 @@
    corte pós-1º de junho e boletim da offseason. */
 import { Rng, clamp, newSeed } from './rng';
 import { computeOvr, genName } from './data';
-import { calcExpectations, deadCapIfCut, makeContract } from './contracts';
+import { calcExpectations, deadCapIfCut, makeContract, riscoHoldout } from './contracts';
 import { notify } from './messaging';
 import { addEvento } from './eventos';
 export { addEvento };
@@ -324,9 +324,25 @@ export function aiExtensoes(s: GameState, rng: Rng): number {
     addEvento(p, s.settings.temporada, `Estende com ${t.sigla} · ${fmtM(base)}/ano por ${anos} anos`);
     porTime.set(t.id, (porTime.get(t.id) ?? 0) + 1);
     feitos.push(`${p.nome} (${p.pos}, ${t.sigla}) · ${anos}a por ${fmtM(base)}/ano`);
+    if (!s.extensoesIA || s.extensoesIA.temporada !== s.settings.temporada) s.extensoesIA = { temporada: s.settings.temporada, lista: [] };
+    s.extensoesIA.lista.push({ id: p.id, teamId: t.id, base, anos, semana: s.settings.semana });
   }
   if (feitos.length) pushNews(s, 'EXTENSÕES', `Antes de chegarem ao mercado, ${feitos.length} jogador(es) estenderam contrato: ${feitos.slice(0, 4).join('; ')}${feitos.length > 4 ? '…' : ''}.`);
   return feitos.length;
+}
+
+/** Semana 10: avisa o usuário de quem pode fazer holdout quando entrar no último ano de contrato. */
+export function avisoHoldout(s: GameState) {
+  const r = playersOf(s, s.userTeam).map(p => ({ p, r: riscoHoldout(p, s.settings.inflacao) })).filter(x => x.r).sort((a, b) => b.p.ovr - a.p.ovr);
+  if (!r.length) return;
+  const top = r[0];
+  notify(s, {
+    category: 'front_office', sender: 'Agente de ' + top.p.nome, senderIcon: '🧾', priority: 'urgent',
+    subject: `${top.p.nome} quer ser pago como titular`,
+    body: `${top.p.nome} (${top.p.pos}, OVR ${top.p.ovr}) ganha ${fmtM(top.p.salario)}/ano, cerca de ${Math.round(top.r!.gap * 100)}% abaixo do mercado (${fmtM(top.r!.mercado)}). Sem extensão, ele pode se recusar a jogar quando entrar no último ano de contrato.` +
+      (r.length > 1 ? ` Também em risco: ${r.slice(1, 3).map(x => x.p.nome).join(', ')}.` : ''),
+    availableActions: [{ id: 'goto_neg', label: 'Negociar extensão', kind: 'goto', screen: 'negociacoes' }],
+  });
 }
 
 /** Resumo do impacto de cortar um jogador: dead cap, cap liberado e efeito em vestiário/reputação. */

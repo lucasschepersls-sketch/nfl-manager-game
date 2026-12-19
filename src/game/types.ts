@@ -120,6 +120,8 @@ export interface Player {
   /** Incentivo por desempenho vigente (vale enquanto durar o contrato). */
   incentivo?: { tipo: IncentivoTipo; valor: number; anos: number };
   waiver?: { de: string; semanas: number };
+  /** último leilão de free agency em que foi disputado */
+  leilao?: { temporada: number; vencedor: string; lances: { dia: number; teamId: string; base: number; anos: number }[] };
   /** temporada em que ficou sem ser draftado (UDFA) */
   udfa?: number;
   testaMercado?: number;  // temporada em que desistiu de renovar e foi testar o mercado
@@ -694,6 +696,8 @@ export interface GameState {
   /** cortes pós-1º de junho usados na offseason */
   cortesJunho?: { temporada: number; n: number };
   /** cortes pós-1º de junho feitos pela IA nesta offseason (para o resumo) */
+  /** extensões feitas pela IA na temporada (para a prévia da próxima free agency) */
+  extensoesIA?: { temporada: number; lista: { id: string; teamId: string; base: number; anos: number; semana: number }[] };
   cortesJunhoIA?: { temporada: number; lista: { id: string; de: string; motivo: 'rebuild' | 'espaço' }[] };
   /** técnicos disponíveis na offseason */
   staffMercado?: Staff[];

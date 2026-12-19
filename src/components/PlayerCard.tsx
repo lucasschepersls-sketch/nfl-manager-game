@@ -182,6 +182,17 @@ export function PlayerCard() {
             : <p className="text-[13px] text-faint">Ainda não entrou em campo na temporada {g.settings.temporada}.</p>}
           {p.careerStats && p.careerStats.jogos > 0 && <StatRow p={p} stats={sumStats(p.careerStats, p.stats)} label="Carreira (no jogo)" />}
           <Trajetoria g={g} p={p} />
+          {p.leilao && p.leilao.lances.length > 0 && (
+            <details>
+              <summary className="cursor-pointer text-[12px] text-faint">Leilão da free agency {p.leilao.temporada}: venceu o {sigla(p.leilao.vencedor)} · {p.leilao.lances.length} lances</summary>
+              <ol className="mt-1.5 space-y-0.5 text-[12px] text-dim">
+                {p.leilao.lances.map((l, i) => {
+                  const antes = p.leilao!.lances.slice(0, i).some(x => x.teamId === l.teamId);
+                  return <li key={i} className="flex gap-2"><span className="w-12 shrink-0 text-faint">dia {l.dia}</span><b className={l.teamId === p.leilao!.vencedor ? 'text-grass' : 'text-ink'}>{sigla(l.teamId)}</b><span>{antes ? 'sobe para' : 'entra com'} ${l.base.toFixed(1)}M/ano × {l.anos}</span></li>;
+                })}
+              </ol>
+            </details>
+          )}
           {hist.length >= 2 && (
             <div>
               <div className="mb-1 flex flex-wrap items-center justify-between gap-2"><span className="text-[12px] text-faint">Evolução da nota por temporada</span>

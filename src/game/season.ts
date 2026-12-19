@@ -21,7 +21,7 @@ import { computeCompPicks, draftValue, freezeProjection, logPick, overallPick, p
 import { buildDigest } from './weekly';
 import { tickInjuries } from './injuries';
 import { focosAtivos } from './gameplan';
-import { addEvento, aiCortesJunho, aiCorteParaEspaco, aiExtensoes, aiOpcao5, autoResolveOfferSheets, ensureStaffMarket, logOff, offseasonGrades, rollOfferSheets, suggestBase } from './offseason';
+import { addEvento, aiCortesJunho, aiCorteParaEspaco, aiExtensoes, aiOpcao5, avisoHoldout, autoResolveOfferSheets, ensureStaffMarket, logOff, offseasonGrades, rollOfferSheets, suggestBase } from './offseason';
 import type {
   Conf, ContractOffer, ContractStructure, Focus, FranchiseHistory, GameResult, GameState, LiveEvent, Match, Player, Pos, PowerRankingEntry, Rivalry, Screen, SeasonRecord, Staff, Team, TeamBox, TeamSeasonStats,
 } from './types';
@@ -468,6 +468,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
   if (fase === 'PRE') semanaDeCamp(s, rng, semana >= 2);
   if (fase === 'PRE' || (fase === 'REG' && semana === 9)) aiAjustarEstilos(s);   // fim do camp e depois do prazo de trocas
   if (fase === 'REG' && (semana === 6 || semana === 13)) aiExtensoes(s, rng);
+  if (fase === 'REG' && semana === 10) avisoHoldout(s);
   if (fase === 'PRE') {
     if (semana >= 2) {
       resetPreseasonStats(s);   // 🧹 zera classificação e stats antes da temporada regular

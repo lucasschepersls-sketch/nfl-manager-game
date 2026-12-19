@@ -9,7 +9,7 @@ import {
   calcExpectations, negotiationHappiness, happinessVerdict, makeContract,
   STRUCT_DESC, STRUCT_LABEL,
 } from '../game/contracts';
-import { restructureSaving as restructureSavingVY } from '../game/contracts';
+import { restructureSaving as restructureSavingVY, riscoHoldout } from '../game/contracts';
 import type { ContractStructure, Player } from '../game/types';
 import type { Pos } from '../game/types';
 import { Panel, PosBadge, Ovr, TeamCrest } from '../components/ui';
@@ -141,6 +141,7 @@ export function NegotiationsScreen() {
                   {kind === 'renovacao' && <span className="tag border-blood/60 text-blood" title="Contrato encerrado: sem acordo, vai ao mercado quando a Free Agency abrir">VENCIDO</span>}
                   {kind === 'ultimo' && <span className="tag border-gold/60 text-gold">ÚLTIMO ANO</span>}
                   {kind === 'extensao' && <span className="tag border-ice/60 text-ice">EXTENSÃO</span>}
+                  {kind === 'extensao' && riscoHoldout(p, infl) && <span className="tag border-gold/70 text-gold" title={`Ganha ${Math.round(riscoHoldout(p, infl)!.gap * 100)}% abaixo do mercado: no último ano de contrato, pode se recusar a jogar`}>RISCO DE HOLDOUT</span>}
                 </button>
               );
             })}
