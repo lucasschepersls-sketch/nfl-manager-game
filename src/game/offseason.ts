@@ -9,8 +9,9 @@ export { addEvento };
 import { staffMarketValue, playerHappiness } from './negotiations';
 import { OC_STYLES, DC_STYLES } from './coordinators';
 import {
-  capUsed, fmtM, marketValue, playersOf, pushNews, teamById, pendentesDoUsuario, pendenteDoUsuario, signFAWithOffer,
+  capUsed, capHitOf, fmtM, marketValue, playersOf, pushNews, teamById, pendentesDoUsuario, pendenteDoUsuario, signFAWithOffer,
 } from './season';
+import { modoDoTime } from './aitrades';
 import type { ContractOffer, GameState, OfferSheet, Player, Pos, Staff, StaffRole } from './types';
 
 /** Quantos jogadores um elenco de 53 costuma ter por posição: base para apontar carências. */
@@ -219,6 +220,36 @@ export function releaseJune(s: GameState, playerId: string): { ok: boolean; msg:
   const msg = `${p.nome} dispensado (pós-1º de junho): dead cap ${fmtM(agora)} agora e ${fmtM(prox)} no ano seguinte. Cap livre ${fmtM(antes)} → ${fmtM(depois)}.`;
   pushNews(s, 'DISPENSA', msg);
   return { ok: true, msg };
+}
+
+/** Times da IA em reconstrução usam o corte pós-1º de junho para limpar veteranos caros
+ *  (como fazem os times da NFL depois do draft): o dead cap se divide entre este ano e o próximo. */
+export function aiCortesJunho(s: GameState): number {
+  const minSal = 8 * s.settings.inflacao;
+  let n = 0;
+  const nomes: string[] = [];
+  for (const t of s.teams) {
+    if (t.id === s.userTeam || modoDoTime(s, t.id) !== 'rebuild') continue;
+    const ros = playersOf(s, t.id);
+    const cands = ros
+      .filter(p => !p.tag && !['QB', 'K', 'P'].includes(p.pos) && p.idade >= 29 && p.salario >= minSal && (p.contract?.capHits.length ?? p.contrato) >= 2 && (p.ovr < 80 || (p.idade >= 32 && p.ovr < 86)))
+      .map(p => ({ p, economia: capHitOf(p) - junhoSplit(p).agora }))
+      .filter(x => x.economia >= 3 && ros.some(o => o.id !== x.p.id && o.pos === x.p.pos && o.ovr >= x.p.ovr - 8))
+      .sort((a, b) => b.economia - a.economia)
+      .slice(0, 2);
+    for (const { p } of cands) {
+      const { agora, prox } = junhoSplit(p);
+      t.deadCap = Math.round(((t.deadCap ?? 0) + agora) * 10) / 10;
+      t.deadCapProx = Math.round(((t.deadCapProx ?? 0) + prox) * 10) / 10;
+      s.players = s.players.filter(x => x.id !== p.id);
+      addEvento(p, s.settings.temporada, `Dispensado por ${t.sigla} (pós-1º de junho)`);
+      p.teamId = null; p.status = 'RES'; p.origem = t.id; p.incentivo = undefined;
+      s.faPool.push(p);
+      n++; if (nomes.length < 4) nomes.push(`${p.nome} (${t.sigla})`);
+    }
+  }
+  if (n) pushNews(s, 'DISPENSAS', `Times em reconstrução cortaram ${n} veterano(s) caro(s) depois de 1º de junho: ${nomes.join(', ')}${n > nomes.length ? '…' : ''}. Eles estão no mercado.`);
+  return n;
 }
 
 /** Resumo do impacto de cortar um jogador: dead cap, cap liberado e efeito em vestiário/reputação. */

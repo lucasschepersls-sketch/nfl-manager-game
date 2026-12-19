@@ -112,8 +112,7 @@ const FAMILIAS: Familia[] = [
   { id: 'jobs', label: 'Carreira', glyph: JobsIcon, grupo: 'Clube', telas: ['jobs', 'conquistas'] },
   { id: 'elenco', label: 'Elenco', glyph: Icons.roster, grupo: 'Gestão', telas: ['elenco', 'depth', 'dm'] },
   { id: 'taticas', label: 'Táticas & Treino', glyph: Icons.tactics, grupo: 'Gestão', telas: ['taticas'] },
-  { id: 'cap', label: 'Contratos & Cap', glyph: Icons.money, grupo: 'Gestão', telas: ['negociacoes', 'planejamento', 'financas'] },
-  { id: 'mercado', label: 'Mercado', glyph: Icons.trade, grupo: 'Gestão', telas: ['mercado', 'trades'], extra: ['mercado-trocas'] },
+  { id: 'contratos', label: 'Contratos', glyph: Icons.contract, grupo: 'Gestão', telas: ['negociacoes', 'mercado', 'trades', 'planejamento', 'financas'], extra: ['mercado-trocas'] },
   { id: 'jornal', label: 'Jornal da rodada', glyph: Icons.grid, grupo: 'Temporada', telas: ['jornal', 'storylines'] },
   { id: 'calendario', label: 'Calendário', glyph: Icons.calendar, grupo: 'Temporada', telas: ['calendario', 'calendario-liga'] },
   { id: 'classificacao', label: 'Classificação', glyph: Icons.standings, grupo: 'Temporada', telas: ['classificacao', 'stats-teams', 'graficos'], extra: ['previsoes', 'power-rankings', 'stats-off', 'stats-def', 'stats-st'] },
@@ -122,7 +121,7 @@ const FAMILIAS: Familia[] = [
 ];
 const TAB_LABEL: Partial<Record<Screen, string>> = {
   elenco: 'Elenco', depth: 'Depth chart', dm: 'Depto. médico',
-  negociacoes: 'Contratos', planejamento: 'Planejamento', financas: 'Finanças',
+  negociacoes: 'Negociações', planejamento: 'Cap', financas: 'Finanças',
   jobs: 'Vagas e carreira', jornal: 'Jornal', mercado: 'Free agents', trades: 'Trocas', 'mercado-trocas': 'Mercado de trocas', graficos: 'Gráficos',
   calendario: 'Meu calendário', 'calendario-liga': 'Semana da liga',
   classificacao: 'Classificação', previsoes: 'Previsões', 'power-rankings': 'Power rankings', 'stats-teams': 'Estatísticas',

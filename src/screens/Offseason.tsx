@@ -131,7 +131,7 @@ function FaseRenov({ g, pendentes, irPara }: { g: GameState; pendentes: Player[]
   return (
     <div className="space-y-4">
       <Panel title={`Contratos encerrados (${pendentes.length})`} pad={false}
-        right={<span className="text-[12px] text-faint">Renovar tem +10% de felicidade pela lealdade</span>}>
+        right={<span className="flex items-center gap-2"><span className="hidden text-[12px] text-faint md:inline">Lealdade dá +10% de felicidade</span>{pendentes.length > 0 && <button className="btn btn-sm btn-ghost" title="Montar proposta com duração, bônus e incentivos" onClick={() => irPara('negociacoes')}>Negociar valores »</button>}</span>}>
         {ordenados.length > 0 && <RenovarLote g={g} />}
         {ordenados.length === 0 ? (
           <p className="px-4 py-5 text-[13px] text-dim">Nenhum jogador seu com contrato encerrado. Pode abrir a Free Agency.</p>

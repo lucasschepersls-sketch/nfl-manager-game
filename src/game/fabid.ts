@@ -3,7 +3,7 @@
  * recebem propostas de vários times e decidem em até 3 dias. Quem está atrás pode melhorar a oferta.
  */
 import { valorPercebido } from './incentivos';
-import type { ContractOffer, GameState, Player } from './types';
+import type { ContractOffer, GameState, IncentivoTipo, Player } from './types';
 import { Rng, clamp } from './rng';
 import { makeContract, calcExpectations } from './contracts';
 import { assina, capUsed, efetivarFA, fmtM, marketValue, playersOf, pushNews, teamById, teamStrength } from './season';
@@ -11,7 +11,7 @@ import { assina, capUsed, efetivarFA, fmtM, marketValue, playersOf, pushNews, te
 export const FA_LEILAO_OVR = 74;
 export const FA_DIAS = 3;
 
-export interface PropostaRival { teamId: string; base: number; years: number }
+export interface PropostaRival { teamId: string; base: number; years: number; inc?: { tipo: IncentivoTipo; valor: number } }
 export interface PropostaLeilao { playerId: string; offer: ContractOffer; hap: number; rivais: PropostaRival[]; decideDia: number }
 export interface LeilaoFA { temporada: number; dia: number; propostas: PropostaLeilao[] }
 
@@ -50,7 +50,12 @@ function gerarRivais(s: GameState, f: Player, rng: Rng): PropostaRival[] {
     })
     .sort((a, b) => b.k - a.k)
     .slice(0, n + (rng.chance(0.4) ? 1 : 0))
-    .map(({ t }) => ({ teamId: t.id, base: Math.round(mv * rng.f(0.9, 1.12) * 10) / 10, years: clamp(anos + (rng.chance(0.3) ? 1 : 0), 1, 5) }));
+    .map(({ t }) => {
+      const base = Math.round(mv * rng.f(0.9, 1.12) * 10) / 10;
+      // ~40% dos rivais colocam um incentivo por desempenho na mesa
+      const inc = rng.chance(0.4) ? { tipo: (f.ovr >= 85 ? 'probowl' : f.pos === 'P' || f.pos === 'OL' ? 'jogos' : 'meta') as IncentivoTipo, valor: Math.round(base * rng.f(0.1, 0.25) * 2) / 2 } : undefined;
+      return { teamId: t.id, base, years: clamp(anos + (rng.chance(0.3) ? 1 : 0), 1, 5), inc };
+    });
 }
 
 /** Registra (ou melhora) a sua proposta por uma estrela do mercado. */
@@ -71,7 +76,7 @@ export function situacao(s: GameState, prop: PropostaLeilao) {
   const minha = f ? notaProposta(s, f, s.userTeam, aavDe(prop.offer) + valorPercebido(f, prop.offer.incentivo), prop.offer.years) : 0;
   let melhorRival: PropostaRival | null = null; let notaRival = -1;
   for (const r of prop.rivais) {
-    const n = f ? notaProposta(s, f, r.teamId, r.base, r.years) : 0;
+    const n = f ? notaProposta(s, f, r.teamId, r.base + valorPercebido(f, r.inc), r.years) : 0;
     if (n > notaRival) { notaRival = n; melhorRival = r; }
   }
   return { minha, notaRival, melhorRival, lidera: minha >= notaRival };
@@ -110,7 +115,8 @@ export function resolverLeilao(s: GameState, rng: Rng, tudo = false): { ok: bool
     } else if (st.melhorRival) {
       const r = st.melhorRival;
       assina(s, f, r.teamId, r.base, r.years);
-      pushNews(s, 'FREE AGENCY', `${f.nome} (${f.pos}, OVR ${f.ovr}) escolhe ${teamById(s, r.teamId).sigla}: ${fmtM(r.base)}/ano por ${r.years} anos, à frente de ${prop.rivais.length} proposta(s).`);
+      if (r.inc?.valor) f.incentivo = { ...r.inc, anos: r.years };
+      pushNews(s, 'FREE AGENCY', `${f.nome} (${f.pos}, OVR ${f.ovr}) escolhe ${teamById(s, r.teamId).sigla}: ${fmtM(r.base)}/ano por ${r.years} anos${r.inc?.valor ? ` + ${fmtM(r.inc.valor)} em incentivos` : ''}, à frente de ${prop.rivais.length} proposta(s).`);
       fechados.push(`${f.nome} foi para o ${teamById(s, r.teamId).sigla}${!cabe ? ' (sua oferta não cabia no cap/elenco)' : ''}`);
     }
   }

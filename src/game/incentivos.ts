@@ -66,3 +66,18 @@ export function resolverIncentivos(s: GameState) {
   for (const p of [...s.players, ...s.faPool]) if (p.incentivo && --p.incentivo.anos <= 0) p.incentivo = undefined;
   if (meus.length) notify(s, { category: 'front_office', sender: 'Departamento de cap', senderIcon: '💼', priority: 'normal', subject: 'Incentivos da temporada', body: meus.join('\n'), availableActions: [{ id: 'goto_fin', label: 'Ver finanças', kind: 'goto', screen: 'financas' }] });
 }
+
+/** Andamento de um incentivo na temporada: valor atual, meta e projeção para 17 jogos. */
+export function andamento(s: GameState, p: Player, tipo: IncentivoTipo): { atual: number; alvo: number; proj: number; status: 'batido' | 'no caminho' | 'longe' | 'votação' } {
+  const jogosTime = s.matches.filter(m => m.jogada && m.fase === 'REG' && (m.casa === p.teamId || m.fora === p.teamId)).length;
+  const ritmo = (v: number) => jogosTime > 0 ? Math.round(v / jogosTime * 17) : 0;
+  if (tipo === 'probowl') {
+    const ok = bateu(s, p, tipo);
+    return { atual: ok ? 1 : 0, alvo: 1, proj: ok ? 1 : 0, status: ok ? 'batido' : 'votação' };
+  }
+  const m = tipo === 'meta' ? META[p.pos] : undefined;
+  const atual = m ? (p.stats[m.campo] ?? 0) : p.stats.jogos;
+  const alvo = m ? m.alvo : 15;
+  const proj = ritmo(atual);
+  return { atual, alvo, proj, status: atual >= alvo ? 'batido' : proj >= alvo ? 'no caminho' : 'longe' };
+}

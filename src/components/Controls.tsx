@@ -89,7 +89,7 @@ export const SHORTCUTS: [string, string][] = [
   ['G depois H', 'Visão geral'],
   ['G depois E', 'Elenco'],
   ['G depois D', 'Depth chart'],
-  ['G depois M', 'Mercado'],
+  ['G depois M', 'Free agents'],
   ['G depois C', 'Classificação'],
   ['G depois T', 'Trocas'],
   ['G depois I', 'Mensagens'],

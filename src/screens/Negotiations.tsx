@@ -3,7 +3,8 @@ import type { ContractOffer, IncentivoTipo } from '../game/types';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useGame } from '../state/store';
 import { Contrapropostas } from '../components/Contrapropostas';
-import { teamById, playersOf, capUsed, capHitOf, fmtM } from '../game/season';
+import { teamById, playersOf, capUsed, capHitOf, fmtM, pendentesDoUsuario } from '../game/season';
+import { playerHappiness } from '../game/negotiations';
 import {
   calcExpectations, negotiationHappiness, happinessVerdict, makeContract,
   STRUCT_DESC, STRUCT_LABEL,
@@ -13,7 +14,7 @@ import type { ContractStructure, Player } from '../game/types';
 import type { Pos } from '../game/types';
 import { Panel, PosBadge, Ovr, TeamCrest } from '../components/ui';
 
-type RowKind = 'holdout' | 'ultimo' | 'extensao';
+type RowKind = 'holdout' | 'renovacao' | 'ultimo' | 'extensao';
 
 const STRUCTS: ContractStructure[] = ['FRONT', 'BALANCED', 'BACK'];
 const STRUCT_BARS: Record<ContractStructure, number[]> = {
@@ -39,9 +40,11 @@ export function NegotiationsScreen() {
       else if (p.contrato === 1) out.push({ p, kind: 'ultimo' });
       else if (p.contrato === 2) out.push({ p, kind: 'extensao' });
     }
-    const peso: Record<RowKind, number> = { holdout: 0, ultimo: 1, extensao: 2 };
+    // offseason: contratos encerrados que ainda podem ser renovados antes do mercado abrir
+    if (g.settings.fase === 'OFF') for (const p of pendentesDoUsuario(g)) out.push({ p, kind: 'renovacao' });
+    const peso: Record<RowKind, number> = { holdout: 0, renovacao: 1, ultimo: 2, extensao: 3 };
     return out.sort((a, b) => peso[a.kind] - peso[b.kind] || b.p.ovr - a.p.ovr);
-  }, [roster]);
+  }, [roster, g]);
 
   const [selId, setSelId] = useState<string | null>(null);
   const [position, setPosition] = useState<Pos | 'ALL'>('ALL');
@@ -76,12 +79,15 @@ export function NegotiationsScreen() {
 
   const exp = sel ? calcExpectations(sel, infl) : null;
   const offer = { years, base, bonus, structure, incentivo };
-  const hap = sel ? negotiationHappiness(sel, offer, infl, { lealdade: true }) : null;
+  const renovando = !!sel && rows.some(r => r.p.id === sel.id && r.kind === 'renovacao');
+  const hap0 = sel ? negotiationHappiness(sel, offer, infl, { lealdade: true }) : null;
+  // renovação de contrato encerrado segue a regra do mercado (com bônus de lealdade), como no motor
+  const hap = hap0 && sel && renovando ? { ...hap0, total: Math.min(100, playerHappiness(sel, offer, infl, t.reputacao, false).value + 10) } : hap0;
   const verdict = hap ? happinessVerdict(hap.total) : null;
   const contrato = sel ? makeContract(offer) : null;
 
   const usado = capUsed(g, g.userTeam);
-  const usadoSemEle = sel ? usado - capHitOf(sel) : usado;
+  const usadoSemEle = sel && !renovando ? usado - capHitOf(sel) : usado;
   const novoHit = contrato?.capHits[0] ?? 0;
   const capDepois = Math.round((usadoSemEle + novoHit) * 10) / 10;
   const estoura = capDepois > g.settings.cap;
@@ -131,6 +137,7 @@ export function NegotiationsScreen() {
                     </span>
                   </span>
                   {kind === 'holdout' && <span className="tag blink border-blood/70 text-blood">HOLDOUT</span>}
+                  {kind === 'renovacao' && <span className="tag border-blood/60 text-blood" title="Contrato encerrado: sem acordo, vai ao mercado quando a Free Agency abrir">VENCIDO</span>}
                   {kind === 'ultimo' && <span className="tag border-gold/60 text-gold">ÚLTIMO ANO</span>}
                   {kind === 'extensao' && <span className="tag border-ice/60 text-ice">EXTENSÃO</span>}
                 </button>
@@ -306,7 +313,7 @@ export function NegotiationsScreen() {
             <div className="flex flex-wrap items-center gap-3">
               <button className="btn btn-gold btn-pulse text-[17px]"
                 disabled={estoura}
-                onClick={() => dispatch({ type: 'NEGOTIATE', playerId: sel.id, offer })}>
+                onClick={() => dispatch(renovando ? { type: 'SIGN_OFFER', playerId: sel.id, offer } : { type: 'NEGOTIATE', playerId: sel.id, offer })}>
                 Apresentar oferta de {years} ano{years > 1 ? 's' : ''} · {fmtM(base)}/ano »
               </button>
               {sel.contrato === 1 && !sel.tag && (

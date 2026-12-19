@@ -3,6 +3,7 @@ import { nomeBate, usePersistentState } from '../state/persist';
 import { useGame } from '../state/store';
 import { carencias } from '../game/offseason';
 import { IncentivoEditor } from '../components/IncentivoEditor';
+import { textoIncentivo } from '../game/incentivos';
 import { FA_DIAS, FA_LEILAO_OVR, leilaoAtual, situacao } from '../game/fabid';
 import { canSign, capUsed, playersOf, faInSeason, faOpen, pendenteDoUsuario, FA_MAX_ANOS_TEMPORADA, fmtM, teamById } from '../game/season';
 import { marketValue, playerExpectations, playerHappiness, makeContract, STRUCT_LABEL } from '../game/negotiations';
@@ -317,7 +318,7 @@ function LeilaoPainel({ abrir }: { abrir: (id: string) => void }) {
           <div key={pr.playerId} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line2 px-4 py-2 text-[13px] last:border-b-0">
             <span className="min-w-[150px] flex-1"><b className="text-ink">{f.nome}</b> <span className="text-faint">{f.pos} · OVR {f.ovr}</span></span>
             <span className="text-dim">Você: <b className="text-ink">{fmtM(pr.offer.base)}</b>/ano × {pr.offer.years}</span>
-            <span className="text-dim">{pr.rivais.length} rival(is){sit.melhorRival ? <> · melhor: {teamById(g, sit.melhorRival.teamId).sigla} {fmtM(sit.melhorRival.base)} × {sit.melhorRival.years}</> : null}</span>
+            <span className="text-dim">{pr.rivais.length} rival(is){sit.melhorRival ? <> · melhor: {teamById(g, sit.melhorRival.teamId).sigla} {fmtM(sit.melhorRival.base)} × {sit.melhorRival.years}{sit.melhorRival.inc?.valor ? <span title={`Incentivo: ${textoIncentivo(g.faPool.find(x => x.id === pr.playerId)?.pos ?? 'QB', sit.melhorRival.inc.tipo)}`}> + {fmtM(sit.melhorRival.inc.valor)} incentivo</span> : null}</> : null}</span>
             <b style={{ color: sit.lidera ? 'var(--color-grass)' : 'var(--color-blood)' }}>{sit.lidera ? 'Você lidera' : 'Você está atrás'}</b>
             <span className="text-faint">decide no dia {pr.decideDia}</span>
             <span className="flex gap-1">

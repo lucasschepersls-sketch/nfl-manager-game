@@ -1,3 +1,5 @@
+import { andamento, textoIncentivo } from '../game/incentivos';
+import { PlayerLink } from '../components/PlayerCard';
 import { useState, type ReactNode } from 'react';
 import { useGame } from '../state/store';
 import {
@@ -537,6 +539,33 @@ export function FinanceScreen() {
               Pagas do caixa no fim da temporada. Estádio e CT maiores rendem mais, mas custam mais para manter.
               Saldo previsto: <b className={receitaTotal - e.total >= 0 ? 'text-grass' : 'text-blood'}>{fmtM(Math.round((receitaTotal - e.total) * 10) / 10)}</b> com a receita até agora.
             </p>
+          </Panel>
+        );
+      })()}
+
+      {(() => {
+        const comInc = g.players.filter(p => p.teamId === t.id && p.incentivo).sort((a, b) => b.incentivo!.valor - a.incentivo!.valor);
+        if (!comInc.length) return null;
+        const linhas = comInc.map(p => ({ p, a: andamento(g, p, p.incentivo!.tipo) }));
+        const provavel = linhas.filter(l => l.a.status === 'batido' || l.a.status === 'no caminho').reduce((x, l) => x + l.p.incentivo!.valor, 0);
+        const maximo = comInc.reduce((x, p) => x + p.incentivo!.valor, 0);
+        const cor = { batido: 'text-grass', 'no caminho': 'text-gold', longe: 'text-faint', votação: 'text-ice' } as const;
+        return (
+          <Panel title="Incentivos por desempenho" pad={false}
+            right={<span className="font-mono text-[12px] text-dim">provável {fmtM(Math.round(provavel * 10) / 10)} · máximo {fmtM(Math.round(maximo * 10) / 10)}</span>}>
+            <table className="tbl">
+              <thead><tr><th>Jogador</th><th>Meta</th><th className="num">Andamento</th><th className="num">Valor</th><th>Situação</th></tr></thead>
+              <tbody>{linhas.map(({ p, a }) => (
+                <tr key={p.id}>
+                  <td><PlayerLink p={p} /></td>
+                  <td className="text-dim">{textoIncentivo(p.pos, p.incentivo!.tipo)}</td>
+                  <td className="num">{p.incentivo!.tipo === 'probowl' ? '—' : <>{a.atual.toLocaleString('pt-BR')} <span className="text-faint">/ {a.alvo.toLocaleString('pt-BR')} · ritmo {a.proj.toLocaleString('pt-BR')}</span></>}</td>
+                  <td className="num text-goldhi">{fmtM(p.incentivo!.valor)}</td>
+                  <td className={cor[a.status]}>{a.status}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+            <p className="px-4 py-2 text-[12px] text-faint">Pago do caixa no fim da temporada; o que for batido entra no cap do ano seguinte.</p>
           </Panel>
         );
       })()}
