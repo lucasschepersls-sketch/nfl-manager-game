@@ -16,7 +16,7 @@ import type { ContractOffer, GameState, OfferSheet, Player, Pos, Staff, StaffRol
 /** Quantos jogadores um elenco de 53 costuma ter por posição: base para apontar carências. */
 export const ALVO_POS: Record<Pos, number> = { QB: 3, RB: 4, WR: 6, TE: 3, OL: 9, DL: 9, LB: 7, CB: 6, S: 4, K: 1, P: 1 };
 export function carencias(s: GameState, teamId = s.userTeam) {
-  const ativos = playersOf(s, teamId).filter(p => p.status !== 'PS');
+  const ativos = playersOf(s, teamId).filter(p => (p.status !== 'PS' && p.status !== 'IR'));
   return (Object.keys(ALVO_POS) as Pos[])
     .map(pos => ({ pos, tem: ativos.filter(p => p.pos === pos).length, alvo: ALVO_POS[pos] }))
     .filter(x => x.tem < x.alvo)
@@ -153,11 +153,26 @@ export function staffBuyout(st: Staff | undefined) {
   return st ? Math.round(st.salario * Math.max(0, st.contrato) * 0.5 * 10) / 10 : 0;
 }
 
-export function hireStaff(s: GameState, id: string): { ok: boolean; msg: string } {
+/** Interesse (0–95%) do profissional em vir para o seu time: reputação e vestiário atraem; os melhores escolhem mais. */
+export function interesseStaff(s: GameState, c: Staff, premium = false): number {
+  const t = teamById(s, s.userTeam);
+  const v = 72 + (t.reputacao - 50) * 0.6 + (t.moral - 60) * 0.25 - (c.nivel - 3) * 13 + (premium ? 22 : 0);
+  return clamp(Math.round(v), 10, 95);
+}
+
+export function hireStaff(s: GameState, id: string, premium = false): { ok: boolean; msg: string } {
   if (s.settings.fase !== 'OFF') return { ok: false, msg: 'Técnicos são contratados na offseason.' };
   const c = s.staffMercado?.find(x => x.id === id);
   if (!c) return { ok: false, msg: 'Profissional indisponível.' };
   const t = teamById(s, s.userTeam);
+  const interesse = interesseStaff(s, c, premium);
+  const rng = new Rng(newSeed());
+  if (!rng.chance(interesse / 100)) {
+    s.staffMercado = s.staffMercado!.filter(x => x.id !== id);
+    pushNews(s, 'COMISSÃO', `${c.nome} recusa proposta do ${t.sigla} e acerta com outra franquia.`);
+    return { ok: true, msg: `${c.nome} recusou (${interesse}% de interesse) e fechou com outro time.` };
+  }
+  if (premium) c.salario = Math.round(c.salario * 1.25 * 10) / 10;
   const atual = s.staff.find(x => x.teamId === s.userTeam && x.funcao === c.funcao);
   const multa = staffBuyout(atual);
   if (t.dinheiro < multa) return { ok: false, msg: `Caixa insuficiente para a rescisão de ${atual!.nome} (${fmtM(multa)}).` };

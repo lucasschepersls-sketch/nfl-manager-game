@@ -91,7 +91,7 @@ export function buildRealRoster(sigla: string, teamId: string, rng: Rng): Player
   const rows = DATA.teams[sigla];
   if (!rows) return null;
   const out = rows.map(r => toPlayer(r, teamId, rng));
-  const ativos = out.filter(p => p.status !== 'PS');
+  const ativos = out.filter(p => (p.status !== 'PS' && p.status !== 'IR'));
   for (const [pos, n] of Object.entries(STARTER_SLOTS) as [Pos, number][]) {
     ativos.filter(p => p.pos === pos).sort((a, b) => b.ovr - a.ovr).slice(0, n).forEach(p => { p.status = 'TIT'; });
   }

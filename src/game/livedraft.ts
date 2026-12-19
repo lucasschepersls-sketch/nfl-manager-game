@@ -41,9 +41,13 @@ export function computeCompPicks(s: GameState): { teamId: string; round: number;
   }
   out.sort((a, b) => a.round - b.round || b.ovr - a.ovr);
   const sel = out.slice(0, 32);   // a NFL distribui até 32 por ano
+  // regra de 2020: perder um coordenador para virar HC rende pick de 3ª rodada (fora do limite de 32)
+  const staff = (s.compStaff ?? []).slice(0, 8).map(c => ({ teamId: c.teamId, round: 3, nome: `${c.nome} (comissão)`, ovr: 99 }));
+  s.compStaff = [];
+  const todos = [...staff, ...sel].sort((a, b) => a.round - b.round || b.ovr - a.ovr);
   d.comp = {};
-  for (const c of sel) (d.comp[c.round] ??= []).push(c.teamId);
-  return sel;
+  for (const c of todos) (d.comp[c.round] ??= []).push(c.teamId);
+  return todos;
 }
 
 export function onClock(s: GameState): string | null {

@@ -2,7 +2,7 @@ import { useMemo, type ReactNode } from 'react';
 import { usePersistentState } from '../state/persist';
 import { capHitOf } from '../game/season';
 import {
-  renewCandidates, offseasonGrades, carencias, cutImpact, staffBuyout, junhoSplit, cortesJunhoRestantes, CORTES_JUNHO_MAX, TENDER_NOME, tenderValor, opcao5Elegiveis, opcao5Valor,
+  renewCandidates, offseasonGrades, carencias, cutImpact, staffBuyout, interesseStaff, junhoSplit, cortesJunhoRestantes, CORTES_JUNHO_MAX, TENDER_NOME, tenderValor, opcao5Elegiveis, opcao5Valor,
 } from '../game/offseason';
 import { useGame } from '../state/store';
 import {
@@ -43,7 +43,7 @@ export function OffseasonScreen() {
   const nErr = rules.filter(r => !r.ok).length;
 
   const roster = playersOf(g, g.userTeam);
-  const ativos = roster.filter(p => p.status !== 'PS').length;
+  const ativos = roster.filter(p => (p.status !== 'PS' && p.status !== 'IR')).length;
   const folha = capUsed(g, g.userTeam);
   const espaco = Math.round((g.settings.cap - folha) * 10) / 10;
   const irPara = (destino: Screen) => dispatch({ type: 'SCREEN', screen: destino });
@@ -473,6 +473,7 @@ function ComissaoMercado({ g }: { g: GameState }) {
             const atual = meus.find(x => x.funcao === c.funcao);
             const multa = staffBuyout(atual);
             const melhor = !atual || c.nivel > atual.nivel;
+            const int = interesseStaff(g, c);
             return (
               <div key={c.id} className="flex items-center gap-3 border-b border-line2 px-4 py-2 text-[13px]">
                 <div className="min-w-0 flex-1">
@@ -482,17 +483,29 @@ function ComissaoMercado({ g }: { g: GameState }) {
                     {atual && <> · atual: {atual.nome} {'★'.repeat(atual.nivel)}</>}
                   </div>
                 </div>
-                <button className={`btn btn-sm ${melhor ? 'btn-gold' : 'btn-ghost'}`} disabled={multa > caixa}
-                  title={multa ? `Rescisão de ${atual!.nome}: ${fmtM(multa)} do caixa` : 'Vaga aberta'}
-                  onClick={() => dispatch({ type: 'HIRE_STAFF', staffId: c.id })}>
-                  Contratar{multa ? ` (−${fmtM(multa)})` : ''}
-                </button>
+                <div className="flex shrink-0 flex-col items-end gap-1">
+                  <span className="text-[11.5px]" style={{ color: int >= 65 ? 'var(--color-grass)' : int >= 40 ? 'var(--color-goldhi)' : 'var(--color-blood)' }}>Interesse {int}%</span>
+                  <div className="flex gap-1">
+                    <button className={`btn btn-sm ${melhor ? 'btn-gold' : 'btn-ghost'}`} disabled={multa > caixa}
+                      title={multa ? `Rescisão de ${atual!.nome}: ${fmtM(multa)} do caixa` : 'Vaga aberta'}
+                      onClick={() => dispatch({ type: 'HIRE_STAFF', staffId: c.id })}>
+                      Propor{multa ? ` (−${fmtM(multa)})` : ''}
+                    </button>
+                    {int < 95 && (
+                      <button className="btn btn-sm btn-ghost" disabled={multa > caixa}
+                        title={`Salário +25% (${fmtM(c.salario * 1.25)}/ano): interesse sobe para ${interesseStaff(g, c, true)}%`}
+                        onClick={() => dispatch({ type: 'HIRE_STAFF', staffId: c.id, premium: true })}>
+                        +25%
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
             );
           })}
         </div>
       )}
-      <p className="border-t border-line2 px-4 py-2 text-[12px] text-faint">Nível dos coordenadores pesa nas jogadas; médico e preparador, nas lesões e na fadiga. Trocar alguém paga metade do contrato restante.</p>
+      <p className="border-t border-line2 px-4 py-2 text-[12px] text-faint">Nível dos coordenadores pesa nas jogadas; médico e preparador, nas lesões e na fadiga. Trocar alguém paga metade do contrato restante. Se recusar, o profissional some do mercado; +25% no salário aumenta o interesse.</p>
     </Panel>
   );
 }

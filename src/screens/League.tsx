@@ -217,7 +217,7 @@ export function TeamComparatorScreen() {
     ['Turnovers', leftStats?.turnovers ?? 0, rightStats?.turnovers ?? 0],
   ] as const;
   const rating = (players: Player[], positions: Player['pos'][]) => {
-    const group = players.filter(p => positions.includes(p.pos) && p.status !== 'PS');
+    const group = players.filter(p => positions.includes(p.pos) && (p.status !== 'PS' && p.status !== 'IR'));
     return group.length ? Math.round(group.reduce((sum, p) => sum + p.ovr, 0) / group.length) : 0;
   };
   const streak = (teamId: string) => {
@@ -257,7 +257,7 @@ export function TeamComparatorScreen() {
           const currentTeam = team as typeof left; const currentPlayers = players as Player[];
           return <Panel key={currentTeam.id} title={currentTeam.sigla} right={<TeamCrest cor={currentTeam.cor} cor2={currentTeam.cor2} sigla={currentTeam.sigla} conf={currentTeam.conf} size={34} />}>
             <div className="grid grid-cols-3 gap-2 text-center font-mono text-[11px]"><div><b className="block font-disp text-[26px] text-goldhi">{teamStrength(g, currentTeam.id)}</b>FORÇA</div><div><b className="block font-disp text-[26px] text-ink">{currentTeam.moral}</b>MORAL</div><div><b className="block font-disp text-[26px] text-grass">{streak(currentTeam.id)}</b>STREAK</div></div>
-            <div className="mt-3 font-mono text-[11.5px] text-dim">{currentPlayers.filter(p => p.status !== 'PS').length} ativos · {currentPlayers.filter(p => p.lesao > 0).length} lesionados</div>
+            <div className="mt-3 font-mono text-[11.5px] text-dim">{currentPlayers.filter(p => (p.status !== 'PS' && p.status !== 'IR')).length} ativos · {currentPlayers.filter(p => p.lesao > 0).length} lesionados</div>
           </Panel>;
         })}
       </div>
@@ -272,7 +272,7 @@ export function TeamComparatorScreen() {
       </Panel>
 
       <Panel title="Matchup por posição" pad={false}>
-        <table className="tbl"><thead><tr><th>POS</th><th>{left.sigla}</th><th className="num">OVR</th><th className="text-center">VS</th><th>{right.sigla}</th><th className="num">OVR</th></tr></thead><tbody>{comparePositions.map(pos => { const lp = leftPlayers.filter(p => p.pos === pos && p.status !== 'PS').sort((a, b) => b.ovr - a.ovr)[0]; const rp = rightPlayers.filter(p => p.pos === pos && p.status !== 'PS').sort((a, b) => b.ovr - a.ovr)[0]; return <tr key={pos}><td><b>{pos}</b></td><td>{lp?.nome ?? '—'}</td><td className="num"><Ovr v={lp?.ovr ?? 0} /></td><td className="text-center text-gold">×</td><td>{rp?.nome ?? '—'}</td><td className="num"><Ovr v={rp?.ovr ?? 0} /></td></tr>; })}</tbody></table>
+        <table className="tbl"><thead><tr><th>POS</th><th>{left.sigla}</th><th className="num">OVR</th><th className="text-center">VS</th><th>{right.sigla}</th><th className="num">OVR</th></tr></thead><tbody>{comparePositions.map(pos => { const lp = leftPlayers.filter(p => p.pos === pos && (p.status !== 'PS' && p.status !== 'IR')).sort((a, b) => b.ovr - a.ovr)[0]; const rp = rightPlayers.filter(p => p.pos === pos && (p.status !== 'PS' && p.status !== 'IR')).sort((a, b) => b.ovr - a.ovr)[0]; return <tr key={pos}><td><b>{pos}</b></td><td>{lp?.nome ?? '—'}</td><td className="num"><Ovr v={lp?.ovr ?? 0} /></td><td className="text-center text-gold">×</td><td>{rp?.nome ?? '—'}</td><td className="num"><Ovr v={rp?.ovr ?? 0} /></td></tr>; })}</tbody></table>
       </Panel>
 
       <Panel title="Histórico do confronto">

@@ -54,7 +54,7 @@ export function aiPickFor(s: GameState, teamId: string): Player | null {
   if (!s.draftClass.length) return null;
   const roster = playersOf(s, teamId);
   const need = (pos: Player['pos']) => {
-    const n = roster.filter(p => p.pos === pos && p.status !== 'PS').length;
+    const n = roster.filter(p => p.pos === pos && (p.status !== 'PS' && p.status !== 'IR')).length;
     return n <= 1 ? 2 : n <= 3 ? 1 : 0;
   };
   const bpa = s.draftState!.round <= 2;
@@ -113,7 +113,7 @@ export function userDraftPick(s: GameState, playerId: string, live = false): { o
   if (pickOwnerAt(s, d.round, d.pick) !== s.userTeam) return { ok: false, msg: 'Não é a sua escolha.' };
   const p = s.draftClass.find(x => x.id === playerId);
   if (!p) return { ok: false, msg: 'Prospecto indisponível.' };
-  const ativos = playersOf(s, s.userTeam).filter(x => x.status !== 'PS').length;
+  const ativos = playersOf(s, s.userTeam).filter(x => (x.status !== 'PS' && x.status !== 'IR')).length;
   if (ativos >= 53) return { ok: false, msg: 'Elenco cheio (53). Dispense alguém antes de draftar.' };
   const capBefore = s.settings.cap - capUsed(s, s.userTeam);
   const chemBefore = teamChemistry(s, s.userTeam).score;

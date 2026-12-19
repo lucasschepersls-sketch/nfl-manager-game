@@ -10,8 +10,10 @@ export function preWeekIssues(s: GameState): WeekIssue[] {
   const t = teamById(s, s.userTeam);
   const ps = playersOf(s, s.userTeam);
   const out: WeekIssue[] = [];
+  // depth chart automático: lesões e vagas são cobertas na hora do jogo, não precisa avisar
+  const auto = s.depthAuto !== false;
   for (const p of ps) {
-    if (p.status === 'TIT' && p.lesao > 0 && !p.sacrificio) {
+    if (!auto && p.status === 'TIT' && p.lesao > 0 && !p.sacrificio) {
       out.push({ texto: `${p.nome} (${p.pos}) é titular e está lesionado por ${p.lesao} sem.`, tela: 'depth' });
     }
   }
@@ -20,7 +22,7 @@ export function preWeekIssues(s: GameState): WeekIssue[] {
     const saudaveis = ps.filter(p => p.pos === pos && p.lesao === 0).length;
     const tit = ps.filter(p => p.pos === pos && p.status === 'TIT' && p.lesao === 0).length;
     if (saudaveis < n) out.push({ texto: `Só ${saudaveis} ${pos} saudável(is) para ${n} vaga(s) de titular. Contrate no mercado.`, tela: 'mercado' });
-    else if (tit < n) out.push({ texto: `${pos}: ${tit} de ${n} titulares saudáveis no depth chart.`, tela: 'depth' });
+    else if (!auto && tit < n) out.push({ texto: `${pos}: ${tit} de ${n} titulares saudáveis no depth chart.`, tela: 'depth' });
   }
   const used = capUsed(s, s.userTeam);
   if (used > s.settings.cap) out.push({ texto: `Folha de $${used}M acima do teto de $${s.settings.cap}M.`, tela: 'financas' });

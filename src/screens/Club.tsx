@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { usePersistentState } from '../state/persist';
 import { useGame } from '../state/store';
 import { LOCKER_INFO, weekKey, type LockerTalk } from '../game/locker';
 import { climaDaPartida, mesDaRodada } from '../game/weather';
@@ -11,18 +11,20 @@ import { teamStage, teamChemistry, STAGE_ZONES, chemistryLabel, stageLabel } fro
 import { activeOwnerGoal, OWNER_STYLE_LABEL } from '../game/ownership';
 import { TeamCrest, Bar, Panel, SeqBadge } from '../components/ui';
 import { DeadlineChip } from '../components/DeadlineChip';
+import { isInformativa } from '../game/messaging';
+import { FOCOS, MAX_FOCOS, focosAtivos, focoSugerido, type FocoPlano } from '../game/gameplan';
 import type { GameState, Team } from '../game/types';
 
 export function ClubHomeScreen() {
   const { st, dispatch } = useGame();
   const g = st.game!;
-  const [newsOnlyMine, setNewsOnlyMine] = useState(false);
+  const [newsOnlyMine, setNewsOnlyMine] = usePersistentState('home.meuClube', true);
   const t = teamById(g, g.userTeam);
   const ownerGoal = activeOwnerGoal(g, g.userTeam);
   const { fase, semana, temporada } = g.settings;
 
   const roster = playersOf(g, g.userTeam);
-  const ativos = roster.filter(p => p.status !== 'PS');
+  const ativos = roster.filter(p => (p.status !== 'PS' && p.status !== 'IR'));
   const cap = capUsed(g, g.userTeam);
   const forca = teamStrength(g, g.userTeam);
   const lesionados = roster.filter(p => p.lesao > 0);
@@ -42,7 +44,7 @@ export function ClubHomeScreen() {
   const temJogoFuturo = g.bracket?.some(round => round.jogos.some(j =>
     !j.jogada && (j.casa === g.userTeam || j.fora === g.userTeam))) ?? false;
   const eliminado = fase === 'PO' && !temJogoFuturo;
-  const mensagensPendentes = g.messages.filter(m => !m.isRead && !m.isArchived);
+  const mensagensPendentes = g.messages.filter(m => !m.isRead && !m.isArchived && !isInformativa(m));
   const urgentes = mensagensPendentes.filter(m => m.priority === 'urgent').length;
 
   const goalTone = ownerGoal?.status === 'achieved' ? 'var(--color-grass)' : ownerGoal?.status === 'missed' ? 'var(--color-blood)' : 'var(--color-gold)';
@@ -66,20 +68,9 @@ export function ClubHomeScreen() {
           </div>
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <DeadlineChip />
-            {!chk.ok && (
-              <button className="btn btn-danger btn-sm" onClick={() => dispatch({ type: 'SCREEN', screen: fase === 'OFF' ? 'offseason' : 'elenco' })}
-                title={chk.erros.join('\n')}>
-                ⚠ {chk.erros.length} pendência{chk.erros.length > 1 ? 's' : ''}
-              </button>
-            )}
             {fase === 'OFF' && (
               <button className="btn btn-gold btn-sm" onClick={() => dispatch({ type: 'SCREEN', screen: 'offseason' })}>
                 Continuar offseason · fase {g.offPhase ?? 1}/4 »
-              </button>
-            )}
-            {mensagensPendentes.length > 0 && (
-              <button className={`btn btn-sm ${urgentes ? 'btn-danger' : 'btn-ghost'}`} onClick={() => dispatch({ type: 'SCREEN', screen: 'inbox' })}>
-                ✉ {mensagensPendentes.length} nova{mensagensPendentes.length === 1 ? '' : 's'}{urgentes ? ` · ${urgentes} urgente${urgentes === 1 ? '' : 's'}` : ''}
               </button>
             )}
           </div>
@@ -98,17 +89,7 @@ export function ClubHomeScreen() {
       {fase === 'OFF' && <SeasonRecap g={g} />}
       {(fase === 'PO' || fase === 'OFF') && <HomePlayoffBracket g={g} />}
 
-      {g.digest && g.digest.temporada === g.settings.temporada && (
-        <button className="panel flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-raise"
-          onClick={() => dispatch({ type: 'SCREEN', screen: 'jornal' })}>
-          <span className="text-[22px]" aria-hidden>📰</span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-[12px] text-faint">Jornal da rodada, {g.digest.titulo}</span>
-            <span className="block truncate text-[14.5px] font-semibold text-ink">{g.digest.manchete}</span>
-          </span>
-          <span className="text-[13px] text-gold">Ler »</span>
-        </button>
-      )}
+      <ResumoSemana g={g} erros={chk.erros} podeDesfazer={!!st.semanaAnterior} />
 
       <div className="grid gap-4 lg:grid-cols-3">
         {/* próximo jogo, com estudo do adversário e conversa de vestiário */}
@@ -152,7 +133,9 @@ export function ClubHomeScreen() {
                   )}
                 </div>
 
-                <div className="mt-3 border-t border-line2 pt-3">
+                <PlanoDeJogo g={g} oppId={opp.id} />
+
+                <div id="plano-de-jogo" className="mt-3 scroll-mt-24 border-t border-line2 pt-3">
                   {t.vestiario === weekKey(g)
                     ? <p className="text-[13px] text-dim">Conversa de vestiário feita nesta semana · moral {t.moral} · química {t.quimica}</p>
                     : <div className="flex flex-wrap items-center gap-2">
@@ -173,7 +156,7 @@ export function ClubHomeScreen() {
           </Panel>
         )}
 
-        <MiniStandings g={g} />
+        <PrecisaDeVoce g={g} erros={chk.erros} />
       </div>
 
       <Panel title="Notícias" pad={false} right={
@@ -303,7 +286,107 @@ export function FranchiseMomentPanel({ g, teamId }: { g: GameState; teamId: stri
 }
 
 /* ============ Mini classificação da conferência ============ */
-function MiniStandings({ g }: { g: GameState }) {
+/** Até 2 focos para a semana; o motor aplica e a narração do jogo mostra o plano. */
+function PlanoDeJogo({ g, oppId }: { g: GameState; oppId: string }) {
+  const { dispatch } = useGame();
+  const ativos = focosAtivos(g, g.userTeam);
+  const sug = focoSugerido(g, oppId);
+  return (
+    <div id="plano-de-jogo" className="mt-3 scroll-mt-24 border-t border-line2 pt-3">
+      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-[13px]">
+        <span className="text-faint">Plano de jogo <span className="text-[12px]">(até {MAX_FOCOS} focos)</span></span>
+        {sug && !ativos.includes(sug) && <span className="text-[12px] text-dim">O scouting sugere: <b className="text-ink">{FOCOS[sug].label}</b></span>}
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {(Object.keys(FOCOS) as FocoPlano[]).map(f => (
+          <button key={f} title={FOCOS[f].desc} aria-pressed={ativos.includes(f)} onClick={() => dispatch({ type: 'FOCO', foco: f })}
+            className={`btn btn-sm ${ativos.includes(f) ? 'btn-gold' : 'btn-ghost'}`}>
+            {FOCOS[f].lado === 'def' ? '🛡' : '🏈'} {FOCOS[f].label}{f === sug ? ' ★' : ''}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Tudo que espera uma decisão sua, num lugar só; o resto da home é contexto. */
+function ResumoSemana({ g, erros, podeDesfazer }: { g: GameState; erros: string[]; podeDesfazer: boolean }) {
+  const { dispatch } = useGame();
+  const r = g.lastResult;
+  const linhas: { k: string; txt: string; cor?: string }[] = [];
+  if (r && (r.casaId === g.userTeam || r.foraId === g.userTeam)) {
+    const casa = r.casaId === g.userTeam;
+    const meu = casa ? r.placarCasa : r.placarFora, deles = casa ? r.placarFora : r.placarCasa;
+    const opp = teamById(g, casa ? r.foraId : r.casaId);
+    const res = meu > deles ? 'Vitória' : meu < deles ? 'Derrota' : 'Empate';
+    linhas.push({ k: 'r', txt: `${res} por ${meu} a ${deles} ${casa ? 'contra' : 'fora, contra'} o ${opp.sigla}.`, cor: meu > deles ? 'var(--color-grass)' : meu < deles ? 'var(--color-blood)' : undefined });
+  }
+  const les = g.messages.filter(m => m.category === 'injury' && m.season === g.settings.temporada && m.week >= g.settings.semana - 1 && !m.isArchived);
+  const lesNovos = playersOf(g, g.userTeam).filter(p => p.lesao > 0 && p.status !== 'IR').sort((a, b) => b.ovr - a.ovr);
+  if (les.length || lesNovos.length) linhas.push({ k: 'l', txt: lesNovos.length ? `${lesNovos.length} lesionado(s): ${lesNovos.slice(0, 2).map(p => `${p.nome} (${p.lesao} sem.)`).join(', ')}${lesNovos.length > 2 ? '…' : ''}` : 'Sem lesões novas.' });
+  else if (r) linhas.push({ k: 'l', txt: 'Ninguém se machucou.' });
+  const ofertas = g.ofertasTroca?.length ?? 0;
+  linhas.push({ k: 'p', txt: erros.length ? `Pendência: ${erros[0]}` : ofertas ? `${ofertas} oferta(s) de troca esperando resposta.` : 'Nenhuma decisão pendente.', cor: erros.length ? 'var(--color-blood)' : undefined });
+  const digest = g.digest && g.digest.temporada === g.settings.temporada ? g.digest : null;
+  if (!r && !digest) return null;
+  return (
+    <div className="panel flex flex-wrap items-start gap-x-6 gap-y-2 px-5 py-3">
+      <div className="min-w-0 flex-1 space-y-0.5 text-[13.5px]">
+        <div className="text-[12px] text-faint">Sua semana</div>
+        {linhas.map(l => <div key={l.k} className="truncate" style={l.cor ? { color: l.cor } : undefined}>{l.txt}</div>)}
+      </div>
+      <div className="flex shrink-0 flex-col items-end gap-1.5">
+        {digest && (
+          <button className="max-w-[260px] truncate text-right text-[12.5px] text-gold hover:underline" onClick={() => dispatch({ type: 'SCREEN', screen: 'jornal' })} title={digest.manchete}>
+            📰 {digest.manchete} »
+          </button>
+        )}
+        {podeDesfazer && (
+          <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'UNDO_WEEK' })} title="Volta ao estado antes da última semana jogada (Shift+U)">↩ Desfazer semana</button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function PrecisaDeVoce({ g, erros }: { g: GameState; erros: string[] }) {
+  const { dispatch } = useGame();
+  const t = teamById(g, g.userTeam);
+  const go = (screen: import('../game/types').Screen) => dispatch({ type: 'SCREEN', screen });
+  const msgs = g.messages.filter(m => !m.isRead && !m.isArchived && !isInformativa(m)).sort((a, b) => (b.priority === 'urgent' ? 1 : 0) - (a.priority === 'urgent' ? 1 : 0) || b.createdAt - a.createdAt);
+  const ofertas = g.ofertasTroca ?? [];
+  const holdouts = playersOf(g, g.userTeam).filter(p => p.holdout);
+  const itens: { k: string; txt: string; tom: 'blood' | 'gold'; acao: () => void; botao: string }[] = [
+    ...erros.slice(0, 3).map((e, i) => ({ k: `e${i}`, txt: e, tom: 'blood' as const, acao: () => go(g.settings.fase === 'OFF' ? 'offseason' : 'elenco'), botao: 'Resolver' })),
+    ...(erros.length > 3 ? [{ k: 'emais', txt: `+${erros.length - 3} pendência(s) de elenco`, tom: 'blood' as const, acao: () => go('elenco'), botao: 'Ver' }] : []),
+    ...ofertas.map(o => ({ k: o.id, txt: `${teamById(g, o.teamId).sigla} ${o.tipo === 'vender' ? 'quer um jogador seu' : 'oferece um jogador'} por uma ${o.round}ª rodada`, tom: 'gold' as const, acao: () => go('trades'), botao: 'Ver oferta' })),
+    ...holdouts.map(p => ({ k: p.id, txt: `${p.nome} está em holdout`, tom: 'blood' as const, acao: () => go('negociacoes'), botao: 'Negociar' })),
+    ...msgs.slice(0, 4).map(m => ({ k: `m${m.id}`, txt: m.subject, tom: (m.priority === 'urgent' ? 'blood' : 'gold') as 'blood' | 'gold', acao: () => go('inbox'), botao: 'Abrir' })),
+  ];
+  const seeds = conferenceSeeds(g, t.conf);
+  const seed = seeds.find(x => x.teamId === g.userTeam)?.seed;
+  const me = standings(g).find(r => r.teamId === g.userTeam);
+  return (
+    <Panel title="Precisa de você" pad={false} right={itens.length ? <span className="tag border-blood/50 text-blood">{itens.length}</span> : undefined}>
+      {itens.length === 0 && <p className="px-4 py-4 text-[13px] text-dim">Nada pendente. Pode jogar a semana.</p>}
+      {itens.map(i => (
+        <div key={i.k} className="flex items-center gap-2 border-b border-line2 px-4 py-2 text-[13px] last:border-b-0">
+          <span className={`h-2 w-2 shrink-0 rounded-full ${i.tom === 'blood' ? 'bg-blood' : 'bg-gold'}`} />
+          <span className="min-w-0 flex-1">{i.txt}</span>
+          <button className="btn btn-sm btn-ghost shrink-0" onClick={i.acao}>{i.botao}</button>
+        </div>
+      ))}
+      {me && g.settings.fase !== 'OFF' && (
+        <button className="flex w-full items-center justify-between border-t border-line2 px-4 py-2 text-left text-[12.5px] text-dim hover:bg-raise" onClick={() => go('classificacao')}>
+          <span>{fmtRecord(me.v, me.d, me.e)} · {seed ? `seed #${seed} da ${t.conf}` : `fora da zona de playoffs da ${t.conf}`}</span>
+          <span className="text-gold">Classificação »</span>
+        </button>
+      )}
+    </Panel>
+  );
+}
+
+export function MiniStandings({ g }: { g: GameState }) {
   const t = teamById(g, g.userTeam);
   const seeds = conferenceSeeds(g, t.conf);
   const seedOf = new Map(seeds.map(s => [s.teamId, s.seed]));

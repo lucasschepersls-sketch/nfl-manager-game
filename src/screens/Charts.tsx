@@ -1,4 +1,7 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { curvaTemporada, vitoriasAcumuladas, type CurvaTemporada } from '../game/curvas';
+import { listSlots, readSlot, type SaveMeta } from '../state/saves';
+import { normalizeSave } from '../state/store';
 import { useGame } from '../state/store';
 import { capHitOf, fmtM, playersOf, teamById } from '../game/season';
 import { Panel } from '../components/ui';
@@ -137,12 +140,64 @@ function Historico({ g }: { g: GameState }) {
   );
 }
 
+/** Esta temporada contra uma temporada passada (deste save) ou contra outro save. */
+function Comparar({ g, slotId }: { g: GameState; slotId: string | null }) {
+  const [saves, setSaves] = useState<SaveMeta[]>([]);
+  const [alvo, setAlvo] = usePersistentState<string>('graf.comparar', '');
+  const [metrica, setMetrica] = usePersistentState<'v' | 's'>('graf.compMetrica', 'v');
+  const [doSave, setDoSave] = useState<CurvaTemporada | null>(null);
+  useEffect(() => { listSlots().then(l => setSaves(l.filter(m => m.id !== slotId))); }, [slotId]);
+  const atual = useMemo(() => curvaTemporada(g), [g]);
+  const passadas = (g.curvas ?? []).filter(c => c.temporada !== g.settings.temporada).slice().reverse();
+  useEffect(() => {
+    setDoSave(null);
+    if (!alvo.startsWith('save:')) return;
+    readSlot(alvo.slice(5)).then(raw => {
+      const og = raw ? normalizeSave(raw) : null;
+      if (!og) return;
+      const c = curvaTemporada(og);
+      const ult = og.curvas?.[og.curvas.length - 1];
+      const usar = c.pf.length ? c : ult;
+      if (usar) setDoSave({ ...usar, rotulo: `${teamById(og, usar.teamId).sigla} ${usar.temporada} (outro save)` });
+    });
+  }, [alvo]);
+  const outra: CurvaTemporada | null = alvo.startsWith('t:')
+    ? passadas.find(c => `t:${c.temporada}` === alvo) ?? null
+    : doSave;
+  const serie = (c: CurvaTemporada) => metrica === 'v' ? vitoriasAcumuladas(c) : (() => { let t = 0; return c.pf.map((p, i) => (t += p - c.pa[i])); })();
+  const a = serie(atual), b = outra ? serie(outra) : [];
+  const n = Math.max(a.length, b.length);
+  const pad = (v: number[]) => Array.from({ length: n }, (_, i) => v[i] ?? null);
+  const rotOutra = outra ? (outra.rotulo ?? `${teamById(g, outra.teamId).sigla} ${outra.temporada}`) : '';
+  return (
+    <Panel title="Comparar temporadas" right={outra ? <Legend items={[{ name: `${g.settings.temporada} (atual)`, color: SERIES[0] }, { name: rotOutra, color: SERIES[1] }]} /> : undefined}>
+      <div className="mb-3 flex flex-wrap items-center gap-2 text-[13px]">
+        <select className="btn btn-sm bg-panel" aria-label="Comparar com" value={alvo} onChange={e => setAlvo(e.target.value)}>
+          <option value="">Escolha com o que comparar…</option>
+          {passadas.length > 0 && <optgroup label="Este save">{passadas.map(c => <option key={c.temporada} value={`t:${c.temporada}`}>{teamById(g, c.teamId).sigla} {c.temporada}</option>)}</optgroup>}
+          {saves.length > 0 && <optgroup label="Outros saves">{saves.map(m => <option key={m.id} value={`save:${m.id}`}>{m.rotulo ? `${m.rotulo} · ` : ''}{m.teamId.toUpperCase()} {m.temporada}</option>)}</optgroup>}
+        </select>
+        <div className="flex gap-1">
+          <button className={`btn btn-sm ${metrica === 'v' ? 'btn-gold' : ''}`} onClick={() => setMetrica('v')}>Vitórias acumuladas</button>
+          <button className={`btn btn-sm ${metrica === 's' ? 'btn-gold' : ''}`} onClick={() => setMetrica('s')}>Saldo acumulado</button>
+        </div>
+      </div>
+      {!outra
+        ? <p className="text-[13px] text-faint">{passadas.length || saves.length ? 'Escolha uma temporada passada ou outro save para sobrepor à atual.' : 'Termine uma temporada (ou crie outro save) para comparar.'}</p>
+        : <LineChart x={Array.from({ length: n }, (_, i) => `J${i + 1}`)} height={190}
+            series={[{ name: `${g.settings.temporada}`, color: SERIES[0], values: pad(a) }, { name: rotOutra, color: SERIES[1], values: pad(b) }]}
+            refY={metrica === 's' ? 0 : undefined} xTitle={i => `Jogo ${i + 1}`} fmt={v => metrica === 'v' ? String(v) : `${v > 0 ? '+' : ''}${Math.round(v)}`} />}
+    </Panel>
+  );
+}
+
 export default function ChartsScreen() {
   const { st } = useGame();
   const g = st.game!;
   return (
     <div className="space-y-4">
       <Temporada g={g} />
+      <Comparar g={g} slotId={st.slotId} />
       <div className="grid gap-4 xl:grid-cols-2">
         <Lideres g={g} />
         <CapPorPosicao g={g} />

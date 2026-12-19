@@ -11,6 +11,8 @@ import { teamById, divisionTable, conferenceTable, fmtM, fmtRecord } from '../ga
 import { fmtWinPct, fmtGB, CRITERIA_SHORT, DIVISION_CRITERIA_LABELS } from '../game/tiebreakers';
 import type { Conf } from '../game/types';
 import { TeamCrest, Panel } from '../components/ui';
+import { calculateForecasts } from '../game/forecasts';
+import { generatePowerRankings } from '../game/season';
 
 const CONF_LABEL: Record<Conf, string> = { AFC: 'AFC', NFC: 'NFC' };
 const CONF_FULL: Record<Conf, string> = {
@@ -46,7 +48,7 @@ function TiebreakChip({ k, note }: { k: string; note: string }) {
   );
 }
 
-function DivisionCard({ conf, div, delay }: { conf: Conf; div: number; delay: number }) {
+function DivisionCard({ conf, div, delay, extra }: { conf: Conf; div: number; delay: number; extra: { pr: Map<string, number>; po: Map<string, number> | null } }) {
   const { st } = useGame();
   const g = st.game!;
   const rows = useMemo(() => divisionTable(g, conf, div), [g, conf, div]);
@@ -75,7 +77,9 @@ function DivisionCard({ conf, div, delay }: { conf: Conf; div: number; delay: nu
             <th className="px-1 py-1.5 text-right font-medium" title="Win Percentage — critério primário (sempre)">%</th>
             <th className="px-1 py-1.5 text-right font-medium" title="Games Behind — jogos atrás do líder">GB</th>
             <th className="hidden px-1 py-1.5 text-right font-medium sm:table-cell" title="Recorde dentro da divisão">DIV</th>
-            <th className="px-2 py-1.5 text-right font-medium" title="Critério de desempate usado (só em campanhas iguais)">Desempate</th>
+            <th className="px-1 py-1.5 text-right font-medium" title="Power ranking desta semana">PR</th>
+            {extra.po && <th className="px-1 py-1.5 text-right font-medium" title="Chance de playoffs (simulação do resto da temporada)">PO%</th>}
+            <th className="hidden px-2 py-1.5 text-right font-medium sm:table-cell" title="Critério de desempate usado (só em campanhas iguais)">Desempate</th>
           </tr>
         </thead>
         <tbody>
@@ -103,7 +107,7 @@ function DivisionCard({ conf, div, delay }: { conf: Conf; div: number; delay: nu
                       {t.sigla}
                     </span>
                     {r.tiedAbove && (
-                      <span className="tag border-gold/50 bg-gold/10 px-1 py-0 text-[8px] text-gold" title="Mesma campanha do time de cima — desempate aplicado">
+                      <span className="tag hidden border-gold/50 bg-gold/10 px-1 py-0 text-[8px] text-gold sm:inline" title="Mesma campanha do time de cima — desempate aplicado">
                         EMPATE
                       </span>
                     )}
@@ -115,7 +119,9 @@ function DivisionCard({ conf, div, delay }: { conf: Conf; div: number; delay: nu
                 </td>
                 <td className="px-1 py-2 text-right font-mono text-[12px] text-dim">{fmtGB(r.gamesBehind ?? 0)}</td>
                 <td className="hidden px-1 py-2 text-right font-mono text-[12px] text-dim sm:table-cell">{r.divRec}</td>
-                <td className="px-2 py-2 text-right">
+                <td className="px-1 py-2 text-right font-mono text-[12px] text-dim">{extra.pr.get(r.teamId) ?? '–'}</td>
+                {extra.po && <td className={`px-1 py-2 text-right font-mono text-[12px] ${(extra.po.get(r.teamId) ?? 0) >= 50 ? 'text-grass' : 'text-dim'}`}>{extra.po.get(r.teamId) ?? 0}%</td>}
+                <td className="hidden px-2 py-2 text-right sm:table-cell">
                   <TiebreakChip k={r.tiebreakKey ?? ''} note={r.tiebreakNote ?? ''} />
                 </td>
               </tr>
@@ -214,11 +220,18 @@ function RulesPanel() {
 }
 
 export function StandingsScreen() {
-  const { st } = useGame();
+  const { st, dispatch } = useGame();
   const g = st.game!;
   const [conf, setConf] = useState<Conf>('AFC');
 
   const userTeam = teamById(g, g.userTeam);
+  // colunas que antes ficavam em abas próprias: power ranking e chance de playoffs
+  const extra = useMemo(() => {
+    const pr = new Map(generatePowerRankings(g).map(e => [e.teamId, e.rank]));
+    const fase = g.settings.fase;
+    const po = fase === 'REG' && g.settings.semana > 1 ? new Map([...calculateForecasts(g, 500).byTeam].map(([id, f]) => [id, f.playoffs])) : null;
+    return { pr, po };
+  }, [g.matches, g.settings.semana]); // eslint-disable-line react-hooks/exhaustive-deps
   void fmtM; void DIVISION_CRITERIA_LABELS;
 
   return (
@@ -234,7 +247,9 @@ export function StandingsScreen() {
               Temporada {g.settings.temporada} · Semana {g.settings.semana} · Campanha em 1º lugar, desempates só em igualdade
             </p>
           </div>
-          <div className="ml-auto flex gap-1.5">
+          <div className="ml-auto flex flex-wrap gap-1.5">
+            <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'SCREEN', screen: 'previsoes' })}>Previsões completas</button>
+            <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'SCREEN', screen: 'power-rankings' })}>Power rankings</button>
             {(['AFC', 'NFC'] as Conf[]).map(c => (
               <button
                 key={c}
@@ -252,7 +267,7 @@ export function StandingsScreen() {
 
       <div className="grid gap-4 lg:grid-cols-2">
         {[0, 1, 2, 3].map(div => (
-          <DivisionCard key={`${conf}-${div}`} conf={conf} div={div} delay={100 + div * 70} />
+          <DivisionCard key={`${conf}-${div}`} conf={conf} div={div} delay={100 + div * 70} extra={extra} />
         ))}
       </div>
 

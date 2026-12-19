@@ -9,7 +9,7 @@ import { capHitOf, capUsed, fmtM, playersOf, teamById } from './season';
 import { playerValue, TRADE_DEADLINE_WEEK } from './trades';
 import type { GameState, Player, Pos } from './types';
 
-const ativos = (s: GameState, teamId: string) => playersOf(s, teamId).filter(p => p.status !== 'PS');
+const ativos = (s: GameState, teamId: string) => playersOf(s, teamId).filter(p => (p.status !== 'PS' && p.status !== 'IR'));
 const melhorNaPos = (s: GameState, teamId: string, pos: Pos) =>
   Math.max(0, ...ativos(s, teamId).filter(p => p.pos === pos).map(p => p.ovr));
 

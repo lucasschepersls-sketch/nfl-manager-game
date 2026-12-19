@@ -7,7 +7,7 @@
 
 import type {
   CoachPerformance, GameResult, GameState, JobInterviewResponse, JobOpening, Message, MessageAction,
-  MessageCategory, MessagePriority, PressResponse, Team,
+  MessageCategory, MessagePriority, PressResponse, Team, Entrevista, EntrevistaOpcao, EntrevistaPergunta, EntrevistaRival,
 } from './types';
 import { Rng, clamp } from './rng';
 import { computeStandings } from './tiebreakers';
@@ -184,14 +184,15 @@ export function markAllRead(s: GameState, category?: MessageCategory): void {
 /** Mensagens informativas: sem ação pendente, não urgentes, sem estrela. */
 export const isInformativa = (m: Message): boolean =>
   !m.isStarred && m.priority !== 'urgent' && !(m.availableActions ?? []).some(a => a.kind !== 'dismiss' && a.kind !== 'goto');
-/** Arquiva informativas já lidas (ou de baixa prioridade) com mais de 2 semanas. */
+/** Arquiva informativas com mais de 1 semana. */
 export function autoArchiveInfo(s: GameState, todas = false): number {
   const agora = s.settings.temporada * 40 + s.settings.semana;
   let n = 0;
   for (const m of s.messages) {
     if (m.isArchived || !isInformativa(m)) continue;
     const idade = Math.abs(agora - (m.season * 40 + m.week));
-    if (todas || ((m.isRead || m.priority === 'low') && idade >= 2)) { m.isArchived = true; m.isRead = true; n++; }
+    // informativa não pede nada: sai da caixa depois de uma semana, lida ou não (vira histórico no arquivo)
+    if (todas || idade >= 1) { m.isArchived = true; m.isRead = true; n++; }
   }
   return n;
 }
@@ -227,7 +228,7 @@ export function evaluateCoach(s: GameState): CoachPerformance {
   }
 
   // 3) desenvolvimento de jogadores (15%)
-  const young = playersOf(s, id).filter(p => p.status !== 'PS' && p.idade <= 25);
+  const young = playersOf(s, id).filter(p => (p.status !== 'PS' && p.status !== 'IR') && p.idade <= 25);
   const playing = young.filter(p => p.stats.jogos > 0).length;
   const devRatio = young.length ? playing / young.length : 0.5;
   const intensityBonus = s.trainingState.intensity === 'INTENSO' ? 12 : s.trainingState.intensity === 'NORMAL' ? 6 : 0;
@@ -276,7 +277,8 @@ export function checkUserFiring(s: GameState, rng: Rng): boolean {
   if (!last) return false;
   void rng;
   // demissão determinística: avaliação abaixo de 30 após a semana 8
-  if (last.overallRating >= 30) return false;
+  const folga = s.contratoTecnico?.paciencia ?? 0;
+  if (last.overallRating >= 30 - folga) return false;
   
   s.coachFired = true;
   last.isFired = true;
@@ -314,9 +316,10 @@ export function checkEndSeasonFiring(s: GameState, rng: Rng): boolean {
   const madePlayoffs = me ? me.playoffSeed != null : false;
 
   // não demite se foi aos playoffs ou avaliação média decente
-  if (madePlayoffs || avg >= 40) return false;
+  const folga = s.contratoTecnico?.paciencia ?? 0;
+  if (madePlayoffs || avg >= 40 - folga) return false;
   // só demite com avaliação média baixa E campanha ruim (probabilístico)
-  if (avg >= 35 || winPct >= 0.3) return false;
+  if (avg >= 35 - folga || winPct >= 0.3) return false;
   if (!rng.chance(0.7)) return false;
 
   s.coachFired = true;
@@ -351,7 +354,7 @@ function teamQualityOf(s: GameState, teamId: string): JobOpening['teamQuality'] 
   return 'disaster';
 }
 function rosterQualityOf(s: GameState, teamId: string): JobOpening['rosterQuality'] {
-  const ativos = playersOf(s, teamId).filter(p => p.status !== 'PS');
+  const ativos = playersOf(s, teamId).filter(p => (p.status !== 'PS' && p.status !== 'IR'));
   const top = [...ativos].sort((a, b) => b.ovr - a.ovr).slice(0, 22);
   const avg = top.length ? top.reduce((a, p) => a + p.ovr, 0) / top.length : 60;
   if (avg >= 80) return 'elite';
@@ -431,6 +434,22 @@ export function generateAiCoachFirings(s: GameState, rng: Rng, forceMin = 0): nu
   return created;
 }
 
+/** "Black Monday": ao fim da temporada regular, campanhas ruins custam o emprego de técnicos da IA. */
+export function blackMonday(s: GameState, rng: Rng): string[] {
+  const st = computeStandings(s);
+  const demitidos: string[] = [];
+  for (const t of s.teams) {
+    if (t.id === s.userTeam) continue;
+    if (s.jobOpenings.some(j => j.teamId === t.id && !j.isFilled)) continue;
+    const w = st.get(t.id)?.winPct ?? 0.5;
+    const chance = w < 0.25 ? 0.65 : w < 0.36 ? 0.3 : 0;
+    if (!rng.chance(chance)) continue;
+    if (createCoachVacancy(s, t.id, 'fired_coach')) demitidos.push(t.sigla);
+  }
+  if (demitidos.length) publishNews(s, 'BLACK MONDAY', `${demitidos.length} técnico(s) demitido(s) após a temporada: ${demitidos.join(', ')}. Coordenadores da liga são os favoritos às vagas.`);
+  return demitidos;
+}
+
 function staffCoachCandidates(s: GameState): GameState['staff'] {
   return s.staff.filter(member => member.teamId && member.funcao !== 'Técnico Principal' && !member.isHuman)
     .sort((a, b) => {
@@ -471,11 +490,13 @@ function promoteStaffToCoach(s: GameState, jobId: number, staffId: string, rng: 
   });
   const source = teamOf(s, sourceTeamId);
   const destination = teamOf(s, job.teamId);
+  const ganhaPick = sourceTeamId !== job.teamId && formerRole.startsWith('Coordenador');
+  if (ganhaPick) (s.compStaff ??= []).push({ teamId: sourceTeamId, nome: candidate.nome, para: job.teamId });
   if (sourceTeamId === s.userTeam) {
     notify(s, {
       category: 'job', sender: 'Diretoria', senderIcon: '🏢', priority: 'urgent',
       subject: `${candidate.nome} deixa a sua comissão`,
-      body: `Seu ${formerRole.toLowerCase()} ${candidate.nome} aceitou ser técnico principal do ${destination.cidade} ${destination.nome}. Um interino assumiu a função; veja o mercado de técnicos na offseason para trazer alguém melhor.`,
+      body: `Seu ${formerRole.toLowerCase()} ${candidate.nome} aceitou ser técnico principal do ${destination.cidade} ${destination.nome}. Um interino assumiu a função; veja o mercado de técnicos na offseason para trazer alguém melhor.${ganhaPick ? ' Como compensação, você recebe uma escolha extra de 3ª rodada no próximo draft.' : ''}`,
       availableActions: [{ id: 'goto-staff', label: 'Ver comissão', kind: 'goto', screen: 'offseason' }],
       alsoNews: 'COMISSÃO',
     });
@@ -483,7 +504,7 @@ function promoteStaffToCoach(s: GameState, jobId: number, staffId: string, rng: 
   notify(s, {
     category: 'job', sender: 'Mídia NFL',
     subject: `${destination.sigla} promove ${candidate.nome} a técnico principal`,
-    body: `O ${destination.cidade} ${destination.nome} preencheu a vaga com uma promoção interna da liga. O ${source.cidade} ${source.nome} contratou um substituto para a comissão.`,
+    body: `O ${destination.cidade} ${destination.nome} preencheu a vaga com uma promoção interna da liga. O ${source.cidade} ${source.nome} contratou um substituto para a comissão${ganhaPick ? ' e ganha uma escolha compensatória de 3ª rodada' : ''}.`,
     priority: 'normal', dataPayload: { teamId: job.teamId },
   });
   return { ok: true, msg: `${candidate.nome} assume o comando do ${destination.sigla}.` };
@@ -493,7 +514,8 @@ export function resolveCoachVacancies(s: GameState, rng: Rng, force = false): nu
   let filled = 0;
   for (const job of s.jobOpenings.filter(opening => !opening.isFilled
     && (force || (opening.weeksOpen ?? 0) >= 1)
-    && !(s.coachFired && opening.reason === 'user_fired'))) {
+    && !(s.coachFired && opening.reason === 'user_fired')
+    && !(s.entrevista && s.entrevista.jobId === opening.id && s.entrevista.resultado !== 'recusado'))) {
     const candidates = staffCoachCandidates(s);
     // Primeiro a franquia considera sua própria comissão; se não houver ninguém,
     // o mercado da liga oferece uma alternativa para a vaga não ficar aberta.
@@ -555,54 +577,157 @@ function hireUserForJob(s: GameState, job: JobOpening): { ok: boolean; msg: stri
 }
 
 /* ================= recolocação (candidatura e entrevista) ================= */
+function reacaoDe(fit: number): string {
+  if (fit >= 8) return 'A diretoria trocou olhares de aprovação.';
+  if (fit >= 3) return 'O dono acenou com a cabeça e anotou.';
+  if (fit >= -2) return 'Anotaram sem demonstrar reação.';
+  return 'O dono franziu a testa. Não era o que queria ouvir.';
+}
+
+function montarPerguntas(s: GameState, job: JobOpening): EntrevistaPergunta[] {
+  const team = teamOf(s, job.teamId);
+  const goal = activeOwnerGoal(s, job.teamId);
+  const style = team.ownerStyle ?? 'balanced';
+  const ambitious = !!goal && ['win_super_bowl', 'reach_super_bowl', 'win_division', 'make_playoffs'].includes(goal.kind);
+  const dev = goal?.kind === 'develop_young_players';
+  const op = (id: string, label: string, fit: number): EntrevistaOpcao => ({ id, label, fit: Math.round(fit), reacao: reacaoDe(Math.round(fit)) });
+  const visao: EntrevistaPergunta = {
+    tema: 'Visão',
+    texto: dev ? 'Qual é seu plano para desenvolver o núcleo jovem?'
+      : ambitious ? 'Como você transforma este elenco em candidato ao título?'
+        : 'Como você equilibra resultado imediato, desenvolvimento e vestiário?',
+    opcoes: [
+      op('win_now', 'Vencer já: os melhores jogam e o plano muda semana a semana',
+        (ambitious ? 9 : -3) + (job.expectations === 'win_now' ? 5 : 0) + (style === 'win_now' ? 4 : 0)),
+      op('develop_youth', 'Desenvolver: snaps garantidos e planos individuais para os jovens',
+        (dev ? 11 : 1) + (job.expectations !== 'win_now' ? 5 : -2) + (style === 'development' ? 4 : 0)),
+      op('culture', 'Cultura: disciplina, identidade e um vestiário unido primeiro',
+        (style === 'patient' || style === 'balanced' ? 6 : 1) + (team.moral < 55 ? 5 : 0)),
+    ],
+  };
+  const elenco: EntrevistaPergunta = {
+    tema: 'Elenco',
+    texto: `Você tem ${fmtCap(job.capSpace)} de espaço no teto e ${job.draftPicks.length} pick(s) nas três primeiras rodadas. Por onde começa?`,
+    opcoes: [
+      op('fa', 'Free agency: usar o espaço no teto em veteranos prontos',
+        (job.capSpace > 25 ? 7 : job.capSpace > 10 ? 2 : -5) + (job.expectations === 'win_now' ? 2 : 0)),
+      op('draft', 'Draft: acumular escolhas e construir pela base',
+        (job.expectations === 'win_now' ? -3 : 6) + (job.draftPicks.length >= 3 ? 3 : 0)),
+      op('trocas', 'Trocas: transformar picks em peças para a janela atual',
+        (job.expectations === 'win_now' ? 7 : -3) + (job.rosterQuality === 'elite' || job.rosterQuality === 'good' ? 3 : -2)),
+    ],
+  };
+  const comissao: EntrevistaPergunta = {
+    tema: 'Comissão',
+    texto: 'E a comissão técnica? Mantém quem está aqui ou traz a sua gente?',
+    opcoes: [
+      op('manter', 'Manter a comissão atual e dar continuidade', team.moral >= 60 ? 6 : -2),
+      op('trazer', 'Trazer meus coordenadores de confiança', (team.moral < 50 ? 7 : 1) + (style === 'win_now' ? 2 : 0)),
+      op('promover', 'Promover assistentes da casa', (dev ? 5 : 1) + (style === 'patient' ? 4 : 0)),
+    ],
+  };
+  return [visao, elenco, comissao];
+}
+
+function fmtCap(v: number): string { return `$${Math.round(v * 10) / 10}M`; }
+
+export function chanceEntrevista(e: Entrevista): number {
+  return clamp(Math.round(e.base + e.respostas.reduce((t, r) => t + r.fit, 0)), 8, 92);
+}
+
 export function applyToJob(s: GameState, jobId: number, rng: Rng): { ok: boolean; msg: string } {
+  void rng;
   const job = s.jobOpenings.find(j => j.id === jobId && !j.isFilled);
   if (!job) return { ok: false, msg: 'Esta vaga não está mais disponível.' };
   const team = teamOf(s, job.teamId);
-  const previousApplication = s.messages.find(message => message.dataPayload?.jobInterviewJobId === jobId);
-  if (previousApplication?.availableActions?.some(action => action.kind === 'job_interview'))
-    return { ok: false, msg: 'Você já tem uma entrevista pendente. Responda pela caixa de mensagens.' };
-  if (previousApplication?.dataPayload?.decision === 'rejected')
-    return { ok: false, msg: 'Este clube já tomou uma decisão sobre sua candidatura.' };
+  if (s.entrevista && !s.entrevista.resultado) return { ok: false, msg: 'Conclua a entrevista em andamento antes de solicitar outra.' };
+  if (s.entrevista?.resultado === 'oferta') return { ok: false, msg: 'Você tem uma proposta de contrato aberta.' };
+  const previous = s.messages.find(message => message.dataPayload?.jobInterviewJobId === jobId);
+  if (previous?.dataPayload?.decision === 'rejected') return { ok: false, msg: 'Este clube já tomou uma decisão sobre sua candidatura.' };
   if (s.messages.some(message => message.availableActions?.some(action => action.kind === 'job_interview')))
     return { ok: false, msg: 'Conclua sua entrevista em andamento antes de solicitar outra.' };
 
-  const ownerGoal = activeOwnerGoal(s, job.teamId);
-  const question = ownerGoal?.kind === 'develop_young_players'
-    ? 'Qual é seu plano para desenvolver o núcleo jovem e dar espaço aos prospectos?'
-    : ownerGoal?.kind === 'win_super_bowl' || ownerGoal?.kind === 'reach_super_bowl'
-      ? 'Como você pretende transformar o elenco atual em um candidato ao título?'
-      : 'Como você equilibrará resultados imediatos, desenvolvimento e identidade do vestiário?';
-  const interviewOptions: { response: JobInterviewResponse; label: string }[] = ownerGoal?.kind === 'develop_young_players'
-    ? [
-      { response: 'develop_youth', label: 'Criar planos individuais e reservar snaps para os jovens' },
-      { response: 'culture', label: 'Manter veteranos como mentores e promover competição saudável' },
-      { response: 'win_now', label: 'Usar os melhores disponíveis para buscar vitórias imediatas' },
-    ]
-    : ownerGoal?.kind === 'win_super_bowl' || ownerGoal?.kind === 'reach_super_bowl'
-      ? [
-        { response: 'win_now', label: 'Ajustar o elenco para competir pelo título já nesta temporada' },
-        { response: 'develop_youth', label: 'Desenvolver jovens sem abrir mão da janela competitiva atual' },
-        { response: 'culture', label: 'Fortalecer disciplina e identidade antes de prometer resultados' },
-      ]
-      : [
-        { response: 'win_now', label: 'Priorizar vitórias e ajustar o plano semana a semana' },
-        { response: 'develop_youth', label: 'Equilibrar resultados com evolução dos jovens' },
-        { response: 'culture', label: 'Construir uma identidade consistente e um vestiário unido' },
-      ];
+  const rivais: EntrevistaRival[] = staffCoachCandidates(s).filter(m => m.teamId !== s.userTeam).slice(0, 3)
+    .map(m => ({ nome: m.nome, funcao: m.funcao, sigla: teamOf(s, m.teamId).sigla, nivel: m.nivel }));
+  const rating = s.coachHistory[s.coachHistory.length - 1]?.overallRating ?? 55;
+  const reputation = teamOf(s, s.userTeam).reputacao;
+  const forcaRivais = rivais.length ? rivais.reduce((t, r) => t + r.nivel, 0) / rivais.length : 2;
+  const base = 49 + (rating - 50) * 0.62 + (reputation - 50) * 0.12 - job.pressureLevel * 2.2 - (3 + forcaRivais * 1.5);
+  s.entrevista = { jobId, teamId: job.teamId, etapa: 0, perguntas: montarPerguntas(s, job), respostas: [], base: Math.round(base), rivais };
   notify(s, {
     category: 'job', sender: 'Diretoria', senderIcon: '💼',
-    subject: `Entrevista: ${team.cidade} ${team.nome}`,
-    body: `A diretoria convidou você para uma entrevista. Meta do dono: ${ownerGoal?.description ?? 'construir uma equipe competitiva'}. ` +
-      `Há outros candidatos na disputa e a pressão do cargo é ${job.pressureLevel}/10.\n\n“${question}”\n\nEscolha como apresentará seu projeto. A decisão será comunicada pela franquia.`,
+    subject: `Entrevista marcada: ${team.cidade} ${team.nome}`,
+    body: `A diretoria quer ouvir seu projeto em três perguntas: visão, elenco e comissão. ${rivais.length} outro(s) candidato(s) disputam a vaga. A conversa acontece na tela Vagas.`,
     priority: job.pressureLevel >= 8 ? 'urgent' : 'normal',
     dataPayload: { jobInterviewJobId: jobId, interviewTeamId: team.id },
-    availableActions: interviewOptions.map(option => ({
-      id: `interview_${option.response}`, label: option.label, kind: 'job_interview' as const, jobId, response: option.response,
-    })),
+    availableActions: [{ id: 'goto_jobs', label: 'Ir para a entrevista', kind: 'goto', screen: 'jobs' }],
   });
-  void rng;
-  return { ok: true, msg: `Convite para entrevista recebido do ${team.sigla}. Responda em Mensagens.` };
+  return { ok: true, msg: `Entrevista marcada com o ${team.sigla}.` };
+}
+
+export function responderEntrevista(s: GameState, opcaoId: string, rng: Rng): { ok: boolean; msg: string } {
+  const e = s.entrevista;
+  if (!e || e.resultado) return { ok: false, msg: 'Nenhuma entrevista em andamento.' };
+  const job = s.jobOpenings.find(j => j.id === e.jobId && !j.isFilled);
+  if (!job) { s.entrevista = undefined; return { ok: false, msg: 'A vaga foi preenchida antes do fim da entrevista.' }; }
+  const pergunta = e.perguntas[e.etapa];
+  const opcao = pergunta?.opcoes.find(o => o.id === opcaoId);
+  if (!opcao) return { ok: false, msg: 'Opção inválida.' };
+  e.respostas.push({ opcaoId, fit: opcao.fit, reacao: opcao.reacao });
+  e.etapa++;
+  if (e.etapa < e.perguntas.length) return { ok: true, msg: opcao.reacao };
+  const chance = chanceEntrevista(e);
+  e.chanceFinal = chance;
+  const team = teamOf(s, job.teamId);
+  const msg = s.messages.find(m => m.dataPayload?.jobInterviewJobId === e.jobId);
+  if (rng.chance(chance / 100)) {
+    e.resultado = 'oferta';
+    if (msg) msg.dataPayload = { ...msg.dataPayload, decision: 'offer', hiringChance: chance };
+    return { ok: true, msg: `O ${team.sigla} quer você! Escolha o contrato.` };
+  }
+  e.resultado = 'recusado';
+  if (msg) { msg.dataPayload = { ...msg.dataPayload, decision: 'rejected', hiringChance: chance }; msg.availableActions = undefined; }
+  const vencedor = e.rivais[0];
+  notify(s, {
+    category: 'job', sender: 'Diretoria', senderIcon: '💼',
+    subject: `${team.sigla} escolheu outro candidato`,
+    body: `Com ${chance}% de chance calculada, a diretoria preferiu ${vencedor ? `${vencedor.nome} (${vencedor.funcao}, ${vencedor.sigla})` : 'outro nome'}. Respostas alinhadas à meta do dono e à expectativa do cargo pesam mais.`,
+    priority: 'normal', dataPayload: { teamId: team.id, interviewDecision: 'rejected' },
+  });
+  return { ok: false, msg: `O ${team.sigla} escolheu outro candidato (${chance}%).` };
+}
+
+export interface OpcaoContrato { id: 'longo' | 'padrao' | 'curto'; anos: number; paciencia: number; rotulo: string; desc: string; }
+export function opcoesContrato(e: Entrevista): OpcaoContrato[] {
+  const ops: OpcaoContrato[] = [
+    { id: 'padrao', anos: 4, paciencia: 2, rotulo: '4 anos', desc: 'Equilíbrio: um pouco mais de paciência da diretoria.' },
+    { id: 'curto', anos: 2, paciencia: -4, rotulo: '2 anos + bônus', desc: 'Aposta em você: elenco e torcida animados (+8 moral, +3 reputação), mas a diretoria cobra mais rápido.' },
+  ];
+  if ((e.chanceFinal ?? 0) >= 45) ops.unshift({ id: 'longo', anos: 5, paciencia: 6, rotulo: '5 anos garantidos', desc: 'Segurança: a diretoria tolera uma temporada ruim antes de demitir.' });
+  return ops;
+}
+
+export function assinarContrato(s: GameState, id: OpcaoContrato['id']): { ok: boolean; msg: string } {
+  const e = s.entrevista;
+  if (!e || e.resultado !== 'oferta') return { ok: false, msg: 'Nenhuma proposta aberta.' };
+  const job = s.jobOpenings.find(j => j.id === e.jobId && !j.isFilled);
+  const opcao = opcoesContrato(e).find(o => o.id === id);
+  if (!job || !opcao) { s.entrevista = undefined; return { ok: false, msg: 'A proposta expirou.' }; }
+  const r = hireUserForJob(s, job);
+  const team = teamOf(s, job.teamId);
+  if (opcao.id === 'curto') { team.moral = Math.min(100, team.moral + 8); team.reputacao = Math.min(100, team.reputacao + 3); }
+  s.contratoTecnico = { anos: opcao.anos, ate: s.settings.temporada + opcao.anos - 1, paciencia: opcao.paciencia, rotulo: opcao.rotulo };
+  const msg = s.messages.find(m => m.dataPayload?.jobInterviewJobId === e.jobId);
+  if (msg) msg.dataPayload = { ...msg.dataPayload, decision: 'hired' };
+  s.entrevista = undefined;
+  return r;
+}
+
+export function desistirEntrevista(s: GameState): void {
+  if (!s.entrevista) return;
+  const msg = s.messages.find(m => m.dataPayload?.jobInterviewJobId === s.entrevista!.jobId);
+  if (msg && !s.entrevista.resultado) msg.availableActions = undefined;
+  s.entrevista = undefined;
 }
 
 export function answerJobInterview(s: GameState, jobId: number, response: JobInterviewResponse, rng: Rng): { ok: boolean; msg: string } {
@@ -891,14 +1016,14 @@ function answerLegacyPress(s: GameState, messageId: number, response: PressRespo
     team.reputacao = clamp(team.reputacao + 1, 0, 100);
   } else if (response === 'credit_team') {
     team.moral = clamp(team.moral + 1, 25, 95);
-    for (const player of s.players.filter(item => item.teamId === s.userTeam && item.status !== 'PS' && item.stats.jogos > 0)) {
+    for (const player of s.players.filter(item => item.teamId === s.userTeam && (item.status !== 'PS' && item.status !== 'IR') && item.stats.jogos > 0)) {
       const before = player.moral;
       player.moral = clamp(player.moral + 1, 25, 95);
       if (player.moral !== before) { playersAffected++; playerMoraleChange += player.moral - before; }
     }
   } else {
     team.moral = clamp(team.moral - 2, 25, 95);
-    for (const player of s.players.filter(item => item.teamId === s.userTeam && item.status !== 'PS' && item.stats.jogos > 0)) {
+    for (const player of s.players.filter(item => item.teamId === s.userTeam && (item.status !== 'PS' && item.status !== 'IR') && item.stats.jogos > 0)) {
       const before = player.moral;
       player.moral = clamp(player.moral - 1, 25, 95);
       if (player.moral !== before) { playersAffected++; playerMoraleChange += player.moral - before; }

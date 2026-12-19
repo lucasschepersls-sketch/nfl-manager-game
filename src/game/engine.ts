@@ -10,7 +10,7 @@ import type {
 import { Rng, clamp } from './rng';
 import { INJ_TYPES, startersFor } from './data';
 
-export interface Side { team: Team; players: Player[]; staff: Staff[]; pressao: number; }
+export interface Side { team: Team; players: Player[]; staff: Staff[]; pressao: number; focos?: import('./gameplan').FocoPlano[] }
 
 interface ScrimRes {
   yds: number; ball: number; secs: number; turnover: boolean; td: boolean;
@@ -24,6 +24,7 @@ interface DriveOutcome { pts: number; secs: number; net: number; passY: number; 
 import { CLIMA, type ClimaDef } from './weather';
 import { styleOf } from './coordinators';
 import { unitChemistry } from './unitchem';
+import { FOCOS } from './gameplan';
 const CLIMAS: { c: ClimaDef; w: number }[] = [
   { c: CLIMA.sol, w: 50 }, { c: CLIMA.nublado, w: 20 }, { c: CLIMA.chuva, w: 13 }, { c: CLIMA.vento, w: 9 }, { c: CLIMA.neve, w: 8 },
 ];
@@ -58,7 +59,7 @@ const ORD = ['1ª', '2ª', '3ª', '4ª'];
 function buildUnit(side: Side): Unit {
   const pickPos = (pos: Pos): Player[] =>
     side.players
-      .filter(p => p.pos === pos && p.lesao === 0 && p.status !== 'PS')
+      .filter(p => p.pos === pos && p.lesao === 0 && (p.status !== 'PS' && p.status !== 'IR'))
       .sort((a, b) => (a.status === b.status ? b.ovr - a.ovr : a.status === 'TIT' ? -1 : 1));
   const SL = startersFor(side.team.tactics);
   const slots = (pos: Pos) => pickPos(pos).slice(0, SL[pos] ?? 1);
@@ -195,6 +196,8 @@ export class NFLMatchEngine {
         this.say(`Nervosismo do ${o.sigla}: ${nivel} (${Math.round(nerv * 100)}%)${fatores.length ? ' — ' + fatores.join(', ') : ''}.`, nerv >= 0.45 ? 'big' : 'info');
       }
     }
+    for (const [sd, u] of [[this.casa, this.uc], [this.fora, this.uf]] as const) if (sd.focos?.length)
+      this.say(`Plano de jogo do ${u.team.sigla}: ${sd.focos.map(f => FOCOS[f].label).join(' + ')}.`, 'info');
     for (const u of [this.uc, this.uf]) for (const g of u.gaps)
       this.say(`Desfalque no ${u.team.sigla}: ${g}!`, 'pen');
     if (this.uc.qbBackup) this.say(`${t.sigla}: QB reserva em campo — ataque limitado.`, 'pen');
@@ -372,6 +375,16 @@ export class NFLMatchEngine {
     u.passProt += bonus('ol'); u.runOff += bonus('ol') * 0.6;
     u.passOff += bonus('passe');
     u.coverage += bonus('secundaria');
+    // plano de jogo da semana: cada foco ganha de um lado e cede do outro
+    for (const f of side.focos ?? []) {
+      if (f === 'parar_corrida') { u.runDef *= 1.05; u.coverage *= 0.98; }
+      if (f === 'parar_passe') { u.coverage *= 1.04; u.runDef *= 0.97; }
+      if (f === 'pressao') { u.passRush *= 1.06; u.coverage *= 0.97; }
+      if (f === 'impor_corrida') { u.runOff *= 1.05; u.passOff *= 0.98; }
+      if (f === 'atacar_alto') { u.passOff *= 1.05; u.passProt *= 0.98; }
+      if (f === 'proteger_qb') { u.passProt *= 1.06; u.passOff *= 0.98; }
+    }
+    u.runDef += bonus('frente');
     const dcs = styleOf(side.staff, 'Coordenador Defensivo');
     if (dcs === 'blitz') { u.passRush += 2.5; u.coverage -= 1.8; }
     if (dcs === 'cobertura') { u.passRush -= 1.8; u.coverage += 2.2; }
@@ -397,7 +410,7 @@ export class NFLMatchEngine {
       u.coverage *= 1.03;
     }
 
-    const ativos = side.players.filter(p => p.lesao === 0 && p.status !== 'PS');
+    const ativos = side.players.filter(p => p.lesao === 0 && (p.status !== 'PS' && p.status !== 'IR'));
     const moralMedia = ativos.length
       ? ativos.reduce((sum, p) => sum + p.moral, 0) / ativos.length
       : side.team.moral;
@@ -1116,7 +1129,7 @@ export class NFLMatchEngine {
     const p = this.rng.pick(pool);
     if (p.lesao > 0) return;
     const fadiga = 1 + Math.min(0.9, (this.snaps.get(p.id) ?? 0) / 45);
-    const prob = clamp(baseP * INJ_POS_MULT[p.pos] * fadiga * this.injFactor, 0.001, 0.09);
+    const prob = clamp(baseP * INJ_POS_MULT[p.pos] * fadiga * this.injFactor * (p.recaida ? 1.6 : 1), 0.001, 0.09);
     if (!this.rng.chance(prob)) return;
     const inj = this.rng.pick(INJ_TYPES);
     const semanas = this.rng.int(inj.min, inj.max);

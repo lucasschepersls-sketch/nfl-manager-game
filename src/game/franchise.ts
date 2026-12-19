@@ -8,7 +8,7 @@ import type { GameState } from './types';
 import { clamp } from './rng';
 
 const ativosDe = (s: GameState, teamId: string) =>
-  s.players.filter(p => p.teamId === teamId && p.status !== 'PS');
+  s.players.filter(p => p.teamId === teamId && (p.status !== 'PS' && p.status !== 'IR'));
 
 /* ================= ESTÁGIO: REBUILD ↔ CONTENDER (0–100) ================= */
 export interface StageFactors {
@@ -73,7 +73,7 @@ export interface ChemInfo {
 
 export function teamChemistry(s: GameState, teamId: string): ChemInfo {
   const t = s.teams.find(x => x.id === teamId)!;
-  const ativos = s.players.filter(p => p.teamId === teamId && p.status !== 'PS' && p.lesao === 0);
+  const ativos = s.players.filter(p => p.teamId === teamId && (p.status !== 'PS' && p.status !== 'IR') && p.lesao === 0);
   const top = [...ativos].sort((a, b) => b.ovr - a.ovr).slice(0, 22);
   const media = top.length ? top.reduce((a, p) => a + Math.min(p.anosNoTime, 8), 0) / top.length : 0;
 

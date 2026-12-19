@@ -7,6 +7,7 @@ import { computeStandings } from '../game/tiebreakers';
 import { Panel, PosBadge, Ovr, TeamCrest } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import { DeadlineChip } from '../components/DeadlineChip';
+import { TradesScreen } from './Trades';
 export { DeadlineChip };
 
 const MODO_TXT = { rebuild: 'Vendendo', all_in: 'Comprando', meio: 'Em cima do muro' } as const;
@@ -37,7 +38,7 @@ export function TradeMarketScreen() {
           </div>
           <p className="text-[13px] text-dim">Da semana 6 ao deadline, quem está em rebuild vende veteranos por escolhas e quem está all-in paga com escolhas pela carência. Seu time: <b className="text-ink">{MODO_TXT[meuModo].toLowerCase()}</b>.</p>
         </div>
-        <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'SCREEN', screen: 'trades' })}>Propor troca »</button>
+        <button className="btn btn-sm btn-ghost" onClick={() => document.getElementById('propor-troca')?.scrollIntoView({ behavior: 'smooth' })}>Propor troca ↓</button>
       </div>
 
       {ofertas.length > 0 && (
@@ -61,6 +62,8 @@ export function TradeMarketScreen() {
           })}
         </Panel>
       )}
+
+      <div id="propor-troca" className="scroll-mt-4"><TradesScreen /></div>
 
       <div className="grid gap-4 xl:grid-cols-[1fr_340px]">
         <Panel title="Postura dos 32 times" pad={false}

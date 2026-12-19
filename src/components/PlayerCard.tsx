@@ -30,7 +30,7 @@ const sumStats = (a: PlayerStats, b: PlayerStats) =>
 /** Colunas do histórico: as estatísticas distintas da posição (OL só tem jogos). */
 const histCols = (pos: Player['pos']) => POS_STATS[pos].map((k, i) => ({ ...k, i })).filter((k, i, a) => k.k !== 'jogos' && a.findIndex(x => x.k === k.k) === i);
 
-const STATUS_LABEL = { TIT: 'Titular', RES: 'Reserva', PS: 'Practice squad' } as const;
+const STATUS_LABEL = { TIT: 'Titular', RES: 'Reserva', PS: 'Practice squad', IR: 'Injured reserve' } as const;
 
 function StatRow({ p, stats, label }: { p: Player; stats: PlayerStats; label: string }) {
   const keys = POS_STATS[p.pos].filter((k, i, a) => a.findIndex(x => x.k === k.k) === i);

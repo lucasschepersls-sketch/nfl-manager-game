@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { DC_STYLES, OC_STYLES, styleOf, type CoordStyle } from '../game/coordinators';
 import { usePersistentState } from '../state/persist';
+import { IR_MIN_SEMANAS, IR_RETORNOS, RECAIDA_SEMANAS, podeIr, podeVoltarIr } from '../game/injuries';
 import { useGame } from '../state/store';
 import { teamById, playersOf, staffOf, capUsed, fmtM } from '../game/season';
 import { ATTR_KEYS, ATTR_FULL, UNIT_OF, POS_LABEL } from '../game/data';
@@ -53,7 +54,7 @@ export function RosterScreen() {
   const roster = useMemo(() => {
     let ps = playersOf(g, t.id);
     if (filter === 'PS') ps = ps.filter(p => p.status === 'PS');
-    else if (filter !== 'ALL') ps = ps.filter(p => p.status !== 'PS' && UNIT_OF[p.pos] === filter);
+    else if (filter !== 'ALL') ps = ps.filter(p => (p.status !== 'PS' && p.status !== 'IR') && UNIT_OF[p.pos] === filter);
     if (position !== 'ALL') ps = ps.filter(p => p.pos === position);
     if (playerStatus === 'INJURED') ps = ps.filter(p => p.lesao > 0);
     else if (playerStatus !== 'ALL') ps = ps.filter(p => p.status === playerStatus);
@@ -73,7 +74,7 @@ export function RosterScreen() {
   }, [g, t.id, filter, position, playerStatus, search, sort]);
 
   const fullRoster = playersOf(g, t.id);
-  const ativos = fullRoster.filter(p => p.status !== 'PS');
+  const ativos = fullRoster.filter(p => (p.status !== 'PS' && p.status !== 'IR'));
   const titularAtaque = ativos.filter(p => p.status === 'TIT' && ['QB', 'RB', 'WR', 'TE', 'OL'].includes(p.pos)).length;
   const titularDefesa = ativos.filter(p => p.status === 'TIT' && ['DL', 'LB', 'CB', 'S'].includes(p.pos)).length;
   const psCount = playersOf(g, t.id).filter(p => p.status === 'PS');
@@ -189,7 +190,7 @@ export function RosterScreen() {
                           {s2}
                         </button>
                       ))}
-                      {p.contrato === 1 && !p.tag && p.status !== 'PS' && (
+                      {p.contrato === 1 && !p.tag && (p.status !== 'PS' && p.status !== 'IR') && (
                         <button className="btn btn-sm btn-ghost text-ice" title="Aplicar franchise tag"
                           onClick={() => dispatch({ type: 'TAG', playerId: p.id })}>TAG</button>
                       )}
@@ -224,7 +225,7 @@ export function PlanningScreen() {
   const { st, dispatch } = useGame();
   const g = st.game!;
   const team = teamById(g, g.userTeam);
-  const roster = playersOf(g, team.id).filter(p => p.status !== 'PS');
+  const roster = playersOf(g, team.id).filter(p => (p.status !== 'PS' && p.status !== 'IR'));
   const [position, setPosition] = useState<Pos | 'ALL'>('ALL');
   const [sort, setSort] = usePersistentState<'cap' | 'expiring' | 'position'>('plan.sort', 'cap');
   const cap = capUsed(g, team.id);
@@ -426,8 +427,10 @@ export function MedicalScreen() {
   const { st, dispatch } = useGame();
   const g = st.game!;
   const t = teamById(g, g.userTeam);
-  const dm = playersOf(g, t.id).filter(p => p.lesao > 0 || p.sacrificio).sort((a, b) => b.lesao - a.lesao);
-  const header = dm.length ? `${dm.length} paciente(s)` : 'DM vazio';
+  const dm = playersOf(g, t.id).filter(p => p.lesao > 0 || p.sacrificio || p.status === 'IR').sort((a, b) => b.lesao - a.lesao);
+  const voltando = playersOf(g, t.id).filter(p => p.lesao === 0 && p.recaida && p.status !== 'IR');
+  const noIr = dm.filter(p => p.status === 'IR').length;
+  const header = `${dm.length ? `${dm.length} paciente(s)` : 'DM vazio'} · IR ${noIr} · retornos ${g.irRetornos ?? 0}/${IR_RETORNOS}`;
 
   return (
     <div className="space-y-4">
@@ -446,9 +449,9 @@ export function MedicalScreen() {
               {dm.map(p => (
                 <tr key={p.id}>
                   <td><PosBadge pos={p.pos} /></td>
-                  <td><PlayerLink p={p} face />{p.status === 'TIT' && <span className="tag ml-2 border-grass/60 text-grass">TIT</span>}</td>
+                  <td><PlayerLink p={p} face />{p.status === 'TIT' && <span className="tag ml-2 border-grass/60 text-grass">TIT</span>}{p.status === 'IR' && <span className="tag ml-2 border-blood/60 text-blood" title={`Pode voltar a partir da semana ${p.irAte}`}>IR</span>}</td>
                   <td className="text-blood">{p.sacrificio?.tipo ?? p.lesaoTipo}</td>
-                  <td className="num font-bold text-goldhi">{p.sacrificio ? 'joga' : `${p.lesao} sem.`}</td>
+                  <td className="num font-bold text-goldhi" title={p.lesao ? `Volta na semana ${g.settings.semana + p.lesao}` : undefined}>{p.sacrificio ? 'joga' : p.lesao ? `${p.lesao} sem. (S${g.settings.semana + p.lesao})` : 'recuperado'}</td>
                   <td className="min-w-[150px]">
                     {(() => {
                       const total = Math.max(p.lesaoTotal ?? p.lesao, 1);
@@ -467,7 +470,13 @@ export function MedicalScreen() {
                   <td className="num"><Ovr v={p.ovr} /></td>
                   <td className="num text-goldhi">{fmtM(p.salario)}</td>
                   <td>
-                    {p.sacrificio
+                    {p.status === 'IR'
+                      ? (podeVoltarIr(g, p)
+                        ? <button className="btn btn-gold btn-sm" onClick={() => dispatch({ type: 'IR', playerId: p.id, voltar: true })}>Voltar do IR</button>
+                        : <span className="text-[12px] text-faint">No IR até a semana {p.irAte}</span>)
+                      : podeIr(p) && !p.sacrificio
+                        ? <button className="btn btn-ghost btn-sm" title={`Libera a vaga no elenco ativo; volta só depois de ${IR_MIN_SEMANAS} semanas`} onClick={() => dispatch({ type: 'IR', playerId: p.id })}>Colocar no IR</button>
+                      : p.sacrificio
                       ? <div className="flex items-center gap-2"><span className="tag border-gold/60 text-gold">Joga no sacrifício</span>
                           <button className="btn btn-ghost btn-sm" onClick={() => dispatch({ type: 'PLAY_HURT', playerId: p.id, undo: true })}>Desfazer</button></div>
                       : canPlayThrough(p)
@@ -481,7 +490,19 @@ export function MedicalScreen() {
           </table>
         )}
       </Panel>
+      {voltando.length > 0 && (
+        <Panel title="Voltando de lesão" pad={false}>
+          {voltando.map(p => (
+            <div key={p.id} className="flex items-center gap-2 border-b border-line2 px-4 py-2 text-[13px] last:border-0">
+              <PosBadge pos={p.pos} /><PlayerLink p={p} />
+              <span className="ml-auto tag border-gold/60 text-gold" title="Risco de lesão 60% maior nestas semanas">Risco de recaída · {p.recaida} sem.</span>
+            </div>
+          ))}
+        </Panel>
+      )}
       <p className="font-mono text-[11.5px] text-faint">
+        IR: quem fica fora por {IR_MIN_SEMANAS}+ semanas pode ir para a lista de lesionados e libera a vaga no elenco ativo; volta depois de {IR_MIN_SEMANAS} semanas, com até {IR_RETORNOS} retornos por temporada.
+        Quem volta de lesão fica {RECAIDA_SEMANAS} semanas com risco maior de se machucar de novo.
         Lesões ocorrem jogada a jogada (corridas e sacks são os lances de risco, agravados pela fadiga). A contagem regressiva acontece a cada semana simulada.
         Lesões de até 3 semanas permitem jogar no sacrifício: o jogador entra com o físico reduzido e pode voltar pior.
       </p>

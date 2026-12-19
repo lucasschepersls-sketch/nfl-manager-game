@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { nomeBate, usePersistentState } from '../state/persist';
 import { useGame } from '../state/store';
 import { playersOf, projectFirstRound, teamById, userPickNumbers, SCOUT_HIRE_COST, fmtM } from '../game/season';
-import { accuracyRange, estimateAspect, GRADE_MEANING, needGradeFor } from '../game/scouting';
+import { accuracyRange, estimateAspect, GRADE_MEANING, needGradeFor, REGIOES, regiaoDe } from '../game/scouting';
 import { COLLEGES } from '../game/generate';
 import { Panel, PosBadge, GradeBadge, Bar, Icons, TeamCrest } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
@@ -97,6 +97,20 @@ export function ScoutingScreen() {
         </div>
       </div>
 
+      <div className="panel flex flex-wrap items-center gap-2 px-5 py-3 text-[13px]">
+        <span className="font-disp font-semibold text-faint">Foco regional dos olheiros:</span>
+        {g.scoutRegiao
+          ? <span className="text-ink"><b>{g.scoutRegiao}</b> <span className="text-dim">· prospectos de {REGIOES[g.scoutRegiao].join(', ')} ganharam 1 relatório. Troca na próxima offseason.</span></span>
+          : <>
+              {Object.keys(REGIOES).map(r => (
+                <button key={r} className="btn btn-sm" title={REGIOES[r].join(', ')} onClick={() => dispatch({ type: 'SCOUT_REGIAO', regiao: r })}>
+                  {r} ({g.draftClass.filter(p => regiaoDe(p.scout?.college) === r).length})
+                </button>
+              ))}
+              <span className="text-[12px] text-faint">Escolha uma por ciclo: os prospectos de lá ganham o 1º relatório grátis.</span>
+            </>}
+      </div>
+
       <div className="flex flex-wrap items-center gap-2">
         <input type="search" aria-label="Buscar prospecto por nome" className="min-w-[150px] flex-1 border border-line bg-panel px-2 py-1.5 font-mono text-[11px] text-ink placeholder:text-faint focus:border-gold focus:outline-none sm:flex-none" placeholder="Buscar por nome..." value={busca} onChange={e => setBusca(e.target.value)} />
         <button className={`btn btn-sm ${posF === 'ALL' ? 'btn-gold' : ''}`} onClick={() => setPosF('ALL')}>Todas pos</button>
@@ -166,7 +180,7 @@ export function ScoutingScreen() {
                         {isElite && <span className="tag ml-2 border-goldhi/70 text-goldhi" title="Franchise player (A+)">★ A+</span>}
                         {sc.onBoard && <span className="ml-1.5 text-grass" title="No board">📌</span>}
                       </td>
-                      <td className="text-dim">{sc.college}</td>
+                      <td className="text-dim">{sc.college}{sc.regional && <span className="ml-1 text-grass" title="Região de foco dos olheiros">●</span>}</td>
                       <td className="num" title={ovr.exact ? `OVR exato: ${ovr.center}` : `Estimativa ±${accuracyRange(sc.reports)}`}>
                         <GradeBadge grade={ovr.grade} exact={ovr.exact} title={`${GRADE_MEANING[ovr.grade]}`} />
                         <span className="ml-1.5 font-mono text-[11.5px] text-faint">{ovr.label}</span>

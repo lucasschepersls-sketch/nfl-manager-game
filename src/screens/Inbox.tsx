@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useGame } from '../state/store';
 import { teamById, fmtM } from '../game/season';
 import { activeOwnerGoal, OWNER_STYLE_LABEL } from '../game/ownership';
-import { CATEGORY_META, PRIORITY_META, unreadByCategory, ROSTER_QUALITY_LABEL } from '../game/messaging';
+import { CATEGORY_META, PRIORITY_META, unreadByCategory, ROSTER_QUALITY_LABEL, chanceEntrevista, opcoesContrato } from '../game/messaging';
 import type { CoachPerformance, JobInterviewResponse, JobOpening, Message, MessageCategory, PressResponse } from '../game/types';
 import { Panel, TeamCrest, Bar } from '../components/ui';
 
@@ -367,10 +367,19 @@ export function JobsScreen() {
   const g = st.game!;
   const open = g.jobOpenings.filter(j => !j.isFilled);
   const lastPerf = g.coachHistory[g.coachHistory.length - 1];
-  const pendingInterview = g.messages.find(message => message.availableActions?.some(action => action.kind === 'job_interview'));
+  const pendingInterview = g.messages.find(message => message.availableActions?.some(action => action.kind === 'job_interview'))
+    ?? (g.entrevista && g.entrevista.resultado !== 'recusado'
+      ? g.messages.find(m => m.dataPayload?.jobInterviewJobId === g.entrevista!.jobId) : undefined);
 
   return (
     <div className="space-y-4">
+      <EntrevistaPainel />
+      {g.contratoTecnico && !g.coachFired && (
+        <div className="border border-line2 bg-panel2 px-3 py-2 font-mono text-[12px] text-dim">
+          Seu contrato: <b className="text-ink">{g.contratoTecnico.rotulo}</b> até {g.contratoTecnico.ate}
+          {' · '}paciência da diretoria {g.contratoTecnico.paciencia >= 0 ? '+' : ''}{g.contratoTecnico.paciencia} na nota mínima para demissão
+        </div>
+      )}
       <Panel
         title="💼 Mercado de técnicos"
         right={<span className="font-mono text-[11px] text-dim">{open.length} vaga(s) aberta(s)</span>}
@@ -397,7 +406,8 @@ export function JobsScreen() {
             const q = QUALITY_LABEL[j.teamQuality];
             const ownerGoal = activeOwnerGoal(g, j.teamId);
             const priorInterview = g.messages.find(message => message.dataPayload?.jobInterviewJobId === j.id);
-            const hasPendingInterview = !!priorInterview?.availableActions?.some(action => action.kind === 'job_interview');
+            const hasPendingInterview = !!priorInterview?.availableActions?.some(action => action.kind === 'job_interview')
+              || (g.entrevista?.jobId === j.id && g.entrevista.resultado !== 'recusado');
             const wasRejected = priorInterview?.dataPayload?.decision === 'rejected';
             const applicationBlocked = hasPendingInterview || wasRejected || (!!pendingInterview && pendingInterview.dataPayload?.jobInterviewJobId !== j.id);
             return (
@@ -423,7 +433,7 @@ export function JobsScreen() {
                   onClick={() => dispatch({ type: 'APPLY_JOB', jobId: j.id })}
                   className="btn btn-gold mt-3 w-full text-[13px]"
                 >
-                  {hasPendingInterview ? 'ENTREVISTA PENDENTE · VER MENSAGENS' : wasRejected ? 'PROCESSO ENCERRADO' : pendingInterview ? 'CONCLUA A ENTREVISTA ATUAL' : 'SOLICITAR ENTREVISTA »'}
+                  {hasPendingInterview ? 'ENTREVISTA EM ANDAMENTO ↑' : wasRejected ? 'PROCESSO ENCERRADO' : pendingInterview ? 'CONCLUA A ENTREVISTA ATUAL' : 'SOLICITAR ENTREVISTA »'}
                 </button>
                 <p className="mt-2 border-t border-line2 pt-2 font-mono text-[11.5px] text-faint">
                   Se você não se candidatar, a franquia promoverá alguém da própria comissão após uma semana. Se não houver um candidato interno, buscará um nome na liga.
@@ -434,5 +444,90 @@ export function JobsScreen() {
         </div>
       </Panel>
     </div>
+  );
+}
+
+function EntrevistaPainel() {
+  const { st, dispatch } = useGame();
+  const g = st.game!;
+  const e = g.entrevista;
+  if (!e) return null;
+  const team = teamById(g, e.teamId);
+  const chance = chanceEntrevista(e);
+  const atual = e.perguntas[e.etapa];
+  const corChance = chance >= 60 ? 'var(--color-grass)' : chance >= 35 ? 'var(--color-goldhi)' : 'var(--color-blood)';
+  return (
+    <Panel
+      title={`Entrevista: ${team.cidade} ${team.nome}`}
+      right={<button className="btn text-[11px]" onClick={() => dispatch({ type: 'ENTREVISTA_SAIR' })}>{e.resultado === 'oferta' ? 'Recusar proposta' : e.resultado ? 'Fechar' : 'Desistir'}</button>}
+    >
+      <div className="flex flex-wrap items-start gap-4">
+        <div className="min-w-[220px] flex-1 space-y-3">
+          <ol className="flex gap-1.5" aria-label="Etapas">
+            {e.perguntas.map((p, i) => (
+              <li key={p.tema} className={`flex-1 border-b-2 pb-1 font-mono text-[11px] ${i < e.etapa ? 'border-grass text-dim' : i === e.etapa && !e.resultado ? 'border-gold text-ink' : 'border-line2 text-faint'}`}>
+                {i + 1}. {p.tema}
+              </li>
+            ))}
+          </ol>
+          {e.respostas.map((r, i) => {
+            const p = e.perguntas[i];
+            const o = p.opcoes.find(x => x.id === r.opcaoId);
+            return (
+              <div key={i} className="border-l-2 pl-2 text-[12.5px]" style={{ borderColor: r.fit >= 3 ? 'var(--color-grass)' : r.fit >= -2 ? 'var(--color-line2)' : 'var(--color-blood)' }}>
+                <div className="text-faint">{p.texto}</div>
+                <div className="text-ink">“{o?.label}”</div>
+                <div className="font-mono text-[11px] text-dim">{r.reacao} <b style={{ color: r.fit >= 0 ? 'var(--color-grass)' : 'var(--color-blood)' }}>{r.fit >= 0 ? '+' : ''}{r.fit}</b></div>
+              </div>
+            );
+          })}
+          {atual && !e.resultado && (
+            <div>
+              <div className="mb-2 font-disp text-[16px] font-bold text-ink">“{atual.texto}”</div>
+              <div className="grid gap-2">
+                {atual.opcoes.map(o => (
+                  <button key={o.id} className="btn justify-start text-left text-[12.5px]" onClick={() => dispatch({ type: 'ENTREVISTA_RESP', opcaoId: o.id })}>{o.label}</button>
+                ))}
+              </div>
+            </div>
+          )}
+          {e.resultado === 'oferta' && (
+            <div>
+              <div className="mb-2 font-disp text-[16px] font-bold text-grass">Proposta recebida. Escolha o contrato:</div>
+              <div className="grid gap-2 sm:grid-cols-3">
+                {opcoesContrato(e).map(o => (
+                  <button key={o.id} className="btn flex-col items-start text-left" onClick={() => dispatch({ type: 'ENTREVISTA_CONTRATO', id: o.id })}>
+                    <b className="text-[13px] text-ink">{o.rotulo}</b>
+                    <span className="text-[11.5px] font-normal text-dim">{o.desc}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {e.resultado === 'recusado' && (
+            <div className="border border-blood/50 bg-blood/10 px-3 py-2 text-[12.5px] text-blood">
+              A diretoria escolheu {e.rivais[0]?.nome ?? 'outro candidato'}. Chance final: {e.chanceFinal}%.
+            </div>
+          )}
+        </div>
+        <div className="w-full space-y-3 sm:w-56">
+          <div>
+            <div className="font-mono text-[11px] text-faint">Chance de contratação</div>
+            <div className="font-disp text-[30px] font-extrabold leading-none" style={{ color: corChance }}>{e.chanceFinal ?? chance}%</div>
+            <div className="font-mono text-[11px] text-dim">base {Math.max(8, Math.min(92, e.base))}% · respostas {chance - Math.max(8, Math.min(92, e.base)) >= 0 ? '+' : ''}{chance - Math.max(8, Math.min(92, e.base))}</div>
+          </div>
+          <div>
+            <div className="mb-1 font-mono text-[11px] text-faint">Concorrentes</div>
+            {e.rivais.length === 0 && <div className="text-[12px] text-dim">Só você.</div>}
+            {e.rivais.map(r => (
+              <div key={r.nome} className="flex justify-between gap-2 border-b border-line2 py-1 text-[12px]">
+                <span className="truncate text-ink">{r.nome}</span>
+                <span className="shrink-0 font-mono text-[11px] text-dim">{r.sigla} · {'★'.repeat(Math.max(1, Math.min(5, r.nivel)))}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </Panel>
   );
 }

@@ -8,7 +8,7 @@ export type Pos = 'QB' | 'RB' | 'WR' | 'TE' | 'OL' | 'DL' | 'LB' | 'CB' | 'S' | 
 export type Unit = 'OF' | 'DF' | 'ST';
 export type Phase = 'PRE' | 'REG' | 'PO' | 'OFF';
 export type Conf = 'AFC' | 'NFC';
-export type PStatus = 'TIT' | 'RES' | 'PS';
+export type PStatus = 'TIT' | 'RES' | 'PS' | 'IR';
 export type Focus = 'CORRIDA' | 'PASSE' | 'DEFESA' | 'FISICO';
 
 export type Screen =
@@ -52,6 +52,7 @@ export interface ProspectInfo {
   maxReports: number;
   onBoard: boolean;
   aiHeat?: number;   // quantas franquias da IA investigaram este prospecto
+  regional?: boolean; // relatório grátis da região de foco dos olheiros
   /** Resultado do combine: tempos e marcas medidos (revela velocidade e força). */
   combine?: { quarenta: number; supino: number; salto: number; cone: number };
 }
@@ -133,6 +134,10 @@ export interface Player {
   /** Franquia que o draftou. */
   draftedBy?: string;
   sacrificio?: { semanas: number; tipo: string; penal: Partial<Record<AttrKey, number>>; risco: number };
+  /** Semanas com risco maior de se lesionar de novo, depois de voltar de lesão. */
+  recaida?: number;
+  /** Na lista de lesionados (IR): só pode voltar a partir desta semana. */
+  irAte?: number;
 }
 
 export type PlaybookStyle = 'pass_heavy' | 'run_heavy' | 'balanced' | 'west_coast';
@@ -141,6 +146,8 @@ export type DefForm = '43' | '34' | 'nickel';
 export interface Tactics { corrida: number; agressividade: number; playbook: PlaybookStyle; ataque?: OffForm; defesa?: DefForm; }
 
 export interface Team {
+  /** Plano de jogo da semana (focos). */
+  plano?: { temporada: number; semana: number; fase: Phase; focos: import('./gameplan').FocoPlano[] };
   id: string;
   cidade: string;
   nome: string;
@@ -464,6 +471,21 @@ export interface OwnerGoal {
 
 export type PressResponse = 'accountability' | 'credit_team' | 'challenge' | 'praise_player' | 'call_out' | 'protect_player' | 'confident' | 'humble' | 'deflect';
 export type JobInterviewResponse = 'win_now' | 'develop_youth' | 'culture';
+export interface EntrevistaOpcao { id: string; label: string; fit: number; reacao: string; }
+export interface EntrevistaPergunta { tema: string; texto: string; opcoes: EntrevistaOpcao[]; }
+export interface EntrevistaRival { nome: string; funcao: string; sigla: string; nivel: number; }
+export interface Entrevista {
+  jobId: number;
+  teamId: string;
+  etapa: number;                 // índice da pergunta atual (== perguntas.length: concluída)
+  perguntas: EntrevistaPergunta[];
+  respostas: { opcaoId: string; fit: number; reacao: string }[];
+  base: number;                  // chance antes das respostas
+  rivais: EntrevistaRival[];
+  resultado?: 'oferta' | 'recusado';
+  chanceFinal?: number;
+}
+export interface ContratoTecnico { anos: number; ate: number; paciencia: number; rotulo: string; }
 
 export interface HallOfFameEntry {
   playerId: string;
@@ -603,6 +625,7 @@ export interface TradeAsset {
   round?: number;         // quando kind === 'pick' (1..7)
   slot?: number;          // quando kind === 'pick' (0..31 dentro da rodada)
   conditional?: ConditionalPick;
+  futuro?: boolean;       // pick do draft do ano seguinte
 }
 
 export interface TradeProposal {
@@ -667,12 +690,17 @@ export interface GameState {
   offerSheets?: OfferSheet[];
   /** Ofertas de troca da IA para o usuário no deadline. */
   ofertasTroca?: import('./aitrades').OfertaTroca[];
+  /** Depth chart cobre lesões e vagas sozinho antes de cada jogo (padrão: ligado). */
+  depthAuto?: boolean;
+  /** Retornos do IR usados na temporada (a NFL permite 8). */
+  irRetornos?: number;
   /** Saídas e chegadas de free agents nesta offseason (base das compensatórias). */
   faMov?: { de: string; para: string; ovr: number; nome: string }[];
   offLog?: import('./offseason').OffLog;
   scoutBudget: number;
   scoutBudgetMax: number;
   pickOwners: PickOwner[][];   // [round-1][slot] → posse atual das escolhas
+  pickOwnersFuturo?: PickOwner[][]; // escolhas do draft do ano seguinte
   tradeLog: TradeLogItem[];
   teamSeasonStats: TeamSeasonStats[];  // acumuladas a cada partida (Fase: Estatísticas)
   powerRankings: PowerRankingSnapshot[];
@@ -683,6 +711,11 @@ export interface GameState {
   jobOpenings: JobOpening[];           // vagas de técnico abertas
   ownerGoals?: OwnerGoal[];
   coachFired: boolean;                 // usuário foi demitido (aguardando recolocação)
+  curvas?: import('./curvas').CurvaTemporada[]; // pontos por jogo das temporadas passadas do seu time
+  scoutRegiao?: string;               // região de foco dos olheiros (uma por ciclo de draft)
+  compStaff?: { teamId: string; nome: string; para: string }[]; // coordenadores levados para HC → pick R3
+  entrevista?: Entrevista;             // entrevista de emprego em andamento
+  contratoTecnico?: ContratoTecnico;   // contrato do técnico humano
   /** Recordes da liga em temporada e em jogo. */
   recordes?: import('./records').LeagueRecords;
   /** Jornal da última rodada. */

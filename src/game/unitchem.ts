@@ -1,13 +1,13 @@
 /** Química por unidade: titulares que jogam juntos há mais tempo se entendem melhor. */
 import type { Player, Pos } from './types';
 
-export interface UnitChem { k: 'ol' | 'passe' | 'secundaria'; label: string; score: number; anos: number; bonus: number }
+export interface UnitChem { k: 'ol' | 'passe' | 'secundaria' | 'frente'; label: string; score: number; anos: number; bonus: number }
 
 /** Tempo juntos em anos, contando os jogos desta temporada. */
 const tempo = (p: Player) => p.anosNoTime + Math.min(p.stats.jogos, 17) / 17;
 
 const titulares = (ps: Player[], pos: Pos[], n: number) =>
-  ps.filter(p => pos.includes(p.pos) && p.lesao === 0 && p.status !== 'PS')
+  ps.filter(p => pos.includes(p.pos) && p.lesao === 0 && (p.status !== 'PS' && p.status !== 'IR'))
     .sort((a, b) => (a.status === 'TIT' ? 0 : 1) - (b.status === 'TIT' ? 0 : 1) || b.ovr - a.ovr).slice(0, n);
 
 /** Média, entre pares do grupo, dos anos em que os dois estão juntos. */
@@ -30,10 +30,12 @@ export function unitChemistry(ps: Player[]): UnitChem[] {
   const qb = titulares(ps, ['QB'], 1)[0];
   const alvos = titulares(ps, ['WR', 'TE'], 3);
   const sec = titulares(ps, ['CB', 'S'], 4);
+  const frente = titulares(ps, ['DL', 'LB'], 7);
   const passe = qb && alvos.length ? alvos.reduce((a, p) => a + Math.min(tempo(qb), tempo(p)), 0) / alvos.length : 0;
   return [
     mk('ol', 'Linha ofensiva', parJunto(ol)),
     mk('passe', 'QB e recebedores', passe),
     mk('secundaria', 'Secundária', parJunto(sec)),
+    mk('frente', 'Frente defensiva', parJunto(frente)),
   ];
 }

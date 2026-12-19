@@ -8,6 +8,7 @@ export interface SaveMeta {
   fase: string;
   semana: number;
   updatedAt: number;
+  rotulo?: string;   // ex.: "Backup antes do draft"
 }
 
 const DB = 'tagm-saves';
@@ -63,8 +64,8 @@ export function compactSave(g: GameState): GameState {
   };
 }
 
-export async function writeSlot(id: string, g0: GameState): Promise<boolean> {
-  const meta = metaOf(id, g0);
+export async function writeSlot(id: string, g0: GameState, rotulo?: string): Promise<boolean> {
+  const meta = { ...metaOf(id, g0), ...(rotulo ? { rotulo } : {}) };
   const g = compactSave(g0);
   const d = await db();
   try {

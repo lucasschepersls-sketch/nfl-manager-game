@@ -19,13 +19,13 @@ export function ensureOwnerProfiles(s: GameState, rng?: Rng): void {
 }
 
 function rosterStrength(s: GameState, teamId: string): number {
-  const top = s.players.filter(player => player.teamId === teamId && player.status !== 'PS')
+  const top = s.players.filter(player => player.teamId === teamId && (player.status !== 'PS' && player.status !== 'IR'))
     .sort((a, b) => b.ovr - a.ovr).slice(0, 22);
   return top.length ? top.reduce((sum, player) => sum + player.ovr, 0) / top.length : 55;
 }
 
 function youngCoreSize(s: GameState, teamId: string): number {
-  return s.players.filter(player => player.teamId === teamId && player.status !== 'PS' && player.idade <= 25).length;
+  return s.players.filter(player => player.teamId === teamId && (player.status !== 'PS' && player.status !== 'IR') && player.idade <= 25).length;
 }
 
 function goalDetails(kind: OwnerGoalKind, target: number): { title: string; description: string } {
@@ -97,7 +97,7 @@ export function rollOwnerGoalsForNextSeason(s: GameState, rng: Rng): void {
 }
 
 function developmentProgress(s: GameState, teamId: string, target: number): number {
-  const developed = s.players.filter(player => player.teamId === teamId && player.status !== 'PS'
+  const developed = s.players.filter(player => player.teamId === teamId && (player.status !== 'PS' && player.status !== 'IR')
     && player.idade <= 25 && player.stats.jogos >= 8).length;
   return target ? clamp(Math.round(developed / target * 100), 0, 100) : 100;
 }

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useReducer, type ReactNode, type Dispatch } from 'react';
+import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode, type Dispatch } from 'react';
 import type { ContractOffer, Focus, GameState, JobInterviewResponse, MessageCategory, Player, PressResponse, PStatus, Screen, TradeAsset } from '../game/types';
 import { zeroStats } from '../game/types';
 import { newGame, buildWorldFor, buildRivalries } from '../game/generate';
@@ -13,7 +13,9 @@ import {
 import { newSeed, Rng } from '../game/rng';
 import { restructureContract } from '../game/contracts';
 import { buildRealFreeAgents, hasRealRosters, setPlayerOvr } from '../game/realRosters';
-import { autoStarters, setFormation } from '../game/formations';
+import { autoStarters, fillStarterHoles, setFormation } from '../game/formations';
+import { colocarNoIr, voltarDoIr } from '../game/injuries';
+import { alternarFoco, type FocoPlano } from '../game/gameplan';
 import { DEF_FORMS, OFF_FORMS, TEAMS_DEF } from '../game/data';
 import { newSlotId, writeSlot } from './saves';
 import { runCombine } from '../game/combine';
@@ -25,9 +27,9 @@ import { checkAchievements } from '../game/achievements';
 import { simTargetReached, type SimTarget } from '../game/checks';
 import { executeProposal } from '../game/trades';
 import { castCoachVote, castFanVote, recalculateWeightedVotes } from '../game/probowl';
-import { investigate, studyOpponent, toggleBoard } from '../game/scouting';
+import { investigate, studyOpponent, toggleBoard, definirRegiao } from '../game/scouting';
 import { initializeOwnerGoals } from '../game/ownership';
-import { answerJobInterview, answerPressResponse, autoArchiveInfo, markRead, toggleStar, toggleArchive, removeMessage, markAllRead, applyToJob, publishNews } from '../game/messaging';
+import { answerJobInterview, answerPressResponse, autoArchiveInfo, markRead, toggleStar, toggleArchive, removeMessage, markAllRead, applyToJob, publishNews, responderEntrevista, assinarContrato, desistirEntrevista } from '../game/messaging';
 
 
 /** Completa campos que saves de versões antigas não têm. Devolve null se não for um save válido. */
@@ -222,6 +224,10 @@ export type Action =
   | { type: 'PLAYBOOK'; playbook: import('../game/types').PlaybookStyle }
   | { type: 'FORMATION'; ataque?: import('../game/types').OffForm; defesa?: import('../game/types').DefForm }
   | { type: 'AUTO_DEPTH' }
+  | { type: 'DEPTH_AUTO_TOGGLE' }
+  | { type: 'UNDO_WEEK' }
+  | { type: 'FOCO'; foco: FocoPlano }
+  | { type: 'IR'; playerId: string; voltar?: boolean }
   | { type: 'RESPOND_TRADE'; id: string; aceitar: boolean }
   | { type: 'SWAP_STARTER'; outId: string | null; inId: string }
   | { type: 'UPGRADE'; kind: 'estadio' | 'centroTreino' }
@@ -234,7 +240,7 @@ export type Action =
   | { type: 'DRAFT_TRADE_UP' }
   | { type: 'RENEW_ALL'; minOvr: number }
   | { type: 'MINICAMP'; intensidade: Intensidade }
-  | { type: 'HIRE_STAFF'; staffId: string }
+  | { type: 'HIRE_STAFF'; staffId: string; premium?: boolean }
   | { type: 'RELEASE_JUNE'; playerId: string }
   | { type: 'DRAFT_AUTO' }
   | { type: 'DRAFT_ALL' }
@@ -246,6 +252,7 @@ export type Action =
   | { type: 'RENEW_STAFF'; staffId: string; offer: ContractOffer }
   | { type: 'TRADE_PROPOSE'; to: string; give: TradeAsset[]; get: TradeAsset[] }
   | { type: 'INVESTIGATE'; playerId: string }
+  | { type: 'SCOUT_REGIAO'; regiao: string }
   | { type: 'STUDY_OPPONENT'; teamId: string }
   | { type: 'TOGGLE_BOARD'; playerId: string }
   | { type: 'HIRE_SCOUT' }
@@ -264,7 +271,10 @@ export type Action =
   | { type: 'MSG_READ_ALL'; category?: MessageCategory }
   | { type: 'APPLY_JOB'; jobId: number }
   | { type: 'PRESS_RESPONSE'; messageId: number; response: PressResponse }
-  | { type: 'JOB_INTERVIEW'; jobId: number; response: JobInterviewResponse };
+  | { type: 'JOB_INTERVIEW'; jobId: number; response: JobInterviewResponse }
+  | { type: 'ENTREVISTA_RESP'; opcaoId: string }
+  | { type: 'ENTREVISTA_CONTRATO'; id: 'longo' | 'padrao' | 'curto' }
+  | { type: 'ENTREVISTA_SAIR' };
 
 interface StoreState {
   game: GameState | null;
@@ -284,10 +294,19 @@ interface StoreState {
   watched?: boolean;
   /** Última ação de elenco que pode ser desfeita. */
   undo?: { label: string; game: GameState } | null;
+  /** Estado antes da última semana jogada (desfazer semana; não vai para o save). */
+  semanaAnterior?: GameState | null;
   /** Segundo jogador no cartão (comparação lado a lado). */
   compareId?: string | null;
   /** Busca global aberta (para abrir um cartão ou escolher com quem comparar). */
   search?: 'open' | 'compare' | null;
+}
+
+/** Antes do jogo: com o depth chart automático ligado, cobre lesões e vagas do seu time. */
+function prepDepth(g: GameState): GameState {
+  if (g.depthAuto === false || (g.settings.fase !== 'REG' && g.settings.fase !== 'PO' && g.settings.fase !== 'PRE')) return g;
+  const c = structuredClone(g);
+  return fillStarterHoles(c, c.userTeam) ? c : g;
 }
 
 function runAdvance(st: StoreState, plan?: LivePlan): StoreState {
@@ -302,7 +321,8 @@ function runAdvance(st: StoreState, plan?: LivePlan): StoreState {
     });
     toastMsg = `📈 Treino: ${destaques.join(', ')}${trainingResults.length > 3 ? ` e +${trainingResults.length - 3}` : ''}`;
   }
-  return { ...st, game: state, screen, toast: toastMsg, watched: false };
+  // sem lance a lance, o pós-jogo abre direto no placar final (dá para rever pelo botão)
+  return { ...st, game: state, screen, toast: toastMsg, watched: !st.liveMode, semanaAnterior: st.game };
 }
 
 function reducerCore(st: StoreState, a: Action): StoreState {
@@ -323,8 +343,10 @@ function reducerCore(st: StoreState, a: Action): StoreState {
     case 'CONTINUE': {
       if (!st.game) return st;
       if (st.live) return { ...st, screen: 'partida' };
+      const gp = prepDepth(st.game);
+      st = { ...st, game: gp };
       if (st.liveMode && !a.auto) {
-        const m = userMatchThisWeek(st.game);
+        const m = userMatchThisWeek(gp);
         if (m) return { ...st, screen: 'partida', live: { matchId: m.id, seed: newSeed(), decisions: [] } };
       }
       return runAdvance(st);
@@ -334,13 +356,17 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       let g = st.game; let semanas = 0;
       const ano = g.settings.temporada;
       while (semanas < 30 && !simTargetReached(g, a.target) && g.settings.temporada === ano) {
-        g = advance(g).state; semanas++;
+        g = advance(prepDepth(g)).state; semanas++;
       }
       const row = standings(g).find(x => x.teamId === g.userTeam);
       const t = g.teams.find(x => x.id === g.userTeam)!;
-      return { ...st, game: g, screen: 'home', watched: true,
+      return { ...st, game: g, screen: 'home', watched: true, semanaAnterior: st.game,
         toast: `⏩ ${semanas} rodada(s) simulada(s). ${t.sigla}: ${row ? `${row.v}-${row.d}${row.e ? `-${row.e}` : ''}` : ''}.` };
     }
+    case 'UNDO_WEEK':
+      if (!st.semanaAnterior || st.live) return st;
+      return { ...st, game: st.semanaAnterior, semanaAnterior: null, undo: null, screen: 'home', watched: false,
+        toast: `↩ Semana desfeita: de volta a ${st.semanaAnterior.settings.fase === 'REG' ? `semana ${st.semanaAnterior.settings.semana}` : st.semanaAnterior.settings.fase}.` };
     case 'UNDO':
       if (!st.undo) return st;
       return { ...st, game: st.undo.game, undo: null, toast: `↩ Desfeito: ${st.undo.label}.` };
@@ -458,6 +484,22 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       const r = responderOferta(g, a.id, a.aceitar);
       return { ...st, game: r.ok ? g : st.game, toast: r.msg };
     }
+    case 'IR': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game);
+      const r = a.voltar ? voltarDoIr(g, a.playerId) : colocarNoIr(g, a.playerId);
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
+    case 'FOCO': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game);
+      return { ...st, game: g, toast: alternarFoco(g, a.foco) };
+    }
+    case 'DEPTH_AUTO_TOGGLE': {
+      if (!st.game) return st;
+      const on = st.game.depthAuto === false;
+      return { ...st, game: { ...st.game, depthAuto: on }, toast: on ? 'Depth chart automático ligado: lesões e vagas são cobertas antes de cada jogo.' : 'Depth chart automático desligado.' };
+    }
     case 'AUTO_DEPTH': {
       if (!st.game) return st;
       const g = structuredClone(st.game);
@@ -513,7 +555,7 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       const r = a.type === 'DRAFT_TRADE_UP' ? acceptTradeUp(g)
         : a.type === 'RENEW_ALL' ? renewAllPending(g, a.minOvr)
           : a.type === 'MINICAMP' ? runMinicamp(g, a.intensidade)
-            : a.type === 'HIRE_STAFF' ? hireStaff(g, a.staffId)
+            : a.type === 'HIRE_STAFF' ? hireStaff(g, a.staffId, a.premium)
               : releaseJune(g, a.playerId);
       return { ...st, game: r.ok ? g : st.game, toast: r.msg };
     }
@@ -561,6 +603,12 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       const r = executeProposal(g, {
         from: g.userTeam, to: a.to, give: a.give, get: a.get,
       }, new Rng(newSeed()));
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
+    case 'SCOUT_REGIAO': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game);
+      const r = definirRegiao(g, a.regiao);
       return { ...st, game: r.ok ? g : st.game, toast: r.msg };
     }
     case 'INVESTIGATE': {
@@ -672,7 +720,25 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       if (!st.game) return st;
       const g = structuredClone(st.game);
       const r = applyToJob(g, a.jobId, new Rng(newSeed()));
+      return { ...st, game: g, toast: r.msg, screen: r.ok ? 'jobs' : st.screen };
+    }
+    case 'ENTREVISTA_RESP': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game);
+      const r = responderEntrevista(g, a.opcaoId, new Rng(newSeed()));
+      return { ...st, game: g, toast: r.msg };
+    }
+    case 'ENTREVISTA_CONTRATO': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game);
+      const r = assinarContrato(g, a.id);
       return { ...st, game: g, toast: r.msg, screen: r.ok ? 'home' : st.screen };
+    }
+    case 'ENTREVISTA_SAIR': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game);
+      desistirEntrevista(g);
+      return { ...st, game: g };
     }
     case 'PRESS_RESPONSE': {
       if (!st.game) return st;
@@ -710,6 +776,7 @@ function reducerCore(st: StoreState, a: Action): StoreState {
 }
 
 const UNDOABLE: Partial<Record<Action['type'], string>> = {
+  IR: 'IR',
   SIGN: 'contratação', SIGN_OFFER: 'contratação', RELEASE: 'corte', TRADE_PROPOSE: 'troca',
   RESTRUCTURE: 'reestruturação', TAG: 'franchise tag', RENEW: 'renovação',
   TAG_PENDING: 'franchise tag', RENEW_ALL: 'renovação em lote', HIRE_STAFF: 'contratação de técnico',
@@ -762,6 +829,16 @@ export function GameProvider({ children }: { children: ReactNode }) {
       writeSlot(slot, game).then(ok => dispatch({ type: 'SAVE_STATUS', ok }));
     }, 500);
     return () => clearTimeout(t);
+  }, [st.game, st.slotId]);
+
+  // backup automático antes do draft: um save separado, para refazer as escolhas
+  const prevGame = useRef<GameState | null>(null);
+  useEffect(() => {
+    const prev = prevGame.current;
+    prevGame.current = st.game;
+    if (!st.game || !st.slotId || !prev) return;
+    if (!prev.draftState && st.game.draftState && prev.settings.temporada === st.game.settings.temporada)
+      writeSlot(`${st.slotId}-draft`, prev, 'Backup antes do draft');
   }, [st.game, st.slotId]);
 
   // auto-dismiss toast

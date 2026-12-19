@@ -271,7 +271,7 @@ export function applyPressTone(s: GameState, q: PressQuestion, tone: PressRespon
   const team = s.teams.find(t => t.id === s.userTeam)!;
   const antes = { moral: team.moral, rep: team.reputacao, quim: team.quimica };
   const player = q.playerId ? s.players.find(p => p.id === q.playerId) : undefined;
-  const jogaram = s.players.filter(p => p.teamId === s.userTeam && p.status !== 'PS' && p.stats.jogos > 0);
+  const jogaram = s.players.filter(p => p.teamId === s.userTeam && (p.status !== 'PS' && p.status !== 'IR') && p.stats.jogos > 0);
   const notas: string[] = [];
   const moralJogador = (p: Player | undefined, d: number) => {
     if (!p) return;

@@ -30,7 +30,7 @@ const media = (l: number[]) => l.length ? l.reduce((a, b) => a + b, 0) / l.lengt
 
 /** Mesma ordem que o motor usa: titulares saudáveis primeiro, depois reservas, por nota. */
 function depthOf(roster: Player[], pos: Pos) {
-  return roster.filter(p => p.pos === pos && p.status !== 'PS')
+  return roster.filter(p => p.pos === pos && (p.status !== 'PS' && p.status !== 'IR'))
     .sort((a, b) => (a.lesao > 0 ? 1 : 0) - (b.lesao > 0 ? 1 : 0)
       || (a.status === b.status ? b.ovr - a.ovr : a.status === 'TIT' ? -1 : 1));
 }
@@ -69,7 +69,7 @@ function alertas(roster: Player[], slots: Partial<Record<Pos, number>>): Alerta[
   const out: Alerta[] = [];
   for (const pos of [...OFF_POS, ...DEF_POS, ...ST_POS]) {
     const vagas = slots[pos] ?? 1;
-    const lista = roster.filter(p => p.pos === pos && p.status !== 'PS');
+    const lista = roster.filter(p => p.pos === pos && (p.status !== 'PS' && p.status !== 'IR'));
     const tit = lista.filter(p => p.status === 'TIT');
     const banco = lista.filter(p => p.status !== 'TIT' && p.lesao === 0 && !p.holdout).sort((a, b) => b.ovr - a.ovr);
     for (const t of tit.filter(p => p.lesao > 0 || p.holdout)) {
@@ -248,7 +248,13 @@ export function DepthChartScreen() {
         <p className="max-w-[640px] text-[13px] text-dim">
           Clique num jogador do campo para trocá-lo, ou arraste um reserva sobre o titular. A formação define quantos titulares cada posição leva; trocar a formação remonta o depth chart com os melhores saudáveis.
         </p>
-        <button className="btn btn-gold" onClick={() => dispatch({ type: 'AUTO_DEPTH' })}>Montar com os melhores</button>
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex cursor-pointer items-center gap-2 text-[13px] text-dim" title="Antes de cada jogo, titular lesionado ou em holdout sai e a vaga recebe o melhor reserva saudável. As suas escolhas ficam.">
+            <input type="checkbox" checked={g.depthAuto !== false} onChange={() => dispatch({ type: 'DEPTH_AUTO_TOGGLE' })} />
+            Cobrir lesões e vagas sozinho
+          </label>
+          <button className="btn btn-gold" onClick={() => dispatch({ type: 'AUTO_DEPTH' })}>Montar com os melhores</button>
+        </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">

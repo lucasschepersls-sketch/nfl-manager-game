@@ -21,7 +21,7 @@ const JobsIcon = (
 
 import StartScreen from './screens/Start';
 import { ClubHomeScreen } from './screens/Club';
-import { unreadCount } from './game/messaging';
+import { isInformativa, unreadCount } from './game/messaging';
 import { PlayerCard } from './components/PlayerCard';
 import { SearchPalette } from './components/Search';
 import { PlayControl, Shortcuts, UndoBar } from './components/Controls';
@@ -54,7 +54,6 @@ const OffseasonScreen = L(() => import('./screens/Offseason'), 'OffseasonScreen'
 const OffseasonStrip = L(() => import('./screens/Offseason'), 'OffseasonStrip');
 const ScoutingScreen = L(() => import('./screens/Scouting'), 'ScoutingScreen');
 const NegotiationsScreen = L(() => import('./screens/Negotiations'), 'NegotiationsScreen');
-const TradesScreen = L(() => import('./screens/Trades'), 'TradesScreen');
 const TradeMarketScreen = L(() => import('./screens/TradeMarket'), 'TradeMarketScreen');
 const InboxScreen = L(() => import('./screens/Inbox'), 'InboxScreen');
 const JobsScreen = L(() => import('./screens/Inbox'), 'JobsScreen');
@@ -110,22 +109,21 @@ const FAMILIAS: Familia[] = [
   { id: 'home', label: 'Visão Geral', glyph: Icons.home, grupo: 'Clube', telas: ['home'] },
   { id: 'inbox', label: 'Mensagens', glyph: InboxIcon, grupo: 'Clube', telas: ['inbox'] },
   { id: 'offseason', label: 'Offseason', glyph: Icons.offseason, grupo: 'Clube', telas: ['offseason'], soOff: true },
-  { id: 'jobs', label: 'Carreira', glyph: JobsIcon, grupo: 'Clube', telas: ['jobs'] },
+  { id: 'jobs', label: 'Carreira', glyph: JobsIcon, grupo: 'Clube', telas: ['jobs', 'conquistas'] },
   { id: 'elenco', label: 'Elenco', glyph: Icons.roster, grupo: 'Gestão', telas: ['elenco', 'depth', 'dm'] },
   { id: 'taticas', label: 'Táticas & Treino', glyph: Icons.tactics, grupo: 'Gestão', telas: ['taticas'] },
   { id: 'cap', label: 'Contratos & Cap', glyph: Icons.money, grupo: 'Gestão', telas: ['negociacoes', 'planejamento', 'financas'] },
-  { id: 'mercado', label: 'Mercado', glyph: Icons.trade, grupo: 'Gestão', telas: ['mercado', 'trades', 'mercado-trocas'] },
-  { id: 'jornal', label: 'Jornal da rodada', glyph: Icons.grid, grupo: 'Temporada', telas: ['jornal'] },
+  { id: 'mercado', label: 'Mercado', glyph: Icons.trade, grupo: 'Gestão', telas: ['mercado', 'trades'], extra: ['mercado-trocas'] },
+  { id: 'jornal', label: 'Jornal da rodada', glyph: Icons.grid, grupo: 'Temporada', telas: ['jornal', 'storylines'] },
   { id: 'calendario', label: 'Calendário', glyph: Icons.calendar, grupo: 'Temporada', telas: ['calendario', 'calendario-liga'] },
-  { id: 'classificacao', label: 'Classificação', glyph: Icons.standings, grupo: 'Temporada', telas: ['classificacao', 'previsoes', 'power-rankings', 'stats-teams', 'graficos'], extra: ['stats-off', 'stats-def', 'stats-st'] },
+  { id: 'classificacao', label: 'Classificação', glyph: Icons.standings, grupo: 'Temporada', telas: ['classificacao', 'stats-teams', 'graficos'], extra: ['previsoes', 'power-rankings', 'stats-off', 'stats-def', 'stats-st'] },
   { id: 'draft', label: 'Draft & Scouting', glyph: Icons.draft, grupo: 'Liga', telas: ['draft', 'scouting'] },
-  { id: 'liga', label: 'Times da liga', glyph: Icons.grid, grupo: 'Liga', telas: ['elencos-liga', 'comparador', 'rivalidades', 'storylines', 'probowl'] },
-  { id: 'historico', label: 'Histórico', glyph: Icons.trophy, grupo: 'Liga', telas: ['history', 'recordes', 'hall-of-fame', 'conquistas'] },
+  { id: 'liga', label: 'Liga & história', glyph: Icons.trophy, grupo: 'Liga', telas: ['elencos-liga', 'comparador', 'rivalidades', 'probowl', 'history', 'recordes', 'hall-of-fame'] },
 ];
 const TAB_LABEL: Partial<Record<Screen, string>> = {
   elenco: 'Elenco', depth: 'Depth chart', dm: 'Depto. médico',
   negociacoes: 'Contratos', planejamento: 'Planejamento', financas: 'Finanças',
-  mercado: 'Free agents', trades: 'Trades', 'mercado-trocas': 'Mercado de trocas', graficos: 'Gráficos',
+  jobs: 'Vagas e carreira', jornal: 'Jornal', mercado: 'Free agents', trades: 'Trocas', 'mercado-trocas': 'Mercado de trocas', graficos: 'Gráficos',
   calendario: 'Meu calendário', 'calendario-liga': 'Semana da liga',
   classificacao: 'Classificação', previsoes: 'Previsões', 'power-rankings': 'Power rankings', 'stats-teams': 'Estatísticas',
   draft: 'Draft', scouting: 'Scouting',
@@ -133,13 +131,15 @@ const TAB_LABEL: Partial<Record<Screen, string>> = {
   history: 'Franquia', recordes: 'Recordes', 'hall-of-fame': 'Hall of Fame', conquistas: 'Conquistas',
 };
 const TAB_ORDER = FAMILIAS.flatMap(f => f.telas.map(s => ({ s, grupo: f.id })));
+/** Telas sem aba própria acendem a aba de onde se chega a elas. */
+const ABA_PAI: Partial<Record<Screen, Screen>> = { 'stats-off': 'stats-teams', 'stats-def': 'stats-teams', 'stats-st': 'stats-teams', previsoes: 'classificacao', 'power-rankings': 'classificacao', 'mercado-trocas': 'trades' };
 const familiaDe = (sc: Screen) => FAMILIAS.find(f => f.telas.includes(sc) || f.extra?.includes(sc));
 
 function FamilyTabs() {
   const { st, dispatch } = useGame();
   const f = familiaDe(st.screen);
   if (!f || f.telas.length < 2) return null;
-  const ativa = f.extra?.includes(st.screen) ? f.telas[f.telas.length - 1] : st.screen;
+  const ativa = f.extra?.includes(st.screen) ? (ABA_PAI[st.screen] ?? f.telas[f.telas.length - 1]) : st.screen;
   return (
     <nav className="family-tabs mb-4 flex gap-1 overflow-x-auto border-b border-line" aria-label={f.label}>
       {f.telas.map(sc => (
@@ -248,7 +248,8 @@ function NavigationGroups({ onNavigate }: { onNavigate?: () => void }) {
   useEffect(() => {
     if (ativa && ultima[ativa] !== st.screen && FAMILIAS.find(f => f.id === ativa)?.telas.includes(st.screen)) setUltima(u => ({ ...u, [ativa]: st.screen }));
   }, [ativa, st.screen]); // eslint-disable-line react-hooks/exhaustive-deps
-  const unreadMsgs = st.game ? st.game.messages.filter(m => !m.isRead && !m.isArchived) : [];
+  // o selo conta só o que pede decisão; informativas ficam na caixa sem gritar
+  const unreadMsgs = st.game ? st.game.messages.filter(m => !m.isRead && !m.isArchived && !isInformativa(m)) : [];
   const unread = unreadMsgs.length;
   const urgentUnread = unreadMsgs.filter(m => m.priority === 'urgent').length;
 
@@ -366,7 +367,7 @@ function ScreenView() {
     case 'taticas': return <TacticsScreen />;
     case 'dm': return <MedicalScreen />;
     case 'negociacoes': return <NegotiationsScreen />;
-    case 'trades': return <TradesScreen />;
+    case 'trades': return <TradeMarketScreen />;
     case 'mercado-trocas': return <TradeMarketScreen />;
     case 'graficos': return <ChartsScreen />;
     case 'mercado': return <MarketScreen />;

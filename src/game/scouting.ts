@@ -72,7 +72,7 @@ export function estimateAspect(p: Player, aspect: 'ovr' | 'pot'): Estimate {
 /* ---------- necessidade do time por posição ---------- */
 export function needScore(pos: Pos, roster: Player[]): number {
   const starters = STARTER_SLOTS[pos] ?? 1;
-  const count = roster.filter(p => p.pos === pos && p.status !== 'PS').length;
+  const count = roster.filter(p => p.pos === pos && (p.status !== 'PS' && p.status !== 'IR')).length;
   const deficit = starters + 2 - count;
   return clamp(50 + deficit * 14, 5, 99);
 }
@@ -92,8 +92,36 @@ export function resetScouting(s: GameState): void {
   s.scoutBudgetMax = scoutBudgetMaxFor(s.staff.filter(x => x.teamId === s.userTeam));
   s.scoutBudget = s.scoutBudgetMax;
   for (const p of s.draftClass) {
-    if (p.scout) { p.scout.reports = 0; p.scout.onBoard = false; }
+    if (p.scout) { p.scout.reports = 0; p.scout.onBoard = false; p.scout.regional = false; }
   }
+  s.scoutRegiao = undefined;   // novo ciclo: escolha a região de novo
+}
+
+/* ---------- foco regional dos olheiros ---------- */
+export const REGIOES: Record<string, string[]> = {
+  SEC: ['Alabama', 'Georgia', 'LSU', 'Tennessee', 'Ole Miss', 'Texas', 'Oklahoma'],
+  'Big Ten': ['Ohio State', 'Michigan', 'Penn State', 'Wisconsin', 'Iowa'],
+  Oeste: ['Oregon', 'Washington', 'USC', 'Utah', 'Stanford'],
+  'ACC e independentes': ['Clemson', 'Florida State', 'Notre Dame'],
+};
+export function regiaoDe(college?: string): string | undefined {
+  return Object.keys(REGIOES).find(r => college && REGIOES[r].includes(college));
+}
+/** Prospectos da região de foco ganham o 1º relatório de graça (os olheiros já os acompanham). */
+export function aplicarRegiao(s: GameState): void {
+  if (!s.scoutRegiao) return;
+  for (const p of s.draftClass) {
+    if (!p.scout || p.scout.regional) continue;
+    if (regiaoDe(p.scout.college) === s.scoutRegiao) { p.scout.regional = true; p.scout.reports = Math.max(p.scout.reports, 1); }
+  }
+}
+export function definirRegiao(s: GameState, regiao: string): { ok: boolean; msg: string } {
+  if (!REGIOES[regiao]) return { ok: false, msg: 'Região inválida.' };
+  if (s.scoutRegiao) return { ok: false, msg: `Seus olheiros já estão na região ${s.scoutRegiao} neste ciclo.` };
+  s.scoutRegiao = regiao;
+  aplicarRegiao(s);
+  const n = s.draftClass.filter(p => p.scout?.regional).length;
+  return { ok: true, msg: `Olheiros focados em ${regiao}: ${n} prospecto(s) ganharam um relatório.` };
 }
 
 /* ---------- investigação ---------- */
@@ -121,7 +149,7 @@ export function studyOpponent(s: GameState, teamId: string): { ok: boolean; msg:
   if (s.scoutBudget < 1) return { ok: false, msg: 'Sem pontos de scouting para estudar o adversário.' };
   const team = s.teams.find(t => t.id === teamId);
   if (!team) return { ok: false, msg: 'Adversário não encontrado.' };
-  const roster = s.players.filter(p => p.teamId === teamId && p.status !== 'PS');
+  const roster = s.players.filter(p => p.teamId === teamId && (p.status !== 'PS' && p.status !== 'IR'));
   const qb = roster.filter(p => p.pos === 'QB').sort((a, b) => b.ovr - a.ovr)[0];
   const passRate = 100 - team.tactics.corrida;
   const report: OpponentScoutingReport = {

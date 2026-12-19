@@ -57,7 +57,7 @@ export function SavesPanel() {
                     {t && <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={30} />}
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[13.5px] font-semibold text-ink">{t ? `${t.cidade} ${t.nome}` : m.teamId}</div>
-                      <div className="text-[11.5px] text-faint">{m.temporada} · {FASE[m.fase] ?? m.fase}{m.fase === 'REG' ? `, semana ${m.semana}` : ''} · salvo {when(m.updatedAt)}</div>
+                      <div className="text-[11.5px] text-faint">{m.rotulo && <b className="text-goldhi">{m.rotulo} · </b>}{m.temporada} · {FASE[m.fase] ?? m.fase}{m.fase === 'REG' ? `, semana ${m.semana}` : ''} · salvo {when(m.updatedAt)}</div>
                     </div>
                   </div>
                   <div className="mt-2 flex gap-1.5">

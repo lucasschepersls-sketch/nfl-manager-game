@@ -330,6 +330,7 @@ export default function MatchScreen() {
               </div>
             )}
             {done && plan && <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'LIVE_COMMIT' })}>Encerrar e ver o pós-jogo »</button>}
+            {done && !plan && live.length > 0 && <button className="btn btn-sm btn-ghost" onClick={() => setIdx(0)}>Rever jogo</button>}
             {done && !plan && <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'DISMISS_RESULT' })}>Voltar ao escritório »</button>}
           </div>
         </div>

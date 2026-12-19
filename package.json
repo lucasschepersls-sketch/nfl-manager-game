@@ -6,7 +6,8 @@
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
-    "sim": "tsx --tsconfig tsconfig.json scripts/sim.ts"
+    "sim": "tsx --tsconfig tsconfig.json scripts/sim.ts",
+    "e2e": "vite build --outDir .e2e-dist --emptyOutDir && node e2e/smoke.cjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.1.0",

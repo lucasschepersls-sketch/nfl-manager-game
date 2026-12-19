@@ -91,11 +91,21 @@ export const SHORTCUTS: [string, string][] = [
   ['G depois D', 'Depth chart'],
   ['G depois M', 'Mercado'],
   ['G depois C', 'Classificação'],
+  ['G depois T', 'Trocas'],
+  ['G depois I', 'Mensagens'],
+  ['G depois F', 'Finanças'],
+  ['G depois S', 'Scouting'],
+  ['G depois L', 'Liga'],
+  ['G depois X', 'Gráficos'],
+  ['G depois V', 'Vagas e carreira'],
+  ['P', 'Plano de jogo (visão geral)'],
+  ['A', 'Liga/desliga depth chart automático'],
+  ['Shift+U', 'Desfazer a última semana'],
   ['Ctrl+Z', 'Desfazer a última ação de elenco'],
   ['Esc', 'Fechar janela'],
   ['?', 'Esta lista'],
 ];
-const GOTO: Record<string, Screen> = { h: 'home', e: 'elenco', d: 'depth', m: 'mercado', c: 'classificacao' };
+const GOTO: Record<string, Screen> = { h: 'home', e: 'elenco', d: 'depth', m: 'mercado', c: 'classificacao', t: 'trades', i: 'inbox', f: 'financas', s: 'scouting', l: 'elencos-liga', x: 'graficos', v: 'jobs' };
 
 /** Atalhos de teclado globais. */
 export function Shortcuts({ order }: { order: { s: Screen; grupo: string }[] }) {
@@ -133,11 +143,14 @@ export function Shortcuts({ order }: { order: { s: Screen; grupo: string }[] }) 
       }
       const k = e.key.toLowerCase();
       if (k === 'g') { gPressed.current = Date.now(); return; }
-      if (Date.now() - gPressed.current < 1200 && GOTO[k]) { gPressed.current = 0; dispatch({ type: 'SCREEN', screen: GOTO[k] }); }
+      if (Date.now() - gPressed.current < 1200 && GOTO[k]) { gPressed.current = 0; dispatch({ type: 'SCREEN', screen: GOTO[k] }); return; }
+      if (e.key === 'U' && e.shiftKey && st.semanaAnterior) { dispatch({ type: 'UNDO_WEEK' }); return; }
+      if (k === 'p') { dispatch({ type: 'SCREEN', screen: 'home' }); setTimeout(() => document.getElementById('plano-de-jogo')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60); return; }
+      if (k === 'a') { dispatch({ type: 'DEPTH_AUTO_TOGGLE' }); return; }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [st.game, st.cardId, st.search, st.undo, st.live, st.screen, help, order, dispatch]);
+  }, [st.game, st.cardId, st.search, st.undo, st.semanaAnterior, st.live, st.screen, help, order, dispatch]);
   // clique com o mouse não deixa o botão focado: assim a barra de espaço segue jogando/avançando
   useEffect(() => {
     const onClick = (e: MouseEvent) => { if (e.detail > 0) (e.target as HTMLElement | null)?.closest?.('button')?.blur(); };
