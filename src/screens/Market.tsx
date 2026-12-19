@@ -348,6 +348,24 @@ function LeilaoPainel({ abrir }: { abrir: (id: string) => void }) {
               <button className="btn btn-sm" onClick={() => abrir(f.id)}>Melhorar</button>
               <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'FA_RETIRAR', playerId: f.id })}>Retirar</button>
             </span>
+            {(pr.hist?.length ?? 0) > 0 && (
+              <details className="w-full text-[12px] text-dim">
+                <summary className="cursor-pointer text-faint">Histórico ({pr.hist!.length} lances)</summary>
+                <ol className="mt-1 space-y-0.5 pl-1">
+                  {pr.hist!.map((h, i) => {
+                    const anterior = pr.hist!.slice(0, i).reverse().find(x => x.teamId === h.teamId);
+                    const eu = h.teamId === g.userTeam;
+                    return (
+                      <li key={i} className="flex gap-2">
+                        <span className="w-12 shrink-0 text-faint">dia {h.dia}</span>
+                        <b className={eu ? 'text-gold' : 'text-ink'}>{eu ? 'Você' : teamById(g, h.teamId).sigla}</b>
+                        <span>{anterior ? `sobe para ${fmtM(h.base)}` : `entra com ${fmtM(h.base)}`}/ano × {h.anos}</span>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </details>
+            )}
           </div>
         );
       })}

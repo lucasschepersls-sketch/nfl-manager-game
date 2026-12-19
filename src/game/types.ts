@@ -120,6 +120,8 @@ export interface Player {
   /** Incentivo por desempenho vigente (vale enquanto durar o contrato). */
   incentivo?: { tipo: IncentivoTipo; valor: number; anos: number };
   waiver?: { de: string; semanas: number };
+  /** temporada em que ficou sem ser draftado (UDFA) */
+  udfa?: number;
   testaMercado?: number;  // temporada em que desistiu de renovar e foi testar o mercado
   semExtensao?: number;   // temporada em que encerrou as conversas de extensão // dispensado e em waivers
   origem?: string;

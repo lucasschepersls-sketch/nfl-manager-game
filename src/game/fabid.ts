@@ -12,7 +12,7 @@ export const FA_LEILAO_OVR = 74;
 export const FA_DIAS = 3;
 
 export interface PropostaRival { teamId: string; base: number; years: number; inc?: { tipo: IncentivoTipo; valor: number } }
-export interface PropostaLeilao { playerId: string; offer: ContractOffer; hap: number; rivais: PropostaRival[]; decideDia: number }
+export interface PropostaLeilao { playerId: string; offer: ContractOffer; hap: number; rivais: PropostaRival[]; decideDia: number; hist?: { dia: number; teamId: string; base: number; anos: number }[] }
 export interface LeilaoFA { temporada: number; dia: number; propostas: PropostaLeilao[] }
 
 /** Ruído fixo por jogador e time (a decisão não muda a cada clique). */
@@ -65,8 +65,12 @@ export function registrarProposta(s: GameState, p: Player, offer: ContractOffer,
   const atual = L.propostas.find(x => x.playerId === p.id);
   const rng = new Rng(s.settings.temporada * 977 + p.id.length * 13 + L.dia);
   if (atual) { atual.offer = offer; atual.hap = hap; }
-  else L.propostas.push({ playerId: p.id, offer, hap, rivais: gerarRivais(s, p, rng), decideDia: Math.min(FA_DIAS, L.dia + (p.ovr >= 82 ? 2 : 1)) });
+  else {
+    const rivais = gerarRivais(s, p, rng);
+    L.propostas.push({ playerId: p.id, offer, hap, rivais, decideDia: Math.min(FA_DIAS, L.dia + (p.ovr >= 82 ? 2 : 1)), hist: rivais.map(r => ({ dia: L.dia, teamId: r.teamId, base: r.base, anos: r.years })) });
+  }
   const prop = L.propostas.find(x => x.playerId === p.id)!;
+  (prop.hist ??= []).push({ dia: L.dia, teamId: s.userTeam, base: offer.base, anos: offer.years });
   const st = situacao(s, prop);
   return { ok: true, msg: `Proposta enviada a ${p.nome}. ${prop.rivais.length} outro(s) time(s) na disputa · ${st.lidera ? 'você lidera' : `você está atrás do ${teamById(s, st.melhorRival!.teamId).sigla}`}. Decide no dia ${prop.decideDia}.` };
 }
@@ -102,7 +106,7 @@ export function resolverLeilao(s: GameState, rng: Rng, tudo = false): { ok: bool
     for (const r of prop.rivais) {
       if (r === st.melhorRival && st.notaRival >= st.minha) continue;
       const espaco = s.settings.cap - capUsed(s, r.teamId);
-      if (rng.chance(0.45) && r.base * 1.07 <= espaco) r.base = Math.round(r.base * 1.07 * 10) / 10;
+      if (rng.chance(0.45) && r.base * 1.07 <= espaco) { r.base = Math.round(r.base * 1.07 * 10) / 10; (prop.hist ??= []).push({ dia: L.dia, teamId: r.teamId, base: r.base, anos: r.years }); }
     }
     st = situacao(s, prop);
     if (!tudo && L.dia < prop.decideDia) continue;

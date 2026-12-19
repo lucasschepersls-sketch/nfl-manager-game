@@ -227,6 +227,9 @@ export function registrarCorteIA(s: GameState, id: string, de: string, motivo: '
   s.cortesJunhoIA.lista.push({ id, de, motivo });
 }
 
+/** Contratado, renovado ou estendido nesta temporada: o time não corta logo em seguida. */
+const assinouAgora = (s: GameState, p: Player) => (p.eventos ?? []).some(e => e.ano === s.settings.temporada && /^(Assina|Renova|Estende)/.test(e.txt));
+
 /** Times da IA em reconstrução usam o corte pós-1º de junho para limpar veteranos caros
  *  (como fazem os times da NFL depois do draft): o dead cap se divide entre este ano e o próximo. */
 export function aiCortesJunho(s: GameState): number {
@@ -237,7 +240,7 @@ export function aiCortesJunho(s: GameState): number {
     if (t.id === s.userTeam || modoDoTime(s, t.id) !== 'rebuild') continue;
     const ros = playersOf(s, t.id);
     const cands = ros
-      .filter(p => !p.tag && !['QB', 'K', 'P'].includes(p.pos) && p.idade >= 29 && p.salario >= minSal && (p.contract?.capHits.length ?? p.contrato) >= 2 && (p.ovr < 80 || (p.idade >= 32 && p.ovr < 86)))
+      .filter(p => !p.tag && !assinouAgora(s, p) && !['QB', 'K', 'P'].includes(p.pos) && p.idade >= 29 && p.salario >= minSal && (p.contract?.capHits.length ?? p.contrato) >= 2 && (p.ovr < 80 || (p.idade >= 32 && p.ovr < 86)))
       .map(p => ({ p, economia: capHitOf(p) - junhoSplit(p).agora }))
       .filter(x => x.economia >= 3 && ros.some(o => o.id !== x.p.id && o.pos === x.p.pos && o.ovr >= x.p.ovr - 8))
       .sort((a, b) => b.economia - a.economia)
@@ -275,7 +278,7 @@ export function aiCorteParaEspaco(s: GameState): number {
       const melhor = Math.max(0, ...ros.filter(p => p.pos === f.pos).map(p => p.ovr));
       if (f.ovr - melhor < 3) continue;
       const corte = ros
-        .filter(p => !p.tag && p.pos !== f.pos && !['QB', 'K', 'P'].includes(p.pos) && p.idade >= 29 && p.salario >= minSal && p.ovr < 86 && (p.contract?.capHits.length ?? p.contrato) >= 2)
+        .filter(p => !p.tag && !assinouAgora(s, p) && p.pos !== f.pos && !['QB', 'K', 'P'].includes(p.pos) && p.idade >= 29 && p.salario >= minSal && p.ovr < 86 && (p.contract?.capHits.length ?? p.contrato) >= 2)
         .map(p => ({ p, economia: capHitOf(p) - junhoSplit(p).agora }))
         .filter(x => espaco + x.economia >= mv && ros.some(o => o.id !== x.p.id && o.pos === x.p.pos && o.ovr >= x.p.ovr - 8))
         .sort((a, b) => a.p.ovr - b.p.ovr)[0];
@@ -296,6 +299,34 @@ export function aiCorteParaEspaco(s: GameState): number {
   }
   if (nomes.length) pushNews(s, 'DISPENSAS', `Cortes pós-1º de junho para abrir espaço no cap: ${nomes.slice(0, 3).join('; ')}${nomes.length > 3 ? '…' : ''}.`);
   return nomes.length;
+}
+
+/** Durante a temporada, os times da IA estendem os contratos de jogadores importantes no último ano
+ *  antes que eles cheguem ao mercado (a classe de free agents fica mais magra, como na NFL). */
+export function aiExtensoes(s: GameState, rng: Rng): number {
+  const feitos: string[] = [];
+  const cands = s.players
+    .filter(p => p.teamId && p.teamId !== s.userTeam && p.contrato === 1 && !p.tag && p.ovr >= 78 && p.idade <= 30)
+    .sort((a, b) => b.ovr - a.ovr);
+  const porTime = new Map<string, number>();
+  for (const p of cands) {
+    if (feitos.length >= 10) break;
+    const t = teamById(s, p.teamId!);
+    if ((porTime.get(t.id) ?? 0) >= 2 || !rng.chance(0.55)) continue;
+    const exp = calcExpectations(p, s.settings.inflacao);
+    const anos = clamp(exp.anos + (p.idade <= 26 ? 1 : 0), 2, 5);
+    const base = Math.round(marketValue(p, s.settings.inflacao) * rng.f(1.0, 1.15) * 10) / 10;
+    const bonus = Math.round(base * anos * 0.12 * 10) / 10;
+    const novo = makeContract({ years: anos, base, bonus, structure: p.idade >= 29 ? 'FRONT' : 'BACK' });
+    const antes = capHitOf(p);
+    if (capUsed(s, t.id) - antes + novo.capHits[0] > s.settings.cap) continue;
+    p.contract = novo; p.contrato = anos; p.salario = base; p.holdout = false; p.incentivo = undefined;
+    addEvento(p, s.settings.temporada, `Estende com ${t.sigla} · ${fmtM(base)}/ano por ${anos} anos`);
+    porTime.set(t.id, (porTime.get(t.id) ?? 0) + 1);
+    feitos.push(`${p.nome} (${p.pos}, ${t.sigla}) · ${anos}a por ${fmtM(base)}/ano`);
+  }
+  if (feitos.length) pushNews(s, 'EXTENSÕES', `Antes de chegarem ao mercado, ${feitos.length} jogador(es) estenderam contrato: ${feitos.slice(0, 4).join('; ')}${feitos.length > 4 ? '…' : ''}.`);
+  return feitos.length;
 }
 
 /** Resumo do impacto de cortar um jogador: dead cap, cap liberado e efeito em vestiário/reputação. */

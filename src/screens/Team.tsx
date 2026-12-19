@@ -261,6 +261,7 @@ export function PlanningScreen() {
           <div><div className="font-mono text-[11.5px] text-faint">Teto atual</div><b className="font-disp text-[21px] text-goldhi">{fmtM(g.settings.cap)}</b></div>
         </div>
         <div className="border-b border-line2 px-3 py-2 font-body text-[12px] text-dim">Dead cap já comprometido nesta temporada <b className="float-right font-mono text-goldhi">{fmtM(team.deadCap ?? 0)}</b></div>
+        {(team.deadCapProx ?? 0) > 0 && <div className="border-b border-line2 px-3 py-2 font-body text-[12px] text-dim" title="Parte dos cortes pós-1º de junho e incentivos batidos que cai no cap da próxima temporada">Dead cap já marcado para {g.settings.temporada + 1} <b className="float-right font-mono text-blood">{fmtM(team.deadCapProx ?? 0)}</b></div>}
         <div className="border-b border-line2 px-3 py-2 font-body text-[12px] text-dim" title="Até 12% do teto que sobrou na temporada passada vira crédito nesta">Rollover da temporada passada <b className="float-right font-mono text-grass">+{fmtM(team.rollover ?? 0)}</b></div>
         <div className="p-3">
           <div className="mb-2 font-mono text-[11.5px] text-faint">Maiores cap hits · temporada {g.settings.temporada}</div>
@@ -279,6 +280,35 @@ export function PlanningScreen() {
         <p className="border-t border-line2 px-3 py-2 font-body text-[11px] text-faint">Contratos no último ano pedem decisão: renovar, substituir na Free Agency ou buscar reposição no Draft.</p>
       </Panel>
     </div>
+
+    {(() => {
+      const todos = playersOf(g, team.id);
+      const anos = [0, 1, 2, 3].map(i => {
+        const teto = Math.round(g.settings.cap * Math.pow(1 + g.settings.tvGrowth / 100, i));
+        const contratos = todos.reduce((t, p) => t + (p.contract?.capHits?.[i] ?? (i === 0 ? p.salario : 0)), 0);
+        const dead = i === 0 ? (team.deadCap ?? 0) : i === 1 ? (team.deadCapProx ?? 0) : 0;
+        const sob = todos.filter(p => (p.contract?.capHits?.length ?? p.contrato) > i).length;
+        return { ano: g.settings.temporada + i, teto, contratos, dead, livre: teto - contratos - dead, sob };
+      });
+      return (
+        <Panel title="Compromissos por temporada" pad={false}>
+          <div className="overflow-x-auto"><table className="tbl">
+            <thead><tr><th>Temporada</th><th className="num">Teto projetado</th><th className="num">Contratos</th><th className="num">Dead cap</th><th className="num">Espaço</th><th className="num">Sob contrato</th></tr></thead>
+            <tbody>{anos.map(a => (
+              <tr key={a.ano}>
+                <td className="font-mono">{a.ano}</td>
+                <td className="num">{fmtM(a.teto)}</td>
+                <td className="num text-goldhi">{fmtM(Math.round(a.contratos * 10) / 10)}</td>
+                <td className={`num ${a.dead > 0 ? 'text-blood' : 'text-faint'}`}>{a.dead > 0 ? fmtM(a.dead) : '—'}</td>
+                <td className={`num font-bold ${a.livre < 0 ? 'text-blood' : 'text-grass'}`}>{fmtM(Math.round(a.livre * 10) / 10)}</td>
+                <td className="num">{a.sob}</td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+          <p className="border-t border-line2 px-3 py-2 font-body text-[11px] text-faint">O dead cap de {g.settings.temporada + 1} vem dos cortes pós-1º de junho e dos incentivos batidos. O teto projetado usa o crescimento atual da receita de TV.</p>
+        </Panel>
+      );
+    })()}
 
     <Panel title={`Contratos e projeção · ${rows.length} jogadores`} pad={false} right={<div className="flex items-center gap-2"><select aria-label="Filtrar contratos por posição" className="sel" value={position} onChange={e => setPosition(e.target.value as Pos | 'ALL')}><option value="ALL">Todas as posições</option>{ROSTER_POSITIONS.map(p => <option key={p}>{p}</option>)}</select>
       <select aria-label="Ordenar contratos" className="sel" value={sort} onChange={e => setSort(e.target.value as typeof sort)}><option value="cap">Maior cap hit</option><option value="expiring">Contrato mais curto</option><option value="position">Posição</option></select></div>}>

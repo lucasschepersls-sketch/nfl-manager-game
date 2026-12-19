@@ -152,6 +152,7 @@ function rodar(seed: number) {
     }
   }
   console.log('IA assina e corta no mesmo ano:', churn, ex.join('; '));
+  if (churn) { console.log('✗ IA cortou jogadores que tinha acabado de contratar'); totalIssues += 1; }
   { const cs = g.staff.filter(x => x.teamId && x.funcao.startsWith('Coordenador')); const d = [1, 2, 3, 4, 5].map(n => cs.filter(x => x.nivel === n).length); console.log('Coordenadores por nível ★1-5:', d.join(' / ')); }
   if (verbose) console.log(capSem1.join('\n'));
   totalIssues += issues.length;

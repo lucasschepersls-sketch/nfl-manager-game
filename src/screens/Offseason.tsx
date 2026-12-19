@@ -10,6 +10,7 @@ import {
   OFF_PHASES, validateRosterDetailed, capUsed, playersOf, fmtM, teamById, marketValue, pendentesDoUsuario,
 } from '../game/season';
 import { calcExpectations, franchiseTagValue } from '../game/contracts';
+import { estimateAspect } from '../game/scouting';
 import { Panel, Bar, PosBadge, Ovr, TeamCrest } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import type { GameState, Player, Screen } from '../game/types';
@@ -80,9 +81,7 @@ export function OffseasonScreen() {
 
         <OffTimeline ph={ph} temporada={g.settings.temporada} cortesIA={g.cortesJunhoIA?.temporada === g.settings.temporada ? g.cortesJunhoIA.lista.length : 0} />
 
-        <ul className="mt-3 space-y-1 text-[13px] text-dim">
-          {PASSOS[ph].map(t => <li key={t} className="flex gap-2"><span className="text-gold" aria-hidden>•</span><span>{t}</span></li>)}
-        </ul>
+        <p className="mt-3 text-[13px] text-dim"><span className="text-faint">Agora: </span>{PASSOS[ph][0]}</p>
       </div>
 
       <AvisoContrapropostas ir={() => irPara('negociacoes')} />
@@ -353,6 +352,8 @@ function FaseValida({ g, rules, allOk, nErr, ativos, folha, espaco, irPara }: {
 }) {
   const { dispatch } = useGame();
   return (
+    <>
+    <UdfaPromissores g={g} />
     <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
       <Panel title="Checklist do elenco" pad={false}
         right={allOk ? <span className="tag border-grass/60 text-grass">Tudo certo</span> : <span className="tag border-blood/60 text-blood">{nErr} pendência{nErr > 1 ? 's' : ''}</span>}>
@@ -387,6 +388,7 @@ function FaseValida({ g, rules, allOk, nErr, ativos, folha, espaco, irPara }: {
         <Carencias g={g} />
       </div>
     </div>
+    </>
   );
 }
 
@@ -599,6 +601,35 @@ function CortesDaLiga({ g, ph, irPara }: { g: GameState; ph: number; irPara: (s:
           <span className={p!.teamId ? 'text-faint' : 'text-grass'}>{p!.teamId ? `assinou com ${teamById(g, p!.teamId).sigla}` : 'livre'}</span>
         </div>
       ))}
+    </Panel>
+  );
+}
+
+/** Fase 4: os não draftados com mais potencial (segundo o seu scouting) custam o mínimo. */
+function UdfaPromissores({ g }: { g: GameState }) {
+  const { dispatch } = useGame();
+  const lista = g.faPool
+    .filter(p => p.udfa === g.settings.temporada)
+    .map(p => ({ p, est: estimateAspect(p, 'pot') }))
+    .filter(x => x.est.center >= 68)
+    .sort((a, b) => b.est.center - a.est.center)
+    .slice(0, 8);
+  if (!lista.length) return null;
+  return (
+    <Panel title="Não draftados promissores" pad={false} right={<span className="text-[12px] text-faint">contrato mínimo de 3 anos</span>}>
+      {lista.map(({ p, est }) => {
+        const base = Math.max(0.8, Math.round(calcExpectations(p, g.settings.inflacao).aav * 10) / 10);
+        return (
+          <div key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line2 px-4 py-2 text-[13px] last:border-b-0">
+            <PosBadge pos={p.pos} /><span className="min-w-[140px] flex-1"><PlayerLink p={p} face /></span>
+            <span className="text-faint">{p.idade}a · {p.scout?.college ?? ''}</span>
+            <Ovr v={p.ovr} />
+            <span className="text-dim" title="Potencial estimado pelo seu scouting">pot <b className="text-ink">{est.label}</b></span>
+            <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'SIGN_OFFER', playerId: p.id, offer: { years: 3, base, bonus: 0, structure: 'BALANCED' } })}>Contratar · {fmtM(base)}/ano</button>
+          </div>
+        );
+      })}
+      <p className="px-4 py-2 text-[12px] text-faint">Quem sobra do draft costuma aceitar o mínimo. Bom para completar o elenco de 53 ou o practice squad.</p>
     </Panel>
   );
 }
