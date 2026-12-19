@@ -4,7 +4,7 @@ import { capHitOf } from '../game/season';
 import {
   renewCandidates, offseasonGrades, carencias, cutImpact, staffBuyout, interesseStaff, junhoSplit, cortesJunhoRestantes, CORTES_JUNHO_MAX, TENDER_NOME, tenderValor, opcao5Elegiveis, opcao5Valor,
 } from '../game/offseason';
-import { Contrapropostas } from '../components/Contrapropostas';
+import { AvisoContrapropostas } from '../components/Contrapropostas';
 import { useGame } from '../state/store';
 import {
   OFF_PHASES, validateRosterDetailed, capUsed, playersOf, fmtM, teamById, marketValue, pendentesDoUsuario,
@@ -78,28 +78,14 @@ export function OffseasonScreen() {
           </div>
         </div>
 
-        <ol className="mt-4 grid grid-cols-4 gap-1.5">
-          {OFF_PHASES.map(p => {
-            const done = p.n < ph;
-            const current = p.n === ph;
-            return (
-              <li key={p.n} className={`border px-2.5 py-2 ${done ? 'border-grass/50 bg-grass/10' : current ? 'border-gold bg-gold/10' : 'border-line'}`}>
-                <div className={`flex items-center gap-2 text-[13.5px] font-bold ${done ? 'text-grass' : current ? 'text-goldhi' : 'text-faint'}`}>
-                  <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border text-[11px] ${done ? 'border-grass' : current ? 'border-gold' : 'border-line2'}`}>{done ? '✓' : p.n}</span>
-                  <span className="truncate">{p.titulo}</span>
-                </div>
-                <div className="mt-0.5 hidden text-[11.5px] text-faint md:block">{p.desc}</div>
-              </li>
-            );
-          })}
-        </ol>
+        <OffTimeline ph={ph} temporada={g.settings.temporada} />
 
         <ul className="mt-3 space-y-1 text-[13px] text-dim">
           {PASSOS[ph].map(t => <li key={t} className="flex gap-2"><span className="text-gold" aria-hidden>•</span><span>{t}</span></li>)}
         </ul>
       </div>
 
-      {ph === 1 && <Contrapropostas />}
+      <AvisoContrapropostas ir={() => irPara('negociacoes')} />
       {ph === 1 && <FaseRenov g={g} pendentes={pendentes} irPara={irPara} />}
       {ph === 2 && <FaseFA g={g} meusRfa={meusRfa} espaco={espaco} irPara={irPara} />}
       {ph === 3 && <FaseDraft g={g} irPara={irPara} />}
@@ -559,5 +545,38 @@ function Boletim({ g }: { g: GameState }) {
         ))}
       </div>
     </Panel>
+  );
+}
+
+/** Calendário da offseason, com as datas de referência da NFL real. */
+const MARCOS: { n: number; quando: string; itens: [string, string][] }[] = [
+  { n: 1, quando: 'fev–mar', itens: [['até 4/mar', 'Franchise tag'], ['até 11/mar', 'Renovações e tenders de RFA']] },
+  { n: 2, quando: 'março', itens: [['12/mar', 'Novo ano da liga: mercado abre'], ['3 dias', 'Leilão pelas estrelas'], ['', 'Offer sheets pelos RFAs']] },
+  { n: 3, quando: 'abril', itens: [['24–26/abr', 'Draft, 7 rodadas'], ['ao vivo', 'Trocas na sala de guerra']] },
+  { n: 4, quando: 'mai–jun', itens: [['maio', 'Minicamp de novatos'], ['1º/jun', 'Cortes pós 1º de junho'], ['', 'Elenco de 53 e cap ok']] },
+  { n: 5, quando: 'jul–set', itens: [['julho', 'Reunião com o dono'], ['2 semanas', 'Training camp e waivers'], ['set', 'Semana 1']] },
+];
+
+function OffTimeline({ ph, temporada }: { ph: number; temporada: number }) {
+  return (
+    <ol className="mt-4 grid gap-1.5 sm:grid-cols-5" aria-label="Calendário da offseason">
+      {MARCOS.map(m => {
+        const done = m.n < ph, current = m.n === ph;
+        const titulo = m.n <= 4 ? OFF_PHASES[m.n - 1].titulo : `Pré-temporada ${temporada + 1}`;
+        return (
+          <li key={m.n} aria-current={current ? 'step' : undefined}
+            className={`relative border px-2.5 py-2 ${done ? 'border-grass/50 bg-grass/10' : current ? 'border-gold bg-gold/10' : 'border-line'}`}>
+            <div className="text-[11px] text-faint">{m.quando}</div>
+            <div className={`flex items-center gap-2 text-[13.5px] font-bold ${done ? 'text-grass' : current ? 'text-goldhi' : 'text-faint'}`}>
+              <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border text-[11px] ${done ? 'border-grass' : current ? 'border-gold' : 'border-line2'}`}>{done ? '✓' : m.n}</span>
+              <span className="truncate">{titulo}</span>
+            </div>
+            <ul className={`mt-1 space-y-0.5 text-[11.5px] ${current ? 'text-dim' : 'text-faint'} ${current ? '' : 'hidden sm:block'}`}>
+              {m.itens.map(([d, t]) => <li key={t} className="flex gap-1.5"><span className="w-[58px] shrink-0 tabular-nums opacity-80">{d}</span><span>{t}</span></li>)}
+            </ul>
+          </li>
+        );
+      })}
+    </ol>
   );
 }

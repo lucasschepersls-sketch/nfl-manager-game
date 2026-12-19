@@ -430,7 +430,7 @@ function PrecisaDeVoce({ g, erros }: { g: GameState; erros: string[] }) {
     ...(erros.length > 3 ? [{ k: 'emais', txt: `+${erros.length - 3} pendência(s) de elenco`, tom: 'blood' as const, acao: () => go('elenco'), botao: 'Ver' }] : []),
     ...ofertas.map(o => ({ k: o.id, txt: `${teamById(g, o.teamId).sigla} ${o.tipo === 'vender' ? 'quer um jogador seu' : 'oferece um jogador'} por uma ${o.round}ª rodada`, tom: 'gold' as const, acao: () => go('trades'), botao: 'Ver oferta' })),
     ...(reuniaoPendente(g) ? [{ k: 'dono', txt: 'O dono quer a reunião da pré-temporada', tom: 'gold' as const, acao: () => document.getElementById('reuniao-dono')?.scrollIntoView({ behavior: 'smooth' }), botao: 'Ver' }] : []),
-    ...contrapropostasAtivas(g).map(c => ({ k: `c${c.playerId}`, txt: `Contraproposta do agente de ${c.nome}`, tom: 'gold' as const, acao: () => go(g.settings.fase === 'OFF' ? 'offseason' : 'negociacoes'), botao: 'Ver' })),
+    ...contrapropostasAtivas(g).map(c => ({ k: `c${c.playerId}`, txt: `Contraproposta do agente de ${c.nome}`, tom: 'gold' as const, acao: () => go('negociacoes'), botao: 'Ver' })),
     ...holdouts.map(p => ({ k: p.id, txt: `${p.nome} está em holdout`, tom: 'blood' as const, acao: () => go('negociacoes'), botao: 'Negociar' })),
     ...msgs.slice(0, 4).map(m => ({ k: `m${m.id}`, txt: m.subject, tom: (m.priority === 'urgent' ? 'blood' : 'gold') as 'blood' | 'gold', acao: () => go('inbox'), botao: 'Abrir' })),
   ];

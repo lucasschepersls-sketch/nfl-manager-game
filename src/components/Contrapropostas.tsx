@@ -5,7 +5,7 @@ import { STRUCT_LABEL } from '../game/negotiations';
 import { Panel } from './ui';
 
 /** Contrapropostas abertas dos agentes: aceitar fecha o contrato na hora. */
-export function Contrapropostas() {
+export function Contrapropostas({ onAjustar }: { onAjustar?: (playerId: string, offer: import('../game/types').ContractOffer) => boolean } = {}) {
   const { st, dispatch } = useGame();
   const g = st.game!;
   const lista = contrapropostasAtivas(g);
@@ -19,10 +19,24 @@ export function Contrapropostas() {
           <span className={c.tentativas >= MAX_TENTATIVAS - 1 ? 'text-blood' : 'text-faint'}>{MAX_TENTATIVAS - c.tentativas} tentativa(s) antes de ele desistir</span>
           <span className="flex gap-1">
             <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'CONTRA', playerId: c.playerId, aceitar: true })}>Aceitar</button>
+            {onAjustar && <button className="btn btn-sm btn-ghost" title="Leva os números do agente para a mesa de negociação abaixo" onClick={() => onAjustar(c.playerId, c.offer)}>Ajustar</button>}
             <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'CONTRA', playerId: c.playerId, aceitar: false })}>Descartar</button>
           </span>
         </div>
       ))}
     </Panel>
+  );
+}
+
+/** Aviso curto para outras telas: as contrapropostas vivem em Negociações. */
+export function AvisoContrapropostas({ ir }: { ir: () => void }) {
+  const { st } = useGame();
+  const n = contrapropostasAtivas(st.game!).length;
+  if (!n) return null;
+  return (
+    <div className="panel flex flex-wrap items-center gap-3 px-4 py-2.5 text-[13px]">
+      <span className="flex-1 text-dim"><b className="text-ink">{n} contraproposta{n > 1 ? 's' : ''}</b> de agente esperando resposta.</span>
+      <button className="btn btn-sm btn-gold" onClick={ir}>Ver em Negociações »</button>
+    </div>
   );
 }

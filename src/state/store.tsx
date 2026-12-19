@@ -19,7 +19,7 @@ import { alternarFoco, type FocoPlano } from '../game/gameplan';
 import { DEF_FORMS, OFF_FORMS, TEAMS_DEF } from '../game/data';
 import { newSlotId, writeSlot } from './saves';
 import { runCombine } from '../game/combine';
-import { setCoordStyle } from '../game/coordinators';
+import { aiAjustarEstilos, setCoordStyle } from '../game/coordinators';
 import { acceptTradeDown, acceptTradeUp, onClock, pedirMaisDraft } from '../game/livedraft';
 import { responderOferta } from '../game/aitrades';
 import { ensureStaffMarket, hireStaff, releaseJune, renewAllPending, resolveOfferSheet, exerceOpcao5, runMinicamp, tenderRfa, type Intensidade } from '../game/offseason';
@@ -346,6 +346,7 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       enforceAllCompliance(game);
       game.faInicioTemporada = game.faPool.map(p => p.id);
       if (game.settings.fase === 'PRE') abrirCamp(game);
+      aiAjustarEstilos(game);
       return { game, screen: 'home', slotId: newSlotId(), toast: null, liveMode: st.liveMode };
     }
     case 'LOAD_SAVE': {

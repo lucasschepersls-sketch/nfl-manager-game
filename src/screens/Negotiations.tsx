@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { IncentivoEditor } from '../components/IncentivoEditor';
+import type { ContractOffer, IncentivoTipo } from '../game/types';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useGame } from '../state/store';
 import { Contrapropostas } from '../components/Contrapropostas';
 import { teamById, playersOf, capUsed, capHitOf, fmtM } from '../game/season';
@@ -49,20 +51,31 @@ export function NegotiationsScreen() {
   const [years, setYears] = useState(3);
   const [base, setBase] = useState(5);
   const [bonus, setBonus] = useState(0);
+  const [incentivo, setIncentivo] = useState<{ tipo: IncentivoTipo; valor: number } | undefined>(undefined);
   const [structure, setStructure] = useState<ContractStructure>('BALANCED');
 
+  const pulaReset = useRef(false);   // "Ajustar" uma contraproposta: mantém os números do agente
+  const ajustar = (id: string, o: ContractOffer) => {
+    if (!rows.some(r => r.p.id === id)) return false;
+    pulaReset.current = id !== sel?.id;
+    setPosition('ALL'); setSelId(id);
+    setYears(o.years); setBase(o.base); setBonus(o.bonus); setStructure(o.structure); setIncentivo(o.incentivo);
+    return true;
+  };
   useEffect(() => {
     if (!sel) return;
+    if (pulaReset.current) { pulaReset.current = false; return; }
     const exp = calcExpectations(sel, infl);
     setYears(exp.anos);
     setBase(Math.round(exp.aav * 10) / 10);
     setBonus(Math.round(exp.aav * exp.anos * 0.1 * 10) / 10);
     setStructure(exp.structure);
+    setIncentivo(undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selId, sel?.id, infl]);
 
   const exp = sel ? calcExpectations(sel, infl) : null;
-  const offer = { years, base, bonus, structure };
+  const offer = { years, base, bonus, structure, incentivo };
   const hap = sel ? negotiationHappiness(sel, offer, infl, { lealdade: true }) : null;
   const verdict = hap ? happinessVerdict(hap.total) : null;
   const contrato = sel ? makeContract(offer) : null;
@@ -81,7 +94,7 @@ export function NegotiationsScreen() {
 
   return (
     <div className="space-y-5">
-      <Contrapropostas />
+      <Contrapropostas onAjustar={ajustar} />
       {holdoutCount > 0 && (
         <div className="qb-banner flex items-center gap-3 border border-blood/60 bg-[rgba(210,31,60,0.12)] px-4 py-2.5 font-disp text-[15px] font-bold text-blood">
           ⚠ {holdoutCount} jogador(es) em holdout — recusam jogar até renovar. Priorize-os abaixo.
@@ -189,6 +202,7 @@ export function NegotiationsScreen() {
                   <input type="range" min={0} max={Math.max(1, Math.round(exp.aav * years))} step={0.5} value={bonus} onChange={e => setBonus(+e.target.value)} className="w-full" />
                   <div className="mt-0.5 font-mono text-[11.5px] text-faint">amortizado igualmente nos {years} ano(s) — ajuda a convencer sem elevar tanto o cap hit do ano 1</div>
                 </div>
+                <IncentivoEditor p={sel} base={base} valor={incentivo} onChange={setIncentivo} />
 
                 <div>
                   <div className="mb-2 font-disp text-[15px] font-semibold text-dim">Estrutura de pagamento</div>

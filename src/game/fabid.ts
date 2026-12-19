@@ -2,6 +2,7 @@
  * Leilão da free agency: na abertura do mercado (fase 2 da offseason), os melhores free agents
  * recebem propostas de vários times e decidem em até 3 dias. Quem está atrás pode melhorar a oferta.
  */
+import { valorPercebido } from './incentivos';
 import type { ContractOffer, GameState, Player } from './types';
 import { Rng, clamp } from './rng';
 import { makeContract, calcExpectations } from './contracts';
@@ -67,7 +68,7 @@ export function registrarProposta(s: GameState, p: Player, offer: ContractOffer,
 
 export function situacao(s: GameState, prop: PropostaLeilao) {
   const f = s.faPool.find(x => x.id === prop.playerId);
-  const minha = f ? notaProposta(s, f, s.userTeam, aavDe(prop.offer), prop.offer.years) : 0;
+  const minha = f ? notaProposta(s, f, s.userTeam, aavDe(prop.offer) + valorPercebido(f, prop.offer.incentivo), prop.offer.years) : 0;
   let melhorRival: PropostaRival | null = null; let notaRival = -1;
   for (const r of prop.rivais) {
     const n = f ? notaProposta(s, f, r.teamId, r.base, r.years) : 0;

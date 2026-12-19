@@ -66,7 +66,10 @@ export interface ContractOffer {
   base: number;           // $/ano (média)
   bonus: number;          // bônus de assinatura (amortizado igualmente)
   structure: ContractStructure;
+  /** Incentivo por desempenho: não conta no cap ao assinar; pago se bater a meta. */
+  incentivo?: { tipo: IncentivoTipo; valor: number };
 }
+export type IncentivoTipo = 'meta' | 'probowl' | 'jogos';
 
 /** Contrato estruturado vigente. */
 export interface PlayerContract {
@@ -114,6 +117,8 @@ export interface Player {
   stats: PlayerStats;
   careerStats?: PlayerStats;
   scout?: ProspectInfo;
+  /** Incentivo por desempenho vigente (vale enquanto durar o contrato). */
+  incentivo?: { tipo: IncentivoTipo; valor: number; anos: number };
   waiver?: { de: string; semanas: number };
   testaMercado?: number;  // temporada em que desistiu de renovar e foi testar o mercado
   semExtensao?: number;   // temporada em que encerrou as conversas de extensão // dispensado e em waivers

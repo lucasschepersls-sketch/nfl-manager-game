@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { nomeBate, usePersistentState } from '../state/persist';
 import { useGame } from '../state/store';
 import { carencias } from '../game/offseason';
+import { IncentivoEditor } from '../components/IncentivoEditor';
 import { FA_DIAS, FA_LEILAO_OVR, leilaoAtual, situacao } from '../game/fabid';
 import { canSign, capUsed, playersOf, faInSeason, faOpen, pendenteDoUsuario, FA_MAX_ANOS_TEMPORADA, fmtM, teamById } from '../game/season';
 import { marketValue, playerExpectations, playerHappiness, makeContract, STRUCT_LABEL } from '../game/negotiations';
@@ -108,6 +109,7 @@ export function MarketScreen() {
               <thead><tr><th title="Comparar (até 3)">⚖</th><th>POS</th><th>Jogador</th><th className="num">Idade</th><th className="num">OVR</th><th className="num">Atributos</th><th className="num">Valor mercado</th><th /></tr></thead>
               <tbody>
                 {pool.slice(0, limite).map(p => {
+                  const leilao = leilaoAtual(g);
                   const chk = canSign(g, p);
                   const keys = keyAttrs(p.pos);
                   return (
@@ -127,8 +129,14 @@ export function MarketScreen() {
                             title={`Em waivers (dispensado pelo ${teamById(g, p.waiver.de).sigla}). Quem leva assume o contrato; pior campanha tem prioridade.`}
                             onClick={() => dispatch({ type: 'WAIVER_PEDIR', playerId: p.id })}>{(g.waiverPedidos ?? []).includes(p.id) ? 'Pedido ✓' : 'Waiver'}</button>
                         ) : (
+                        (() => {
+                          const prop = leilao?.propostas.find(x => x.playerId === p.id);
+                          if (prop) { const st = situacao(g, prop); return (
+                            <button className={`btn btn-sm ${st.lidera ? 'btn-gold' : ''}`} title={`Em leilão · ${st.lidera ? 'você lidera' : `atrás do ${st.melhorRival ? teamById(g, st.melhorRival.teamId).sigla : 'rival'}`} · decide no dia ${prop.decideDia}`}
+                              onClick={() => openOffer(p)}>{st.lidera ? 'Liderando' : 'Melhorar'}</button>); }
+                          return (
                         <button className="btn btn-sm btn-gold" disabled={!marketOpen && !pendenteDoUsuario(g, p)} title={!marketOpen && !pendenteDoUsuario(g, p) ? 'A Free Agency abre na fase 2' : chk.ok ? 'Fazer oferta' : chk.motivo}
-                          onClick={() => openOffer(p)}>Ofertar</button>
+                          onClick={() => openOffer(p)}>Ofertar</button>); })()
                         )}
                       </td>
                     </tr>
@@ -168,6 +176,7 @@ export function MarketScreen() {
                 <input type="range" min={0} max={30} value={offer.bonus} className="w-full"
                   onChange={e => setOffer({ ...offer, bonus: +e.target.value })} />
               </label>
+              <IncentivoEditor p={sel} base={offer.base} valor={offer.incentivo} onChange={inc => setOffer({ ...offer, incentivo: inc })} />
               <div className="mt-3">
                 <div className="mb-1 font-mono text-[11.5px] text-dim">Estrutura</div>
                 <div className="flex gap-1.5">

@@ -6,6 +6,7 @@
  *  - Holdout / Franchise Tag / bônus de lealdade
  * ============================================================ */
 
+import { valorPercebido } from './incentivos';
 import type { ContractOffer, ContractStructure, Player, PlayerContract, Pos } from './types';
 import { Rng, clamp } from './rng';
 
@@ -201,7 +202,7 @@ export function negotiationHappiness(
   const mv = exp.aav;
 
   // salário: +10% = 100 · no valor = 70 · -10% = 40 (linear, clamp)
-  const ratio = mv > 0 ? o.base / mv : 2;
+  const ratio = mv > 0 ? (o.base + valorPercebido(p, o.incentivo)) / mv : 2;
   const salary = clamp(Math.round(70 + (ratio - 1) * 300), 0, 100);
 
   // duração: exato = 100 · ±1 = 70 · ±2 = 40 · além = 10

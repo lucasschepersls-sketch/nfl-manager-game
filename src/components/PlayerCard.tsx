@@ -1,3 +1,4 @@
+import { textoIncentivo } from '../game/incentivos';
 import { useEffect, useRef } from 'react';
 import { useGame } from '../state/store';
 import { ATTR_FULL, ATTR_KEYS, OVR_WEIGHTS, POS_LABEL, POS_STATS } from '../game/data';
@@ -161,6 +162,7 @@ export function PlayerCard() {
                 ['Salário', `$${p.salario.toFixed(1)}M`],
                 ['Contrato', `${anos} ano${anos === 1 ? '' : 's'}`],
                 ['Garantido', p.contract ? `$${p.contract.guaranteed.toFixed(1)}M` : '—'],
+                ...(p.incentivo ? [['Incentivo', `$${p.incentivo.valor.toFixed(1)}M por ${textoIncentivo(p.pos, p.incentivo.tipo)}`]] : []),
                 ...(isMine ? [['Dead cap se cortar', `$${deadCapIfCut(p).toFixed(1)}M`]] : []),
                 ['Moral', String(Math.round(p.moral))],
                 ['Clutch', String(Math.round(p.clutchRating))],

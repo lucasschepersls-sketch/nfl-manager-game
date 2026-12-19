@@ -12,7 +12,8 @@ import { TRADE_DEADLINE_WEEK } from './trades';
 import { aiAiTrade, aiDeadlineDeals, aiDraftDayTrades, ofertasParaUsuario } from './aitrades';
 import { arquivarCurva } from './curvas';
 import { registrarRecusa } from './agente';
-import { evoluirComissao } from './coordinators';
+import { resolverIncentivos } from './incentivos';
+import { aiAjustarEstilos, evoluirComissao } from './coordinators';
 import { semanaDoPS } from './practicesquad';
 import { abrirCamp, aoDispensar, resolverWaivers, semanaDeCamp } from './camp';
 import { FA_LEILAO_OVR, registrarProposta, resolverLeilao } from './fabid';
@@ -465,6 +466,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
   if (fase === 'PRE' || fase === 'REG') resolverWaivers(s);
   semanaDoPS(s, rng);
   if (fase === 'PRE') semanaDeCamp(s, rng, semana >= 2);
+  if (fase === 'PRE' || (fase === 'REG' && semana === 9)) aiAjustarEstilos(s);   // fim do camp e depois do prazo de trocas
   if (fase === 'PRE') {
     if (semana >= 2) {
       resetPreseasonStats(s);   // 🧹 zera classificação e stats antes da temporada regular
@@ -857,6 +859,7 @@ function endSeason(s: GameState, rng: Rng) {
   }
 
   // 📧 avaliação de fim de temporada: pode resultar em demissão
+  resolverIncentivos(s);
   arquivarCurva(s);
   {
     const st = computeStandings(s);
@@ -1092,7 +1095,7 @@ const structPorIdade = (idade: number): ContractStructure => idade >= 30 ? 'FRON
 export function assina(s: GameState, f: Player, teamId: string, base: number, years: number) {
   s.faPool = s.faPool.filter(x => x.id !== f.id);
   if (f.origem && f.origem !== teamId && f.ovr >= 65 && !f.rfa) (s.faMov ??= []).push({ de: f.origem, para: teamId, ovr: f.ovr, nome: f.nome });
-  f.teamId = teamId; f.status = 'RES'; f.origem = undefined; f.rfa = false;
+  f.teamId = teamId; f.status = 'RES'; f.origem = undefined; f.rfa = false; f.incentivo = undefined;
   f.salario = base; f.contrato = years;
   f.contract = makeContract({ years, base, bonus: Math.round(base * years * 0.08 * 10) / 10, structure: structPorIdade(f.idade) });
   addEvento(f, s.settings.temporada, `Assina com ${teamById(s, teamId).sigla} · ${fmtM(base)}/ano por ${years} ano${years > 1 ? 's' : ''}`);
@@ -1707,7 +1710,7 @@ export function newSeason(prev: GameState, buildWorld: (s: GameState, rng: Rng, 
   // temporada nova começa com o depth chart montado; você só ajusta se quiser
   s.irRetornos = 0;
   if (s.depthAuto !== false) autoStartersF(s, s.userTeam);
-  abrirCamp(s);
+  abrirCamp(s); aiAjustarEstilos(s);
   s.waiverPedidos = [];
   for (const p of s.faPool) p.waiver = undefined;
   return s;
@@ -1880,6 +1883,7 @@ export function efetivarFA(s: GameState, p: Player, offer: ContractOffer, hapVal
   if (!renovacao && p.origem && p.origem !== s.userTeam && p.ovr >= 65 && !p.rfa && s.settings.fase === 'OFF') (s.faMov ??= []).push({ de: p.origem, para: s.userTeam, ovr: p.ovr, nome: p.nome });
   p.teamId = s.userTeam; p.status = 'RES'; p.origem = undefined;
   p.contract = makeContract(offer);
+  p.incentivo = offer.incentivo?.valor ? { ...offer.incentivo, anos: offer.years } : undefined;
   p.contrato = offer.years;
   p.salario = offer.base;
   p.holdout = false;
@@ -1977,6 +1981,7 @@ export function negotiateContract(
 
   const moralBefore = p.moral;
   p.contract = makeContract(o);
+  p.incentivo = o.incentivo?.valor ? { ...o.incentivo, anos: o.years } : undefined;
   addEvento(p, s.settings.temporada, `Estende contrato · ${fmtM(o.base)}/ano por ${o.years} ano${o.years > 1 ? 's' : ''}`);
   p.contrato = o.years;
   p.salario = o.base;

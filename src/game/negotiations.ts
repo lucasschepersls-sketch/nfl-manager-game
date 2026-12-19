@@ -5,6 +5,7 @@
  * o % com ±10 de personalidade.
  * ============================================================ */
 
+import { valorPercebido } from './incentivos';
 import type { ContractOffer, ContractStructure, Player, PlayerContract, Pos, Staff } from './types';
 import { salaryCurve } from './contracts';
 import { Rng, clamp } from './rng';
@@ -91,7 +92,7 @@ function yearsScore(oferta: number, pedido: number): number {
 /** Negociação com JOGADOR. */
 export function playerHappiness(p: Player, o: ContractOffer, inflacao = 1, franchiseRep = 50, emTemporada = false): Happiness {
   const exp = playerExpectations(p, inflacao, emTemporada);
-  const salario = salaryScore(o.base, exp.aav);
+  const salario = salaryScore(o.base + valorPercebido(p, o.incentivo), exp.aav);
   const duracao = yearsScore(o.years, exp.anos);
   // situação: último ano de contrato aceita mais fácil; estrela é exigente; sem time na temporada, quer jogar
   const situacao = emTemporada ? 92 : p.contrato <= 1 ? 90 : p.ovr >= 85 ? 60 : 75;
