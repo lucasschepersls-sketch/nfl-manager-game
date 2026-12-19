@@ -15,7 +15,7 @@ export type Screen =
   | 'home' | 'elenco' | 'depth' | 'planejamento' | 'taticas' | 'calendario' | 'classificacao' | 'previsoes'
   | 'mercado' | 'draft' | 'financas' | 'dm' | 'partida' | 'scouting'
   | 'offseason' | 'staff' | 'negociacoes' | 'trades' | 'calendario-liga'
-  | 'mercado-trocas' | 'stats-teams' | 'stats-off' | 'stats-def' | 'stats-st' | 'probowl' | 'hall-of-fame' | 'recordes' | 'conquistas' | 'jornal' | 'history' | 'rivalidades' | 'elencos-liga' | 'comparador' | 'power-rankings' | 'storylines' | 'inbox' | 'jobs';
+  | 'mercado-trocas' | 'graficos' | 'stats-teams' | 'stats-off' | 'stats-def' | 'stats-st' | 'probowl' | 'hall-of-fame' | 'recordes' | 'conquistas' | 'jornal' | 'history' | 'rivalidades' | 'elencos-liga' | 'comparador' | 'power-rankings' | 'storylines' | 'inbox' | 'jobs';
 
 export type StatsTab = 'teams' | 'off' | 'def' | 'st';
 

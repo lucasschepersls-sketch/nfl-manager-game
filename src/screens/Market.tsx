@@ -6,7 +6,8 @@ import { canSign, capUsed, playersOf, faInSeason, faOpen, pendenteDoUsuario, FA_
 import { marketValue, playerExpectations, playerHappiness, makeContract, STRUCT_LABEL } from '../game/negotiations';
 import { Panel, PosBadge, Ovr, AttrCell, Bar } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
-import { ATTR_KEYS } from '../game/data';
+import { ATTR_KEYS, OVR_WEIGHTS } from '../game/data';
+import { Legend, Radar, SERIES } from '../components/charts';
 import type { ContractOffer, ContractStructure, Player } from '../game/types';
 import type { Pos } from '../game/types';
 
@@ -213,6 +214,29 @@ export function MarketScreen() {
 }
 
 /** Lado a lado: até 3 free agents com custo no cap e impacto no elenco. */
+/** Radar dos atributos que mais pesam no OVR da posição: os comparados contra o seu titular. */
+function RadarComparacao({ ps, elenco }: { ps: Player[]; elenco: Player[] }) {
+  const pos = ps[0].pos;
+  const eixos = OVR_WEIGHTS[pos].map(([k]) => k);
+  for (const k of ['velocidade', 'resistencia', 'corrida'] as const) if (eixos.length < 5 && !eixos.includes(k)) eixos.push(k);
+  const tit = elenco.filter(x => x.pos === pos).sort((a, b) => b.ovr - a.ovr)[0];
+  const mesmos = ps.filter(p => p.pos === pos);
+  const series: { name: string; color: string; values: number[]; dash?: boolean }[] = [
+    ...mesmos.map((p, i) => ({ name: p.nome, color: SERIES[i], values: eixos.map(k => p.attrs[k]) })),
+    ...(tit ? [{ name: `${tit.nome} (seu titular)`, color: 'rgb(var(--ink-rgb) / .6)', values: eixos.map(k => tit.attrs[k]), dash: true }] : []),
+  ];
+  const rot = (k: string) => ATTR_KEYS.find(a => a.k === k)?.s ?? k;
+  return (
+    <div className="flex flex-wrap items-center gap-4 border-b border-line2 px-4 py-3">
+      <Radar axes={eixos.map(rot)} series={series} min={30} max={99} size={230} />
+      <div className="min-w-[180px] flex-1 space-y-2">
+        <Legend items={series.map(s => ({ name: s.name, color: s.color, kind: s.dash ? 'dash' as const : 'line' as const }))} />
+        <p className="text-[12px] text-faint">Eixos: os atributos que mais pesam no OVR de {pos}.{mesmos.length < ps.length ? ' O radar mostra só jogadores da mesma posição do primeiro.' : ''}</p>
+      </div>
+    </div>
+  );
+}
+
 function Comparador({ ids, limpar, remover, ofertar, space, emTemporada }: { ids: string[]; limpar: () => void; remover: (id: string) => void; ofertar: (id: string) => void; space: number; emTemporada: boolean }) {
   const { st } = useGame();
   const g = st.game!;
@@ -232,6 +256,7 @@ function Comparador({ ids, limpar, remover, ofertar, space, emTemporada }: { ids
   ];
   return (
     <Panel title="Comparar" right={<button className="btn btn-sm btn-ghost" onClick={limpar}>Limpar</button>} pad={false}>
+      <RadarComparacao ps={ps} elenco={elenco} />
       <div className="overflow-x-auto">
         <table className="tbl">
           <thead><tr><th />{ps.map(p => <th key={p.id} className="num"><div className="flex items-center justify-end gap-1"><PosBadge pos={p.pos} /><span className="max-w-[140px] truncate text-[12px] normal-case">{p.nome}</span><button className="text-faint hover:text-blood" aria-label={`Tirar ${p.nome}`} onClick={() => remover(p.id)}>✕</button></div></th>)}</tr></thead>

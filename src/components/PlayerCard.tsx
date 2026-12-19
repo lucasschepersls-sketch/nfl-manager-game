@@ -5,6 +5,7 @@ import { deadCapIfCut } from '../game/contracts';
 import { estimateAspect } from '../game/scouting';
 import { Ovr, PosBadge, TeamCrest } from './ui';
 import { Portrait } from './Portrait';
+import { LineChart, Legend, SERIES } from './charts';
 import type { AttrKey, GameState, Player, PlayerStats } from '../game/types';
 
 export function findPlayer(g: GameState, id: string): Player | undefined {
@@ -170,12 +171,6 @@ export function PlayerCard() {
                 <div key={k}><div className="text-[11.5px] text-faint">{k}</div><div className="font-semibold text-ink">{v}</div></div>
               ))}
             </div>
-            {sparkPts.length > 2 && (
-              <div>
-                <div className="mb-1 text-[12px] text-faint">Evolução da nota</div>
-                <OvrSpark pts={sparkPts} />
-              </div>
-            )}
           </section>
         </div>
 
@@ -185,6 +180,15 @@ export function PlayerCard() {
             : <p className="text-[13px] text-faint">Ainda não entrou em campo na temporada {g.settings.temporada}.</p>}
           {p.careerStats && p.careerStats.jogos > 0 && <StatRow p={p} stats={sumStats(p.careerStats, p.stats)} label="Carreira (no jogo)" />}
           <Trajetoria g={g} p={p} />
+          {hist.length >= 2 && (
+            <div>
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-2"><span className="text-[12px] text-faint">Evolução da nota por temporada</span>
+                <Legend items={[{ name: 'OVR', color: SERIES[0] }, { name: 'Potencial hoje', color: 'rgb(var(--ink-rgb) / .45)', kind: 'dash' }]} /></div>
+              <LineChart height={150} x={[...hist.map(h => h[0]), g.settings.temporada]} refY={p.pot} refLabel={`Potencial ${p.pot}`}
+                series={[{ name: 'OVR', color: SERIES[0], values: [...hist.map(h => h[2]), p.ovr] }]}
+                xTitle={i => i < hist.length ? `${hist[i][0]} · ${sigla(hist[i][1])} · ${hist[i][3]} jogos` : `${g.settings.temporada} (atual)`} />
+            </div>
+          )}
           {hist.length > 0 && (
             <div className="overflow-x-auto">
               <div className="mb-1.5 text-[12px] text-faint">Temporada a temporada</div>

@@ -35,6 +35,7 @@ type Mod = Record<string, unknown>;
 const L = (load: () => Promise<Mod>, name = 'default') => lazy(() => load().then(m => ({ default: m[name] as ComponentType<any> })));
 const MatchScreen = L(() => import('./screens/Match'));
 const StatsScreen = L(() => import('./screens/Stats'));
+const ChartsScreen = L(() => import('./screens/Charts'));
 const RosterScreen = L(() => import('./screens/Team'), 'RosterScreen');
 const TacticsScreen = L(() => import('./screens/Team'), 'TacticsScreen');
 const MedicalScreen = L(() => import('./screens/Team'), 'MedicalScreen');
@@ -88,6 +89,7 @@ const NAV: { s: Screen; label: string; glyph: ReactNode; grupo: string }[] = [
   { s: 'classificacao', label: 'Classificação', glyph: Icons.standings, grupo: 'Temporada' },
   { s: 'previsoes', label: 'Previsões', glyph: Icons.standings, grupo: 'Temporada' },
   { s: 'power-rankings', label: 'Power Rankings', glyph: Icons.standings, grupo: 'Temporada' },
+  { s: 'graficos', label: 'Gráficos', glyph: Icons.standings, grupo: 'Temporada' },
   { s: 'stats-teams', label: 'Rankings', glyph: Icons.standings, grupo: 'Temporada' },
   { s: 'probowl', label: 'Pro Bowl', glyph: Icons.trophy, grupo: 'Liga' },
   { s: 'draft', label: 'Draft', glyph: Icons.draft, grupo: 'Liga' },
@@ -115,7 +117,7 @@ const FAMILIAS: Familia[] = [
   { id: 'mercado', label: 'Mercado', glyph: Icons.trade, grupo: 'Gestão', telas: ['mercado', 'trades', 'mercado-trocas'] },
   { id: 'jornal', label: 'Jornal da rodada', glyph: Icons.grid, grupo: 'Temporada', telas: ['jornal'] },
   { id: 'calendario', label: 'Calendário', glyph: Icons.calendar, grupo: 'Temporada', telas: ['calendario', 'calendario-liga'] },
-  { id: 'classificacao', label: 'Classificação', glyph: Icons.standings, grupo: 'Temporada', telas: ['classificacao', 'previsoes', 'power-rankings', 'stats-teams'], extra: ['stats-off', 'stats-def', 'stats-st'] },
+  { id: 'classificacao', label: 'Classificação', glyph: Icons.standings, grupo: 'Temporada', telas: ['classificacao', 'previsoes', 'power-rankings', 'stats-teams', 'graficos'], extra: ['stats-off', 'stats-def', 'stats-st'] },
   { id: 'draft', label: 'Draft & Scouting', glyph: Icons.draft, grupo: 'Liga', telas: ['draft', 'scouting'] },
   { id: 'liga', label: 'Times da liga', glyph: Icons.grid, grupo: 'Liga', telas: ['elencos-liga', 'comparador', 'rivalidades', 'storylines', 'probowl'] },
   { id: 'historico', label: 'Histórico', glyph: Icons.trophy, grupo: 'Liga', telas: ['history', 'recordes', 'hall-of-fame', 'conquistas'] },
@@ -123,7 +125,7 @@ const FAMILIAS: Familia[] = [
 const TAB_LABEL: Partial<Record<Screen, string>> = {
   elenco: 'Elenco', depth: 'Depth chart', dm: 'Depto. médico',
   negociacoes: 'Contratos', planejamento: 'Planejamento', financas: 'Finanças',
-  mercado: 'Free agents', trades: 'Trades', 'mercado-trocas': 'Mercado de trocas',
+  mercado: 'Free agents', trades: 'Trades', 'mercado-trocas': 'Mercado de trocas', graficos: 'Gráficos',
   calendario: 'Meu calendário', 'calendario-liga': 'Semana da liga',
   classificacao: 'Classificação', previsoes: 'Previsões', 'power-rankings': 'Power rankings', 'stats-teams': 'Estatísticas',
   draft: 'Draft', scouting: 'Scouting',
@@ -366,6 +368,7 @@ function ScreenView() {
     case 'negociacoes': return <NegotiationsScreen />;
     case 'trades': return <TradesScreen />;
     case 'mercado-trocas': return <TradeMarketScreen />;
+    case 'graficos': return <ChartsScreen />;
     case 'mercado': return <MarketScreen />;
     case 'financas': return <FinanceScreen />;
     case 'calendario': return <ScheduleScreen />;

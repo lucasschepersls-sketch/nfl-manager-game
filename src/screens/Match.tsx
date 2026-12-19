@@ -4,6 +4,7 @@ import { teamById, crowdPressure, previewUserMatch, userMatchThisWeek } from '..
 import type { DecisionPoint, PlayCall } from '../game/engine';
 import { Panel, TeamCrest, PosBadge } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
+import { HeatStrip } from '../components/charts';
 import type { GameState, LineTipo, LiveEvent, PlayerLine, Team } from '../game/types';
 
 const LINE_STYLE: Record<LineTipo, string> = {
@@ -338,6 +339,7 @@ export default function MatchScreen() {
         onPick={call => dispatch({ type: 'LIVE_CALL', call })} onAuto={() => dispatch({ type: 'LIVE_AUTO' })} />}
       <Field st={cur} casa={casa} fora={fora} />
       <GameFlowChart casa={casa} fora={fora} events={gameFlow} />
+      <FieldHeat events={live.slice(0, idx)} casa={casa} fora={fora} />
 
       <div className="panel">
         <div className="flex border-b border-line">
@@ -371,7 +373,29 @@ export default function MatchScreen() {
   );
 }
 
+/** Mapa de calor do campo: jardas por série ofensiva, pela zona onde a série começou. */
+function FieldHeat({ events, casa, fora }: { events: LiveEvent[]; casa: Team; fora: Team }) {
+  const plays = events.filter(e => e.kind === 'play' && e.ballBefore != null && e.offenseSide && (e.runYds != null || e.passYds != null));
+  if (plays.length < 6) return null;
+  const zonas = [[0, 20, 'Própria 0–20'], [20, 40, '20–40'], [40, 60, 'Meio-campo'], [60, 80, '40–20 rival'], [80, 101, 'Red zone']] as const;
+  const lados = [['casa', casa.sigla], ['fora', fora.sigla]] as const;
+  const cell = (r: number, c: number) => {
+    const l = plays.filter(e => e.offenseSide === lados[r][0] && e.ballBefore! >= zonas[c][0] && e.ballBefore! < zonas[c][1]);
+    const yds = l.map(e => (e.runYds ?? 0) + (e.passYds ?? 0));
+    return { v: yds.length ? yds.reduce((a, b) => a + b, 0) / yds.length : 0, n: yds.length };
+  };
+  return (
+    <section className="panel px-4 py-3" aria-label="Mapa de calor do campo">
+      <div className="mb-2"><h2 className="font-disp text-[14px] font-bold text-dim">Onde cada ataque rendeu</h2>
+        <p className="font-mono text-[11.5px] text-faint">Jardas médias por série, pela zona do campo onde ela começou (do ponto de vista de quem ataca)</p></div>
+      <HeatStrip rows={lados.map(l => `Ataque ${l[1]}`)} cols={zonas.map(z => z[2])} cell={cell} fmt={v => `${v.toFixed(1)} jd`} legend={['Menos jardas', 'Mais jardas']} />
+    </section>
+  );
+}
+
 function GameFlowChart({ casa, fora, events }: { casa: Team; fora: Team; events: LiveEvent[] }) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [hov, setHov] = useState<number | null>(null);
   const last = events[events.length - 1];
   const momentumCasa = last?.momentumCasa ?? 50;
   const winProbCasa = last?.winProbCasa ?? 50;
@@ -392,8 +416,23 @@ function GameFlowChart({ casa, fora, events }: { casa: Team; fora: Team; events:
         <span className="text-ice">Vitória {casa.sigla} {winProbCasa}% · {fora.sigla} {100 - winProbCasa}%</span>
       </div>
     </div>
-    <div className="overflow-x-auto">
+    <div className="relative overflow-x-auto" ref={boxRef} onPointerLeave={() => setHov(null)} onPointerMove={e => {
+      const r = boxRef.current!.querySelector('svg')!.getBoundingClientRect();
+      const sx = ((e.clientX - r.left) / r.width) * W;
+      if (events.length < 2 || sx < left) { setHov(null); return; }
+      setHov(Math.max(0, Math.min(events.length - 1, Math.round(((sx - left) / plotW) * (events.length - 1)))));
+    }}>
+      {hov != null && events[hov] && (() => {
+        const ev = events[hov]; const r = boxRef.current?.querySelector('svg')?.getBoundingClientRect(); const xx = r ? (x(hov) / W) * r.width : 0; const dir = r && xx > r.width - 200;
+        return <div className="chart-tip" style={{ top: 4, left: dir ? undefined : xx + 10, right: dir && r ? r.width - xx + 10 : undefined }}>
+          <div className="mb-0.5 text-[11px] text-faint">{(() => { const q = ev.quarter ?? Math.min(5, Math.floor(ev.clock / 900) + 1); return q >= 5 ? 'Prorrogação' : `${q}º quarto · ${fmtClock(ev.clock, q)}`; })()}</div>
+          <div><span className="k" style={{ background: 'var(--color-ice)' }} /><b>{ev.winProbCasa}%</b> <span className="text-dim">vitória {casa.sigla}</span></div>
+          <div><span className="k" style={{ background: 'var(--color-goldhi)' }} /><b>{ev.momentumCasa}%</b> <span className="text-dim">momentum {casa.sigla}</span></div>
+          <div className="mt-1 line-clamp-2 text-[11px] text-dim">{ev.texto.split('\n').pop()}</div>
+        </div>;
+      })()}
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Momentum e probabilidade de vitória de ${casa.sigla} durante a partida`} className="block min-w-[520px] w-full">
+        {hov != null && <line x1={x(hov)} x2={x(hov)} y1={top} y2={H - bottom} stroke="rgb(var(--ink-rgb) / .35)" />}
         {ticks.map(tick => { const yy = y(tick.value * 2 - 100); return <g key={tick.label}>
           <line x1={left} y1={yy} x2={W - right} y2={yy} stroke={tick.value === 50 ? 'rgb(var(--ink-rgb) / .32)' : 'rgb(var(--ink-rgb) / .10)'} strokeDasharray={tick.value === 50 ? '4 4' : undefined} />
           <text x={left - 8} y={yy + 4} textAnchor="end" fill={tick.value === 50 ? 'rgb(var(--ink-rgb) / .75)' : 'rgb(var(--ink-rgb) / .5)'} fontSize="10">{tick.label}</text>

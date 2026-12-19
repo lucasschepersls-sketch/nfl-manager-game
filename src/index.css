@@ -456,3 +456,10 @@ b, strong { font-weight: 600; }
 
 /* itens de grid não alargam a página por causa de tabelas largas: quem rola é o container da tabela */
 .grid > * { min-width: 0; }
+
+/* ---------- gráficos: 3 cores categóricas validadas (CVD/contraste) por tema ---------- */
+:root { --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-neutral: #9aa6b8; --seq-0: #e8f1fc; --seq-1: #9cc3f3; --seq-2: #4f93e6; --seq-3: #1f5fb8; --seq-4: #123c78; }
+:root[data-theme="dark"] { --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-neutral: #5d6a63; --seq-0: #1d2b3a; --seq-1: #1f4672; --seq-2: #2a68ad; --seq-3: #4f93e6; --seq-4: #9cc3f3; }
+.chart-tip { position: absolute; pointer-events: none; z-index: 5; min-width: 120px; max-width: 240px; padding: 6px 8px; border-radius: 6px;
+  background: var(--color-panel); border: 1px solid var(--color-line); box-shadow: 0 4px 14px rgb(0 0 0 / .14); font-size: 12px; color: var(--color-ink); }
+.chart-tip .k { display: inline-block; width: 12px; height: 2px; margin-right: 6px; vertical-align: middle; border-radius: 1px; }
