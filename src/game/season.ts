@@ -21,7 +21,7 @@ import { computeCompPicks, draftValue, freezeProjection, logPick, overallPick, p
 import { buildDigest } from './weekly';
 import { tickInjuries } from './injuries';
 import { focosAtivos } from './gameplan';
-import { addEvento, aiCortesJunho, aiOpcao5, autoResolveOfferSheets, ensureStaffMarket, logOff, offseasonGrades, rollOfferSheets, suggestBase } from './offseason';
+import { addEvento, aiCortesJunho, aiCorteParaEspaco, aiOpcao5, autoResolveOfferSheets, ensureStaffMarket, logOff, offseasonGrades, rollOfferSheets, suggestBase } from './offseason';
 import type {
   Conf, ContractOffer, ContractStructure, Focus, FranchiseHistory, GameResult, GameState, LiveEvent, Match, Player, Pos, PowerRankingEntry, Rivalry, Screen, SeasonRecord, Staff, Team, TeamBox, TeamSeasonStats,
 } from './types';
@@ -1245,6 +1245,7 @@ export function advanceOffPhase(s: GameState): { ok: boolean; msg: string } {
   if (ph === 2) {
     resolverLeilao(s, new Rng(newSeed()), true);
     autoResolveOfferSheets(s);
+    aiCorteParaEspaco(s);
     aiFreeAgency(s, rng);
     const perdidos = stealUnmatchedRfas(s, rng);
     setupDraftOrder(s);
@@ -1785,7 +1786,8 @@ function aiReSignOwn(s: GameState, rng: Rng): number {
 }
 
 /** Free Agency: passo 2 da offseason e a temporada inteira (contratos curtos). */
-export const faOpen = (s: GameState) => s.settings.fase !== 'OFF' || s.offPhase === 2;
+/** Mercado aberto: na temporada, na fase 2 da offseason e de novo depois do draft (UDFAs e cortes de junho). */
+export const faOpen = (s: GameState) => s.settings.fase !== 'OFF' || s.offPhase === 2 || s.offPhase === 4;
 export const faInSeason = (s: GameState) => s.settings.fase !== 'OFF';
 export const FA_MAX_ANOS_TEMPORADA = 2;
 

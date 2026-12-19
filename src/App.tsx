@@ -112,7 +112,7 @@ const FAMILIAS: Familia[] = [
   { id: 'jobs', label: 'Carreira', glyph: JobsIcon, grupo: 'Clube', telas: ['jobs', 'conquistas'] },
   { id: 'elenco', label: 'Elenco', glyph: Icons.roster, grupo: 'Gestão', telas: ['elenco', 'depth', 'dm'] },
   { id: 'taticas', label: 'Táticas & Treino', glyph: Icons.tactics, grupo: 'Gestão', telas: ['taticas'] },
-  { id: 'contratos', label: 'Contratos', glyph: Icons.contract, grupo: 'Gestão', telas: ['negociacoes', 'mercado', 'trades', 'planejamento', 'financas'], extra: ['mercado-trocas'] },
+  { id: 'contratos', label: 'Contratos', glyph: Icons.contract, grupo: 'Gestão', telas: ['negociacoes', 'mercado', 'trades', 'planejamento'], extra: ['mercado-trocas', 'financas'] },
   { id: 'jornal', label: 'Jornal da rodada', glyph: Icons.grid, grupo: 'Temporada', telas: ['jornal', 'storylines'] },
   { id: 'calendario', label: 'Calendário', glyph: Icons.calendar, grupo: 'Temporada', telas: ['calendario', 'calendario-liga'] },
   { id: 'classificacao', label: 'Classificação', glyph: Icons.standings, grupo: 'Temporada', telas: ['classificacao', 'stats-teams', 'graficos'], extra: ['previsoes', 'power-rankings', 'stats-off', 'stats-def', 'stats-st'] },
@@ -121,7 +121,7 @@ const FAMILIAS: Familia[] = [
 ];
 const TAB_LABEL: Partial<Record<Screen, string>> = {
   elenco: 'Elenco', depth: 'Depth chart', dm: 'Depto. médico',
-  negociacoes: 'Negociações', planejamento: 'Cap', financas: 'Finanças',
+  negociacoes: 'Negociações', planejamento: 'Cap & finanças', financas: 'Finanças',
   jobs: 'Vagas e carreira', jornal: 'Jornal', mercado: 'Free agents', trades: 'Trocas', 'mercado-trocas': 'Mercado de trocas', graficos: 'Gráficos',
   calendario: 'Meu calendário', 'calendario-liga': 'Semana da liga',
   classificacao: 'Classificação', previsoes: 'Previsões', 'power-rankings': 'Power rankings', 'stats-teams': 'Estatísticas',
@@ -131,7 +131,7 @@ const TAB_LABEL: Partial<Record<Screen, string>> = {
 };
 const TAB_ORDER = FAMILIAS.flatMap(f => f.telas.map(s => ({ s, grupo: f.id })));
 /** Telas sem aba própria acendem a aba de onde se chega a elas. */
-const ABA_PAI: Partial<Record<Screen, Screen>> = { 'stats-off': 'stats-teams', 'stats-def': 'stats-teams', 'stats-st': 'stats-teams', previsoes: 'classificacao', 'power-rankings': 'classificacao', 'mercado-trocas': 'trades' };
+const ABA_PAI: Partial<Record<Screen, Screen>> = { 'stats-off': 'stats-teams', 'stats-def': 'stats-teams', 'stats-st': 'stats-teams', previsoes: 'classificacao', 'power-rankings': 'classificacao', 'mercado-trocas': 'trades', financas: 'planejamento' };
 const familiaDe = (sc: Screen) => FAMILIAS.find(f => f.telas.includes(sc) || f.extra?.includes(sc));
 
 function FamilyTabs() {
@@ -362,7 +362,7 @@ function ScreenView() {
     case 'partida': return <MatchScreen />;
     case 'elenco': return <RosterScreen />;
     case 'depth': return <DepthChartScreen />;
-    case 'planejamento': return <PlanningScreen />;
+    case 'planejamento': return <div className="space-y-5"><PlanningScreen /><div id="financas" className="scroll-mt-20"><FinanceScreen embutido /></div></div>;
     case 'taticas': return <TacticsScreen />;
     case 'dm': return <MedicalScreen />;
     case 'negociacoes': return <NegotiationsScreen />;
@@ -370,7 +370,7 @@ function ScreenView() {
     case 'mercado-trocas': return <TradeMarketScreen />;
     case 'graficos': return <ChartsScreen />;
     case 'mercado': return <MarketScreen />;
-    case 'financas': return <FinanceScreen />;
+    case 'financas': return <div className="space-y-5"><PlanningScreen /><div id="financas" className="scroll-mt-20"><FinanceScreen embutido rolar /></div></div>;
     case 'calendario': return <ScheduleScreen />;
     case 'calendario-liga': return <WeekLeagueScreen />;
     case 'probowl': return <ProBowlScreen />;

@@ -82,7 +82,8 @@ export function NegotiationsScreen() {
   const renovando = !!sel && rows.some(r => r.p.id === sel.id && r.kind === 'renovacao');
   const hap0 = sel ? negotiationHappiness(sel, offer, infl, { lealdade: true }) : null;
   // renovação de contrato encerrado segue a regra do mercado (com bônus de lealdade), como no motor
-  const hap = hap0 && sel && renovando ? { ...hap0, total: Math.min(100, playerHappiness(sel, offer, infl, t.reputacao, false).value + 10) } : hap0;
+  const renovMkt = sel && renovando ? playerHappiness(sel, offer, infl, t.reputacao, false) : null;
+  const hap = hap0 && renovMkt ? { ...hap0, total: Math.min(100, renovMkt.value + 10) } : hap0;
   const verdict = hap ? happinessVerdict(hap.total) : null;
   const contrato = sel ? makeContract(offer) : null;
 
@@ -251,12 +252,17 @@ export function NegotiationsScreen() {
                     <i style={{ width: `${hap.total}%`, ['--rbar' as string]: probColor(hap.total) }} />
                   </div>
 
-                  {[
+                  {(renovMkt ? [
+                    { k: 'Salário', v: renovMkt.partes.salario, w: '40%' },
+                    { k: 'Duração', v: renovMkt.partes.duracao, w: '20%' },
+                    { k: 'Situação', v: renovMkt.partes.situacao, w: '25%' },
+                    { k: 'Moral', v: renovMkt.partes.moral, w: '15%' },
+                  ] : [
                     { k: 'Salário', v: hap.salary, w: '40%' },
                     { k: 'Duração', v: hap.years, w: '20%' },
                     { k: 'Estrutura', v: hap.structure, w: '20%' },
                     { k: 'Situação', v: hap.situation, w: '20%' },
-                  ].map(f => (
+                  ]).map(f => (
                     <div key={f.k} className="mb-2">
                       <div className="mb-0.5 flex justify-between font-mono text-[11px] text-dim">
                         <span>{f.k} <span className="text-faint">({f.w})</span></span>
@@ -267,8 +273,9 @@ export function NegotiationsScreen() {
                   ))}
                   <div className="mt-3 flex items-center justify-between border-t border-line2 pt-2.5 font-mono text-[11px]">
                     <span className="text-grass">♥ Bônus de lealdade</span>
-                    <b className="text-grass">+{hap.lealdade}</b>
+                    <b className="text-grass">+{renovMkt ? 10 : hap.lealdade}</b>
                   </div>
+                  {renovMkt && renovMkt.partes.reputacao ? <div className="flex justify-between font-mono text-[11px]"><span className="text-dim">Reputação do clube</span><b className={renovMkt.partes.reputacao > 0 ? 'text-grass' : 'text-blood'}>{renovMkt.partes.reputacao > 0 ? '+' : ''}{renovMkt.partes.reputacao}</b></div> : null}
                   <p className="mt-2 font-mono text-[11.5px] leading-relaxed text-faint">
                     A decisão final tem ±10 de personalidade — uma oferta na corda bamba pode surpreender.
                   </p>

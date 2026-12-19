@@ -691,6 +691,8 @@ export interface GameState {
   minicampTemporada?: number;
   /** cortes pós-1º de junho usados na offseason */
   cortesJunho?: { temporada: number; n: number };
+  /** cortes pós-1º de junho feitos pela IA nesta offseason (para o resumo) */
+  cortesJunhoIA?: { temporada: number; lista: { id: string; de: string; motivo: 'rebuild' | 'espaço' }[] };
   /** técnicos disponíveis na offseason */
   staffMercado?: Staff[];
   /** ids dos free agents no início da temporada (quem segue sem time ao fim, se aposenta) */

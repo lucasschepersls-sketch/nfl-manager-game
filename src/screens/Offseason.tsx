@@ -78,7 +78,7 @@ export function OffseasonScreen() {
           </div>
         </div>
 
-        <OffTimeline ph={ph} temporada={g.settings.temporada} />
+        <OffTimeline ph={ph} temporada={g.settings.temporada} cortesIA={g.cortesJunhoIA?.temporada === g.settings.temporada ? g.cortesJunhoIA.lista.length : 0} />
 
         <ul className="mt-3 space-y-1 text-[13px] text-dim">
           {PASSOS[ph].map(t => <li key={t} className="flex gap-2"><span className="text-gold" aria-hidden>•</span><span>{t}</span></li>)}
@@ -90,6 +90,8 @@ export function OffseasonScreen() {
       {ph === 2 && <FaseFA g={g} meusRfa={meusRfa} espaco={espaco} irPara={irPara} />}
       {ph === 3 && <FaseDraft g={g} irPara={irPara} />}
       {ph === 4 && <FaseValida g={g} rules={rules} allOk={allOk} nErr={nErr} ativos={ativos} folha={folha} espaco={espaco} irPara={irPara} />}
+
+      <CortesDaLiga g={g} ph={ph} irPara={irPara} />
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
         {ph <= 3 && <Minicamp g={g} />}
@@ -557,7 +559,7 @@ const MARCOS: { n: number; quando: string; itens: [string, string][] }[] = [
   { n: 5, quando: 'jul–set', itens: [['julho', 'Reunião com o dono'], ['2 semanas', 'Training camp e waivers'], ['set', 'Semana 1']] },
 ];
 
-function OffTimeline({ ph, temporada }: { ph: number; temporada: number }) {
+function OffTimeline({ ph, temporada, cortesIA }: { ph: number; temporada: number; cortesIA: number }) {
   return (
     <ol className="mt-4 grid gap-1.5 sm:grid-cols-5" aria-label="Calendário da offseason">
       {MARCOS.map(m => {
@@ -572,11 +574,31 @@ function OffTimeline({ ph, temporada }: { ph: number; temporada: number }) {
               <span className="truncate">{titulo}</span>
             </div>
             <ul className={`mt-1 space-y-0.5 text-[11.5px] ${current ? 'text-dim' : 'text-faint'} ${current ? '' : 'hidden sm:block'}`}>
-              {m.itens.map(([d, t]) => <li key={t} className="flex gap-1.5"><span className="w-[58px] shrink-0 tabular-nums opacity-80">{d}</span><span>{t}</span></li>)}
+              {m.itens.map(([d, t]) => <li key={t} className="flex gap-1.5"><span className="w-[58px] shrink-0 tabular-nums opacity-80">{d}</span><span>{t}{t.startsWith('Cortes pós') && cortesIA > 0 && <b className="ml-1 text-gold">· {cortesIA} da IA</b>}</span></li>)}
             </ul>
           </li>
         );
       })}
     </ol>
+  );
+}
+
+/** Veteranos que a IA cortou depois de 1º de junho: ficam no mercado a partir da fase 4. */
+function CortesDaLiga({ g, ph, irPara }: { g: GameState; ph: number; irPara: (s: Screen) => void }) {
+  const c = g.cortesJunhoIA;
+  if (!c || c.temporada !== g.settings.temporada || !c.lista.length) return null;
+  const linhas = c.lista.map(x => ({ ...x, p: g.faPool.find(f => f.id === x.id) ?? g.players.find(f => f.id === x.id) })).filter(x => x.p);
+  return (
+    <Panel title={`Cortes pós-1º de junho da liga (${linhas.length})`} pad={false}
+      right={ph === 4 ? <button className="btn btn-sm btn-gold" onClick={() => irPara('mercado')}>Ver no mercado »</button> : <span className="text-[12px] text-faint">disponíveis na fase 4</span>}>
+      {linhas.map(({ id, de, motivo, p }) => (
+        <div key={id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line2 px-4 py-2 text-[13px] last:border-b-0">
+          <PosBadge pos={p!.pos} /><span className="min-w-[140px] flex-1"><PlayerLink p={p!} /></span>
+          <Ovr v={p!.ovr} /><span className="text-faint">{p!.idade}a</span>
+          <span className="text-dim">cortado pelo {teamById(g, de).sigla} · {motivo === 'rebuild' ? 'reconstrução' : 'abrir espaço no cap'}</span>
+          <span className={p!.teamId ? 'text-faint' : 'text-grass'}>{p!.teamId ? `assinou com ${teamById(g, p!.teamId).sigla}` : 'livre'}</span>
+        </div>
+      ))}
+    </Panel>
   );
 }

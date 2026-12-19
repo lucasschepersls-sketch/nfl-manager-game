@@ -222,6 +222,11 @@ export function releaseJune(s: GameState, playerId: string): { ok: boolean; msg:
   return { ok: true, msg };
 }
 
+export function registrarCorteIA(s: GameState, id: string, de: string, motivo: 'rebuild' | 'espaço') {
+  if (!s.cortesJunhoIA || s.cortesJunhoIA.temporada !== s.settings.temporada) s.cortesJunhoIA = { temporada: s.settings.temporada, lista: [] };
+  s.cortesJunhoIA.lista.push({ id, de, motivo });
+}
+
 /** Times da IA em reconstrução usam o corte pós-1º de junho para limpar veteranos caros
  *  (como fazem os times da NFL depois do draft): o dead cap se divide entre este ano e o próximo. */
 export function aiCortesJunho(s: GameState): number {
@@ -246,10 +251,51 @@ export function aiCortesJunho(s: GameState): number {
       p.teamId = null; p.status = 'RES'; p.origem = t.id; p.incentivo = undefined;
       s.faPool.push(p);
       n++; if (nomes.length < 4) nomes.push(`${p.nome} (${t.sigla})`);
+      registrarCorteIA(s, p.id, t.id, 'rebuild');
     }
   }
   if (n) pushNews(s, 'DISPENSAS', `Times em reconstrução cortaram ${n} veterano(s) caro(s) depois de 1º de junho: ${nomes.join(', ')}${n > nomes.length ? '…' : ''}. Eles estão no mercado.`);
   return n;
+}
+
+/** Times da IA que não estão em rebuild usam um corte pós-1º de junho para abrir espaço
+ *  quando um free agent bom, numa posição carente, não cabe no cap. */
+export function aiCorteParaEspaco(s: GameState): number {
+  const minSal = 8 * s.settings.inflacao;
+  const alvos = s.faPool.filter(f => f.ovr >= 80 && !f.waiver).sort((a, b) => b.ovr - a.ovr).slice(0, 12);
+  const usados = new Set<string>();
+  const nomes: string[] = [];
+  for (const f of alvos) {
+    const mv = marketValue(f, s.settings.inflacao);
+    for (const t of s.teams) {
+      if (t.id === s.userTeam || usados.has(t.id) || modoDoTime(s, t.id) === 'rebuild') continue;
+      const espaco = s.settings.cap - capUsed(s, t.id);
+      if (espaco >= mv) continue;
+      const ros = playersOf(s, t.id);
+      const melhor = Math.max(0, ...ros.filter(p => p.pos === f.pos).map(p => p.ovr));
+      if (f.ovr - melhor < 3) continue;
+      const corte = ros
+        .filter(p => !p.tag && p.pos !== f.pos && !['QB', 'K', 'P'].includes(p.pos) && p.idade >= 29 && p.salario >= minSal && p.ovr < 86 && (p.contract?.capHits.length ?? p.contrato) >= 2)
+        .map(p => ({ p, economia: capHitOf(p) - junhoSplit(p).agora }))
+        .filter(x => espaco + x.economia >= mv && ros.some(o => o.id !== x.p.id && o.pos === x.p.pos && o.ovr >= x.p.ovr - 8))
+        .sort((a, b) => a.p.ovr - b.p.ovr)[0];
+      if (!corte) continue;
+      const { p } = corte;
+      const { agora, prox } = junhoSplit(p);
+      t.deadCap = Math.round(((t.deadCap ?? 0) + agora) * 10) / 10;
+      t.deadCapProx = Math.round(((t.deadCapProx ?? 0) + prox) * 10) / 10;
+      s.players = s.players.filter(x => x.id !== p.id);
+      addEvento(p, s.settings.temporada, `Dispensado por ${t.sigla} (pós-1º de junho, para abrir espaço)`);
+      p.teamId = null; p.status = 'RES'; p.origem = t.id; p.incentivo = undefined;
+      s.faPool.push(p);
+      registrarCorteIA(s, p.id, t.id, 'espaço');
+      usados.add(t.id);
+      nomes.push(`${t.sigla} corta ${p.nome} de olho em ${f.nome}`);
+      break;
+    }
+  }
+  if (nomes.length) pushNews(s, 'DISPENSAS', `Cortes pós-1º de junho para abrir espaço no cap: ${nomes.slice(0, 3).join('; ')}${nomes.length > 3 ? '…' : ''}.`);
+  return nomes.length;
 }
 
 /** Resumo do impacto de cortar um jogador: dead cap, cap liberado e efeito em vestiário/reputação. */

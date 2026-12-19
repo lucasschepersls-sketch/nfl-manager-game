@@ -57,6 +57,8 @@ export function MarketScreen() {
 
   const openOffer = (p: Player) => {
     setSelId(p.id);
+    const atual = leilaoAtual(g)?.propostas.find(x => x.playerId === p.id);
+    if (atual) { setOffer({ ...atual.offer }); return; }   // "Melhorar": parte da proposta já enviada
     const exp = playerExpectations(p, g.settings.inflacao, emTemporada);
     setOffer({ years: exp.anos, base: Math.max(1, Math.round(exp.aav)), bonus: emTemporada ? 0 : Math.round(exp.aav * exp.anos * 0.1), structure: 'BALANCED' });
   };
@@ -208,7 +210,28 @@ export function MarketScreen() {
               </div>
 
               {g.offPhase === 2 && off && sel.ovr >= FA_LEILAO_OVR && !sel.rfa && (
-                <div className="mt-3 border border-gold/50 px-2 py-1.5 text-[12px] text-dim">Leilão: outros times também vão oferecer. A sua proposta entra na disputa e ele decide em até {FA_DIAS} dias.</div>
+                (() => {
+                  const prop = leilaoAtual(g)?.propostas.find(x => x.playerId === sel.id);
+                  if (!prop) return <div className="mt-3 border border-gold/50 px-2 py-1.5 text-[12px] text-dim">Leilão: outros times também vão oferecer. A sua proposta entra na disputa e ele decide em até {FA_DIAS} dias.</div>;
+                  const antes = situacao(g, prop);
+                  const agora = situacao(g, { ...prop, offer });
+                  const r = agora.melhorRival;
+                  const pct = (v: number) => Math.min(100, Math.round(v / 1.4 * 100));   // nota máxima teórica ≈ 1,4
+                  return (
+                    <div className="mt-3 border border-gold/50 px-2.5 py-2 text-[12px]">
+                      <div className="mb-1 font-semibold text-ink">Sua oferta × melhor rival</div>
+                      <div className="grid grid-cols-[1fr_auto_auto] gap-x-3 gap-y-0.5 text-dim">
+                        <span /><span className="text-faint">oferta</span><span className="text-faint">nota</span>
+                        <span>Você</span><span className="num text-ink">{fmtM(offer.base)} × {offer.years}{offer.incentivo?.valor ? ` + ${fmtM(offer.incentivo.valor)}` : ''}</span><b className={`num ${agora.lidera ? 'text-grass' : 'text-blood'}`}>{pct(agora.minha)}</b>
+                        {r && <><span>{teamById(g, r.teamId).sigla}</span><span className="num text-ink">{fmtM(r.base)} × {r.years}{r.inc?.valor ? ` + ${fmtM(r.inc.valor)}` : ''}</span><b className="num text-ink">{pct(agora.notaRival)}</b></>}
+                      </div>
+                      <div className={`mt-1 ${agora.lidera ? 'text-grass' : 'text-blood'}`}>
+                        {agora.lidera ? (antes.lidera ? 'Você continua na frente.' : 'Com esta oferta você passa a liderar.') : 'Ainda atrás: suba salário, anos ou incentivo.'} Decide no dia {prop.decideDia}.
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-faint">A nota pesa salário (60%), duração (20%) e a força e reputação do time (20%).</div>
+                    </div>
+                  );
+                })()
               )}
               {!canSign(g, sel).ok && <div className="mt-3 border border-blood/50 px-2 py-1.5 font-mono text-[11.5px] text-blood">{canSign(g, sel).motivo} {canSign(g, sel).motivo.includes('53') ? 'Dispense alguém no Elenco antes de assinar.' : ''}</div>}
               <button className="btn btn-gold mt-4 w-full"

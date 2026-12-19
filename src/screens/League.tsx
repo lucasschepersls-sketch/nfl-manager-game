@@ -1,6 +1,6 @@
 import { andamento, textoIncentivo } from '../game/incentivos';
 import { PlayerLink } from '../components/PlayerCard';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useGame } from '../state/store';
 import {
   teamById, standings, divisionTable, conferenceSeeds, fmtM, teamStrength,
@@ -464,8 +464,9 @@ export function StandingsScreen() {
 }
 
 /* ============================ FINANÇAS ============================ */
-export function FinanceScreen() {
+export function FinanceScreen({ embutido = false, rolar = false }: { embutido?: boolean; rolar?: boolean } = {}) {
   const { st, dispatch } = useGame();
+  useEffect(() => { if (rolar) document.getElementById('financas')?.scrollIntoView({ block: 'start' }); }, [rolar]);
   const g = st.game!;
   const t = teamById(g, g.userTeam);
   const { cap, tvGrowth, tvDeal, inflacao, temporada } = g.settings;
@@ -499,10 +500,10 @@ export function FinanceScreen() {
         </p>
       </Panel>
 
-      <div className="panel flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+      {!embutido && <div className="panel flex flex-wrap items-center justify-between gap-3 px-4 py-3">
         <div><div className="font-disp text-[15px] font-semibold ">Contratos e salary cap da franquia</div><p className="mt-0.5 font-mono text-[11px] text-faint">Consulte salários, vencimentos, projeções anuais e custo de corte no planejamento do elenco.</p></div>
         <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'SCREEN', screen: 'planejamento' })}>Abrir Planejamento & Cap »</button>
-      </div>
+      </div>}
 
       <Panel title="Receita por jogo" pad={false} right={<span className="font-mono text-[12px] text-goldhi">Total: {fmtM(Math.round(receitaTotal * 100) / 100)}</span>}>
         {homeGames.length === 0 ? (
