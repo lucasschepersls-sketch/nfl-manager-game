@@ -160,10 +160,11 @@ function rodar(seed: number) {
     const ev = p.eventos ?? [];
     for (let i = 0; i < ev.length; i++) {
       const m = ev[i].txt.match(/^Assina com (\w+)/); if (!m || m[1] === S.teamById(g, g.userTeam).sigla) continue;
-      if (ev.slice(i + 1).some(e => e.ano === ev[i].ano && e.txt.startsWith(`Dispensado por ${m[1]}`))) { churn++; if (ex.length < 3) ex.push(`${p.nome} ${m[1]} ${ev[i].ano}`); }
+      if (ev.slice(i + 1).some(e => e.ano === ev[i].ano && e.txt.startsWith(`Dispensado por ${m[1]}`))) { churn++; if (ex.length < 3) ex.push(`${p.nome} ${m[1]} ${ev[i].ano} [${ev.filter(e => e.ano === ev[i].ano).map(e => e.txt).join(" | ")}]`); }
     }
   }
   console.log('IA assina e corta no mesmo ano:', churn, ex.join('; '));
+  console.log('Contratos com cláusula de corte (IA):', g.players.filter(p => p.teamId !== g.userTeam && p.contract?.saidaApos != null).length, '| multas do usuário:', g.players.filter(p => p.teamId === g.userTeam).reduce((a, p) => a + (p.multas ?? 0), 0).toFixed(1));
   console.log('Holdouts na semana 1:', holdoutsSem1.join(' / '), '| tags da IA:', tagsIA.join(' / '), '| notas FA:', ['A', 'B', 'C', 'D', 'F'].map(k => `${k} ${notasFA[k] ?? 0}`).join(' '));
   if (churn) { console.log('✗ IA cortou jogadores que tinha acabado de contratar'); totalIssues += 1; }
   { const cs = g.staff.filter(x => x.teamId && x.funcao.startsWith('Coordenador')); const d = [1, 2, 3, 4, 5].map(n => cs.filter(x => x.nivel === n).length); console.log('Coordenadores por nível ★1-5:', d.join(' / ')); }

@@ -313,8 +313,16 @@ export function PlanningScreen() {
     <CapTimeline />
 
 
-    <Panel title={`Contratos e projeção · ${rows.length} jogadores`} pad={false} right={<div className="flex items-center gap-2"><select aria-label="Filtrar contratos por posição" className="sel" value={position} onChange={e => setPosition(e.target.value as Pos | 'ALL')}><option value="ALL">Todas as posições</option>{ROSTER_POSITIONS.map(p => <option key={p}>{p}</option>)}</select>
-      <select aria-label="Ordenar contratos" className="sel" value={sort} onChange={e => setSort(e.target.value as typeof sort)}><option value="cap">Maior cap hit</option><option value="expiring">Contrato mais curto</option><option value="position">Posição</option></select></div>}>
+    <Panel title={`Contratos e projeção · ${rows.length} jogadores`} pad={false} right={<div className="flex items-center gap-2"><select aria-label="Ordenar contratos" className="sel" value={sort} onChange={e => setSort(e.target.value as typeof sort)}><option value="cap">Maior cap hit</option><option value="expiring">Contrato mais curto</option><option value="position">Posição</option></select></div>}>
+      <div className="flex flex-wrap gap-1.5 border-b border-line2 px-3 py-2.5" role="group" aria-label="Contratos por posição">
+        <button className={`btn btn-sm ${position === 'ALL' ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setPosition('ALL')}>Todas · {roster.length}</button>
+        {needs.map(n => (
+          <button key={n.pos} className={`btn btn-sm ${position === n.pos ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setPosition(position === n.pos ? 'ALL' : n.pos)}
+            title={`${n.count} no elenco · ${n.ending} no último ano · ${n.core} titulares 75+ com contrato além deste ano`}>
+            {n.pos} {n.count}{n.ending > 0 && <span className={`ml-1 ${position === n.pos ? '' : 'text-gold'}`}>· {n.ending} vence{n.ending > 1 ? 'm' : ''}</span>}{n.core === 0 && n.count > 0 && <span className={`ml-1 ${position === n.pos ? '' : 'text-blood'}`}>· sem núcleo</span>}
+          </button>
+        ))}
+      </div>
       <div className="overflow-x-auto"><table className="tbl"><thead><tr><th>POS</th><th>Jogador</th><th className="num">OVR</th><th className="num">Cap hit atual</th><th className="num">Anos restantes</th><th className="num">Contrato até</th><th className="num">Dead cap se cortar agora</th><th>Cap hit / dead cap por ano</th></tr></thead><tbody>
         {rows.map(p => {
           const hits = p.contract?.capHits?.length ? p.contract.capHits : [p.salario];
@@ -323,16 +331,8 @@ export function PlanningScreen() {
         })}
         {!rows.length && <tr><td colSpan={8} className="py-6 text-center text-faint">Nenhum contrato nesta posição.</td></tr>}
       </tbody></table></div>
-      <div className="border-t border-line2 px-3 py-2 font-body text-[11px] text-faint">O custo de corte soma o bônus de assinatura ainda não amortizado, que é acelerado no cap, e os salários garantidos restantes em cada ano. Cortes atualizam o dead cap da equipe e reduzem o espaço disponível.</div>
+      <div className="border-t border-line2 px-3 py-2 font-body text-[11px] text-faint">O custo de corte soma o bônus de assinatura ainda não amortizado, que é acelerado no cap, e os salários garantidos restantes em cada ano. Cortes atualizam o dead cap da equipe e reduzem o espaço disponível. Nos botões de posição: quantos vencem neste ano e onde não há titular 75+ com contrato além dele (sem núcleo).</div>
     </Panel>
-    <Panel title="Mapa de contratos por posição" pad={false}>
-        <div className="grid grid-cols-[52px_1fr_72px_90px] gap-2 border-b border-line2 px-3 py-2 font-mono text-[11px] text-faint"><span>Pos.</span><span>Base atual</span><span className="text-right">Fim em 1 ano</span><span className="text-right">Titulares 75+</span></div>
-        {needs.map(n => <div key={n.pos} className="grid grid-cols-[52px_1fr_72px_90px] items-center gap-2 px-3 py-1.5 font-mono text-[11px]">
-          <b className="text-goldhi">{n.pos}</b><div className="flex items-center gap-2"><span className="w-5 text-dim">{n.count}</span><div className="h-1.5 flex-1 bg-panel2"><div className="h-full bg-grass/70" style={{ width: `${Math.min(100, n.count / 8 * 100)}%` }} /></div></div>
-          <span className={`text-right ${n.ending ? 'text-goldhi' : 'text-faint'}`}>{n.ending || '—'}</span><span className="text-right text-ink">{n.core}</span>
-        </div>)}
-        <p className="border-t border-line2 px-3 py-2 font-body text-[11px] text-faint">Contratos no último ano pedem decisão: renovar, substituir na Free Agency ou buscar reposição no Draft.</p>
-      </Panel>
   </div>;
 }
 

@@ -99,7 +99,8 @@ export function playerHappiness(p: Player, o: ContractOffer, inflacao = 1, franc
   // moral + bônus de assinatura ajuda
   const moral = clamp(p.moral + (o.bonus > 0 ? 8 : 0), 0, 100);
   const reputacao = clamp(Math.round((franchiseRep - 50) / 10), -3, 5);
-  const value = Math.round(clamp(salario * 0.40 + duracao * 0.20 + situacao * 0.25 + moral * 0.15 + reputacao, 0, 100));
+  const atrito = Math.round((p.atrito ?? 0) / 4);
+  const value = Math.round(clamp(salario * 0.40 + duracao * 0.20 + situacao * 0.25 + moral * 0.15 + reputacao - atrito, 0, 100));
   return { value, partes: { salario: Math.round(salario), duracao: Math.round(duracao), situacao: Math.round(situacao), moral: Math.round(moral), reputacao } };
 }
 

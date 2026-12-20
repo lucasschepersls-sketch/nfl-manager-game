@@ -237,6 +237,7 @@ export type Action =
   | { type: 'REUNIAO'; orcamento: Orcamento; meta: MetaPosicao; pedido: Pedido }
   | { type: 'CONTRA'; playerId: string; aceitar: boolean }
   | { type: 'CAMP_FAVORECER'; pos: Pos; quem: 'titular' | 'desafiante' }
+  | { type: 'MULTA_HOLDOUT'; playerId: string; perdoar: boolean }
   | { type: 'WAIVER_PEDIR'; playerId: string }
   | { type: 'FA_RETIRAR'; playerId: string }
   | { type: 'FOCO'; foco: FocoPlano }
@@ -669,6 +670,14 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       const g = structuredClone(st.game);
       const r: { ok: boolean; msg: string; mudou?: boolean } = negotiateContract(g, a.playerId, a.offer);
       return { ...st, game: r.ok || r.mudou ? g : st.game, toast: r.msg };
+    }
+    case 'MULTA_HOLDOUT': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game);
+      const p = g.players.find(x => x.id === a.playerId && x.teamId === g.userTeam);
+      if (!p) return st;
+      p.multaPerdoada = a.perdoar || undefined;
+      return { ...st, game: g, toast: a.perdoar ? `Multas de ${p.nome} perdoadas: o caixa não recebe nada, mas o atrito com o agente cresce menos.` : `${p.nome} volta a ser multado a cada semana fora.` };
     }
     case 'CAMP_FAVORECER':
     case 'WAIVER_PEDIR': {

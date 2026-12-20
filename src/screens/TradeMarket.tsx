@@ -53,6 +53,7 @@ export function TradeMarketScreen() {
                 <span className="text-dim">{o.tipo === 'vender' ? 'quer' : 'oferece'}</span>
                 <PosBadge pos={p.pos} /><PlayerLink p={p} /><Ovr v={p.ovr} />
                 <span className="text-dim">{o.tipo === 'vender' ? `e paga com uma ${o.round}ª rodada` : `por uma ${o.round}ª rodada sua · ${fmtM(p.salario)}`}</span>
+                {o.holdout && <span className="tag whitespace-nowrap border-blood/60 text-blood" title="Uma rodada a menos pelo impasse; o novo time estende o contrato e encerra o holdout">HOLDOUT · −1 rodada</span>}
                 <span className="ml-auto flex gap-1.5">
                   <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'RESPOND_TRADE', id: o.id, aceitar: true })}>Aceitar</button>
                   <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'RESPOND_TRADE', id: o.id, aceitar: false })}>Recusar</button>

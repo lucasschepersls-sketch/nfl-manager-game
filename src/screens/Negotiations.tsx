@@ -107,8 +107,19 @@ export function NegotiationsScreen() {
     <div className="space-y-5">
       <Contrapropostas onAjustar={ajustar} />
       {holdoutCount > 0 && (
-        <div className="qb-banner flex items-center gap-3 border border-blood/60 bg-[rgba(210,31,60,0.12)] px-4 py-2.5 font-disp text-[15px] font-bold text-blood">
-          ⚠ {holdoutCount} jogador(es) em holdout: não treinam nem jogam, e a moral cai 3 por semana. Sem acordo, voltam contrariados na semana {HOLDOUT_LIMITE}.
+        <div className="qb-banner border border-blood/60 bg-[rgba(210,31,60,0.12)] px-4 py-2.5">
+          <div className="font-disp text-[15px] font-bold text-blood">⚠ {holdoutCount} jogador(es) em holdout: não treinam nem jogam, e a moral cai 3 por semana. Sem acordo, voltam contrariados na semana {HOLDOUT_LIMITE}.</div>
+          {visibleRows.filter(r => r.kind === 'holdout').map(({ p }) => (
+            <div key={p.id} className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[12px] text-dim">
+              <b className="text-ink">{p.nome}</b>
+              <span>{p.holdoutSemanas ?? 0} sem. fora · multas {fmtM(p.multas ?? 0)} · atrito com o agente {p.atrito ?? 0}/40 (−{Math.round((p.atrito ?? 0) / 4)} na negociação)</span>
+              <button className="btn btn-sm btn-ghost" title={p.multaPerdoada ? 'Voltar a cobrar: o caixa recebe o cheque do jogo, mas o atrito cresce 5 por semana' : 'Perdoar: o caixa não recebe nada, mas o atrito cresce só 2 por semana'}
+                onClick={() => dispatch({ type: 'MULTA_HOLDOUT', playerId: p.id, perdoar: !p.multaPerdoada })}>
+                {p.multaPerdoada ? 'Voltar a multar' : 'Perdoar multas'}
+              </button>
+              <span className="text-faint">Trocar também encerra o impasse: times ligam com propostas em Trocas.</span>
+            </div>
+          ))}
         </div>
       )}
 
@@ -283,6 +294,7 @@ export function NegotiationsScreen() {
                     <span className="text-grass">♥ Bônus de lealdade</span>
                     <b className="text-grass">+{renovMkt ? 10 : hap.lealdade}</b>
                   </div>
+                  {(sel.atrito ?? 0) >= 4 && <div className="flex justify-between font-mono text-[11px]" title="Multas de holdout azedam a relação com o agente"><span className="text-blood">Atrito com o agente</span><b className="text-blood">−{Math.round((sel.atrito ?? 0) / 4)}</b></div>}
                   {renovMkt && renovMkt.partes.reputacao ? <div className="flex justify-between font-mono text-[11px]"><span className="text-dim">Reputação do clube</span><b className={renovMkt.partes.reputacao > 0 ? 'text-grass' : 'text-blood'}>{renovMkt.partes.reputacao > 0 ? '+' : ''}{renovMkt.partes.reputacao}</b></div> : null}
                   <p className="mt-2 font-mono text-[11.5px] leading-relaxed text-faint">
                     A decisão final tem ±10 de personalidade — uma oferta na corda bamba pode surpreender.

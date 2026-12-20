@@ -223,8 +223,9 @@ export function negotiationHappiness(
   const situation = p.contrato <= 1 ? 90 : p.ovr >= 85 ? 60 : 75;
 
   const lealdade = opts?.lealdade ? 10 : 0;
+  const atrito = Math.round((p.atrito ?? 0) / 4);   // multas de holdout azedam a relação com o agente
   const total = clamp(Math.round(
-    salary * 0.40 + years * 0.20 + structure * 0.20 + situation * 0.20 + lealdade,
+    salary * 0.40 + years * 0.20 + structure * 0.20 + situation * 0.20 + lealdade - atrito,
   ), 0, 100);
 
   return { salary, years, structure, situation, lealdade, total };

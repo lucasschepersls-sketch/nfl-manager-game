@@ -9,7 +9,7 @@ import { runCombine, mockDraft, type MockPick } from './combine';
 import { updateGameRecords, updateSeasonRecords } from './records';
 import { climaDaPartida, mesDaRodada } from './weather';
 import { TRADE_DEADLINE_WEEK } from './trades';
-import { aiAiTrade, aiDeadlineDeals, aiDraftDayTrades, ofertasParaUsuario } from './aitrades';
+import { aiAiTrade, aiDeadlineDeals, aiDraftDayTrades, ofertasParaUsuario, ofertasPorHoldout } from './aitrades';
 import { arquivarCurva } from './curvas';
 import { registrarRecusa } from './agente';
 import { resolverIncentivos } from './incentivos';
@@ -22,7 +22,7 @@ import { computeCompPicks, draftValue, freezeProjection, logPick, overallPick, p
 import { buildDigest } from './weekly';
 import { tickInjuries } from './injuries';
 import { focosAtivos } from './gameplan';
-import { addEvento, aiCortesJunho, aiCorteParaEspaco, aiExtensoes, aiOpcao5, avisoHoldout, autoResolveOfferSheets, ensureStaffMarket, logOff, offseasonGrades, rollOfferSheets, suggestBase } from './offseason';
+import { addEvento, assinouAgora, aiCortesJunho, aiCorteParaEspaco, aiExtensoes, aiOpcao5, avisoHoldout, autoResolveOfferSheets, ensureStaffMarket, logOff, offseasonGrades, rollOfferSheets, suggestBase } from './offseason';
 import type {
   Conf, ContractOffer, ContractStructure, Focus, FranchiseHistory, GameResult, GameState, LiveEvent, Match, Player, Pos, PowerRankingEntry, Rivalry, Screen, SeasonRecord, Staff, Team, TeamBox, TeamSeasonStats,
 } from './types';
@@ -464,7 +464,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
     }
   }
 
-  if (fase === 'PRE' || fase === 'REG') { resolverWaivers(s); semanaDeHoldout(s, rng); }
+  if (fase === 'PRE' || fase === 'REG') { resolverWaivers(s); semanaDeHoldout(s, rng); ofertasPorHoldout(s, rng); }
   semanaDoPS(s, rng);
   if (fase === 'PRE') semanaDeCamp(s, rng, semana >= 2);
   if (fase === 'PRE' || (fase === 'REG' && semana === 9)) aiAjustarEstilos(s);   // fim do camp e depois do prazo de trocas
@@ -1117,8 +1117,17 @@ export function assina(s: GameState, f: Player, teamId: string, base: number, ye
   registrarAssinatura(s, f, teamId, base, years);
   if (f.origem && f.origem !== teamId && f.ovr >= 65 && !f.rfa) (s.faMov ??= []).push({ de: f.origem, para: teamId, ovr: f.ovr, nome: f.nome });
   f.teamId = teamId; f.status = 'RES'; f.origem = undefined; f.rfa = false; f.incentivo = undefined;
+  // times da IA apertados no cap pedem cláusula de corte nos contratos longos (e pagam um pouco mais por ela)
+  const livre = s.settings.cap - capUsed(s, teamId);
+  let saidaApos: number | undefined;
+  if (teamId !== s.userTeam && years >= 3 && livre - base < s.settings.cap * 0.08) {
+    const n = Math.max(1, years - 2);
+    const caro = Math.round(base * (1 + 0.05 * (years - n)) * 10) / 10;
+    // só usa a cláusula se o contrato mais caro ainda couber no teto
+    if (makeContract({ years, base: caro, bonus: Math.round(caro * years * 0.08 * 10) / 10, structure: structPorIdade(f.idade), saidaApos: n }).capHits[0] <= livre) { saidaApos = n; base = caro; }
+  }
   f.salario = base; f.contrato = years;
-  f.contract = makeContract({ years, base, bonus: Math.round(base * years * 0.08 * 10) / 10, structure: structPorIdade(f.idade) });
+  f.contract = makeContract({ years, base, bonus: Math.round(base * years * 0.08 * 10) / 10, structure: structPorIdade(f.idade), saidaApos });
   addEvento(f, s.settings.temporada, `Assina com ${teamById(s, teamId).sigla} · ${fmtM(base)}/ano por ${years} ano${years > 1 ? 's' : ''}`);
   s.players.push(f);
 }
@@ -1393,7 +1402,8 @@ export function enforceCapCompliance(s: GameState, teamId: string): Player[] {
     const roster = playersOf(s, teamId);
     const canCut = (p: Player) => capHitOf(p) - deadCapIfCut(p) > 0;
     const ps = roster.filter(p => p.status === 'PS' && canCut(p)).sort((a, b) => a.ovr - b.ovr);
-    const res = roster.filter(p => p.status === 'RES' && !p.tag && canCut(p)).sort((a, b) => a.ovr - b.ovr);
+    // quem acabou de assinar só sai em último caso (a IA não assina e corta o mesmo jogador)
+    const res = roster.filter(p => p.status === 'RES' && !p.tag && canCut(p)).sort((a, b) => Number(assinouAgora(s, a)) - Number(assinouAgora(s, b)) || a.ovr - b.ovr);
     const tit = roster.filter(p => p.status === 'TIT' && !p.tag && canCut(p)).sort((a, b) => a.ovr - b.ovr);
     const ativos = roster.filter(p => (p.status !== 'PS' && p.status !== 'IR')).length;
     const alvo = ps[0] ?? res[0] ?? (ativos > 44 ? tit[0] : undefined);
@@ -1490,7 +1500,7 @@ export function fillRoster(s: GameState, teamId: string, rng: Rng, opts: { setSt
         if (r.ok) { feitas.push(`reestruturação de ${estrela.nome}`); addEvento(estrela, s.settings.temporada, `Contrato reestruturado (2 void years) · libera ${fmtM(r.saved ?? 0)}`); return true; }
       }
     }
-    const candidatos = ativos().filter(p => !p.tag && !assinados.has(p.id) && capHitOf(p) - deadCapIfCut(p) >= 1.5
+    const candidatos = ativos().filter(p => !p.tag && !assinados.has(p.id) && (teamId === s.userTeam || !assinouAgora(s, p)) && capHitOf(p) - deadCapIfCut(p) >= 1.5
       && ativos().filter(q => q.pos === p.pos).length > POS_MIN[p.pos]);
     const ordem = (l: Player[]) => l.sort((a, b) => capHitOf(b) / b.ovr - capHitOf(a) / a.ovr)[0];
     const caro = ordem(candidatos.filter(p => p.status === 'RES')) ?? ordem(candidatos.filter(p => p.pos !== 'QB'));
@@ -1914,7 +1924,7 @@ export function efetivarFA(s: GameState, p: Player, offer: ContractOffer, hapVal
   p.incentivo = offer.incentivo?.valor ? { ...offer.incentivo, anos: offer.years } : undefined;
   p.contrato = offer.years;
   p.salario = offer.base;
-  p.holdout = false;
+  p.holdout = false; p.atrito = undefined; p.multaPerdoada = undefined;
   p.rfa = false;
   if (!renovacao) p.anosNoTime = 0;
   addEvento(p, s.settings.temporada, `${renovacao ? 'Renova com' : 'Assina com'} ${teamById(s, s.userTeam).sigla} · ${fmtM(offer.base)}/ano por ${offer.years} ano${offer.years > 1 ? 's' : ''}`);
@@ -2013,7 +2023,7 @@ export function negotiateContract(
   addEvento(p, s.settings.temporada, `Estende contrato · ${fmtM(o.base)}/ano por ${o.years} ano${o.years > 1 ? 's' : ''}`);
   p.contrato = o.years;
   p.salario = o.base;
-  p.holdout = false;
+  p.holdout = false; p.atrito = undefined; p.multaPerdoada = undefined;
   p.moral = clamp(p.moral + 8, 25, 95);
   const reputation = adjustReputation(s, s.userTeam, p.ovr >= 85 ? 1 : 0);
   const capAfter = s.settings.cap - capUsed(s, s.userTeam);

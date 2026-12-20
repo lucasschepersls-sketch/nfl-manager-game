@@ -9,7 +9,7 @@ export { addEvento };
 import { staffMarketValue, playerHappiness } from './negotiations';
 import { OC_STYLES, DC_STYLES } from './coordinators';
 import {
-  capUsed, capHitOf, fmtM, marketValue, playersOf, pushNews, teamById, pendentesDoUsuario, pendenteDoUsuario, signFAWithOffer,
+  capUsed, capHitOf, fmtM, marketValue, playersOf, pushNews, teamById, pendentesDoUsuario, pendenteDoUsuario, signFAWithOffer, notaContratoFA,
 } from './season';
 import { modoDoTime } from './aitrades';
 import type { ContractOffer, GameState, OfferSheet, Player, Pos, Staff, StaffRole } from './types';
@@ -62,9 +62,21 @@ export function offseasonGrades(s: GameState): Nota[] {
   out.push({ area: 'Renovações', nota: nr, tom: tomDe(nr), detalhe: relevantes.length ? `Manteve ${mantidos.length} de ${relevantes.length} jogadores com OVR 70+.` : 'Nenhum titular importante com contrato encerrado.' });
   // free agency: qualidade das contratações
   const melhores = [...l.contratados].sort((a, b) => b.ovr - a.ovr).slice(0, 3);
-  const fa = melhores.length ? clamp(melhores.reduce((sum, x) => sum + (x.ovr - 55) * 3.2, 0) / 1.6, 0, 100) : 30;
+  const qualidade = melhores.length ? clamp(melhores.reduce((sum, x) => sum + (x.ovr - 55) * 3.2, 0) / 1.6, 0, 100) : 30;
+  // custo-benefício pelo ranking da liga: valor de mercado ÷ salário dos seus contratos contra a média dos outros
+  const ass = s.faAssinaturas?.temporada === s.settings.temporada ? s.faAssinaturas.lista : [];
+  const razao = (xs: typeof ass) => xs.length ? xs.reduce((sum, x) => sum + x.mv / Math.max(0.1, x.aav), 0) / xs.length : 0;
+  const meus = ass.filter(x => x.teamId === s.userTeam);
+  const outros = ass.filter(x => x.teamId !== s.userTeam);
+  const rMeu = razao(meus), rLiga = razao(outros) || 1;
+  const valor = meus.length ? clamp(60 + (rMeu - rLiga) * 250, 0, 100) : qualidade;
+  const fa = meus.length ? qualidade * 0.6 + valor * 0.4 : qualidade;
   const nf = letra(fa);
-  out.push({ area: 'Free Agency', nota: nf, tom: tomDe(nf), detalhe: melhores.length ? `${l.contratados.length} contratado(s). Destaque: ${melhores[0].nome} (${melhores[0].pos}, ${melhores[0].ovr}).` : 'Nenhuma contratação.' });
+  const notaDe = (r: number) => notaContratoFA({ aav: 1, mv: r, anos: 1 });
+  const top25 = [...ass].sort((a, b) => b.aav * b.anos - a.aav * a.anos).slice(0, 25).filter(x => x.teamId === s.userTeam).length;
+  out.push({ area: 'Free Agency', nota: nf, tom: tomDe(nf), detalhe: melhores.length
+    ? `${l.contratados.length} contratado(s). Destaque: ${melhores[0].nome} (${melhores[0].pos}, ${melhores[0].ovr}).` + (meus.length ? ` Custo-benefício ${notaDe(rMeu)} (liga ${notaDe(rLiga)})${top25 ? `, ${top25} no top 25 da liga` : ''}.` : '')
+    : 'Nenhuma contratação.' });
   // draft: potencial das três primeiras escolhas
   const topo = [...l.draftados].sort((a, b) => (a.round ?? 9) - (b.round ?? 9)).slice(0, 3);
   const dr = topo.length ? clamp((topo.reduce((sum, x) => sum + (x.pot ?? x.ovr), 0) / topo.length - 58) * 3.2, 0, 100) : 30;
@@ -228,7 +240,10 @@ export function registrarCorteIA(s: GameState, id: string, de: string, motivo: '
 }
 
 /** Contratado, renovado ou estendido nesta temporada: o time não corta logo em seguida. */
-const assinouAgora = (s: GameState, p: Player) => (p.eventos ?? []).some(e => e.ano === s.settings.temporada && /^(Assina|Renova|Estende)/.test(e.txt));
+/** Cláusula de corte já valendo: cortar não deixa dead cap. */
+export const saidaLivre = (p: Player) => p.contract?.saidaApos === 0;
+
+export const assinouAgora = (s: GameState, p: Player) => (p.eventos ?? []).some(e => e.ano === s.settings.temporada && /^(Assina|Renova|Estende)/.test(e.txt));
 
 /** Times da IA em reconstrução usam o corte pós-1º de junho para limpar veteranos caros
  *  (como fazem os times da NFL depois do draft): o dead cap se divide entre este ano e o próximo. */
@@ -240,7 +255,8 @@ export function aiCortesJunho(s: GameState): number {
     if (t.id === s.userTeam || modoDoTime(s, t.id) !== 'rebuild') continue;
     const ros = playersOf(s, t.id);
     const cands = ros
-      .filter(p => !p.tag && !assinouAgora(s, p) && !['QB', 'K', 'P'].includes(p.pos) && p.idade >= 29 && p.salario >= minSal && (p.contract?.capHits.length ?? p.contrato) >= 2 && (p.ovr < 80 || (p.idade >= 32 && p.ovr < 86)))
+      .filter(p => !p.tag && !assinouAgora(s, p) && !['QB', 'K', 'P'].includes(p.pos) && p.salario >= minSal && (p.contract?.capHits.length ?? p.contrato) >= 2
+        && ((p.idade >= 29 && (p.ovr < 80 || (p.idade >= 32 && p.ovr < 86))) || (saidaLivre(p) && p.idade >= 27 && p.ovr < 84)))
       .map(p => ({ p, economia: capHitOf(p) - junhoSplit(p).agora }))
       .filter(x => x.economia >= 3 && ros.some(o => o.id !== x.p.id && o.pos === x.p.pos && o.ovr >= x.p.ovr - 8))
       .sort((a, b) => b.economia - a.economia)
@@ -278,7 +294,7 @@ export function aiCorteParaEspaco(s: GameState): number {
       const melhor = Math.max(0, ...ros.filter(p => p.pos === f.pos).map(p => p.ovr));
       if (f.ovr - melhor < 3) continue;
       const corte = ros
-        .filter(p => !p.tag && !assinouAgora(s, p) && p.pos !== f.pos && !['QB', 'K', 'P'].includes(p.pos) && p.idade >= 29 && p.salario >= minSal && p.ovr < 86 && (p.contract?.capHits.length ?? p.contrato) >= 2)
+        .filter(p => !p.tag && !assinouAgora(s, p) && p.pos !== f.pos && !['QB', 'K', 'P'].includes(p.pos) && (p.idade >= 29 || saidaLivre(p)) && p.salario >= minSal && p.ovr < 86 && (p.contract?.capHits.length ?? p.contrato) >= 2)
         .map(p => ({ p, economia: capHitOf(p) - junhoSplit(p).agora }))
         .filter(x => espaco + x.economia >= mv && ros.some(o => o.id !== x.p.id && o.pos === x.p.pos && o.ovr >= x.p.ovr - 8))
         .sort((a, b) => a.p.ovr - b.p.ovr)[0];

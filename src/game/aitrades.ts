@@ -5,7 +5,9 @@ import { notify, publishNews } from './messaging';
 import { computeStandings } from './tiebreakers';
 import { ALVO_POS } from './offseason';
 import type { Rng } from './rng';
-import { capHitOf, capUsed, fmtM, playersOf, teamById } from './season';
+import { capHitOf, capUsed, fmtM, marketValue, playersOf, teamById } from './season';
+import { deadCapIfCut } from './contracts';
+import { aiEncerraHoldout } from './holdout';
 import { playerValue, TRADE_DEADLINE_WEEK } from './trades';
 import type { GameState, Player, Pos } from './types';
 
@@ -169,6 +171,36 @@ export interface OfertaTroca {
   /** vender: você entrega o jogador e recebe a escolha; comprar: você recebe o jogador e entrega a escolha. */
   tipo: 'vender' | 'comprar';
   semana: number;
+  /** oferta por um jogador seu em holdout: vale uma rodada a menos e o novo time estende o contrato dele */
+  holdout?: boolean;
+}
+
+/** Camp e temporada até o deadline: times com carência ligam pelo seu jogador em holdout, com desconto pelo impasse. */
+export function ofertasPorHoldout(s: GameState, rng: Rng): number {
+  const fase = s.settings.fase;
+  if (fase !== 'PRE' && !(fase === 'REG' && s.settings.semana <= TRADE_DEADLINE_WEEK)) return 0;
+  s.ofertasTroca = (s.ofertasTroca ?? []).filter(o => !o.holdout || s.players.find(x => x.id === o.playerId)?.holdout);
+  let n = 0;
+  for (const p of playersOf(s, s.userTeam).filter(x => x.holdout)) {
+    if ((s.ofertasTroca ?? []).some(o => o.playerId === p.id) || !rng.chance(0.5)) continue;
+    const round = Math.min(7, rodadaPorJogador(p) + 1);
+    const pedido = marketValue(p, s.settings.inflacao);
+    const comp = rng.shuffle(s.teams.filter(t => t.id !== s.userTeam)).find(c =>
+      melhorNaPos(s, c.id, p.pos) <= p.ovr - 2
+      && capUsed(s, c.id) + Math.max(capHitOf(p), pedido * 0.6) + 1 <= s.settings.cap
+      && s.pickOwners[round - 1]?.some(x => x.owner === c.id && !x.consumed));
+    if (!comp) continue;
+    const oferta: OfertaTroca = { id: `oh${Date.now()}${rng.int(0, 999)}`, teamId: comp.id, playerId: p.id, round, tipo: 'vender', semana: s.settings.semana, holdout: true };
+    (s.ofertasTroca ??= []).push(oferta);
+    notify(s, {
+      category: 'trade', priority: 'urgent', sender: `GM do ${comp.sigla}`, senderIcon: '📞',
+      subject: `${comp.sigla} quer ${p.nome}, em holdout`,
+      body: `O ${comp.cidade} ${comp.nome} oferece a escolha de ${round}ª rodada por ${p.nome} (${p.pos}, OVR ${p.ovr}) e assume a extensão que ele pede. É uma rodada a menos do que ele valeria sem o impasse.`,
+      availableActions: [{ id: 'goto-mt', label: 'Ver oferta', kind: 'goto', screen: 'mercado-trocas' }],
+    });
+    n++;
+  }
+  return n;
 }
 
 /** Semanas 6 a 9: se você está em rebuild, times all-in ligam pelos seus veteranos; se está all-in, vendedores te oferecem reforços. */
@@ -227,10 +259,23 @@ export function responderOferta(s: GameState, id: string, aceitar: boolean): { o
     if (capUsed(s, s.userTeam) + capHitOf(p) > s.settings.cap) return { ok: false, msg: `Sem espaço no teto para ${fmtM(p.salario)}.` };
   } else {
     if (p.teamId !== s.userTeam) return { ok: false, msg: 'A troca não é mais possível.' };
+    if (s.settings.fase === 'REG' && s.settings.semana > TRADE_DEADLINE_WEEK) return { ok: false, msg: 'O trade deadline já passou.' };
+    // pelo jogador em holdout, o time abre a vaga cortando o pior reserva
+    if (o.holdout && ativos(s, o.teamId).length >= 53) {
+      const corte = ativos(s, o.teamId).filter(x => x.status === 'RES' && !x.tag && x.pos !== p.pos && capHitOf(x) - deadCapIfCut(x) > 0.2).sort((a, b) => a.ovr - b.ovr)[0];
+      if (corte) {
+        t.deadCap = Math.round(((t.deadCap ?? 0) + deadCapIfCut(corte)) * 10) / 10;
+        s.players = s.players.filter(x => x.id !== corte.id);
+        addEvento(corte, s.settings.temporada, `Dispensado por ${t.sigla} (vaga para ${p.nome})`);
+        corte.teamId = null; corte.status = 'RES'; corte.origem = t.id; corte.contract = undefined;
+        s.faPool.push(corte);
+      }
+    }
     if (ativos(s, o.teamId).length >= 53 || capUsed(s, o.teamId) + capHitOf(p) > s.settings.cap) return { ok: false, msg: `${t.sigla} não tem mais espaço para ${p.nome}.` };
   }
   cell.from ??= cell.owner; cell.owner = o.tipo === 'vender' ? s.userTeam : o.teamId;
   mover(s, p, o.tipo === 'vender' ? o.teamId : s.userTeam);
+  if (o.holdout && p.holdout && aiEncerraHoldout(s, p)) addEvento(p, s.settings.temporada, `Holdout encerrado com a troca para ${t.sigla}`);
   addChurn(s, s.userTeam, 6);
   const meu = teamById(s, s.userTeam).sigla;
   const txt = o.tipo === 'vender'

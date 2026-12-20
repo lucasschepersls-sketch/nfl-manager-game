@@ -17,7 +17,7 @@ export const HOLDOUT_LIMITE = 8;
 export const semanasHoldout = (p: Player) => p.holdoutSemanas ?? 0;
 
 /** Time da IA estende o jogador em holdout, se couber no cap. */
-function aiEncerraHoldout(s: GameState, p: Player): boolean {
+export function aiEncerraHoldout(s: GameState, p: Player): boolean {
   const t = teamById(s, p.teamId!);
   const exp = calcExpectations(p, s.settings.inflacao);
   const base = Math.round(marketValue(p, s.settings.inflacao) * 1.04 * 10) / 10;
@@ -43,6 +43,20 @@ export function aiResolverHoldouts(s: GameState, rng: Rng) {
   if (feitos.length) pushNews(s, 'HOLDOUT', `Fim de impasse: ${feitos.slice(0, 3).join(', ')}${feitos.length > 3 ? ` e mais ${feitos.length - 3}` : ''} assinam extensão antes do camp.`);
 }
 
+/** Multa semanal do holdout (só no seu time): no camp, multa fixa; na temporada, o jogador perde o cheque do jogo (1/17 do salário).
+ *  Multar devolve dinheiro ao caixa, mas azeda a relação com o agente (atrito pesa na próxima negociação). Perdoar só cria metade do atrito. */
+export function multarHoldout(s: GameState, p: Player) {
+  const valor = s.settings.fase === 'REG' ? Math.round(p.salario / 17 * 100) / 100 : 0.5;
+  if (p.multaPerdoada) { p.atrito = clamp((p.atrito ?? 0) + 2, 0, 40); return; }
+  const t = teamById(s, s.userTeam);
+  t.dinheiro = Math.round((t.dinheiro + valor) * 100) / 100;
+  p.multas = Math.round(((p.multas ?? 0) + valor) * 100) / 100;
+  p.atrito = clamp((p.atrito ?? 0) + 5, 0, 40);
+}
+
+/** Pontos de felicidade que o atrito com o agente tira da negociação. */
+export const penalidadeAtrito = (p: Player) => Math.round((p.atrito ?? 0) / 4);
+
 /** Efeito semanal (camp e temporada regular): moral cai, IA tenta resolver, quem passa do limite volta. */
 export function semanaDeHoldout(s: GameState, rng: Rng) {
   const fase = s.settings.fase;
@@ -53,6 +67,7 @@ export function semanaDeHoldout(s: GameState, rng: Rng) {
     p.holdoutSemanas = semanasHoldout(p) + 1;
     p.moral = clamp(p.moral - 3, 15, 95);
     const user = p.teamId === s.userTeam;
+    if (user) multarHoldout(s, p);
     // a IA resolve rápido: estende quem cabe no cap (2 a 3 semanas de impasse)
     if (!user && rng.chance(0.55) && aiEncerraHoldout(s, p)) {
       pushNews(s, 'HOLDOUT', `${p.nome} (${p.pos}, ${teamById(s, p.teamId).sigla}) encerra o holdout após ${p.holdoutSemanas} semana(s) com contrato novo.`);

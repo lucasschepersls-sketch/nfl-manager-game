@@ -393,9 +393,12 @@ function RankingFA() {
   const minhas = todas.filter(x => x.teamId === g.userTeam);
   const notas = todas.map(x => notaContratoFA(x, g.players.find(p => p.id === x.id)?.idade));
   const lista = todas.slice(0, aberto ? 25 : 8);
+  const razao = (xs: typeof fa.lista) => xs.length ? xs.reduce((sum, x) => sum + x.mv / Math.max(0.1, x.aav), 0) / xs.length : 0;
+  const meusTodos = fa.lista.filter(x => x.teamId === g.userTeam);
+  const cb = meusTodos.length ? { meu: notaContratoFA({ aav: 1, mv: razao(meusTodos), anos: 1 }), liga: notaContratoFA({ aav: 1, mv: razao(fa.lista.filter(x => x.teamId !== g.userTeam)) || 1, anos: 1 }) } : null;
   return (
     <Panel title={`Maiores contratações da free agency ${fa.temporada}`} pad={false}
-      right={<span className="text-[12px] text-faint">{fa.lista.length} contratos · {minhas.length} seus no top 25 · nota = valor de mercado ÷ salário</span>}>
+      right={<span className="text-[12px] text-faint">{fa.lista.length} contratos · {minhas.length} seus no top 25{cb ? <> · seu custo-benefício <b className={COR_NOTA[cb.meu]}>{cb.meu}</b> (liga {cb.liga})</> : null} · nota = valor de mercado ÷ salário</span>}>
       <table className="tbl">
         <thead><tr><th className="num">#</th><th>POS</th><th>Jogador</th><th>De → Para</th><th className="num">OVR</th><th className="num">Contrato</th><th className="num">Mercado</th><th className="num">Nota</th></tr></thead>
         <tbody>{lista.map((x, i) => {

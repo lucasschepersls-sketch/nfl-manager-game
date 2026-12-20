@@ -120,6 +120,12 @@ export interface Player {
   holdout?: boolean;
   /** semanas fora do time no holdout atual */
   holdoutSemanas?: number;
+  /** multas de holdout já cobradas (US$ mi) */
+  multas?: number;
+  /** você decidiu não multar o holdout */
+  multaPerdoada?: boolean;
+  /** atrito com o agente (0–40): tira felicidade da próxima negociação */
+  atrito?: number;
   /** temporadas em que recebeu a franchise tag */
   tagAnos?: number[];
   /** risco de faltar ao camp por causa da tag (resolvido no início do camp) */
