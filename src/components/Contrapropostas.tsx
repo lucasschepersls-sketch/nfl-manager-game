@@ -5,15 +5,14 @@ import { STRUCT_LABEL } from '../game/negotiations';
 import { Panel } from './ui';
 
 /** Contrapropostas abertas dos agentes: aceitar fecha o contrato na hora. */
-export function Contrapropostas({ onAjustar }: { onAjustar?: (playerId: string, offer: import('../game/types').ContractOffer) => boolean } = {}) {
+export function Contrapropostas({ onAjustar, embutido }: { onAjustar?: (playerId: string, offer: import('../game/types').ContractOffer) => boolean; embutido?: boolean } = {}) {
   const { st, dispatch } = useGame();
   const g = st.game!;
   const lista = contrapropostasAtivas(g);
   if (!lista.length) return null;
-  return (
-    <Panel title="Contrapropostas dos agentes" pad={false} right={<span className="text-[12px] text-faint">valem até o fim da {g.settings.fase === 'OFF' ? 'fase' : 'semana'}</span>}>
-      {lista.map(c => (
+  const linhas = lista.map(c => (
         <div key={c.playerId} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line2 px-4 py-2 text-[13px] last:border-b-0">
+          <span className="tag whitespace-nowrap border-gold/60 text-gold">CONTRAPROPOSTA</span>
           <b className="min-w-[140px] flex-1 text-ink">{c.nome}</b>
           <span className="text-dim">{fmtM(c.offer.base)}/ano × {c.offer.years} · {STRUCT_LABEL[c.offer.structure].toLowerCase()}</span>
           <span className={c.tentativas >= MAX_TENTATIVAS - 1 ? 'text-blood' : 'text-faint'}>{MAX_TENTATIVAS - c.tentativas} tentativa(s) antes de ele desistir</span>
@@ -23,7 +22,11 @@ export function Contrapropostas({ onAjustar }: { onAjustar?: (playerId: string, 
             <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'CONTRA', playerId: c.playerId, aceitar: false })}>Descartar</button>
           </span>
         </div>
-      ))}
+      ));
+  if (embutido) return <>{linhas}</>;
+  return (
+    <Panel title="Contrapropostas dos agentes" pad={false} right={<span className="text-[12px] text-faint">valem até o fim da {g.settings.fase === 'OFF' ? 'fase' : 'semana'}</span>}>
+      {linhas}
     </Panel>
   );
 }

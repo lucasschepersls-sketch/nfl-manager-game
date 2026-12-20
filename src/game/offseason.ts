@@ -4,12 +4,13 @@ import { Rng, clamp, newSeed } from './rng';
 import { computeOvr, genName } from './data';
 import { calcExpectations, deadCapIfCut, makeContract, riscoHoldout } from './contracts';
 import { notify } from './messaging';
+import { encerrarImpasse } from './holdout';
 import { addEvento } from './eventos';
 export { addEvento };
 import { staffMarketValue, playerHappiness } from './negotiations';
 import { OC_STYLES, DC_STYLES } from './coordinators';
 import {
-  capUsed, capHitOf, fmtM, marketValue, playersOf, pushNews, teamById, pendentesDoUsuario, pendenteDoUsuario, signFAWithOffer, notaContratoFA,
+  capUsed, capHitOf, fmtM, marketValue, playersOf, pushNews, teamById, pendentesDoUsuario, pendenteDoUsuario, signFAWithOffer, notaContratoFA, ofertaIA,
 } from './season';
 import { modoDoTime } from './aitrades';
 import type { ContractOffer, GameState, OfferSheet, Player, Pos, Staff, StaffRole } from './types';
@@ -333,15 +334,18 @@ export function aiExtensoes(s: GameState, rng: Rng): number {
     const anos = clamp(exp.anos + (p.idade <= 26 ? 1 : 0), 2, 5);
     const base = Math.round(marketValue(p, s.settings.inflacao) * rng.f(1.0, 1.15) * 10) / 10;
     const bonus = Math.round(base * anos * 0.12 * 10) / 10;
-    const novo = makeContract({ years: anos, base, bonus, structure: p.idade >= 29 ? 'FRONT' : 'BACK' });
     const antes = capHitOf(p);
+    // time apertado estende com cláusula de corte (saída livre nos últimos anos)
+    const oferta = ofertaIA(s, { years: anos, base, bonus, structure: p.idade >= 29 ? 'FRONT' : 'BACK' }, s.settings.cap - capUsed(s, t.id) + antes);
+    const novo = makeContract(oferta);
     if (capUsed(s, t.id) - antes + novo.capHits[0] > s.settings.cap) continue;
-    p.contract = novo; p.contrato = anos; p.salario = base; p.holdout = false; p.incentivo = undefined;
+    p.contract = novo; p.contrato = anos; p.salario = novo.capHits[0]; p.incentivo = undefined;
+    encerrarImpasse(s, p, `extensão com ${t.sigla}`);
     addEvento(p, s.settings.temporada, `Estende com ${t.sigla} · ${fmtM(base)}/ano por ${anos} anos`);
     porTime.set(t.id, (porTime.get(t.id) ?? 0) + 1);
     feitos.push(`${p.nome} (${p.pos}, ${t.sigla}) · ${anos}a por ${fmtM(base)}/ano`);
     if (!s.extensoesIA || s.extensoesIA.temporada !== s.settings.temporada) s.extensoesIA = { temporada: s.settings.temporada, lista: [] };
-    s.extensoesIA.lista.push({ id: p.id, teamId: t.id, base, anos, semana: s.settings.semana });
+    s.extensoesIA.lista.push({ id: p.id, teamId: t.id, base: oferta.base, anos, semana: s.settings.semana });
   }
   if (feitos.length) pushNews(s, 'EXTENSÕES', `Antes de chegarem ao mercado, ${feitos.length} jogador(es) estenderam contrato: ${feitos.slice(0, 4).join('; ')}${feitos.length > 4 ? '…' : ''}.`);
   return feitos.length;

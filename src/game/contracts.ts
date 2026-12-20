@@ -248,12 +248,20 @@ export function happinessVerdict(total: number): { label: string; tone: 'good' |
 /** Contrato de novato: só pode ser estendido depois de 3 temporadas completas, então não faz holdout antes. */
 const novato = (p: Player, temporada?: number) => !!(temporada && p.draft && !p.opcao5 && temporada - p.draft.ano < 3);
 export function shouldHoldout(p: Player, inflacao: number, temporada?: number): boolean {
-  if (p.contrato !== 1 || p.tag || p.holdout || novato(p, temporada)) return false;
+  if (p.contrato !== 1 || p.tag || p.holdout || p.holdin || novato(p, temporada)) return false;
   if (p.ovr < 78) return false; // só jogadores relevantes pressionam
   const mv = baseMarketValue(p.ovr, p.pos, p.idade, inflacao);
   const ratio = mv > 0 ? p.salario / mv : 1;
   // salário bem abaixo do mercado (20%+) → happiness-baseline < 40%
   return ratio < 0.8;
+}
+
+/** Hold-in: gatilho mais brando (titular mal pago, sem ser estrela) — aparece, mas não treina. */
+export function shouldHoldin(p: Player, inflacao: number, temporada?: number): boolean {
+  if (p.contrato !== 1 || p.tag || p.holdout || p.holdin || novato(p, temporada)) return false;
+  if (p.ovr < 74) return false;
+  const mv = baseMarketValue(p.ovr, p.pos, p.idade, inflacao);
+  return mv > 0 && p.salario / mv < 0.88;
 }
 
 /** Risco de holdout na próxima offseason: entra no último ano mal pago (mesma regra de shouldHoldout).

@@ -425,7 +425,7 @@ function PrecisaDeVoce({ g, erros }: { g: GameState; erros: string[] }) {
   const go = (screen: import('../game/types').Screen) => dispatch({ type: 'SCREEN', screen });
   const msgs = g.messages.filter(m => !m.isRead && !m.isArchived && !isInformativa(m)).sort((a, b) => (b.priority === 'urgent' ? 1 : 0) - (a.priority === 'urgent' ? 1 : 0) || b.createdAt - a.createdAt);
   const ofertas = g.ofertasTroca ?? [];
-  const holdouts = playersOf(g, g.userTeam).filter(p => p.holdout);
+  const holdouts = playersOf(g, g.userTeam).filter(p => p.holdout || p.holdin);
   const itens: { k: string; txt: string; tom: 'blood' | 'gold'; acao: () => void; botao: string }[] = [
     ...erros.slice(0, 3).map((e, i) => ({ k: `e${i}`, txt: e, tom: 'blood' as const, acao: () => go(g.settings.fase === 'OFF' ? 'offseason' : 'elenco'), botao: 'Resolver' })),
     ...(erros.length > 3 ? [{ k: 'emais', txt: `+${erros.length - 3} pendência(s) de elenco`, tom: 'blood' as const, acao: () => go('elenco'), botao: 'Ver' }] : []),
@@ -437,7 +437,7 @@ function PrecisaDeVoce({ g, erros }: { g: GameState; erros: string[] }) {
       const r = playersOf(g, g.userTeam).map(p => ({ p, r: riscoHoldout(p, g.settings.inflacao, g.settings.temporada) })).filter(x => x.r).sort((a, b) => b.p.ovr - a.p.ovr)[0];
       return r ? [{ k: `h${r.p.id}`, txt: `${r.p.nome} pode fazer holdout na offseason: ganha ${Math.round(r.r!.gap * 100)}% abaixo do mercado`, tom: 'gold' as const, acao: () => go('negociacoes'), botao: 'Estender' }] : [];
     })(),
-    ...holdouts.map(p => ({ k: p.id, txt: `${p.nome} está em holdout${p.holdoutSemanas ? ` há ${p.holdoutSemanas} semana(s)` : ''}: não treina nem joga, moral ${p.moral}`, tom: 'blood' as const, acao: () => go('negociacoes'), botao: 'Negociar' })),
+    ...holdouts.map(p => ({ k: p.id, txt: `${p.nome} está em ${p.holdout ? 'holdout' : 'hold-in'}${p.holdoutSemanas ? ` há ${p.holdoutSemanas} semana(s)` : ''}: ${p.holdout ? 'não treina nem joga' : 'joga, mas não treina'}, moral ${p.moral}`, tom: p.holdout ? 'blood' as const : 'gold' as const, acao: () => go('negociacoes'), botao: 'Negociar' })),
     ...msgs.slice(0, 4).map(m => ({ k: `m${m.id}`, txt: m.subject, tom: (m.priority === 'urgent' ? 'blood' : 'gold') as 'blood' | 'gold', acao: () => go('inbox'), botao: 'Abrir' })),
   ];
   const seeds = conferenceSeeds(g, t.conf);

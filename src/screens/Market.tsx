@@ -90,6 +90,7 @@ export function MarketScreen() {
       {g.settings.fase !== 'OFF' && <ProximaClasse />}
       {g.settings.fase === 'OFF' && (g.offPhase ?? 1) <= 2 && <TagsDaIA />}
       <RankingFA />
+      <RelatorioFAPorTime />
       {cmp.length > 0 && <Comparador ids={cmp} limpar={() => setCmp([])} remover={togCmp} ofertar={id => { const p = g.faPool.find(x => x.id === id); if (p) openOffer(p); }} space={space} emTemporada={emTemporada} />}
       <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
         <Panel title={<span className="whitespace-nowrap">Agentes livres</span>} pad={false}
@@ -418,6 +419,57 @@ function RankingFA() {
         })}</tbody>
       </table>
       {todas.length > 8 && <button className="btn btn-sm btn-ghost m-2" onClick={() => setAberto(v => !v)}>{aberto ? 'Mostrar menos' : `Ver as ${todas.length}`}</button>}
+    </Panel>
+  );
+}
+
+function RelatorioFAPorTime() {
+  const { st } = useGame();
+  const g = st.game!;
+  const [todos, setTodos] = useState(false);
+  const fa = g.faAssinaturas;
+  const linhas = useMemo(() => {
+    if (!fa || !fa.lista.length) return [];
+    const mov = fa.lista.filter(x => x.de !== x.teamId);
+    const peso = (ovr: number) => Math.max(0, ovr - 60);
+    const rs = g.teams.map(t => {
+      const chegou = mov.filter(x => x.teamId === t.id).sort((a, b) => b.ovr - a.ovr);
+      const saiu = mov.filter(x => x.de === t.id).sort((a, b) => b.ovr - a.ovr);
+      const cb = chegou.reduce((s, x) => s + (x.mv / Math.max(0.1, x.aav) - 1) * peso(x.ovr) * 0.5, 0);
+      const score = chegou.reduce((s, x) => s + peso(x.ovr), 0) - saiu.reduce((s, x) => s + peso(x.ovr), 0) + cb;
+      return { t, chegou, saiu, score };
+    }).sort((a, b) => b.score - a.score);
+    // nota por posição relativa na liga
+    return rs.map((r, i) => ({ ...r, nota: !r.chegou.length && !r.saiu.length ? '—' : i < 4 ? 'A' : i < 11 ? 'B' : i < 21 ? 'C' : i < 28 ? 'D' : 'F' }));
+  }, [fa, g.teams]);
+  if (!fa || (fa.temporada !== g.settings.temporada && fa.temporada !== g.settings.temporada - 1) || !linhas.length) return null;
+  const meuIdx = linhas.findIndex(r => r.t.id === g.userTeam);
+  const visiveis = todos ? linhas : linhas.filter((r, i) => i < 8 || r.t.id === g.userTeam);
+  const nomes = (xs: typeof linhas[0]['chegou']) => xs.slice(0, 3).map(x => {
+    const p = g.players.find(y => y.id === x.id);
+    return p ? `${p.pos} ${p.nome.split(' ').slice(-1)[0]} (${x.ovr})` : null;
+  }).filter(Boolean).join(', ') + (xs.length > 3 ? ` +${xs.length - 3}` : '');
+  return (
+    <Panel title={`Free agency ${fa.temporada} por time`} pad={false}
+      right={<span className="text-[12px] text-faint">você ficou em {meuIdx + 1}º de {linhas.length} · nota pelo saldo de talento e custo-benefício</span>}>
+      <table className="tbl">
+        <thead><tr><th className="num">#</th><th>Time</th><th>Chegaram</th><th>Saíram</th><th className="num">Saldo</th><th className="num">Nota</th></tr></thead>
+        <tbody>{visiveis.map(r => {
+          const i = linhas.indexOf(r);
+          const meu = r.t.id === g.userTeam;
+          return (
+            <tr key={r.t.id} className={meu ? 'bg-raise' : undefined}>
+              <td className="num text-faint">{i + 1}</td>
+              <td className={`whitespace-nowrap font-bold ${meu ? 'text-goldhi' : 'text-ink'}`}>{r.t.sigla}</td>
+              <td className="text-[12px] text-dim">{r.chegou.length ? nomes(r.chegou) : '—'}</td>
+              <td className="text-[12px] text-dim">{r.saiu.length ? nomes(r.saiu) : '—'}</td>
+              <td className={`num ${r.score >= 0 ? 'text-grass' : 'text-blood'}`}>{r.score >= 0 ? '+' : ''}{Math.round(r.score)}</td>
+              <td className={`num font-bold ${COR_NOTA[r.nota] ?? 'text-faint'}`}>{r.nota}</td>
+            </tr>
+          );
+        })}</tbody>
+      </table>
+      <button className="btn btn-sm btn-ghost m-2" onClick={() => setTodos(v => !v)}>{todos ? 'Mostrar menos' : `Ver os ${linhas.length}`}</button>
     </Panel>
   );
 }

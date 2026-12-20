@@ -6,6 +6,7 @@ import type { ContractOffer, IncentivoTipo } from '../game/types';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useGame } from '../state/store';
 import { Contrapropostas } from '../components/Contrapropostas';
+import { contrapropostasAtivas } from '../game/agente';
 import { teamById, playersOf, capUsed, capHitOf, fmtM, pendentesDoUsuario } from '../game/season';
 import { playerHappiness } from '../game/negotiations';
 import {
@@ -39,7 +40,7 @@ export function NegotiationsScreen() {
     const out: { p: Player; kind: RowKind }[] = [];
     for (const p of roster) {
       if (p.tag) continue;
-      if (p.holdout) out.push({ p, kind: 'holdout' });
+      if (p.holdout || p.holdin) out.push({ p, kind: 'holdout' });
       else if (p.contrato === 1) out.push({ p, kind: 'ultimo' });
       else if (p.contrato === 2) out.push({ p, kind: 'extensao' });
     }
@@ -101,27 +102,45 @@ export function NegotiationsScreen() {
   const canRestructure = !!sel?.contract && sel.contract.capHits.length >= 2 && !sel.contract.restructured;
   const restructureSaving = canRestructure && sel?.contract ? Math.max(0, Math.round((sel.contract.capHits[0] - (sel.salario * 0.4 + sel.salario * 0.6 / sel.contract.capHits.length)) * 10) / 10) : 0;
 
-  const holdoutCount = visibleRows.filter(r => r.kind === 'holdout').length;
 
   return (
     <div className="space-y-5">
-      <Contrapropostas onAjustar={ajustar} />
-      {holdoutCount > 0 && (
-        <div className="qb-banner border border-blood/60 bg-[rgba(210,31,60,0.12)] px-4 py-2.5">
-          <div className="font-disp text-[15px] font-bold text-blood">⚠ {holdoutCount} jogador(es) em holdout: não treinam nem jogam, e a moral cai 3 por semana. Sem acordo, voltam contrariados na semana {HOLDOUT_LIMITE}.</div>
-          {visibleRows.filter(r => r.kind === 'holdout').map(({ p }) => (
-            <div key={p.id} className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[12px] text-dim">
-              <b className="text-ink">{p.nome}</b>
-              <span>{p.holdoutSemanas ?? 0} sem. fora · multas {fmtM(p.multas ?? 0)} · atrito com o agente {p.atrito ?? 0}/40 (−{Math.round((p.atrito ?? 0) / 4)} na negociação)</span>
-              <button className="btn btn-sm btn-ghost" title={p.multaPerdoada ? 'Voltar a cobrar: o caixa recebe o cheque do jogo, mas o atrito cresce 5 por semana' : 'Perdoar: o caixa não recebe nada, mas o atrito cresce só 2 por semana'}
-                onClick={() => dispatch({ type: 'MULTA_HOLDOUT', playerId: p.id, perdoar: !p.multaPerdoada })}>
-                {p.multaPerdoada ? 'Voltar a multar' : 'Perdoar multas'}
-              </button>
-              <span className="text-faint">Trocar também encerra o impasse: times ligam com propostas em Trocas.</span>
-            </div>
-          ))}
-        </div>
-      )}
+      {(() => {
+        const impasses = visibleRows.filter(r => r.kind === 'holdout').map(r => r.p);
+        const riscos = rows.filter(r => r.kind === 'extensao' && riscoHoldout(r.p, infl, g.settings.temporada)).map(r => r.p);
+        const nContra = contrapropostasAtivas(g).length;
+        if (!impasses.length && !riscos.length && !nContra) return null;
+        const holdouts = impasses.filter(p => p.holdout).length;
+        return (
+          <Panel title="Pendências" pad={false}
+            right={<span className="text-[12px] text-faint">{[holdouts && `${holdouts} holdout`, impasses.length - holdouts && `${impasses.length - holdouts} hold-in`, nContra && `${nContra} contraproposta(s)`, riscos.length && `${riscos.length} em risco`].filter(Boolean).join(' · ')}</span>}>
+            {impasses.map(p => (
+              <div key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line2 px-4 py-2 text-[13px]">
+                <span className={`tag whitespace-nowrap ${p.holdout ? 'border-blood/70 text-blood' : 'border-gold/70 text-gold'}`}>{p.holdout ? 'HOLDOUT' : 'HOLD-IN'}</span>
+                <b className="text-ink">{p.nome}</b>
+                <span className="font-mono text-[12px] text-dim">
+                  {p.holdoutSemanas ?? 0} sem. · {p.holdout ? `não treina nem joga, moral −3/sem. · multas ${fmtM(p.multasImpasse ?? 0)}` : 'joga, mas não treina · moral −1/sem.'} · atrito {p.atrito ?? 0}/40 (−{Math.round((p.atrito ?? 0) / 4)}) · volta na sem. {HOLDOUT_LIMITE}
+                </span>
+                <span className="ml-auto flex gap-1">
+                  <button className="btn btn-sm btn-gold" onClick={() => setSelId(p.id)}>Negociar</button>
+                  {p.holdout && <button className="btn btn-sm btn-ghost" title={p.multaPerdoada ? 'Voltar a cobrar: o caixa recebe o cheque do jogo, mas o atrito cresce 5 por semana' : 'Perdoar: o caixa não recebe nada, mas o atrito cresce só 2 por semana'}
+                    onClick={() => dispatch({ type: 'MULTA_HOLDOUT', playerId: p.id, perdoar: !p.multaPerdoada })}>{p.multaPerdoada ? 'Voltar a multar' : 'Perdoar multas'}</button>}
+                </span>
+              </div>
+            ))}
+            <Contrapropostas onAjustar={ajustar} embutido />
+            {riscos.map(p => { const r = riscoHoldout(p, infl, g.settings.temporada)!; return (
+              <div key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line2 px-4 py-2 text-[13px] last:border-b-0">
+                <span className="tag whitespace-nowrap border-gold/60 text-gold">RISCO</span>
+                <b className="text-ink">{p.nome}</b>
+                <span className="font-mono text-[12px] text-dim">ganha {Math.round(r.gap * 100)}% abaixo do mercado ({fmtM(p.salario)} × {fmtM(r.mercado)}): pode entrar em impasse no último ano</span>
+                <button className="btn btn-sm btn-ghost ml-auto" onClick={() => setSelId(p.id)}>Estender</button>
+              </div>
+            ); })}
+            {impasses.some(p => p.holdout) && <p className="px-4 py-1.5 text-[11.5px] text-faint">Trocar também encerra o holdout: times ligam com propostas em Trocas.</p>}
+          </Panel>
+        );
+      })()}
 
       <div className="grid gap-5 lg:grid-cols-[320px_1fr]">
         <Panel title={`Negociáveis (${visibleRows.length})`} pad={false}
@@ -153,7 +172,7 @@ export function NegotiationsScreen() {
                     </span>
                   </span>
                   <span className="flex shrink-0 flex-col items-end gap-1">
-                  {kind === 'holdout' && <span className="tag whitespace-nowrap blink border-blood/70 text-blood">HOLDOUT</span>}
+                  {kind === 'holdout' && (p.holdout ? <span className="tag whitespace-nowrap blink border-blood/70 text-blood">HOLDOUT</span> : <span className="tag whitespace-nowrap border-gold/70 text-gold">HOLD-IN</span>)}
                   {kind === 'renovacao' && <span className="tag whitespace-nowrap border-blood/60 text-blood" title="Contrato encerrado: sem acordo, vai ao mercado quando a Free Agency abrir">VENCIDO</span>}
                   {kind === 'ultimo' && <span className="tag whitespace-nowrap border-gold/60 text-gold">ÚLTIMO ANO</span>}
                   {kind === 'extensao' && <span className="tag whitespace-nowrap border-ice/60 text-ice">EXTENSÃO</span>}
@@ -175,6 +194,7 @@ export function NegotiationsScreen() {
                     <PosBadge pos={sel.pos} />
                     <h2 className="truncate font-disp text-[30px] font-extrabold leading-none ">{sel.nome}</h2>
                     {sel.holdout && <span className="tag whitespace-nowrap blink border-blood/70 text-blood" title={`Moral ${sel.moral}, caindo 3 por semana`}>EM HOLDOUT{sel.holdoutSemanas ? ` · ${sel.holdoutSemanas} sem.` : ''}</span>}
+                    {sel.holdin && <span className="tag whitespace-nowrap border-gold/70 text-gold" title="Vai ao CT e joga, mas não treina até ter contrato novo">HOLD-IN{sel.holdoutSemanas ? ` · ${sel.holdoutSemanas} sem.` : ''}</span>}
                   </div>
                   <div className="mt-1 font-mono text-[12px] text-dim">
                     {sel.idade} anos · OVR <Ovr v={sel.ovr} /> · moral {sel.moral} · {sel.jogosCarreira} jogos na carreira

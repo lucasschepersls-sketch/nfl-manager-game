@@ -165,7 +165,7 @@ export function PlayerCard() {
                 ...(p.incentivo ? [['Incentivo', `$${p.incentivo.valor.toFixed(1)}M por ${textoIncentivo(p.pos, p.incentivo.tipo)}`]] : []),
                 ...(isMine ? [['Dead cap se cortar', `$${deadCapIfCut(p).toFixed(1)}M`]] : []),
                 ['Moral', String(Math.round(p.moral))],
-                ...(p.holdout ? [['Holdout', `${p.holdoutSemanas ?? 0} semana(s) fora`]] : []),
+                ...(p.holdout || p.holdin ? [[p.holdout ? 'Holdout' : 'Hold-in', `${p.holdoutSemanas ?? 0} semana(s)`]] : []),
                 ...(p.contract?.saidaApos ? [['Saída livre', `após o ano ${p.contract.saidaApos}`]] : []),
                 ...(p.tagAnos?.length ? [['Franchise tag', `${p.tagAnos.length}× (${p.tagAnos.join(', ')})`]] : []),
                 ['Clutch', String(Math.round(p.clutchRating))],
@@ -185,6 +185,17 @@ export function PlayerCard() {
             : <p className="text-[13px] text-faint">Ainda não entrou em campo na temporada {g.settings.temporada}.</p>}
           {p.careerStats && p.careerStats.jogos > 0 && <StatRow p={p} stats={sumStats(p.careerStats, p.stats)} label="Carreira (no jogo)" />}
           <Trajetoria g={g} p={p} />
+          {((p.impasses?.length ?? 0) > 0 || p.holdout || p.holdin) && (
+            <details className="rounded border border-line2 px-3 py-2" open={!!(p.holdout || p.holdin)}>
+              <summary className="cursor-pointer text-[12px] text-faint">Impasses contratuais: {(p.impasses?.length ?? 0) + (p.holdout || p.holdin ? 1 : 0)}{p.holdout ? ' · em holdout agora' : p.holdin ? ' · em hold-in agora' : ''}</summary>
+              <ul className="mt-1.5 space-y-0.5 font-mono text-[11.5px] text-dim">
+                {(p.holdout || p.holdin) && <li className="flex gap-2"><span className="w-12 shrink-0 text-faint">agora</span><b className={p.holdout ? 'text-blood' : 'text-gold'}>{p.holdout ? 'Holdout' : 'Hold-in'}</b><span>{p.holdoutSemanas ?? 0} sem.{p.multasImpasse ? ` · multas $${p.multasImpasse.toFixed(1)}M` : ''} · em andamento</span></li>}
+                {[...(p.impasses ?? [])].reverse().map((x, i) => (
+                  <li key={i} className="flex gap-2"><span className="w-12 shrink-0 text-faint">{x.temporada}</span><b className={x.tipo === 'holdout' ? 'text-blood' : 'text-gold'}>{x.tipo === 'holdout' ? 'Holdout' : 'Hold-in'}</b><span>{x.semanas} sem.{x.multas ? ` · multas $${x.multas.toFixed(1)}M` : ''} · {x.fim}</span></li>
+                ))}
+              </ul>
+            </details>
+          )}
           {p.leilao && p.leilao.lances.length > 0 && (
             <details>
               <summary className="cursor-pointer text-[12px] text-faint">Leilão da free agency {p.leilao.temporada}: venceu o {sigla(p.leilao.vencedor)} · {p.leilao.lances.length} lances</summary>

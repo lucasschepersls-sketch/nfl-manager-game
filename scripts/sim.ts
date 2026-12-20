@@ -81,6 +81,7 @@ function rodar(seed: number) {
   const recs: string[] = [];
   const capSem1: string[] = [];
   const holdoutsSem1: number[] = [];
+  const holdinsSem1: number[] = [];
   const tagsIA: number[] = [];
   const notasFA: Record<string, number> = {};
   for (let season = 0; season < N; season++) {
@@ -90,10 +91,10 @@ function rodar(seed: number) {
       try { g = S.advance(g).state; } catch (e) { bad(`advance ${ano} ${g.settings.fase} s${g.settings.semana}: ${(e as Error).message}`); break; }
       if (g.settings.fase === 'REG' && g.settings.semana === 9) {
         check(g, `${ano} sem9`);
-        const ainda = g.players.filter(p => p.teamId && p.holdout);
+        const ainda = g.players.filter(p => p.teamId && (p.holdout || p.holdin));
         if (ainda.length) bad(`${ano}: ${ainda.length} holdout(s) ainda ativos depois da semana 8: ${ainda.map(p => p.nome).join(', ')}`);
       }
-      if (g.settings.fase === 'REG' && g.settings.semana === 1) { const h = g.players.filter(p => p.teamId && p.holdout); holdoutsSem1.push(h.length); if (verbose) recs.push(`  holdouts sem1: ${h.map(p => `${p.nome}${p.teamId === g.userTeam ? '*' : ''}${(p.tagAnos ?? []).includes(g.settings.temporada - 1) ? '(tag)' : ''} ${S.fmtM(g.settings.cap - S.capUsed(g, p.teamId!))}`).join(', ')}`); }
+      if (g.settings.fase === 'REG' && g.settings.semana === 1) { const h = g.players.filter(p => p.teamId && p.holdout); holdoutsSem1.push(h.length); holdinsSem1.push(g.players.filter(p => p.teamId && p.holdin).length); if (verbose) recs.push(`  holdouts sem1: ${h.map(p => `${p.nome}${p.teamId === g.userTeam ? '*' : ''}${(p.tagAnos ?? []).includes(g.settings.temporada - 1) ? '(tag)' : ''} ${S.fmtM(g.settings.cap - S.capUsed(g, p.teamId!))}`).join(', ')}`); }
       if (g.settings.fase === 'REG' && g.settings.semana === 1) {
         const livres = g.teams.filter(t => t.id !== g.userTeam).map(t => g.settings.cap - S.capUsed(g, t.id)).sort((a, b) => a - b);
         capSem1.push(`${ano}: cap ${g.settings.cap.toFixed(0)} livre mediana ${livres[15].toFixed(1)} méd ${(livres.reduce((a, b) => a + b, 0) / livres.length).toFixed(1)} máx ${livres[livres.length - 1].toFixed(1)}`);
@@ -165,7 +166,7 @@ function rodar(seed: number) {
   }
   console.log('IA assina e corta no mesmo ano:', churn, ex.join('; '));
   console.log('Contratos com cláusula de corte (IA):', g.players.filter(p => p.teamId !== g.userTeam && p.contract?.saidaApos != null).length, '| multas do usuário:', g.players.filter(p => p.teamId === g.userTeam).reduce((a, p) => a + (p.multas ?? 0), 0).toFixed(1));
-  console.log('Holdouts na semana 1:', holdoutsSem1.join(' / '), '| tags da IA:', tagsIA.join(' / '), '| notas FA:', ['A', 'B', 'C', 'D', 'F'].map(k => `${k} ${notasFA[k] ?? 0}`).join(' '));
+  console.log('Holdouts na semana 1:', holdoutsSem1.join(' / '), '| hold-ins:', holdinsSem1.join(' / '), '| impasses encerrados:', g.players.reduce((a, p) => a + (p.impasses?.length ?? 0), 0), '| tags da IA:', tagsIA.join(' / '), '| notas FA:', ['A', 'B', 'C', 'D', 'F'].map(k => `${k} ${notasFA[k] ?? 0}`).join(' '));
   if (churn) { console.log('✗ IA cortou jogadores que tinha acabado de contratar'); totalIssues += 1; }
   { const cs = g.staff.filter(x => x.teamId && x.funcao.startsWith('Coordenador')); const d = [1, 2, 3, 4, 5].map(n => cs.filter(x => x.nivel === n).length); console.log('Coordenadores por nível ★1-5:', d.join(' / ')); }
   if (verbose) console.log(capSem1.join('\n'));

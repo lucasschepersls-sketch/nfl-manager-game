@@ -120,6 +120,12 @@ export interface Player {
   holdout?: boolean;
   /** semanas fora do time no holdout atual */
   holdoutSemanas?: number;
+  /** hold-in: vai ao CT e joga, mas não treina até ter contrato novo */
+  holdin?: boolean;
+  /** multas cobradas no impasse atual */
+  multasImpasse?: number;
+  /** histórico de holdouts e hold-ins */
+  impasses?: { temporada: number; tipo: 'holdout' | 'holdin'; semanas: number; multas: number; fim: string }[];
   /** multas de holdout já cobradas (US$ mi) */
   multas?: number;
   /** você decidiu não multar o holdout */
