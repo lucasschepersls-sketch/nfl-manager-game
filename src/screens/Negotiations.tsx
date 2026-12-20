@@ -1,3 +1,4 @@
+import { VestiarioChip } from '../components/VestiarioChip';
 import { IncentivoEditor } from '../components/IncentivoEditor';
 import { SaidaEditor } from '../components/SaidaEditor';
 import { TagBotao } from '../components/TagBotao';
@@ -122,7 +123,7 @@ export function NegotiationsScreen() {
         const holdouts = impasses.filter(p => p.holdout).length;
         return (
           <Panel title="Pendências" pad={false}
-            right={<span className="text-[12px] text-faint">{[holdouts && `${holdouts} holdout`, impasses.length - holdouts && `${impasses.length - holdouts} hold-in`, nContra && `${nContra} contraproposta(s)`, riscos.length && `${riscos.length} em risco`].filter(Boolean).join(' · ')}</span>}>
+            right={<span className="flex items-center gap-2 text-[12px] text-faint"><VestiarioChip />{[holdouts && `${holdouts} holdout`, impasses.length - holdouts && `${impasses.length - holdouts} hold-in`, nContra && `${nContra} contraproposta(s)`, riscos.length && `${riscos.length} em risco`].filter(Boolean).join(' · ')}</span>}>
             {impasses.map(p => (
               <div key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line2 px-4 py-2 text-[13px]">
                 <span className={`tag whitespace-nowrap ${p.holdout ? 'border-blood/70 text-blood' : 'border-gold/70 text-gold'}`}>{p.holdout ? 'HOLDOUT' : 'HOLD-IN'}</span>
@@ -140,8 +141,8 @@ export function NegotiationsScreen() {
                   <div className="flex w-full flex-wrap items-center gap-2 border-l-2 border-ice/60 bg-panel2 px-3 py-1.5">
                     <span className="text-[12.5px] italic text-ink">{p.declaracao.texto}</span>
                     <span className="ml-auto flex gap-1">
-                      <button className="btn btn-sm btn-ghost" title="Atrito com o agente +3; elenco +1 de moral" onClick={() => dispatch({ type: 'IMPRENSA_IMPASSE', playerId: p.id, resposta: 'defender' })}>Defender o clube</button>
-                      <button className="btn btn-sm btn-ghost" title="Jogador +6 de moral, atrito −4; elenco −1 de moral" onClick={() => dispatch({ type: 'IMPRENSA_IMPASSE', playerId: p.id, resposta: 'ceder' })}>Ceder em público</button>
+                      <button className="btn btn-sm btn-ghost" title="Atrito com o agente +3; elenco +1 de moral (+2 com vestiário unido, 0 se dividido)" onClick={() => dispatch({ type: 'IMPRENSA_IMPASSE', playerId: p.id, resposta: 'defender' })}>Defender o clube</button>
+                      <button className="btn btn-sm btn-ghost" title="Jogador +6 de moral, atrito −4; elenco −1 de moral (0 com vestiário unido, −2 se dividido)" onClick={() => dispatch({ type: 'IMPRENSA_IMPASSE', playerId: p.id, resposta: 'ceder' })}>Ceder em público</button>
                       <button className="btn btn-sm btn-ghost" title="Atrito +1" onClick={() => dispatch({ type: 'IMPRENSA_IMPASSE', playerId: p.id, resposta: 'ignorar' })}>Sem comentários</button>
                     </span>
                   </div>
@@ -383,6 +384,7 @@ export function NegotiationsScreen() {
                     )}
                   </div>
                 </Panel>
+                <ComparaContratos p={sel} base={base} />
               </div>
             </div>
 
@@ -415,6 +417,36 @@ export function NegotiationsScreen() {
         )}
       </div>
     </div>
+  );
+}
+
+/** Top-5 salários da liga na posição e onde a oferta atual entraria. */
+function ComparaContratos({ p, base }: { p: Jogador; base: number }) {
+  const { st } = useGame();
+  const g = st.game!;
+  const todos = g.players.filter(x => x.pos === p.pos && x.teamId && x.id !== p.id && x.salario > 0).sort((a, b) => b.salario - a.salario);
+  const top = todos.slice(0, 5);
+  const rank = todos.filter(x => x.salario > base).length + 1;
+  const max = Math.max(base, top[0]?.salario ?? 1);
+  const linha = (nome: string, sigla: string, ovr: number, sal: number, voce = false) => (
+    <div key={nome + sigla} className={`grid grid-cols-[2.2rem_1fr_2.4rem_4.2rem] items-center gap-2 px-3.5 py-1 text-[12px] ${voce ? 'bg-[rgba(212,167,44,0.1)] font-bold text-goldhi' : ''}`}>
+      <span className="font-mono text-faint">{sigla}</span>
+      <span className="relative truncate">
+        <span className="absolute inset-y-0 left-0 -z-0 opacity-25" style={{ width: `${(sal / max) * 100}%`, background: voce ? 'var(--color-gold)' : 'var(--color-line)' }} />
+        <span className="relative">{nome}</span>
+      </span>
+      <span className="num font-mono text-dim">{ovr}</span>
+      <span className="num font-mono">{fmtM(sal)}</span>
+    </div>
+  );
+  return (
+    <Panel title={`Comparar contratos · ${p.pos}`} pad={false}
+      right={<span className="text-[11.5px] text-faint">sua oferta seria a {rank}ª maior da posição</span>}>
+      <div className="py-1.5">
+        {top.map(x => linha(x.nome, teamById(g, x.teamId!).sigla, x.ovr, x.salario))}
+        {linha(`${p.nome} (oferta)`, 'VOCÊ', p.ovr, base, true)}
+      </div>
+    </Panel>
   );
 }
 

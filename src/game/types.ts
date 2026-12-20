@@ -124,6 +124,10 @@ export interface Player {
   holdoutSemanas?: number;
   /** hold-in: vai ao CT e joga, mas não treina até ter contrato novo */
   holdin?: boolean;
+  /** Tag de transição aplicada na temporada (para quem ela vale na offseason). */
+  transicao?: boolean;
+  /** Temporada em que recebeu a tag de transição: outros times podem fazer offer sheet. */
+  transicaoAno?: number;
   /** Declaração do jogador/agente à imprensa durante o impasse, à espera de resposta. */
   declaracao?: { semana: number; texto: string };
   /** Pacto anti-impasse: protegido até o fim desta temporada. */

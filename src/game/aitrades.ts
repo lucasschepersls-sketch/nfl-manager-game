@@ -173,6 +173,8 @@ export interface OfertaTroca {
   semana: number;
   /** oferta por um jogador seu em holdout: vale uma rodada a menos e o novo time estende o contrato dele */
   holdout?: boolean;
+  /** oferta por um jogador seu em último ano de contrato, sem renovação: aluguel até o fim da temporada */
+  ultimoAno?: boolean;
 }
 
 /** Camp e temporada até o deadline: times com carência ligam pelo seu jogador em holdout, com desconto pelo impasse. */
@@ -199,6 +201,33 @@ export function ofertasPorHoldout(s: GameState, rng: Rng): number {
       availableActions: [{ id: 'goto-mt', label: 'Ver oferta', kind: 'goto', screen: 'mercado-trocas' }],
     });
     n++;
+  }
+  return n;
+}
+
+/** Semana 6 ao deadline: times all-in ligam pelos seus titulares em último ano de contrato que você não renovou. */
+export function ofertasPorUltimoAno(s: GameState, rng: Rng): number {
+  const sem = s.settings.semana;
+  if (s.settings.fase !== 'REG' || sem < 6 || sem > TRADE_DEADLINE_WEEK) return 0;
+  const tab = computeStandings(s);
+  const compradores = s.teams.filter(t => t.id !== s.userTeam && modoDoTime(s, t.id, tab) === 'all_in');
+  let n = 0;
+  for (const p of playersOf(s, s.userTeam).filter(x => x.contrato <= 1 && x.ovr >= 78 && !x.tag && !x.holdout && !(x.pacto && x.pacto >= s.settings.temporada) && !x.lesao)) {
+    if ((s.ofertasTroca ?? []).some(o => o.playerId === p.id) || !rng.chance(0.25)) continue;
+    const round = Math.min(7, rodadaPorJogador(p) + 1);
+    const comp = rng.shuffle(compradores).find(c =>
+      melhorNaPos(s, c.id, p.pos) <= p.ovr - 2
+      && capUsed(s, c.id) + capHitOf(p) <= s.settings.cap
+      && s.pickOwners[round - 1]?.some(x => x.owner === c.id && !x.consumed));
+    if (!comp) continue;
+    (s.ofertasTroca ??= []).push({ id: `ou${Date.now()}${rng.int(0, 999)}`, teamId: comp.id, playerId: p.id, round, tipo: 'vender', semana: sem, ultimoAno: true });
+    notify(s, {
+      category: 'trade', priority: 'normal', sender: `GM do ${comp.sigla}`, senderIcon: '📞',
+      subject: `${comp.sigla} quer alugar ${p.nome}`,
+      body: `${p.nome} (${p.pos}, OVR ${p.ovr}) está no último ano e não foi renovado. O ${comp.cidade} ${comp.nome}, de olho nos playoffs, oferece a escolha de ${round}ª rodada. Se ele sair na free agency, você fica sem nada além de uma possível escolha compensatória.`,
+      availableActions: [{ id: 'goto-mt', label: 'Ver oferta', kind: 'goto', screen: 'mercado-trocas' }],
+    });
+    if (++n >= 2) break;
   }
   return n;
 }

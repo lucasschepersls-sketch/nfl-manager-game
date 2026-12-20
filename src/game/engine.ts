@@ -23,6 +23,7 @@ interface DriveOutcome { pts: number; secs: number; net: number; passY: number; 
 
 import { CLIMA, type ClimaDef } from './weather';
 import { encaixeEstilo, styleOf } from './coordinators';
+import { DEF_PLAYS, OFF_PLAYS, confronto, defPlay, iaAtaque, iaDefesa, isDefPlay, isOffPlay, offPlay, type DefPlayId, type OffPlayId } from './playbook';
 import { unitChemistry } from './unitchem';
 import { FOCOS } from './gameplan';
 const CLIMAS: { c: ClimaDef; w: number }[] = [
@@ -101,10 +102,12 @@ function buildUnit(side: Side): Unit {
 }
 
 /* ---------- lance a lance: o técnico decide nos momentos decisivos ---------- */
-export type PlayCall = 'auto' | 'run' | 'short' | 'deep' | 'go_run' | 'go_pass' | 'fg' | 'punt';
+export type PlayCall = 'auto' | 'run' | 'short' | 'deep' | 'go_run' | 'go_pass' | 'fg' | 'punt' | OffPlayId | DefPlayId;
+export type ModoPartida = 'assistir' | 'criticos' | 'completo';
 export interface DecisionPoint {
   k: number;
-  tipo: '4th' | 'two_min';
+  /** 4th e two_min: momentos críticos · play: jogada de ataque · def: chamada de defesa (controle completo) */
+  tipo: '4th' | 'two_min' | 'play' | 'def';
   down: number; toGo: number; ball: number; clock: number;
   meu: number; deles: number;
   fgDist: number;
@@ -120,6 +123,10 @@ export class NeedDecision extends Error {
 export class NFLMatchEngine {
   private decIdx = 0;
   private forced: PlayCall | null = null;
+  /** chamada do snap atual no controle completo (a outra metade é da IA) */
+  private chamada: { off?: OffPlayId; def?: DefPlayId; m: number } | null = null;
+  private recentesUser: OffPlayId[] = [];
+  private get completo() { return this.opts?.control?.modo === 'completo'; }
   private lines: PlayLine[] = [];
   private events: LiveEvent[] = [];
   private deltas: Record<string, Partial<PlayerStats>> = {};
@@ -151,7 +158,7 @@ export class NFLMatchEngine {
     private rng: Rng,
     private opts?: { neutro?: boolean; clima?: ClimaDef; rivalry?: Rivalry; attendanceBoost?: number; opponentScouted?: boolean; postseason?: boolean;
       /** Time controlado lance a lance e as escolhas já feitas, na ordem. */
-      control?: { teamId: string; decisions: PlayCall[]; /** sem escolha registrada, decide o coordenador */ fillAuto?: boolean } },
+      control?: { teamId: string; decisions: PlayCall[]; /** sem escolha registrada, decide o coordenador */ fillAuto?: boolean; modo?: ModoPartida } },
   ) {
     if (opts?.clima) this.clima = opts.clima;
   }
@@ -336,15 +343,17 @@ export class NFLMatchEngine {
   }
 
   /** Devolve a escolha do usuário para este momento, ou para a partida pedindo uma. Sem controle, null. */
-  private ask(off: Unit, tipo: DecisionPoint['tipo'], down: number, toGo: number, ball: number): PlayCall | null {
+  private ask(off: Unit, tipo: DecisionPoint['tipo'], down: number, toGo: number, ball: number, quem: Unit = off): PlayCall | null {
     const c = this.opts?.control;
-    if (!c || off.team.id !== c.teamId) return null;
-    const meu = off === this.uc ? this.scoreC : this.scoreF;
-    const deles = off === this.uc ? this.scoreF : this.scoreC;
+    if (!c || quem.team.id !== c.teamId) return null;
+    const meu = quem === this.uc ? this.scoreC : this.scoreF;
+    const deles = quem === this.uc ? this.scoreF : this.scoreC;
     const fgDist = 100 - ball + 17;
     const options: PlayCall[] = tipo === '4th'
       ? ['go_run', 'go_pass', ...(off.k && off.k.lesao === 0 && fgDist <= 62 ? ['fg' as const] : []), ...(off.p && off.p.lesao === 0 && ball < 65 ? ['punt' as const] : []), 'auto']
-      : ['run', 'short', 'deep', 'auto'];
+      : tipo === 'play' ? [...OFF_PLAYS.map(p => p.id), 'auto']
+        : tipo === 'def' ? [...DEF_PLAYS.map(p => p.id), 'auto']
+          : ['run', 'short', 'deep', 'auto'];
     const call = c.decisions[this.decIdx];
     if (call === undefined) {
       if (c.fillAuto) { this.decIdx++; return 'auto'; }
@@ -645,12 +654,16 @@ export class NFLMatchEngine {
       if (!segTextos.length) { segStartDown = snapDown; segStartToGo = snapToGo; segStartBall = snapBall; }
       if (wasThird) { this.third[side].att++; driveThirdAtt++; }
       const diff = (side === 'casa' ? this.scoreC - this.scoreF : this.scoreF - this.scoreC);
-      if (this.clock >= 3480 && this.clock < 3600 && Math.abs(diff) <= 8) {
+      if (this.completo) {
+        const user = this.opts!.control!.teamId;
+        if (off.team.id === user) { const c = this.ask(off, 'play', down, toGo, ball); if (c && isOffPlay(c)) this.chamada = { off: c, m: 0 }; }
+        else if (def.team.id === user) { const c = this.ask(off, 'def', down, toGo, ball, def); if (c && isDefPlay(c)) this.chamada = { def: c, m: 0 }; }
+      } else if (this.clock >= 3480 && this.clock < 3600 && Math.abs(diff) <= 8) {
         const call = this.ask(off, 'two_min', down, toGo, ball);
         if (call && call !== 'auto') this.forced = call;
       }
       const r = this.scrimmage(off, def, ball, down, toGo);
-      this.forced = null;
+      this.forced = null; this.chamada = null;
       r.secs = Math.round(r.secs * 1.1);
       ball = clamp(r.ball, 1, 100);
       out.secs += r.secs; this.clock += r.secs; out.passY += r.passY; out.rushY += r.rushY;
@@ -709,7 +722,8 @@ export class NFLMatchEngine {
         (r.gain !== null && r.gain.yds >= 12) ||
         ball >= 75 || down === 3 || down === 4 ||
         desc.tipo === 'big' || desc.tipo === 'inj';
-      if (relevante) flush();
+      // no controle completo cada snap vira um lance na tela
+      if (relevante || this.completo) flush();
     }
 
     flush();
@@ -775,7 +789,21 @@ export class NFLMatchEngine {
     const opScore = off === this.uc ? this.scoreF : this.scoreC;
     if (myScore > opScore && toGo <= 6) runProb += 0.1;
     const sorteioRun = this.rng.chance(clamp(runProb, 0.08, 0.92));
-    const chooseRun = this.forced === 'run' ? true : this.forced === 'short' || this.forced === 'deep' ? false : sorteioRun;
+    let chooseRun = this.forced === 'run' ? true : this.forced === 'short' || this.forced === 'deep' ? false : sorteioRun;
+    if (this.chamada) {
+      const sit = { down, toGo, ball, clock: this.clock, diff: myScore - opScore };
+      if (this.chamada.off) {
+        const dc = styleOf(def === this.uc ? this.casa.staff : this.fora.staff, 'Coordenador Defensivo');
+        this.chamada.def = iaDefesa(this.rng, sit, dc, this.recentesUser);
+        this.recentesUser = [...this.recentesUser, this.chamada.off].slice(-8);
+      } else this.chamada.off = iaAtaque(this.rng, sorteioRun, sit);
+      const op = offPlay(this.chamada.off!)!; const dp = defPlay(this.chamada.def!)!;
+      chooseRun = op.tipo === 'run';
+      this.forced = op.tipo === 'run' ? 'run' : op.passe === 'short' ? 'short' : op.passe === 'deep' ? 'deep' : null;
+      const m = confronto(op.id, dp.id);
+      this.chamada.m = m;
+      this.log(`📋 ${t.sigla}: ${op.formacao} · ${op.nome}  ×  ${def.team.sigla}: ${dp.formacao} · ${dp.nome}${m >= 0.4 ? ' — o ataque pegou a defesa no contrapé!' : m <= -0.4 ? ' — a defesa leu a jogada.' : ''}`, 'info');
+    }
     const dn = `${ORD[down - 1]} descida, ${toGo > 0 ? `${toGo} jardas` : 'goal'}`;
     const spot = ball >= 50 ? `linha de ${100 - ball} do ${def.team.sigla}` : `linha de ${ball} do ${t.sigla}`;
 
@@ -823,8 +851,10 @@ export class NFLMatchEngine {
     const rb = this.rng.chance(0.7) ? (fresh[0] ?? off.qb) : (fresh[1] ?? fresh[0] ?? off.qb);
     if (!rb) { res.yds = 0; res.secs = 25; return; }
     this.snap(rb); this.snap(off.qb);
-    const qn = clamp((off.runOff - def.runDef) / 35, -1, 1);
+    const qn = clamp((off.runOff - def.runDef) / 35 + (this.chamada?.m ?? 0) * 0.45, -1, 1);
     const weights = [12 - qn * 5, 20 - qn * 4, 26, 20 + qn * 4, 12 + qn * 4, 6 + qn * 3, 3 + qn * 2, 1 + qn];
+    if (this.chamada?.off === 'hb_toss') { weights[0] += 4; weights[6] += 3; weights[7] += 2; }
+    if (this.chamada?.off === 'hb_dive') { weights[0] -= 4; weights[7] *= 0.5; }
     const gains = [-3, 0, 3, 5, 8, 11, 16, 25];
     let yds = this.rng.weighted(gains, weights.map(w => Math.max(0.5, w)));
     yds = Math.round((yds + this.rng.int(-1, 1)) * this.clutchMultiplier(rb) * this.momentumMultiplier(off));
@@ -880,18 +910,24 @@ export class NFLMatchEngine {
     const qb = off.qb;
     if (!qb) { this.playRun(off, def, dn, spot, res, nerv); return; }
     this.snap(qb);
-    const qn = clamp((off.passOff - def.coverage) / 35, -1, 1);
+    const cm = this.chamada?.m ?? 0;
+    const qn = clamp((off.passOff - def.coverage) / 35 + cm * 0.25, -1, 1);
     const pressure = clamp((def.passRush - off.passProt) / 10, -2, 2.7);
     const script = this.gameScript(off);
     const clutch = this.clutchMultiplier(qb);
     const comebackBoost = script === 'aggressive' ? 0.06 : 0;
     // passe curto: mais certo e ganho menor; bomba: arrisca mais por jardas grandes
     const callAdj = this.forced === 'short' ? 0.09 : this.forced === 'deep' ? -0.17 : 0;
-    const complP = clamp(0.645 + qn * 0.08 - pressure * 0.04 + this.clima.pass * 0.004 - nerv * 0.06 + (clutch - 1) * 0.15 + comebackBoost + callAdj, 0.3, 0.8);
-    const sackP = clamp(0.075 + pressure * 0.025 - qn * 0.008 - qb.attrs.velocidade * 0.0003, 0.02, 0.15);
+    const complP = clamp(0.645 + qn * 0.08 - pressure * 0.04 + this.clima.pass * 0.004 - nerv * 0.06 + (clutch - 1) * 0.15 + comebackBoost + callAdj + cm * 0.09, 0.3, 0.85);
+    let sackP = clamp(0.075 + pressure * 0.025 - qn * 0.008 - qb.attrs.velocidade * 0.0003, 0.02, 0.15);
+    if (this.chamada) {
+      if (this.chamada.def === 'blitz') sackP += this.chamada.off === 'pa_boot' ? 0.08 : 0.05;
+      if (this.chamada.def === 'prevent') sackP = Math.max(0.01, sackP - 0.03);
+      if (this.chamada.off === 'hb_screen') sackP *= 0.3;
+    }
     const intP = clamp(0.015 + pressure * 0.0045 - qn * 0.005 + nerv * 0.007
       + (script === 'aggressive' ? 0.004 : script === 'conservative' ? -0.006 : 0)
-      + (this.forced === 'deep' ? 0.02 : this.forced === 'short' ? -0.005 : 0), 0.006, 0.14);
+      + (this.forced === 'deep' ? 0.02 : this.forced === 'short' ? -0.005 : 0) - cm * 0.006, 0.004, 0.14);
     const rusher = this.rng.pick([...def.dl, ...def.lb]);
 
     if (this.rng.chance(sackP)) {
@@ -965,7 +1001,8 @@ export class NFLMatchEngine {
     if (dcp === 'blitz') { weights[5] += 0.8; weights[6] += 0.5; weights[7] += 0.4; }
     if (dcp === 'cobertura') { weights[6] *= 0.6; weights[7] *= 0.5; weights[1] += 3; }
     if (this.forced === 'short') { weights[0] += 14; weights[1] += 14; weights[5] = 1; weights[6] = 0.5; weights[7] = 0.5; }
-    if (this.forced === 'deep') { weights[0] = 0.5; weights[1] = 1; weights[2] = 3; weights[4] += 10; weights[5] += 16; weights[6] += 12; weights[7] += 9; }
+    if (this.forced === 'deep' && this.chamada) { weights[0] = 2; weights[1] = 4; weights[2] = 10; weights[4] += 5; weights[5] += 6; weights[6] += 4; weights[7] += 3; }
+    else if (this.forced === 'deep') { weights[0] = 0.5; weights[1] = 1; weights[2] = 3; weights[4] += 10; weights[5] += 16; weights[6] += 12; weights[7] += 9; }
     const gains = [4, 6, 8, 12, 16, 22, 30, 42];
     let yds = this.rng.weighted(gains, weights.map(w => Math.max(0.5, w)));
     const yac = clamp(Math.round((alvo.attrs.velocidade - 72) * 0.06 + this.rng.int(0, 2)), 0, 5);

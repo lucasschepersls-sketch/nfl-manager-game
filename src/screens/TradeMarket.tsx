@@ -19,6 +19,7 @@ export function TradeMarketScreen() {
   const g = st.game!;
   const [filtro, setFiltro] = useState<'todos' | 'rebuild' | 'all_in'>('todos');
   const [alvo, setAlvo] = useState<{ teamId: string; playerId: string; n: number }>();
+  const [aba, setAba] = useState<'propor' | 'postura' | 'tags' | 'trocas'>('propor');
   const tags = useMemo(() => g.settings.fase === 'PRE' || g.settings.fase === 'REG' ? provaveisTagsIA(g) : [], [g]);
   const tab = useMemo(() => computeStandings(g), [g]);
   const linhas = useMemo(() => g.teams.map(t => {
@@ -41,7 +42,7 @@ export function TradeMarketScreen() {
           </div>
           <p className="text-[13px] text-dim">Da semana 6 ao deadline, quem está em rebuild vende veteranos por escolhas e quem está all-in paga com escolhas pela carência. Seu time: <b className="text-ink">{MODO_TXT[meuModo].toLowerCase()}</b>.</p>
         </div>
-        <button className="btn btn-sm btn-ghost" onClick={() => document.getElementById('propor-troca')?.scrollIntoView({ behavior: 'smooth' })}>Propor troca ↓</button>
+        <button className="btn btn-sm btn-ghost" onClick={() => { setAba('propor'); setTimeout(() => document.getElementById('propor-troca')?.scrollIntoView({ behavior: 'smooth' }), 30); }}>Propor troca ↓</button>
       </div>
 
       {ofertas.length > 0 && (
@@ -57,6 +58,7 @@ export function TradeMarketScreen() {
                 <PosBadge pos={p.pos} /><PlayerLink p={p} /><Ovr v={p.ovr} />
                 <span className="text-dim">{o.tipo === 'vender' ? `e paga com uma ${o.round}ª rodada` : `por uma ${o.round}ª rodada sua · ${fmtM(p.salario)}`}</span>
                 {o.holdout && <span className="tag whitespace-nowrap border-blood/60 text-blood" title="Uma rodada a menos pelo impasse; o novo time estende o contrato e encerra o holdout">HOLDOUT · −1 rodada</span>}
+                {o.ultimoAno && <span className="tag whitespace-nowrap border-gold/60 text-gold" title="Contrato acaba nesta temporada e não foi renovado: o comprador leva só o resto do ano">ÚLTIMO ANO · aluguel</span>}
                 <span className="ml-auto flex gap-1.5">
                   <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'RESPOND_TRADE', id: o.id, aceitar: true })}>Aceitar</button>
                   <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'RESPOND_TRADE', id: o.id, aceitar: false })}>Recusar</button>
@@ -67,7 +69,18 @@ export function TradeMarketScreen() {
         </Panel>
       )}
 
-      {aberto && tags.length > 0 && (
+      <div role="tablist" className="flex flex-wrap gap-1.5 border-b border-line2 pb-2">
+        {([
+          ['propor', 'Propor troca'],
+          ['postura', 'Postura dos 32 times'],
+          ...(aberto && tags.length ? [['tags', `Prováveis tags (${tags.length})`]] : []),
+          ['trocas', `Trocas da temporada (${recentes.length})`],
+        ] as [typeof aba, string][]).map(([k, label]) => (
+          <button key={k} role="tab" aria-selected={aba === k} className={`btn btn-sm ${aba === k ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setAba(k)}>{label}</button>
+        ))}
+      </div>
+
+      {aba === 'tags' && aberto && tags.length > 0 && (
         <Panel title={`Prováveis franchise tags da IA (${tags.length})`} pad={false}
           right={<span className="text-[12px] text-faint">estrelas em último ano · ~60% ficam presas pela tag e nem chegam à free agency</span>}>
           <div className="overflow-x-auto">
@@ -80,7 +93,7 @@ export function TradeMarketScreen() {
                   <td className="num"><Ovr v={p.ovr} /></td><td className="num">{p.idade}</td>
                   <td className="num font-mono text-[12px]">{fmtM(p.salario)}</td>
                   <td className="num font-mono text-[12px] text-goldhi">{fmtM(valor)}</td>
-                  <td><button className="btn btn-sm btn-gold" onClick={() => { setAlvo(a => ({ teamId, playerId: p.id, n: (a?.n ?? 0) + 1 })); setTimeout(() => document.getElementById('propor-troca')?.scrollIntoView({ behavior: 'smooth' }), 50); }}>Montar troca</button></td>
+                  <td><button className="btn btn-sm btn-gold" onClick={() => { setAlvo(a => ({ teamId, playerId: p.id, n: (a?.n ?? 0) + 1 })); setAba('propor'); setTimeout(() => document.getElementById('propor-troca')?.scrollIntoView({ behavior: 'smooth' }), 50); }}>Montar troca</button></td>
                 </tr>
               ); })}</tbody>
             </table>
@@ -89,9 +102,9 @@ export function TradeMarketScreen() {
         </Panel>
       )}
 
-      <div id="propor-troca" className="scroll-mt-4"><TradesScreen alvo={alvo} /></div>
+      {aba === 'propor' && <div id="propor-troca" className="scroll-mt-4"><TradesScreen alvo={alvo} /></div>}
 
-      <div className="grid gap-4 xl:grid-cols-[1fr_340px]">
+      {aba === 'postura' && (
         <Panel title="Postura dos 32 times" pad={false}
           right={<div className="flex gap-1.5">{(['todos', 'rebuild', 'all_in'] as const).map(f => (
             <button key={f} className={`btn btn-sm ${filtro === f ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setFiltro(f)}>{f === 'todos' ? 'Todos' : MODO_TXT[f]}</button>
@@ -116,6 +129,8 @@ export function TradeMarketScreen() {
             </table>
           </div>
         </Panel>
+      )}
+      {aba === 'trocas' && (
         <Panel title="Trocas da temporada" pad={false}>
           {recentes.length === 0 ? <p className="px-4 py-4 text-[13px] text-faint">Nenhuma troca ainda nesta temporada.</p> : recentes.map(x => (
             <div key={x.id} className="border-b border-line2 px-4 py-2 text-[12.5px] last:border-0">
@@ -124,7 +139,7 @@ export function TradeMarketScreen() {
             </div>
           ))}
         </Panel>
-      </div>
+      )}
     </div>
   );
 }

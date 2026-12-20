@@ -9,12 +9,12 @@ import { runCombine, mockDraft, type MockPick } from './combine';
 import { updateGameRecords, updateSeasonRecords } from './records';
 import { climaDaPartida, mesDaRodada } from './weather';
 import { TRADE_DEADLINE_WEEK } from './trades';
-import { aiAiTrade, aiDeadlineDeals, aiDraftDayTrades, ofertasParaUsuario, ofertasPorHoldout } from './aitrades';
+import { aiAiTrade, aiDeadlineDeals, aiDraftDayTrades, ofertasParaUsuario, ofertasPorHoldout, ofertasPorUltimoAno } from './aitrades';
 import { arquivarCurva } from './curvas';
 import { registrarRecusa } from './agente';
 import { resolverIncentivos } from './incentivos';
 import { aiAjustarEstilos, evoluirComissao } from './coordinators';
-import { aiFranchiseTags, aiResolverHoldouts, emImpasse, encerrarImpasse, iniciarImpasse, holdoutsDeTag, registrarTag, semanaDeHoldout, tagSeguida, valorTag } from './holdout';
+import { valorTransicao, aiFranchiseTags, aiResolverHoldouts, emImpasse, encerrarImpasse, iniciarImpasse, holdoutsDeTag, registrarTag, semanaDeHoldout, tagSeguida, valorTag } from './holdout';
 import { semanaDoPS } from './practicesquad';
 import { abrirCamp, aoDispensar, resolverWaivers, semanaDeCamp } from './camp';
 import { FA_LEILAO_OVR, registrarProposta, resolverLeilao } from './fabid';
@@ -33,7 +33,7 @@ import { bestFormations } from './formations';
 export { autoStarters, bestFormations, setFormation, fillStarterHoles } from './formations';
 import { autoStarters as autoStartersF } from './formations';
 import type { Side } from './engine';
-import { NFLMatchEngine, NeedDecision, type DecisionPoint, type PlayCall } from './engine';
+import { NFLMatchEngine, NeedDecision, type DecisionPoint, type ModoPartida, type PlayCall } from './engine';
 import { applyDraftSurprise, resetScouting, scoutBudgetMaxFor } from './scouting';
 import { emptyProBowl, runWeeklyProBowlVoting, selectProBowlRoster, type WeekBox } from './probowl';
 import {
@@ -344,7 +344,7 @@ function gameRevenue(s: GameState, m: Match, attendance: number): { total: numbe
 }
 
 /** Partida do usuário jogada lance a lance: semente e escolhas feitas na tela de partida. */
-export interface LivePlan { matchId: string; seed: number; decisions: PlayCall[]; /** o resto da partida fica com o coordenador */ auto?: boolean }
+export interface LivePlan { matchId: string; seed: number; decisions: PlayCall[]; /** o resto da partida fica com o coordenador */ auto?: boolean; modo?: ModoPartida }
 
 export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out: AdvanceOutcome; trainingResults?: { playerId: string; nome: string; improvements: Record<string, number> }[] } {
   const s = structuredClone(s0);
@@ -395,7 +395,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
       opponentScouted,
       postseason: fase === 'PO',
       clima: climaDaPartida(teamById(s, m.casa).sigla, mesDaRodada(fase, semana), m.id, fase === 'PO' && semana === 4),
-      ...(lance ? { control: { teamId: s.userTeam, decisions: plan.decisions, fillAuto: true } } : {}),
+      ...(lance ? { control: { teamId: s.userTeam, decisions: plan.decisions, fillAuto: true, modo: plan.modo } } : {}),
     });
     const faseLabel = fase === 'PRE' ? `Pré-temporada, semana ${semana}` : fase === 'REG' ? `Semana ${semana}` : `Playoffs — ${s.bracket?.[semana - 1]?.nome ?? ''}`;
     const r = engine.simulate(m.id, faseLabel);
@@ -464,7 +464,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
     }
   }
 
-  if (fase === 'PRE' || fase === 'REG') { resolverWaivers(s); semanaDeHoldout(s, rng); ofertasPorHoldout(s, rng); }
+  if (fase === 'PRE' || fase === 'REG') { resolverWaivers(s); semanaDeHoldout(s, rng); ofertasPorHoldout(s, rng); ofertasPorUltimoAno(s, rng); }
   semanaDoPS(s, rng);
   if (fase === 'PRE') semanaDeCamp(s, rng, semana >= 2);
   if (fase === 'PRE' || (fase === 'REG' && semana === 9)) aiAjustarEstilos(s);   // fim do camp e depois do prazo de trocas
@@ -968,8 +968,9 @@ function endSeason(s: GameState, rng: Rng) {
     p.contrato--;
     if (p.contrato > 0) continue;
     if (p.tag) {
-      // franchise tag: 1 ano pelo valor de mercado da posição (top 5)
-      const value = valorTag(s, p);
+      // franchise tag: 1 ano pelo valor de mercado da posição (top 5); transição: top 10 e risco de offer sheet
+      const value = p.transicao ? valorTransicao(s, p) : valorTag(s, p);
+      if (p.transicao) { p.transicaoAno = s.settings.temporada; p.transicao = undefined; }
       p.contrato = 1;
       p.salario = value;
       p.contract = makeTagContract(value);
@@ -1815,11 +1816,11 @@ export const pendenteDoUsuario = (s: GameState, p: Player) =>
 export const pendentesDoUsuario = (s: GameState) => s.faPool.filter(p => pendenteDoUsuario(s, p));
 
 /** Franchise tag num jogador com contrato encerrado: 1 ano pela média dos top 5 da posição. Uma por offseason. */
-export function tagPendingFA(s: GameState, playerId: string): { ok: boolean; msg: string } {
+export function tagPendingFA(s: GameState, playerId: string, transicao = false): { ok: boolean; msg: string } {
   const p = s.faPool.find(x => x.id === playerId);
   if (!p || !pendenteDoUsuario(s, p)) return { ok: false, msg: 'A franchise tag vale para seus jogadores com contrato encerrado, na fase de renovações.' };
-  if (s.tagTemporada === s.settings.temporada) return { ok: false, msg: 'Você já usou a franchise tag nesta offseason.' };
-  const value = valorTag(s, p);
+  if (s.tagTemporada === s.settings.temporada) return { ok: false, msg: 'Você já usou a tag nesta offseason.' };
+  const value = transicao ? valorTransicao(s, p) : valorTag(s, p);
   const seguida = tagSeguida(s, p);
   const usado = capUsed(s, s.userTeam);
   if (usado + value > s.settings.cap) return { ok: false, msg: `Sem espaço no cap para a tag (${fmtM(value)}). Restam ${fmtM(Math.max(0, Math.round((s.settings.cap - usado) * 10) / 10))}.` };
@@ -1828,6 +1829,13 @@ export function tagPendingFA(s: GameState, playerId: string): { ok: boolean; msg
   p.contrato = 1; p.salario = value; p.contract = makeTagContract(value); p.tag = false; p.holdout = false;
   s.players.push(p);
   s.tagTemporada = s.settings.temporada;
+  if (transicao) {
+    p.transicaoAno = s.settings.temporada;
+    logOff(s, 'renovados', p);
+    pushNews(s, 'TAG DE TRANSIÇÃO', `${p.nome} recebe a tag de transição: ${fmtM(value)} por 1 ano. Outros times podem oferecer contrato; ${teamById(s, s.userTeam).sigla} tem o direito de igualar.`);
+    addEvento(p, s.settings.temporada, `Tag de transição · ${fmtM(value)}`);
+    return { ok: true, msg: `🏷 ${p.nome} recebe a tag de transição (${fmtM(value)}). Se alguém fizer uma offer sheet na Free Agency, você decide se iguala.` };
+  }
   registrarTag(s, p);
   logOff(s, 'renovados', p);
   pushNews(s, 'FRANCHISE TAG', `${p.nome} recebe a franchise tag: 1 ano garantido por ${fmtM(value)} (${seguida ? '120% do salário anterior, 2ª tag seguida' : `média dos top 5 de ${p.pos}`}).`);
@@ -2093,9 +2101,16 @@ export function renewPlayer(s: GameState, playerId: string): { ok: boolean; msg:
 }
 
 /** Franchise Tag: 1 ano, salário médio dos top 5 da posição na liga. */
-export function applyTag(s: GameState, playerId: string): boolean {
+export function applyTag(s: GameState, playerId: string, transicao = false): boolean {
   const p = s.players.find(x => x.id === playerId);
   if (!p || p.teamId !== s.userTeam || p.contrato !== 1 || p.tag || s.tagTemporada === s.settings.temporada) return false;
+  if (transicao) {
+    p.tag = true; p.transicao = true;
+    s.tagTemporada = s.settings.temporada;
+    addEvento(p, s.settings.temporada, 'Recebe a tag de transição');
+    pushNews(s, 'TAG DE TRANSIÇÃO', `${p.nome} vai receber a tag de transição (${fmtM(valorTransicao(s, p))}): outros times poderão oferecer contrato e o clube terá o direito de igualar.`);
+    return true;
+  }
   const value = valorTag(s, p);
   p.tag = true;
   registrarTag(s, p);
@@ -2176,7 +2191,7 @@ export function previewUserMatch(s0: GameState, plan: LivePlan): LivePreview {
   const engine = new NFLMatchEngine(sideOf(s, m.casa), sideOf(s, m.fora), new Rng(plan.seed), {
     neutro: fase === 'PO' && semana === 4, rivalry, attendanceBoost, opponentScouted, postseason: fase === 'PO',
     clima: climaDaPartida(teamById(s, m.casa).sigla, mesDaRodada(fase, semana), m.id, fase === 'PO' && semana === 4),
-    control: { teamId: s.userTeam, decisions: plan.decisions, fillAuto: plan.auto },
+    control: { teamId: s.userTeam, decisions: plan.decisions, fillAuto: plan.auto || plan.modo === 'assistir', modo: plan.modo },
   });
   const faseLabel = fase === 'PRE' ? `Pré-temporada, semana ${semana}` : fase === 'REG' ? `Semana ${semana}` : `Playoffs — ${s.bracket?.[semana - 1]?.nome ?? ''}`;
   try {

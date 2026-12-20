@@ -66,6 +66,14 @@ async function run() {
       await pg.keyboard.press('Space');
       await pg.waitForTimeout(2500);
       await pg.screenshot({ path: path.join(SHOTS, `${c.nome}-partida.png`) });
+      // a partida abre ao vivo: simula o resto e registra o resultado
+      const resto = pg.getByRole('button', { name: /Simular o resto/ }).first();
+      if (await resto.isVisible().catch(() => false)) {
+        await resto.click(); await pg.waitForTimeout(800);
+        const fim = pg.getByRole('button', { name: /Encerrar e ver o pós-jogo/ }).first();
+        if (await fim.isVisible().catch(() => false)) { await fim.click(); await pg.waitForTimeout(1200); }
+        else falhas.push(`${c.nome}: partida ao vivo sem "Encerrar e ver o pós-jogo"`);
+      } else falhas.push(`${c.nome}: partida sem "Simular o resto"`);
       await tela('h', 'home', 'Sua semana');
       await tela('e', 'elenco');
       await tela('d', 'depth', 'Cobrir lesões e vagas sozinho');

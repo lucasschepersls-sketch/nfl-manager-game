@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useGame } from '../state/store';
 import { teamById, crowdPressure, previewUserMatch, userMatchThisWeek } from '../game/season';
 import type { DecisionPoint, PlayCall } from '../game/engine';
+import { DEF_PLAYS, OFF_PLAYS, type DefPlay, type OffPlay } from '../game/playbook';
 import { Panel, TeamCrest, PosBadge } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import { HeatStrip } from '../components/charts';
@@ -18,12 +19,14 @@ const LINE_STYLE: Record<LineTipo, string> = {
 };
 const NERVES_STYLE = 'text-goldhi bg-[rgba(36,87,214,0.1)] border-l-2 border-gold pl-2 font-semibold';
 const ORD = ['1ª', '2ª', '3ª', '4ª'];
+/** Velocidade = tempo por lance narrado (cada linha da narração). */
 const SPEEDS = [
-  { label: 'Lento', ms: 320, step: 1 },
-  { label: 'Normal', ms: 150, step: 1 },
-  { label: 'Rápido', ms: 60, step: 2 },
-  { label: 'Turbo', ms: 16, step: 5 },
+  { label: 'Lento', ms: 2200 },
+  { label: 'Normal', ms: 1100 },
+  { label: 'Rápido', ms: 450 },
+  { label: 'Turbo', ms: 110 },
 ];
+interface Tick { ev: number; ln: number; n: number }
 
 interface FieldState {
   ball: number; down: number; toGo: number;
@@ -44,6 +47,10 @@ function derive(events: LiveEvent[], idx: number): FieldState {
         break;
       case 'score':
         s = { ...s, pc: e.placarCasa ?? s.pc, pf: e.placarFora ?? s.pf, clock: e.clock };
+        break;
+      case 'drive_end':
+        // fim da campanha: a bola passa para o outro time, no ponto de partida da próxima
+        s = { ...s, posse: e.posse === 'casa' ? 'fora' : 'casa', ball: e.ball ?? 25, down: 1, toGo: 10, clock: e.clock };
         break;
       case 'quarter':
         s = { ...s, quarter: e.quarter ?? s.quarter, clock: e.clock };
@@ -109,7 +116,7 @@ function Field({ st, casa, fora }: { st: FieldState; casa: Team; fora: Team }) {
         <span style={{ color: off.cor }}>{off.sigla}</span>
         <span className="text-faint">{isHome ? 'atacando →' : '← atacando'}</span>
         <span className="ml-auto font-mono text-[11px] font-normal normal-case tracking-normal text-faint">
-          {ORD[st.down - 1]} descida &amp; {st.toGo > 0 ? st.toGo : 'goal'} · {yardLabel}
+          {ORD[st.down - 1]} descida &amp; {st.toGo > 0 && rel + st.toGo < 100 ? st.toGo : 'goal'} · {yardLabel}
         </span>
       </div>
 
@@ -185,27 +192,55 @@ export default function MatchScreen() {
   const live: LiveEvent[] = preview ? (preview.status === 'need' ? preview.events : preview.result.live) : r?.live?.length ? r.live : [];
   const pending = preview?.status === 'need' ? preview.point : null;
 
-  const [idx, setIdx] = useState(() => (!plan && st.watched ? live.length : 0));
+  // a narração avança linha a linha: cada linha é um lance (ou um aviso) na velocidade escolhida
+  const ticks = useMemo(() => {
+    const out: Tick[] = [];
+    live.forEach((e, i) => {
+      const n = e.texto ? e.texto.split('\n').length : 0;
+      if (!n) out.push({ ev: i, ln: 0, n: 0 });
+      else for (let l = 0; l < n; l++) out.push({ ev: i, ln: l, n });
+    });
+    return out;
+  }, [live]);
+  const [posRaw, setPos] = useState(() => (!plan && st.watched ? 1e9 : 0));
+  const pos = Math.min(posRaw, ticks.length);
+  const last = pos > 0 ? ticks[pos - 1] : null;
+  // eventos já concluídos (o lance atual só conta quando a última linha aparece)
+  const idx = pos >= ticks.length ? live.length : !last ? 0 : last.ln >= last.n - 1 ? last.ev + 1 : last.ev;
+  const linhasParciais = last && last.ln < last.n - 1 ? last.ln + 1 : 0;
   const [speedIdx, setSpeedIdxRaw] = useState(() => {
-    const v = Number(localStorage.getItem('tagm-speed'));
-    return Number.isInteger(v) && v >= 0 && v < SPEEDS.length ? v : 2;
+    const raw = localStorage.getItem('tagm-speed2');
+    const v = raw == null ? NaN : Number(raw);
+    return Number.isInteger(v) && v >= 0 && v < SPEEDS.length ? v : 1;
   });
-  const setSpeedIdx = (i: number) => { setSpeedIdxRaw(i); try { localStorage.setItem('tagm-speed', String(i)); } catch { /* sem storage */ } };
+  const setSpeedIdx = (i: number) => { setSpeedIdxRaw(i); try { localStorage.setItem('tagm-speed2', String(i)); } catch { /* sem storage */ } };
   const [tab, setTab] = useState<'narracao' | 'stats' | 'box'>('narracao');
   const feedRef = useRef<HTMLDivElement>(null);
-  const atEnd = idx >= live.length;
+  const atEnd = pos >= ticks.length;
   const done = atEnd && !pending;
   const speed = SPEEDS[speedIdx];
 
   useEffect(() => {
-    if (!live.length || atEnd) return;
-    const t = setInterval(() => setIdx(i => Math.min(live.length, i + speed.step)), speed.ms);
-    return () => clearInterval(t);
-  }, [done, live.length, speed]);
+    if (!ticks.length || atEnd) return;
+    const t = setTimeout(() => setPos(p => {
+      let n = Math.min(p, ticks.length) + 1;
+      while (n < ticks.length && ticks[n].n === 0) n++; // placar e marcações entram junto com o lance
+      return n;
+    }), speed.ms);
+    return () => clearTimeout(t);
+  }, [pos, ticks, atEnd, speed]);
+  const proximoQuarto = () => {
+    const i = ticks.findIndex((t, k) => k >= pos && (live[t.ev].kind === 'quarter' || live[t.ev].kind === 'end'));
+    setPos(i < 0 ? ticks.length : i + 1);
+  };
+  const simularResto = () => {
+    if (plan && !plan.auto && plan.modo !== 'assistir') dispatch({ type: 'LIVE_AUTO' });
+    setPos(1e9);
+  };
 
   const cur = useMemo(() => derive(live, idx), [live, idx]);
   const gameFlow = useMemo(() => live.slice(0, idx).filter(event => event.winProbCasa != null && event.momentumCasa != null), [live, idx]);
-  useEffect(() => { const el = feedRef.current; if (el) el.scrollTop = el.scrollHeight; }, [idx, tab]);
+  useEffect(() => { const el = feedRef.current; if (el) el.scrollTop = el.scrollHeight; }, [pos, tab]);
 
   const liveStats = useMemo(() => {
     if (done && r?.rich) {
@@ -239,7 +274,8 @@ export default function MatchScreen() {
 
   const feed = useMemo(() => {
     const items: { t: string; tipo: LineTipo; nerves?: boolean; context?: string }[] = [];
-    for (const e of live.slice(0, idx)) {
+    const parcial = linhasParciais ? live[idx] : null;
+    for (const e of parcial ? [...live.slice(0, idx), parcial] : live.slice(0, idx)) {
       if (!e.texto) continue;
       if (e.kind === 'nerves') { items.push({ t: `⚡ ${e.texto}`, tipo: 'pen', nerves: true }); continue; }
       const yard = e.ballBefore ?? e.ball;
@@ -248,7 +284,8 @@ export default function MatchScreen() {
         : yard < 50 ? `linha ${yard} da própria equipe` : `linha ${100 - yard} do adversário`;
       const context = (e.kind === 'play' || e.kind === 'turnover') && e.downBefore != null
         ? `${e.downBefore}ª descida & ${distance ?? '?'}${field ? ` · ${field}` : ''}` : undefined;
-      for (const [lineIndex, line] of e.texto.split('\n').entries()) {
+      const linhas = e.texto.split('\n');
+      for (const [lineIndex, line] of (e === parcial ? linhas.slice(0, linhasParciais) : linhas).entries()) {
         const tipo: LineTipo =
           e.kind === 'turnover' ? 'turn'
             : e.kind === 'qb' || e.kind === 'qbinj' ? 'inj'
@@ -259,7 +296,7 @@ export default function MatchScreen() {
       }
     }
     return items;
-  }, [live, idx]);
+  }, [live, idx, linhasParciais]);
 
   if (!r && !liveMatch) {
     return (
@@ -301,7 +338,7 @@ export default function MatchScreen() {
               <span className="ml-2 font-mono text-[16px] text-ink">{done ? '' : fmtClock(cur.clock, cur.quarter)}</span>
             </div>
             <div className="font-mono text-[11px] text-faint">
-              {r ? <>{r.clima} {r.climaIcon} · público {r.publico.toLocaleString('pt-BR')} ·{' '}</> : <>Lance a lance ·{' '}</>}
+              {r ? <>{r.clima} {r.climaIcon} · público {r.publico.toLocaleString('pt-BR')} ·{' '}</> : <>{plan?.modo === 'completo' ? 'Controle completo' : plan?.modo === 'criticos' ? 'Momentos críticos' : 'Ao vivo'} ·{' '}</>}
               <span className={crowdPressure(casa) >= 80 ? 'text-blood' : ''}>pressão {crowdPressure(casa)}/100</span>
             </div>
           </div>
@@ -326,18 +363,23 @@ export default function MatchScreen() {
                 {SPEEDS.map((sp, i) => (
                   <button key={sp.label} className={`btn btn-sm ${speedIdx === i ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={speedIdx === i} onClick={() => setSpeedIdx(i)}>{sp.label}</button>
                 ))}
-                {!(pending && atEnd) && <button className="btn btn-sm btn-gold" onClick={() => setIdx(live.length)}>{pending ? 'Pular até a decisão »' : 'Placar final »'}</button>}
+                {!atEnd && <button className="btn btn-sm btn-ghost" onClick={proximoQuarto} title="Avança a narração até o fim do quarto (ou até a sua próxima decisão)">Próximo quarto ⏭</button>}
+                {pending && !atEnd && <button className="btn btn-sm btn-ghost" onClick={() => setPos(1e9)}>Ir à decisão »</button>}
+                <button className="btn btn-sm btn-gold" onClick={simularResto} title={pending ? 'O coordenador chama o resto das jogadas' : 'Mostra o placar final'}>Simular o resto »</button>
               </div>
             )}
             {done && plan && <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'LIVE_COMMIT' })}>Encerrar e ver o pós-jogo »</button>}
-            {done && !plan && live.length > 0 && <button className="btn btn-sm btn-ghost" onClick={() => setIdx(0)}>Rever jogo</button>}
+            {done && !plan && live.length > 0 && <button className="btn btn-sm btn-ghost" onClick={() => setPos(0)}>Rever jogo</button>}
             {done && !plan && <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'DISMISS_RESULT' })}>Voltar ao escritório »</button>}
           </div>
         </div>
       </div>
 
-      {pending && atEnd && <DecisionPanel point={pending} team={userCasa ? casa : fora}
-        onPick={call => dispatch({ type: 'LIVE_CALL', call })} onAuto={() => dispatch({ type: 'LIVE_AUTO' })} />}
+      {pending && atEnd && (pending.tipo === 'play' || pending.tipo === 'def'
+        ? <PlaybookPanel point={pending} team={userCasa ? casa : fora} onPick={call => dispatch({ type: 'LIVE_CALL', call })} onAuto={simularResto}
+          ultimo={[...live.slice(0, idx)].reverse().find(e => (e.kind === 'play' || e.kind === 'turnover') && e.texto)?.texto} />
+        : <DecisionPanel point={pending} team={userCasa ? casa : fora}
+          onPick={call => dispatch({ type: 'LIVE_CALL', call })} onAuto={() => dispatch({ type: 'LIVE_AUTO' })} />)}
       <Field st={cur} casa={casa} fora={fora} />
       <GameFlowChart casa={casa} fora={fora} events={gameFlow} />
       <FieldHeat events={live.slice(0, idx)} casa={casa} fora={fora} />
@@ -714,7 +756,7 @@ function BoxScoreView({ r, casa, fora, done }: {
   );
 }
 
-const CALL_LABEL: Record<PlayCall, { t: string; d: string }> = {
+const CALL_LABEL: Partial<Record<PlayCall, { t: string; d: string }>> = {
   go_run: { t: 'Correr para converter', d: 'Mais segura em distância curta.' },
   go_pass: { t: 'Passe para converter', d: 'Melhor quando faltam várias jardas.' },
   fg: { t: 'Field goal', d: '' },
@@ -742,12 +784,118 @@ function DecisionPanel({ point, team, onPick, onAuto }: { point: DecisionPoint; 
       <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {point.options.map(c => (
           <button key={c} className={`btn flex-col items-start text-left ${c === 'auto' ? 'btn-ghost' : ''}`} onClick={() => onPick(c)}>
-            <b className="text-[14px]">{c === 'fg' ? `Field goal de ${point.fgDist} jardas` : CALL_LABEL[c].t}</b>
-            <span className="text-[11.5px] font-normal text-dim">{c === 'fg' ? (point.fgDist >= 50 ? 'Chute longo: chance bem menor.' : 'Três pontos prováveis.') : CALL_LABEL[c].d}</span>
+            <b className="text-[14px]">{c === 'fg' ? `Field goal de ${point.fgDist} jardas` : CALL_LABEL[c]?.t ?? c}</b>
+            <span className="text-[11.5px] font-normal text-dim">{c === 'fg' ? (point.fgDist >= 50 ? 'Chute longo: chance bem menor.' : 'Três pontos prováveis.') : CALL_LABEL[c]?.d}</span>
           </button>
         ))}
       </div>
       <button className="btn btn-ghost btn-sm mt-3" onClick={onAuto}>Simular o resto da partida</button>
+    </section>
+  );
+}
+
+/* ---------- controle completo: playbook de ataque e defesa ---------- */
+
+const DEF_X: [number, number][] = [[38, 36], [46, 36], [54, 36], [62, 36], [34, 30], [50, 28], [66, 30], [12, 32], [88, 32], [36, 14], [64, 14]];
+
+function DiagramaAtaque({ p }: { p: OffPlay }) {
+  const mid = `seta-${p.id}`;
+  return (
+    <svg viewBox="0 0 100 60" className="block h-[74px] w-full rounded bg-panel2" aria-hidden>
+      <defs><marker id={mid} viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4" markerHeight="4" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="var(--color-gold)" /></marker></defs>
+      <line x1="0" y1="40" x2="100" y2="40" stroke="rgb(var(--ink-rgb) / .25)" strokeDasharray="2 2" strokeWidth="0.6" />
+      {p.rotas.map((r, i) => <polyline key={i} points={r.map(([x, y]) => `${x},${y}`).join(' ')} fill="none" stroke="var(--color-gold)" strokeWidth="1.4" markerEnd={`url(#${mid})`} />)}
+      {p.jogadores.map(([x, y], i) => <circle key={i} cx={x} cy={y} r="2.1" fill="none" stroke="var(--color-ink)" strokeWidth="0.9" />)}
+    </svg>
+  );
+}
+
+function DiagramaDefesa({ d }: { d: DefPlay }) {
+  const mid = `seta-${d.id}`;
+  return (
+    <svg viewBox="0 0 100 60" className="block h-[74px] w-full rounded bg-panel2" aria-hidden>
+      <defs><marker id={mid} viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4" markerHeight="4" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="var(--color-blood)" /></marker></defs>
+      {d.zonas.map((z, i) => <rect key={i} x={z.x} y={z.y} width={z.w} height={z.h} rx="3" fill="rgba(36,87,214,0.14)" stroke="rgba(36,87,214,0.5)" strokeWidth="0.6" />)}
+      <line x1="0" y1="40" x2="100" y2="40" stroke="rgb(var(--ink-rgb) / .25)" strokeDasharray="2 2" strokeWidth="0.6" />
+      {(d.blitz ?? []).map(([x, y], i) => <line key={i} x1={x} y1={y} x2={x + (50 - x) * 0.35} y2={46} stroke="var(--color-blood)" strokeWidth="1.3" markerEnd={`url(#${mid})`} />)}
+      {DEF_X.map(([x, y], i) => <text key={i} x={x} y={y + 1.6} textAnchor="middle" fontSize="5" fontWeight="700" fill="var(--color-blood)">×</text>)}
+      {[[38, 42], [44, 42], [50, 42], [56, 42], [62, 42], [50, 47]].map(([x, y], i) => <circle key={i} cx={x} cy={y} r="2" fill="none" stroke="rgb(var(--ink-rgb) / .35)" strokeWidth="0.8" />)}
+    </svg>
+  );
+}
+
+/** Sugestão do coordenador para a situação (só uma dica: o jogador decide). */
+function sugestao(point: DecisionPoint): string {
+  const { toGo, ball, clock, meu, deles } = point;
+  if (point.tipo === 'def') {
+    if (toGo <= 2) return 'run_stop';
+    if (clock >= 3300 && meu - deles >= 9) return 'prevent';
+    if (toGo >= 8) return 'cover2';
+    return 'cover3';
+  }
+  if (toGo <= 2 || ball <= 5) return 'hb_dive';
+  if (ball >= 90) return 'slants';
+  if (point.down === 1) return ball <= 20 ? 'hb_toss' : 'pa_boot';
+  if (toGo >= 10) return 'four_verts';
+  return toGo >= 6 ? 'curl_flat' : 'slants';
+}
+
+function PlaybookPanel({ point, team, onPick, onAuto, ultimo }: { point: DecisionPoint; team: Team; onPick: (c: PlayCall) => void; onAuto: () => void; ultimo?: string }) {
+  const ataque = point.tipo === 'play';
+  const q = point.clock >= 3600 ? 'Prorrogação' : `${Math.floor(point.clock / 900) + 1}º quarto`;
+  const rest = point.clock >= 3600 ? null : 900 - (point.clock % 900);
+  const relogio = rest == null ? '' : `${Math.floor(rest / 60)}:${String(rest % 60).padStart(2, '0')}`;
+  const goal = point.ball + point.toGo >= 100;
+  const spot = ataque
+    ? (point.ball >= 50 ? `na linha de ${100 - point.ball} do adversário` : `na sua linha de ${point.ball}`)
+    : (point.ball >= 50 ? `na sua linha de ${100 - point.ball}` : `na linha de ${point.ball} deles`);
+  const sug = sugestao(point);
+  const jogadas = ataque ? OFF_PLAYS : DEF_PLAYS;
+  // atalhos 1–7 para chamar rápido
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      const n = Number(e.key);
+      if (n >= 1 && n <= jogadas.length) { e.preventDefault(); onPick(jogadas[n - 1].id); }
+      if (e.key === '0') { e.preventDefault(); onPick('auto'); }
+    };
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
+  }, [jogadas, onPick]);
+  return (
+    <section className={`panel p-4 ${ataque ? 'border-gold' : 'border-blood/60'}`} aria-live="polite" aria-label={ataque ? 'Escolha a jogada de ataque' : 'Escolha a defesa'}>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-hand text-[24px] leading-none">{ataque ? `Ataque do ${team.sigla}: escolha a jogada` : `Defesa do ${team.sigla}: escolha a cobertura`}</h2>
+        <span className="text-[13px] text-dim">{q} {relogio} · {team.sigla} {point.meu}–{point.deles}</span>
+      </div>
+      <p className="mt-1 text-[14px] text-ink">{point.down}ª descida e {goal ? 'goal' : point.toGo} {spot}.</p>
+      {ultimo && <div className="mt-2 rounded border-l-2 border-line bg-panel2 px-3 py-1.5 font-mono text-[11.5px] leading-relaxed text-dim">
+        <span className="text-faint">Último lance · </span>{ultimo.split('\n').slice(-2).join(' · ')}
+      </div>}
+      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
+        {ataque
+          ? OFF_PLAYS.map((p, i) => (
+            <button key={p.id} className={`group flex flex-col gap-1 rounded-md border p-1.5 text-left transition-colors hover:border-gold ${p.id === sug ? 'border-gold/70' : 'border-line2'}`} onClick={() => onPick(p.id)} title={p.desc}>
+              <DiagramaAtaque p={p} />
+              <span className="flex items-baseline justify-between gap-1"><b className="text-[13px] leading-tight">{p.nome}</b><span className="text-[10.5px] text-faint">{i + 1}</span></span>
+              <span className="text-[11px] leading-tight text-dim">{p.formacao} · {p.tipo === 'run' ? 'corrida' : p.passe === 'deep' ? 'passe longo' : p.passe === 'short' ? 'passe curto' : 'passe médio'}</span>
+              {p.id === sug && <span className="text-[10.5px] font-semibold text-goldhi">sugestão do coordenador</span>}
+            </button>
+          ))
+          : DEF_PLAYS.map((d, i) => (
+            <button key={d.id} className={`group flex flex-col gap-1 rounded-md border p-1.5 text-left transition-colors hover:border-blood ${d.id === sug ? 'border-blood/70' : 'border-line2'}`} onClick={() => onPick(d.id)} title={d.desc}>
+              <DiagramaDefesa d={d} />
+              <span className="flex items-baseline justify-between gap-1"><b className="text-[13px] leading-tight">{d.nome}</b><span className="text-[10.5px] text-faint">{i + 1}</span></span>
+              <span className="text-[11px] leading-tight text-dim">{d.formacao}</span>
+              {d.id === sug && <span className="text-[10.5px] font-semibold text-blood">sugestão do coordenador</span>}
+            </button>
+          ))}
+      </div>
+      <p className="mt-2 text-[12px] text-dim">{(ataque ? OFF_PLAYS : DEF_PLAYS).find(p => p.id === sug)?.desc} Passe o mouse sobre uma jogada para ver como ela funciona. A defesa da IA se adapta às jogadas que você repete.</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button className="btn btn-ghost btn-sm" onClick={() => onPick('auto')}>Coordenador chama este lance (0)</button>
+        <button className="btn btn-ghost btn-sm" onClick={onAuto}>Simular o resto da partida</button>
+      </div>
     </section>
   );
 }

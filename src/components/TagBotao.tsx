@@ -1,5 +1,5 @@
 import type { Player } from '../game/types';
-import { riscoTag, tagSeguida, valorTag } from '../game/holdout';
+import { riscoTag, tagSeguida, valorTag, valorTransicao } from '../game/holdout';
 import { fmtM } from '../game/season';
 import { useGame } from '../state/store';
 
@@ -21,9 +21,15 @@ export function TagBotao({ p, pendente, compacto }: { p: Player; pendente?: bool
       Tag {fmtM(valor)} <span className={COR[r.nivel]}>· risco {NOME[r.nivel]}</span>
     </button>
   );
+  const vt = valorTransicao(g, p);
   return (
     <span className="inline-flex flex-col gap-0.5">
-      <button className="btn" disabled={usada} title={titulo} onClick={onClick}>Franchise tag · {fmtM(valor)}</button>
+      <span className="flex flex-wrap gap-1.5">
+        <button className="btn" disabled={usada} title={titulo} onClick={onClick}>Franchise tag · {fmtM(valor)}</button>
+        <button className="btn btn-ghost" disabled={usada}
+          title={usada ? 'A tag já foi usada nesta offseason' : `1 ano por ${fmtM(vt)} (média dos 10 maiores salários de ${p.pos}). Outros times podem fazer offer sheet na Free Agency: você iguala ou ele sai sem compensação.`}
+          onClick={() => dispatch(pendente ? { type: 'TAG_PENDING', playerId: p.id, transicao: true } : { type: 'TAG', playerId: p.id, transicao: true })}>Tag de transição · {fmtM(vt)}</button>
+      </span>
       <span className="font-mono text-[11px] text-faint">Risco de holdout: <b className={COR[r.nivel]}>{NOME[r.nivel]}</b> · {r.motivo}</span>
     </span>
   );

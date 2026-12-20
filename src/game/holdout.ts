@@ -80,6 +80,23 @@ export function multarHoldout(s: GameState, p: Player) {
   p.atrito = clamp((p.atrito ?? 0) + 5, 0, 40);
 }
 
+/* ---------- moral do vestiário ---------- */
+
+/** Moral média dos 22 jogadores de maior OVR do time (fora quem está em impasse). */
+export function vestiario(s: GameState, teamId: string): number {
+  const ps = s.players.filter(x => x.teamId === teamId && x.status !== 'PS' && !emImpasse(x)).sort((a, b) => b.ovr - a.ovr).slice(0, 22);
+  if (!ps.length) return 60;
+  return Math.round(ps.reduce((t, x) => t + x.moral, 0) / ps.length);
+}
+
+export type NivelVestiario = 'unido' | 'estavel' | 'dividido';
+export const nivelVestiario = (v: number): NivelVestiario => (v >= 70 ? 'unido' : v >= 50 ? 'estavel' : 'dividido');
+export const VESTIARIO_TXT: Record<NivelVestiario, { label: string; cor: string; desc: string }> = {
+  unido: { label: 'Unido', cor: 'var(--color-grass)', desc: 'Elenco compra o discurso do clube: defender a estrutura salarial rende o dobro e impasses não contagiam.' },
+  estavel: { label: 'Estável', cor: 'var(--color-gold)', desc: 'Sem crises. As respostas à imprensa têm o efeito normal.' },
+  dividido: { label: 'Dividido', cor: 'var(--color-blood)', desc: 'Tratamento especial pesa em dobro, e cada semana de holdout tira moral de outros titulares.' },
+};
+
 /** Pontos de felicidade que o atrito com o agente tira da negociação. */
 export const penalidadeAtrito = (p: Player) => Math.round((p.atrito ?? 0) / 4);
 
@@ -117,6 +134,10 @@ export function semanaDeHoldout(s: GameState, rng: Rng) {
       continue;
     }
     if (user) declaracaoNaImprensa(s, p);
+    // vestiário dividido: o impasse contagia os titulares mal pagos
+    if (user && !hin && vestiario(s, s.userTeam) < 50) {
+      for (const x of s.players.filter(y => y.teamId === s.userTeam && y.id !== p.id && y.ovr >= 72 && !emImpasse(y)).slice(0, 6)) x.moral = clamp(x.moral - 1, 15, 99);
+    }
     if (user && (p.holdoutSemanas === 1 || p.holdoutSemanas % 3 === 0)) notify(s, {
       category: 'front_office', sender: 'Agente de ' + p.nome, senderIcon: '🧾', priority: hin ? 'normal' : 'urgent',
       subject: `${p.nome} segue em ${nome} (${p.holdoutSemanas} sem.)`,
@@ -168,18 +189,21 @@ export function responderImprensa(s: GameState, playerId: string, r: RespostaImp
   if (!p?.declaracao) return { ok: false, msg: 'Não há declaração para responder.' };
   p.declaracao = undefined;
   const elenco = s.players.filter(x => x.teamId === s.userTeam && x.id !== p.id);
+  const nivel = nivelVestiario(vestiario(s, s.userTeam));
   if (r === 'defender') {
+    const ganho = nivel === 'unido' ? 2 : nivel === 'dividido' ? 0 : 1;
     p.atrito = (p.atrito ?? 0) + 3;
-    for (const x of elenco) x.moral = clamp(x.moral + 1, 15, 99);
-    pushNews(s, 'IMPRENSA', `${teamById(s, s.userTeam).sigla} responde: "Temos uma estrutura salarial e ela vale para todos." O vestiário apoia; o agente de ${p.nome} não gostou.`);
-    return { ok: true, msg: `Você defendeu o clube: elenco +1 de moral, atrito com o agente +3.` };
+    for (const x of elenco) x.moral = clamp(x.moral + ganho, 15, 99);
+    pushNews(s, 'IMPRENSA', `${teamById(s, s.userTeam).sigla} responde: "Temos uma estrutura salarial e ela vale para todos." ${ganho ? 'O vestiário apoia' : 'O vestiário dividido não se convence'}; o agente de ${p.nome} não gostou.`);
+    return { ok: true, msg: `Você defendeu o clube: elenco ${ganho ? `+${ganho}` : '±0'} de moral (vestiário ${VESTIARIO_TXT[nivel].label.toLowerCase()}), atrito com o agente +3.` };
   }
   if (r === 'ceder') {
+    const perda = nivel === 'dividido' ? 2 : nivel === 'unido' ? 0 : 1;
     p.atrito = Math.max(0, (p.atrito ?? 0) - 4);
     p.moral = clamp(p.moral + 6, 15, 99);
-    for (const x of elenco) x.moral = clamp(x.moral - 1, 15, 99);
-    pushNews(s, 'IMPRENSA', `${teamById(s, s.userTeam).sigla} sobre ${p.nome}: "É um jogador fundamental e vamos encontrar um acordo." O vestiário nota o tratamento especial.`);
-    return { ok: true, msg: `Você cedeu em público: ${p.nome} +6 de moral, atrito −4; elenco −1 de moral.` };
+    for (const x of elenco) x.moral = clamp(x.moral - perda, 15, 99);
+    pushNews(s, 'IMPRENSA', `${teamById(s, s.userTeam).sigla} sobre ${p.nome}: "É um jogador fundamental e vamos encontrar um acordo." ${perda ? 'O vestiário nota o tratamento especial.' : 'O elenco, unido, entende.'}`);
+    return { ok: true, msg: `Você cedeu em público: ${p.nome} +6 de moral, atrito −4; elenco ${perda ? `−${perda}` : '±0'} de moral (vestiário ${VESTIARIO_TXT[nivel].label.toLowerCase()}).` };
   }
   p.atrito = (p.atrito ?? 0) + 1;
   return { ok: true, msg: `Sem comentários. O agente de ${p.nome} esperava resposta (atrito +1).` };
@@ -243,6 +267,11 @@ export const tagSeguida = (s: GameState, p: Player) => (p.tagAnos ?? []).include
 export function valorTag(s: GameState, p: Player): number {
   const base = franchiseTagValue(p.pos, s.players);
   return tagSeguida(s, p) ? Math.max(base, Math.round(p.salario * 1.2 * 10) / 10) : base;
+}
+
+/** Tag de transição: média dos 10 maiores salários (≈ 82% da franchise), sem compensação se outro time levar. */
+export function valorTransicao(s: GameState, p: Player): number {
+  return Math.round(valorTag(s, p) * 0.82 * 10) / 10;
 }
 
 export type RiscoTag = 'baixo' | 'medio' | 'alto';

@@ -404,6 +404,25 @@ export function tenderRfa(s: GameState, playerId: string, nivel: 0 | 1 | 2): { o
 export function rollOfferSheets(s: GameState, rng: Rng): number {
   s.offerSheets = [];
   const ano = s.settings.temporada;
+  // tag de transição: quem gosta do jogador oferece mais e o clube decide se iguala (sem compensação)
+  for (const p of playersOf(s, s.userTeam)) {
+    if (p.transicaoAno !== ano) continue;
+    p.transicaoAno = undefined;
+    if (!rng.chance(p.ovr >= 86 ? 0.5 : p.ovr >= 80 ? 0.35 : 0.18)) continue;
+    const base = Math.round(Math.max(p.salario * 1.08, marketValue(p, s.settings.inflacao) * rng.f(1.08, 1.3)) * 10) / 10;
+    const candidatos = s.teams.filter(t => t.id !== s.userTeam && s.settings.cap - capUsed(s, t.id) >= base + 2);
+    if (!candidatos.length) continue;
+    const t = rng.pick(candidatos);
+    const sheet: OfferSheet = { playerId: p.id, teamId: t.id, base, anos: rng.int(4, 5), comp: null };
+    s.offerSheets.push(sheet);
+    notify(s, {
+      category: 'contract', priority: 'urgent', sender: 'Diretoria', senderIcon: '📝',
+      subject: `Offer sheet por ${p.nome} (tag de transição)`,
+      body: `${t.cidade} ${t.nome} ofereceu a ${p.nome} (${p.pos}, OVR ${p.ovr}) ${fmtM(base)}/ano por ${sheet.anos} anos. A tag de transição dá a você o direito de igualar; se não igualar, ele sai sem compensação. Decida no painel da offseason antes de fechar a Free Agency.`,
+      availableActions: [{ id: 'goto-off', label: 'Abrir offseason', kind: 'goto', screen: 'offseason' }],
+      alsoNews: 'OFFER SHEET',
+    });
+  }
   for (const p of playersOf(s, s.userTeam)) {
     if (p.tenderAno !== ano || p.tender == null) continue;
     const nivel = p.tender;

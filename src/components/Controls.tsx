@@ -3,6 +3,7 @@ import { useGame } from '../state/store';
 import { preWeekIssues, SIM_TARGETS, simTargetAvailable } from '../game/checks';
 import { Icons } from './ui';
 import type { Screen } from '../game/types';
+import type { ModoPartida } from '../game/engine';
 
 /** Botão "Jogar semana" com avisos antes da partida e o menu "Simular até…". */
 export function PlayControl() {
@@ -38,6 +39,10 @@ export function PlayControl() {
         onClick={() => setMenu(m => !m)}>▾</button>
       {menu && (
         <div className="absolute right-0 top-full z-40 mt-1 w-[260px] rounded-lg border border-line bg-panel p-1 shadow-xl" role="menu">
+          {(fase === 'PRE' || fase === 'REG' || fase === 'PO') && (
+            <button role="menuitem" className="block w-full rounded px-3 py-2 text-left text-[13.5px] hover:bg-raise"
+              onClick={() => { setMenu(false); dispatch({ type: 'CONTINUE', auto: true }); }}>⏭ Só o resultado desta semana</button>
+          )}
           {targets.map(t => (
             <button key={t.k} role="menuitem" className="block w-full rounded px-3 py-2 text-left text-[13.5px] hover:bg-raise"
               onClick={() => { setMenu(false); dispatch({ type: 'SIM_UNTIL', target: t.k }); }}>⏩ {t.label}</button>
@@ -65,6 +70,27 @@ export function PlayControl() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+export const MODOS: { k: ModoPartida; label: string; desc: string }[] = [
+  { k: 'assistir', label: 'Assistir', desc: 'Você acompanha lance a lance; o coordenador chama tudo.' },
+  { k: 'criticos', label: 'Críticos', desc: 'Você decide as 4ªs descidas e os 2 minutos finais.' },
+  { k: 'completo', label: 'Completo', desc: 'Você chama cada jogada de ataque e de defesa pelo playbook.' },
+];
+
+/** Seletor do modo de jogo das partidas. */
+export function ModoJogoSelect({ className = '' }: { className?: string }) {
+  const { st, dispatch } = useGame();
+  const atual = st.modoJogo ?? 'assistir';
+  return (
+    <div className={`items-center gap-0.5 rounded-md border border-line2 p-0.5 ${className}`} role="radiogroup" aria-label="Como jogar as partidas">
+      {MODOS.map(m => (
+        <button key={m.k} role="radio" aria-checked={atual === m.k} title={m.desc}
+          className={`rounded px-2 py-0.5 text-[12px] ${atual === m.k ? 'bg-gold text-white' : 'text-dim hover:text-ink'}`}
+          onClick={() => dispatch({ type: 'MODO_JOGO', modo: m.k })}>{m.label}</button>
+      ))}
     </div>
   );
 }

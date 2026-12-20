@@ -24,7 +24,7 @@ import { ClubHomeScreen } from './screens/Club';
 import { isInformativa, unreadCount } from './game/messaging';
 import { PlayerCard } from './components/PlayerCard';
 import { SearchPalette } from './components/Search';
-import { PlayControl, Shortcuts, UndoBar } from './components/Controls';
+import { ModoJogoSelect, PlayControl, Shortcuts, UndoBar } from './components/Controls';
 import { exportSave, writeSlot } from './state/saves';
 import { usePersistentState } from './state/persist';
 import { currentTheme, followSystemTheme, setTeamPalette, teamDarkPalette } from './theme';
@@ -213,10 +213,7 @@ function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
             Caixa <b className="text-goldhi">${t.dinheiro}M</b> · Moral <b className="text-ink">{t.moral}</b>
           </span>
           {fase !== 'OFF' && (
-            <label className="live-toggle hidden cursor-pointer items-center gap-1.5 text-[12.5px] text-dim sm:flex" title="Você escolhe a jogada nas 4ªs descidas e nos 2 minutos finais">
-              <input type="checkbox" checked={!!st.liveMode} onChange={e => dispatch({ type: 'LIVE_MODE', on: e.target.checked })} />
-              Lance a lance
-            </label>
+            <ModoJogoSelect className="hidden sm:flex" />
           )}
           {fase !== 'OFF' && st.live && st.screen !== 'partida' && (
             <button className="btn btn-gold btn-pulse" onClick={() => dispatch({ type: 'SCREEN', screen: 'partida' })}>
@@ -319,13 +316,13 @@ function SaveActions() {
 }
 
 function MobileLiveToggle() {
-  const { st, dispatch } = useGame();
+  const { st } = useGame();
   if (!st.game || st.game.settings.fase === 'OFF') return null;
   return (
-    <label className="mx-4 mb-3 flex cursor-pointer items-center gap-2 rounded-md border border-line2 px-3 py-2 text-[13px]">
-      <input type="checkbox" checked={!!st.liveMode} onChange={e => dispatch({ type: 'LIVE_MODE', on: e.target.checked })} />
-      <span><b>Lance a lance</b><br /><span className="text-[12px] text-dim">Você escolhe a jogada nas 4ªs descidas e nos 2 minutos finais</span></span>
-    </label>
+    <div className="mx-4 mb-3 rounded-md border border-line2 px-3 py-2 text-[13px]">
+      <b>Como jogar as partidas</b>
+      <ModoJogoSelect className="mt-1.5 flex" />
+    </div>
   );
 }
 

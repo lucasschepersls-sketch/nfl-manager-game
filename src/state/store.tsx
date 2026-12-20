@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode, type Dispatch } from 'react';
+import type { ModoPartida } from '../game/engine';
 import { fazerPacto, responderImprensa, type RespostaImprensa } from '../game/holdout';
 import type { ContractOffer, Focus, GameState, JobInterviewResponse, MessageCategory, Player, Pos, PressResponse, PStatus, Screen, TradeAsset } from '../game/types';
 import { zeroStats } from '../game/types';
@@ -207,7 +208,7 @@ export type Action =
   | { type: 'LOCKER'; talk: LockerTalk }
   | { type: 'PLAY_HURT'; playerId: string; undo?: boolean }
   | { type: 'LIVE_COMMIT' }
-  | { type: 'LIVE_MODE'; on: boolean }
+  | { type: 'MODO_JOGO'; modo: ModoPartida }
   | { type: 'CLOSE_CARD' }
   | { type: 'LOAD_SAVE'; game: GameState; slotId: string }
   | { type: 'QUIT' }
@@ -223,8 +224,8 @@ export type Action =
   | { type: 'RELEASE'; playerId: string }
   | { type: 'RENEW'; playerId: string }
   | { type: 'RESTRUCTURE'; playerId: string; voidYears?: number }
-  | { type: 'TAG'; playerId: string }
-  | { type: 'TAG_PENDING'; playerId: string }
+  | { type: 'TAG'; playerId: string; transicao?: boolean }
+  | { type: 'TAG_PENDING'; playerId: string; transicao?: boolean }
   | { type: 'SET_STATUS'; playerId: string; status: PStatus }
   | { type: 'TACTICS'; corrida: number; agressividade: number }
   | { type: 'PLAYBOOK'; playbook: import('../game/types').PlaybookStyle }
@@ -304,8 +305,8 @@ interface StoreState {
   saveOk?: boolean;
   /** Jogador com o cartão aberto. */
   cardId?: string | null;
-  /** Preferência: jogar as partidas lance a lance. */
-  liveMode?: boolean;
+  /** Preferência: como jogar a partida (só assistir, momentos críticos ou controle completo). */
+  modoJogo?: ModoPartida;
   /** Partida em andamento lance a lance (antes de a semana ser registrada). */
   live?: LivePlan | null;
   /** A partida recém-registrada já foi assistida (abre direto no placar final). */
@@ -340,7 +341,8 @@ function runAdvance(st: StoreState, plan?: LivePlan): StoreState {
     toastMsg = `📈 Treino: ${destaques.join(', ')}${trainingResults.length > 3 ? ` e +${trainingResults.length - 3}` : ''}`;
   }
   // sem lance a lance, o pós-jogo abre direto no placar final (dá para rever pelo botão)
-  return { ...st, game: state, screen, toast: toastMsg, watched: !st.liveMode, semanaAnterior: st.game };
+  // partida simulada direto (sem assistir): o pós-jogo abre no placar final
+  return { ...st, game: state, screen, toast: toastMsg, watched: true, semanaAnterior: st.game };
 }
 
 function reducerCore(st: StoreState, a: Action): StoreState {
@@ -351,23 +353,24 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       game.faInicioTemporada = game.faPool.map(p => p.id);
       if (game.settings.fase === 'PRE') abrirCamp(game);
       aiAjustarEstilos(game);
-      return { game, screen: 'home', slotId: newSlotId(), toast: null, liveMode: st.liveMode };
+      return { game, screen: 'home', slotId: newSlotId(), toast: null, modoJogo: st.modoJogo };
     }
     case 'LOAD_SAVE': {
       const game = normalizeSave(a.game);
       if (!game) return { ...st, toast: 'Este save não pôde ser aberto.' };
-      return { game, screen: 'home', slotId: a.slotId, toast: null, liveMode: st.liveMode };
+      return { game, screen: 'home', slotId: a.slotId, toast: null, modoJogo: st.modoJogo };
     }
     case 'QUIT':
-      return { game: null, screen: 'home', slotId: null, toast: null, liveMode: st.liveMode, live: null };
+      return { game: null, screen: 'home', slotId: null, toast: null, modoJogo: st.modoJogo, live: null };
     case 'CONTINUE': {
       if (!st.game) return st;
       if (st.live) return { ...st, screen: 'partida' };
       const gp = prepDepth(st.game);
       st = { ...st, game: gp };
-      if (st.liveMode && !a.auto) {
+      if (!a.auto) {
+        // toda partida do usuário é assistida ao vivo; o modo define o quanto ele controla
         const m = userMatchThisWeek(gp);
-        if (m) return { ...st, screen: 'partida', live: { matchId: m.id, seed: newSeed(), decisions: [] } };
+        if (m) return { ...st, screen: 'partida', live: { matchId: m.id, seed: newSeed(), decisions: [], modo: st.modoJogo ?? 'assistir' } };
       }
       return runAdvance(st);
     }
@@ -418,9 +421,9 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       if (!st.game || !st.live) return st;
       return { ...runAdvance(st, st.live), live: null, watched: true };
     }
-    case 'LIVE_MODE': {
-      try { localStorage.setItem('tagm-live', a.on ? '1' : '0'); } catch { /* preferência só nesta aba */ }
-      return { ...st, liveMode: a.on, toast: a.on ? 'Lance a lance ligado: você escolhe a jogada nas 4ªs descidas e nos 2 minutos finais.' : 'Lance a lance desligado: o coordenador chama todas as jogadas.' };
+    case 'MODO_JOGO': {
+      try { localStorage.setItem('tagm-modo', a.modo); } catch { /* preferência só nesta aba */ }
+      return { ...st, modoJogo: a.modo, toast: MODO_TOAST[a.modo] };
     }
     case 'DISMISS_RESULT':
       return { ...st, screen: st.game?.settings.fase === 'OFF' ? 'offseason' : 'home' };
@@ -453,13 +456,13 @@ function reducerCore(st: StoreState, a: Action): StoreState {
     case 'TAG': {
       if (!st.game) return st;
       const g = structuredClone(st.game);
-      const ok = applyTag(g, a.playerId);
-      return { ...st, game: ok ? g : st.game, toast: ok ? 'Franchise tag aplicada.' : 'Não foi possível aplicar a tag.' };
+      const ok = applyTag(g, a.playerId, a.transicao);
+      return { ...st, game: ok ? g : st.game, toast: ok ? (a.transicao ? 'Tag de transição aplicada: vale na próxima offseason.' : 'Franchise tag aplicada.') : 'Não foi possível aplicar a tag.' };
     }
     case 'TAG_PENDING': {
       if (!st.game) return st;
       const g = structuredClone(st.game);
-      const r = tagPendingFA(g, a.playerId);
+      const r = tagPendingFA(g, a.playerId, a.transicao);
       return { ...st, game: r.ok ? g : st.game, toast: r.msg };
     }
     case 'SET_STATUS': {
@@ -857,7 +860,7 @@ const UNDOABLE: Partial<Record<Action['type'], string>> = {
   RELEASE_JUNE: 'corte pós-1º de junho', TENDER_RFA: 'tender', OFFER_SHEET: 'offer sheet', OPCAO5: 'opção de 5º ano', RESPOND_TRADE: 'troca', DRAFT_TRADE_UP: 'troca no Draft', DRAFT_TRADE_DOWN: 'troca no Draft',
 };
 /** Ações que não mexem no jogo e por isso não apagam o "desfazer". */
-const KEEPS_UNDO = new Set<Action['type']>(['SEARCH', 'SCREEN', 'TOAST_CLEAR', 'OPEN_CARD', 'CLOSE_CARD', 'COMPARE', 'SAVE_STATUS', 'UNDO', 'LIVE_MODE']);
+const KEEPS_UNDO = new Set<Action['type']>(['SEARCH', 'SCREEN', 'TOAST_CLEAR', 'OPEN_CARD', 'CLOSE_CARD', 'COMPARE', 'SAVE_STATUS', 'UNDO', 'MODO_JOGO']);
 
 function reducer(st: StoreState, a: Action): StoreState {
   try {
@@ -884,6 +887,12 @@ function reducer(st: StoreState, a: Action): StoreState {
   }
 }
 
+const MODO_TOAST: Record<ModoPartida, string> = {
+  assistir: 'Modo assistir: você acompanha a partida lance a lance e o coordenador chama as jogadas.',
+  criticos: 'Momentos críticos: você decide as 4ªs descidas e os 2 minutos finais.',
+  completo: 'Controle completo: você chama cada jogada de ataque e de defesa pelo playbook.',
+};
+
 const Ctx = createContext<{ st: StoreState; dispatch: Dispatch<Action> } | null>(null);
 
 export function GameProvider({ children }: { children: ReactNode }) {
@@ -891,7 +900,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
     game: null,
     screen: 'home',
     slotId: null,
-    liveMode: (() => { try { return localStorage.getItem('tagm-live') === '1'; } catch { return false; } })(),
+    modoJogo: (() => {
+      try {
+        const m = localStorage.getItem('tagm-modo');
+        if (m === 'assistir' || m === 'criticos' || m === 'completo') return m;
+        return localStorage.getItem('tagm-live') === '1' ? 'criticos' : 'assistir';
+      } catch { return 'assistir'; }
+    })(),
     toast: null,
   }));
 

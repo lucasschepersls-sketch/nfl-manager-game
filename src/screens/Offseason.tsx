@@ -260,7 +260,7 @@ function FaseFA({ g, meusRfa, espaco, irPara }: { g: GameState; meusRfa: Player[
       <div className="space-y-4">
         <Carencias g={g} />
         {(g.offerSheets?.length ?? 0) > 0 && (
-          <Panel title={`Offer sheets pelos seus RFAs (${g.offerSheets!.length})`} pad={false}>
+          <Panel title={`Offer sheets pelos seus jogadores (${g.offerSheets!.length})`} pad={false}>
             {g.offerSheets!.map(sh => {
               const p = g.players.find(x => x.id === sh.playerId);
               const t = g.teams.find(x => x.id === sh.teamId);

@@ -1,3 +1,4 @@
+import { VestiarioChip } from '../components/VestiarioChip';
 import { useState } from 'react';
 import { usePersistentState } from '../state/persist';
 import { chancesReuniao, META_TXT, ORCAMENTO_TXT, PEDIDO_TXT, reuniaoPendente, type MetaPosicao, type Orcamento, type Pedido } from '../game/donoreuniao';
@@ -143,9 +144,9 @@ export function ClubHomeScreen() {
 
                 <div id="plano-de-jogo" className="mt-3 scroll-mt-24 border-t border-line2 pt-3">
                   {t.vestiario === weekKey(g)
-                    ? <p className="text-[13px] text-dim">Conversa de vestiário feita nesta semana · moral {t.moral} · química {t.quimica}</p>
+                    ? <p className="flex flex-wrap items-center gap-2 text-[13px] text-dim">Conversa de vestiário feita nesta semana · moral {t.moral} · química {t.quimica} <VestiarioChip /></p>
                     : <div className="flex flex-wrap items-center gap-2">
-                        <span className="mr-1 text-[13px] text-faint">Vestiário:</span>
+                        <VestiarioChip className="mr-1" />
                         {(Object.keys(LOCKER_INFO) as LockerTalk[]).map(k => (
                           <button key={k} className="btn btn-sm btn-ghost" title={LOCKER_INFO[k].desc} onClick={() => dispatch({ type: 'LOCKER', talk: k })}>
                             {LOCKER_INFO[k].label}
