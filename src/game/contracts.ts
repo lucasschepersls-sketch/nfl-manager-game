@@ -247,8 +247,10 @@ export function happinessVerdict(total: number): { label: string; tone: 'good' |
 /** Holdout: último ano de contrato + happiness-baseline < 40% → recusa jogar. */
 /** Contrato de novato: só pode ser estendido depois de 3 temporadas completas, então não faz holdout antes. */
 const novato = (p: Player, temporada?: number) => !!(temporada && p.draft && !p.opcao5 && temporada - p.draft.ano < 3);
+const comPacto = (p: Player, temporada?: number) => p.pacto != null && (temporada == null || p.pacto >= temporada);
+
 export function shouldHoldout(p: Player, inflacao: number, temporada?: number): boolean {
-  if (p.contrato !== 1 || p.tag || p.holdout || p.holdin || novato(p, temporada)) return false;
+  if (comPacto(p, temporada) || p.contrato !== 1 || p.tag || p.holdout || p.holdin || novato(p, temporada)) return false;
   if (p.ovr < 78) return false; // só jogadores relevantes pressionam
   const mv = baseMarketValue(p.ovr, p.pos, p.idade, inflacao);
   const ratio = mv > 0 ? p.salario / mv : 1;
@@ -286,7 +288,7 @@ export function comporExtensao(atual: PlayerContract, novo: PlayerContract): Pla
 
 /** Hold-in: gatilho mais brando (titular mal pago, sem ser estrela) — aparece, mas não treina. */
 export function shouldHoldin(p: Player, inflacao: number, temporada?: number): boolean {
-  if (p.contrato !== 1 || p.tag || p.holdout || p.holdin || novato(p, temporada)) return false;
+  if (comPacto(p, temporada) || p.contrato !== 1 || p.tag || p.holdout || p.holdin || novato(p, temporada)) return false;
   if (p.ovr < 74) return false;
   const mv = baseMarketValue(p.ovr, p.pos, p.idade, inflacao);
   return mv > 0 && p.salario / mv < 0.88;
@@ -295,7 +297,7 @@ export function shouldHoldin(p: Player, inflacao: number, temporada?: number): b
 /** Risco de holdout na próxima offseason: entra no último ano mal pago (mesma regra de shouldHoldout).
  *  Devolve o quanto o salário está abaixo do mercado (0..1), ou null se não há risco. */
 export function riscoHoldout(p: Player, inflacao: number, temporada?: number): { gap: number; mercado: number } | null {
-  if (p.contrato !== 2 || p.tag || p.holdout || p.ovr < 77 || novato(p, temporada === undefined ? undefined : temporada + 1)) return null;
+  if (comPacto(p, temporada == null ? undefined : temporada + 1) || p.contrato !== 2 || p.tag || p.holdout || p.ovr < 77 || novato(p, temporada === undefined ? undefined : temporada + 1)) return null;
   const mv = baseMarketValue(p.ovr, p.pos, p.idade, inflacao * 1.04);
   const ratio = mv > 0 ? p.salario / mv : 1;
   return ratio < 0.8 ? { gap: 1 - ratio, mercado: mv } : null;

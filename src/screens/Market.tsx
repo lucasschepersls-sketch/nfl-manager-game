@@ -6,12 +6,12 @@ import { IncentivoEditor } from '../components/IncentivoEditor';
 import { SaidaEditor } from '../components/SaidaEditor';
 import { textoIncentivo } from '../game/incentivos';
 import { FA_DIAS, FA_LEILAO_OVR, leilaoAtual, situacao } from '../game/fabid';
-import { canSign, capUsed, playersOf, faInSeason, faOpen, pendenteDoUsuario, FA_MAX_ANOS_TEMPORADA, fmtM, notaContratoFA, teamById } from '../game/season';
+import { canSign, capUsed, playersOf, faInSeason, faOpen, pendenteDoUsuario, FA_MAX_ANOS_TEMPORADA, fmtM, notaContratoFA, saldosFA, teamById } from '../game/season';
 import { marketValue, playerExpectations, playerHappiness, makeContract, STRUCT_LABEL } from '../game/negotiations';
 import { Panel, PosBadge, Ovr, AttrCell, Bar } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import { ATTR_KEYS, OVR_WEIGHTS } from '../game/data';
-import { Legend, Radar, SERIES } from '../components/charts';
+import { Legend, LineChart, Radar, SERIES } from '../components/charts';
 import type { ContractOffer, ContractStructure, Player } from '../game/types';
 import type { Pos } from '../game/types';
 
@@ -430,15 +430,8 @@ function RelatorioFAPorTime() {
   const fa = g.faAssinaturas;
   const linhas = useMemo(() => {
     if (!fa || !fa.lista.length) return [];
-    const mov = fa.lista.filter(x => x.de !== x.teamId);
-    const peso = (ovr: number) => Math.max(0, ovr - 60);
-    const rs = g.teams.map(t => {
-      const chegou = mov.filter(x => x.teamId === t.id).sort((a, b) => b.ovr - a.ovr);
-      const saiu = mov.filter(x => x.de === t.id).sort((a, b) => b.ovr - a.ovr);
-      const cb = chegou.reduce((s, x) => s + (x.mv / Math.max(0.1, x.aav) - 1) * peso(x.ovr) * 0.5, 0);
-      const score = chegou.reduce((s, x) => s + peso(x.ovr), 0) - saiu.reduce((s, x) => s + peso(x.ovr), 0) + cb;
-      return { t, chegou, saiu, score };
-    }).sort((a, b) => b.score - a.score);
+    const sal = saldosFA(fa.lista, g.teams.map(t => t.id));
+    const rs = g.teams.map(t => ({ t, ...sal.get(t.id)! })).sort((a, b) => b.score - a.score);
     // nota por posição relativa na liga
     return rs.map((r, i) => ({ ...r, nota: !r.chegou.length && !r.saiu.length ? '—' : i < 4 ? 'A' : i < 11 ? 'B' : i < 21 ? 'C' : i < 28 ? 'D' : 'F' }));
   }, [fa, g.teams]);
@@ -470,9 +463,37 @@ function RelatorioFAPorTime() {
         })}</tbody>
       </table>
       <button className="btn btn-sm btn-ghost m-2" onClick={() => setTodos(v => !v)}>{todos ? 'Mostrar menos' : `Ver os ${linhas.length}`}</button>
+      <SaldoFAGrafico atual={{ temporada: fa.temporada, saldos: Object.fromEntries(linhas.map(r => [r.t.id, r.score])) }} />
     </Panel>
   );
 }
+
+/** Saldo da FA do usuário ao longo das temporadas, contra a média da divisão e o melhor da liga. */
+function SaldoFAGrafico({ atual }: { atual: { temporada: number; saldos: Record<string, number> } }) {
+  const { st } = useGame();
+  const g = st.game!;
+  const hist = [...(g.faHistorico ?? []).filter(h => h.temporada !== atual.temporada), atual].sort((a, b) => a.temporada - b.temporada);
+  const meu = teamById(g, g.userTeam);
+  const div = g.teams.filter(t => t.conf === meu.conf && t.div === meu.div && t.id !== meu.id).map(t => t.id);
+  return (
+    <div className="border-t border-line2 px-4 py-3">
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+        <span className="text-[12px] text-faint">Saldo da free agency por temporada</span>
+        <Legend items={[{ name: meu.sigla, color: SERIES[0] }, { name: 'Média da divisão', color: SERIES[1] }, { name: 'Melhor da liga', color: 'rgb(var(--ink-rgb) / .45)', kind: 'dash' }]} />
+      </div>
+      {hist.length < 2
+        ? <p className="text-[12.5px] text-faint">O gráfico aparece a partir da 2ª free agency. Nesta: {meu.sigla} {fmtSaldo(atual.saldos[meu.id] ?? 0)}, média da divisão {fmtSaldo(media(div.map(id => atual.saldos[id] ?? 0)))}.</p>
+        : <LineChart height={150} x={hist.map(h => h.temporada)} fmt={fmtSaldo} refY={0}
+            series={[
+              { name: meu.sigla, color: SERIES[0], values: hist.map(h => h.saldos[meu.id] ?? 0) },
+              { name: 'Média da divisão', color: SERIES[1], values: hist.map(h => media(div.map(id => h.saldos[id] ?? 0))) },
+              { name: 'Melhor da liga', color: 'rgb(var(--ink-rgb) / .45)', dash: true, values: hist.map(h => Math.max(...Object.values(h.saldos))) },
+            ]} />}
+    </div>
+  );
+}
+const media = (xs: number[]) => xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : 0;
+const fmtSaldo = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v)}`;
 
 function TagsDaIA() {
   const { st } = useGame();

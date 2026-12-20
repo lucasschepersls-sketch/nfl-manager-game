@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode, type Dispatch } from 'react';
+import { fazerPacto, responderImprensa, type RespostaImprensa } from '../game/holdout';
 import type { ContractOffer, Focus, GameState, JobInterviewResponse, MessageCategory, Player, Pos, PressResponse, PStatus, Screen, TradeAsset } from '../game/types';
 import { zeroStats } from '../game/types';
 import { newGame, buildWorldFor, buildRivalries } from '../game/generate';
@@ -238,6 +239,8 @@ export type Action =
   | { type: 'CONTRA'; playerId: string; aceitar: boolean }
   | { type: 'CAMP_FAVORECER'; pos: Pos; quem: 'titular' | 'desafiante' }
   | { type: 'MULTA_HOLDOUT'; playerId: string; perdoar: boolean }
+  | { type: 'IMPRENSA_IMPASSE'; playerId: string; resposta: RespostaImprensa }
+  | { type: 'PACTO'; playerId: string }
   | { type: 'WAIVER_PEDIR'; playerId: string }
   | { type: 'FA_RETIRAR'; playerId: string }
   | { type: 'FOCO'; foco: FocoPlano }
@@ -670,6 +673,13 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       const g = structuredClone(st.game);
       const r: { ok: boolean; msg: string; mudou?: boolean } = negotiateContract(g, a.playerId, a.offer);
       return { ...st, game: r.ok || r.mudou ? g : st.game, toast: r.msg };
+    }
+    case 'IMPRENSA_IMPASSE':
+    case 'PACTO': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game);
+      const r = a.type === 'PACTO' ? fazerPacto(g, a.playerId) : responderImprensa(g, a.playerId, a.resposta);
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
     }
     case 'MULTA_HOLDOUT': {
       if (!st.game) return st;

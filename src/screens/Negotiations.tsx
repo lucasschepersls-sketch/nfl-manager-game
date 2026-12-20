@@ -1,7 +1,8 @@
 import { IncentivoEditor } from '../components/IncentivoEditor';
 import { SaidaEditor } from '../components/SaidaEditor';
 import { TagBotao } from '../components/TagBotao';
-import { HOLDOUT_LIMITE } from '../game/holdout';
+import { HOLDOUT_LIMITE, podePacto, valorPacto } from '../game/holdout';
+import type { Player as Jogador } from '../game/types';
 import type { ContractOffer, IncentivoTipo } from '../game/types';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useGame } from '../state/store';
@@ -131,9 +132,20 @@ export function NegotiationsScreen() {
                 </span>
                 <span className="ml-auto flex gap-1">
                   <button className="btn btn-sm btn-gold" onClick={() => setSelId(p.id)}>Negociar</button>
+                  {podePacto(g, p) && <PactoBotao p={p} />}
                   {p.holdout && <button className="btn btn-sm btn-ghost" title={p.multaPerdoada ? 'Voltar a cobrar: o caixa recebe o cheque do jogo, mas o atrito cresce 5 por semana' : 'Perdoar: o caixa não recebe nada, mas o atrito cresce só 2 por semana'}
                     onClick={() => dispatch({ type: 'MULTA_HOLDOUT', playerId: p.id, perdoar: !p.multaPerdoada })}>{p.multaPerdoada ? 'Voltar a multar' : 'Perdoar multas'}</button>}
                 </span>
+                {p.declaracao && (
+                  <div className="flex w-full flex-wrap items-center gap-2 border-l-2 border-ice/60 bg-panel2 px-3 py-1.5">
+                    <span className="text-[12.5px] italic text-ink">{p.declaracao.texto}</span>
+                    <span className="ml-auto flex gap-1">
+                      <button className="btn btn-sm btn-ghost" title="Atrito com o agente +3; elenco +1 de moral" onClick={() => dispatch({ type: 'IMPRENSA_IMPASSE', playerId: p.id, resposta: 'defender' })}>Defender o clube</button>
+                      <button className="btn btn-sm btn-ghost" title="Jogador +6 de moral, atrito −4; elenco −1 de moral" onClick={() => dispatch({ type: 'IMPRENSA_IMPASSE', playerId: p.id, resposta: 'ceder' })}>Ceder em público</button>
+                      <button className="btn btn-sm btn-ghost" title="Atrito +1" onClick={() => dispatch({ type: 'IMPRENSA_IMPASSE', playerId: p.id, resposta: 'ignorar' })}>Sem comentários</button>
+                    </span>
+                  </div>
+                )}
               </div>
             ))}
             <Contrapropostas onAjustar={ajustar} embutido />
@@ -142,7 +154,10 @@ export function NegotiationsScreen() {
                 <span className="tag whitespace-nowrap border-gold/60 text-gold">RISCO</span>
                 <b className="text-ink">{p.nome}</b>
                 <span className="font-mono text-[12px] text-dim">ganha {Math.round(r.gap * 100)}% abaixo do mercado ({fmtM(p.salario)} × {fmtM(r.mercado)}): pode entrar em impasse no último ano</span>
-                <button className="btn btn-sm btn-ghost ml-auto" onClick={() => setSelId(p.id)}>Estender</button>
+                <span className="ml-auto flex gap-1">
+                  <button className="btn btn-sm btn-ghost" onClick={() => setSelId(p.id)}>Estender</button>
+                  {podePacto(g, p) && <PactoBotao p={p} />}
+                </span>
               </div>
             ); })}
             {impasses.some(p => p.holdout) && <p className="px-4 py-1.5 text-[11.5px] text-faint">Trocar também encerra o holdout: times ligam com propostas em Trocas.</p>}
@@ -400,5 +415,16 @@ export function NegotiationsScreen() {
         )}
       </div>
     </div>
+  );
+}
+
+function PactoBotao({ p }: { p: Jogador }) {
+  const { st, dispatch } = useGame();
+  const g = st.game!;
+  const v = valorPacto(g, p);
+  const fim = g.settings.temporada + p.contrato - (g.settings.fase === 'OFF' ? 0 : 1);
+  return (
+    <button className="btn btn-sm btn-ghost border-ice/60 text-ice" title={`Bônus de ${fmtM(v)} no cap desta temporada: ${p.nome} encerra qualquer impasse e não entra em outro até ${fim}. A renovação fica para o fim do contrato.`}
+      onClick={() => dispatch({ type: 'PACTO', playerId: p.id })}>Pacto · {fmtM(v)}</button>
   );
 }

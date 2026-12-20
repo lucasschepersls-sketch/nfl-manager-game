@@ -124,6 +124,10 @@ export interface Player {
   holdoutSemanas?: number;
   /** hold-in: vai ao CT e joga, mas não treina até ter contrato novo */
   holdin?: boolean;
+  /** Declaração do jogador/agente à imprensa durante o impasse, à espera de resposta. */
+  declaracao?: { semana: number; texto: string };
+  /** Pacto anti-impasse: protegido até o fim desta temporada. */
+  pacto?: number;
   /** multas cobradas no impasse atual */
   multasImpasse?: number;
   /** histórico de holdouts e hold-ins */
@@ -723,6 +727,8 @@ export interface GameState {
   /** extensões feitas pela IA na temporada (para a prévia da próxima free agency) */
   /** estrelas taggeadas pela IA antes do mercado abrir */
   /** contratações da free agency (todas as franquias) para o ranking */
+  /** Saldo da free agency por time em cada temporada (para o gráfico). */
+  faHistorico?: { temporada: number; saldos: Record<string, number> }[];
   faAssinaturas?: { temporada: number; lista: { id: string; teamId: string; de?: string; anos: number; aav: number; mv: number; ovr: number }[] };
   tagsIA?: { temporada: number; lista: { id: string; teamId: string; valor: number }[] };
   extensoesIA?: { temporada: number; lista: { id: string; teamId: string; base: number; anos: number; semana: number }[] };

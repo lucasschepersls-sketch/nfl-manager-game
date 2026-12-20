@@ -1118,11 +1118,34 @@ export function ofertaIA(s: GameState, o: ContractOffer, livre: number): Contrac
 /** Guarda a contratação para o ranking da free agency (só na offseason; renovação com o próprio time não conta). */
 function registrarAssinatura(s: GameState, f: Player, teamId: string, aav: number, anos: number) {
   if (s.settings.fase !== 'OFF' || f.origem === teamId || f.ovr < 60) return;
-  if (!s.faAssinaturas || s.faAssinaturas.temporada !== s.settings.temporada) s.faAssinaturas = { temporada: s.settings.temporada, lista: [] };
+  if (!s.faAssinaturas || s.faAssinaturas.temporada !== s.settings.temporada) {
+    if (s.faAssinaturas?.lista.length) {
+      const saldos: Record<string, number> = {};
+      for (const [id, v] of saldosFA(s.faAssinaturas.lista, s.teams.map(t => t.id))) saldos[id] = v.score;
+      s.faHistorico = [...(s.faHistorico ?? []).filter(h => h.temporada !== s.faAssinaturas!.temporada), { temporada: s.faAssinaturas.temporada, saldos }].slice(-12);
+    }
+    s.faAssinaturas = { temporada: s.settings.temporada, lista: [] };
+  }
   s.faAssinaturas.lista.push({ id: f.id, teamId, de: f.origem, anos, aav: Math.round(aav * 10) / 10, mv: marketValue(f, s.settings.inflacao), ovr: f.ovr });
 }
 
 /** Nota do contrato: valor de mercado contra o que foi pago por ano (barato = A, caro = F). */
+type AssinaturaFA = NonNullable<GameState['faAssinaturas']>['lista'][number];
+/** Saldo da free agency por time: talento que chegou − talento que saiu, + custo-benefício das chegadas. */
+export function saldosFA(lista: AssinaturaFA[], teamIds: string[]) {
+  const mov = lista.filter(x => x.de !== x.teamId);
+  const peso = (ovr: number) => Math.max(0, ovr - 60);
+  const out = new Map<string, { chegou: AssinaturaFA[]; saiu: AssinaturaFA[]; score: number }>();
+  for (const id of teamIds) {
+    const chegou = mov.filter(x => x.teamId === id).sort((a, b) => b.ovr - a.ovr);
+    const saiu = mov.filter(x => x.de === id).sort((a, b) => b.ovr - a.ovr);
+    const cb = chegou.reduce((sum, x) => sum + (x.mv / Math.max(0.1, x.aav) - 1) * peso(x.ovr) * 0.5, 0);
+    const score = Math.round(chegou.reduce((sum, x) => sum + peso(x.ovr), 0) - saiu.reduce((sum, x) => sum + peso(x.ovr), 0) + cb);
+    out.set(id, { chegou, saiu, score });
+  }
+  return out;
+}
+
 export function notaContratoFA(x: { aav: number; mv: number; anos: number }, idade?: number): string {
   let r = x.mv / Math.max(0.1, x.aav);
   if (idade && idade >= 31 && x.anos >= 3) r -= 0.1;   // veterano com contrato longo pesa

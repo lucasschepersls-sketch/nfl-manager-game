@@ -33,7 +33,7 @@ export function encerrarImpasse(s: GameState, p: Player, fim: string) {
   const tipo = tipoImpasse(p);
   if (!tipo) return;
   (p.impasses ??= []).push({ temporada: s.settings.temporada, tipo, semanas: p.holdoutSemanas ?? 0, multas: Math.round((p.multasImpasse ?? 0) * 100) / 100, fim });
-  p.holdout = false; p.holdin = false; p.multasImpasse = 0;
+  p.holdout = false; p.holdin = false; p.multasImpasse = 0; p.declaracao = undefined;
 }
 
 /** Time da IA estende o jogador em impasse, se couber no cap. */
@@ -116,6 +116,7 @@ export function semanaDeHoldout(s: GameState, rng: Rng) {
       });
       continue;
     }
+    if (user) declaracaoNaImprensa(s, p);
     if (user && (p.holdoutSemanas === 1 || p.holdoutSemanas % 3 === 0)) notify(s, {
       category: 'front_office', sender: 'Agente de ' + p.nome, senderIcon: '🧾', priority: hin ? 'normal' : 'urgent',
       subject: `${p.nome} segue em ${nome} (${p.holdoutSemanas} sem.)`,
@@ -126,6 +127,111 @@ export function semanaDeHoldout(s: GameState, rng: Rng) {
     });
   }
   if (voltaram.length) pushNews(s, 'HOLDOUT', `Sem acordo, ${voltaram.slice(0, 3).join(', ')}${voltaram.length > 3 ? ` e mais ${voltaram.length - 3}` : ''} se apresentam para não perder o ano.`);
+}
+
+/* ---------- imprensa durante o impasse ---------- */
+
+const FALAS_HOLDOUT = [
+  (n: string, t: string) => `"${n} fez a parte dele em campo. Agora é a vez do ${t}." — agente de ${n}`,
+  (n: string) => `"Não é sobre dinheiro, é sobre respeito." — ${n}, em entrevista`,
+  (n: string, t: string) => `"Ele treina por conta própria e estará pronto no dia em que o ${t} levar isso a sério." — agente de ${n}`,
+  (n: string) => `"Outros times já ligaram perguntando por ${n}." — agente, a jornalistas`,
+];
+const FALAS_HOLDIN = [
+  (n: string) => `"${n} está aqui e comprometido, mas precisa de segurança para o futuro." — agente`,
+  (n: string, t: string) => `"Amo o ${t}, mas não vou arriscar uma lesão sem contrato." — ${n}`,
+  (n: string) => `"Ele vai jogar no domingo. O resto depende do clube." — agente de ${n}`,
+];
+
+/** Na 2ª e 5ª semana de impasse (usuário), o jogador ou o agente fala à imprensa e espera uma resposta. */
+function declaracaoNaImprensa(s: GameState, p: Player) {
+  // resposta não dada na semana anterior conta como ignorada
+  if (p.declaracao && p.declaracao.semana < s.settings.semana) { p.declaracao = undefined; p.atrito = (p.atrito ?? 0) + 1; }
+  const sem = p.holdoutSemanas ?? 0;
+  if (sem !== 2 && sem !== 5) return;
+  const falas = p.holdin ? FALAS_HOLDIN : FALAS_HOLDOUT;
+  let h = 0; for (const c of p.id + sem) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const texto = falas[h % falas.length](p.nome, teamById(s, p.teamId!).sigla);
+  p.declaracao = { semana: s.settings.semana, texto };
+  pushNews(s, 'IMPRENSA', texto);
+  notify(s, {
+    category: 'front_office', sender: 'Assessoria de imprensa', senderIcon: '🎙️', priority: 'normal',
+    subject: `${p.nome} fala sobre o impasse`,
+    body: `${texto}\n\nComo o clube responde? Defender a posição do clube aumenta o atrito com o agente mas fortalece o vestiário; ceder em público acalma o jogador mas o elenco nota. Sem resposta até a próxima semana, conta como ignorar.`,
+    availableActions: [{ id: 'goto_neg', label: 'Responder', kind: 'goto', screen: 'negociacoes' }],
+  });
+}
+
+export type RespostaImprensa = 'defender' | 'ceder' | 'ignorar';
+export function responderImprensa(s: GameState, playerId: string, r: RespostaImprensa): { ok: boolean; msg: string } {
+  const p = s.players.find(x => x.id === playerId && x.teamId === s.userTeam);
+  if (!p?.declaracao) return { ok: false, msg: 'Não há declaração para responder.' };
+  p.declaracao = undefined;
+  const elenco = s.players.filter(x => x.teamId === s.userTeam && x.id !== p.id);
+  if (r === 'defender') {
+    p.atrito = (p.atrito ?? 0) + 3;
+    for (const x of elenco) x.moral = clamp(x.moral + 1, 15, 99);
+    pushNews(s, 'IMPRENSA', `${teamById(s, s.userTeam).sigla} responde: "Temos uma estrutura salarial e ela vale para todos." O vestiário apoia; o agente de ${p.nome} não gostou.`);
+    return { ok: true, msg: `Você defendeu o clube: elenco +1 de moral, atrito com o agente +3.` };
+  }
+  if (r === 'ceder') {
+    p.atrito = Math.max(0, (p.atrito ?? 0) - 4);
+    p.moral = clamp(p.moral + 6, 15, 99);
+    for (const x of elenco) x.moral = clamp(x.moral - 1, 15, 99);
+    pushNews(s, 'IMPRENSA', `${teamById(s, s.userTeam).sigla} sobre ${p.nome}: "É um jogador fundamental e vamos encontrar um acordo." O vestiário nota o tratamento especial.`);
+    return { ok: true, msg: `Você cedeu em público: ${p.nome} +6 de moral, atrito −4; elenco −1 de moral.` };
+  }
+  p.atrito = (p.atrito ?? 0) + 1;
+  return { ok: true, msg: `Sem comentários. O agente de ${p.nome} esperava resposta (atrito +1).` };
+}
+
+/* ---------- pacto anti-impasse ---------- */
+
+/** Bônus pago nesta temporada: 35% da diferença entre o mercado e o salário atual. */
+export function valorPacto(s: GameState, p: Player): number {
+  return Math.max(0.5, Math.round((marketValue(p, s.settings.inflacao) - p.salario) * 0.35 * 10) / 10);
+}
+
+export function podePacto(s: GameState, p: Player): boolean {
+  return p.teamId === s.userTeam && !p.tag && p.pacto == null && p.contrato >= 1 && p.contrato <= 2 && !!p.contract && marketValue(p, s.settings.inflacao) > p.salario;
+}
+
+/** Paga um bônus agora; o jogador encerra o impasse e não entra em outro até o fim do contrato. */
+export function fazerPacto(s: GameState, playerId: string): { ok: boolean; msg: string } {
+  const p = s.players.find(x => x.id === playerId);
+  if (!p || !podePacto(s, p)) return { ok: false, msg: 'Pacto indisponível para este jogador.' };
+  const v = valorPacto(s, p);
+  const livre = s.settings.cap - capUsed(s, s.userTeam);
+  if (v > livre) return { ok: false, msg: `Cap insuficiente: o pacto custa ${fmtM(v)} e restam ${fmtM(Math.max(0, Math.round(livre * 10) / 10))}.` };
+  p.contract!.capHits[0] = Math.round((p.contract!.capHits[0] + v) * 10) / 10;
+  p.salario = p.contract!.capHits[0];
+  p.pacto = s.settings.temporada + p.contrato - (s.settings.fase === 'OFF' ? 0 : 1);
+  const estava = tipoImpasse(p);
+  if (estava) encerrarImpasse(s, p, `pacto (bônus de ${fmtM(v)})`);
+  p.declaracao = undefined;
+  p.moral = clamp(p.moral + 4, 15, 99);
+  p.atrito = Math.max(0, (p.atrito ?? 0) - 2);
+  addEvento(p, s.settings.temporada, `Pacto com o clube: bônus de ${fmtM(v)}, sem impasse até ${p.pacto}`);
+  return { ok: true, msg: `${p.nome} aceita o pacto: ${fmtM(v)} de bônus agora${estava ? `, fim do ${estava}` : ''} e nenhum impasse até ${p.pacto}. A renovação fica para o fim do contrato.` };
+}
+
+/* ---------- prováveis tags da IA (para trocar antes do deadline) ---------- */
+
+/** Estrela em último ano que o time da IA tende a segurar com a tag (mesma regra de aiFranchiseTags, sem sorteio). */
+export function provaveisTagsIA(s: GameState): { p: Player; teamId: string; valor: number }[] {
+  const out: { p: Player; teamId: string; valor: number }[] = [];
+  for (const t of s.teams) {
+    if (t.id === s.userTeam) continue;
+    const saindo = s.players.filter(p => p.teamId === t.id && p.contrato === 1);
+    const alvo = saindo.filter(p => !p.tag && p.ovr >= 84 && p.idade <= 30 && !tagSeguida(s, p) && p.pos !== 'K' && p.pos !== 'P')
+      .sort((a, b) => b.ovr - a.ovr)[0];
+    if (!alvo) continue;
+    const valor = valorTag(s, alvo);
+    const livre = s.settings.cap - capUsed(s, t.id) + saindo.reduce((sum, p) => sum + capHitOf(p), 0);
+    if (valor > livre * 0.8) continue;
+    out.push({ p: alvo, teamId: t.id, valor });
+  }
+  return out.sort((a, b) => b.p.ovr - a.p.ovr);
 }
 
 /* ---------- franchise tag: custo, risco de holdout e tags da IA ---------- */

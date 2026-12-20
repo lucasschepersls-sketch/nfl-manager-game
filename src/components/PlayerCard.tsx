@@ -162,12 +162,8 @@ export function PlayerCard() {
                 ['Salário', `$${p.salario.toFixed(1)}M`],
                 ['Contrato', `${anos} ano${anos === 1 ? '' : 's'}`],
                 ['Garantido', p.contract ? `$${p.contract.guaranteed.toFixed(1)}M` : '—'],
-                ...(p.incentivo ? [['Incentivo', `$${p.incentivo.valor.toFixed(1)}M por ${textoIncentivo(p.pos, p.incentivo.tipo)}`]] : []),
                 ...(isMine ? [['Dead cap se cortar', `$${deadCapIfCut(p).toFixed(1)}M`]] : []),
                 ['Moral', String(Math.round(p.moral))],
-                ...(p.holdout || p.holdin ? [[p.holdout ? 'Holdout' : 'Hold-in', `${p.holdoutSemanas ?? 0} semana(s)`]] : []),
-                ...(p.contract?.saidaApos ? [['Saída livre', `após o ano ${p.contract.saidaApos}`]] : []),
-                ...(p.tagAnos?.length ? [['Franchise tag', `${p.tagAnos.length}× (${p.tagAnos.join(', ')})`]] : []),
                 ['Clutch', String(Math.round(p.clutchRating))],
                 ['Pro Bowls', String(p.careerProBowls ?? 0)],
                 ['Títulos', String(p.careerChampionships ?? 0)],
@@ -185,28 +181,7 @@ export function PlayerCard() {
             : <p className="text-[13px] text-faint">Ainda não entrou em campo na temporada {g.settings.temporada}.</p>}
           {p.careerStats && p.careerStats.jogos > 0 && <StatRow p={p} stats={sumStats(p.careerStats, p.stats)} label="Carreira (no jogo)" />}
           <Trajetoria g={g} p={p} />
-          {((p.impasses?.length ?? 0) > 0 || p.holdout || p.holdin) && (
-            <details className="rounded border border-line2 px-3 py-2" open={!!(p.holdout || p.holdin)}>
-              <summary className="cursor-pointer text-[12px] text-faint">Impasses contratuais: {(p.impasses?.length ?? 0) + (p.holdout || p.holdin ? 1 : 0)}{p.holdout ? ' · em holdout agora' : p.holdin ? ' · em hold-in agora' : ''}</summary>
-              <ul className="mt-1.5 space-y-0.5 font-mono text-[11.5px] text-dim">
-                {(p.holdout || p.holdin) && <li className="flex gap-2"><span className="w-12 shrink-0 text-faint">agora</span><b className={p.holdout ? 'text-blood' : 'text-gold'}>{p.holdout ? 'Holdout' : 'Hold-in'}</b><span>{p.holdoutSemanas ?? 0} sem.{p.multasImpasse ? ` · multas $${p.multasImpasse.toFixed(1)}M` : ''} · em andamento</span></li>}
-                {[...(p.impasses ?? [])].reverse().map((x, i) => (
-                  <li key={i} className="flex gap-2"><span className="w-12 shrink-0 text-faint">{x.temporada}</span><b className={x.tipo === 'holdout' ? 'text-blood' : 'text-gold'}>{x.tipo === 'holdout' ? 'Holdout' : 'Hold-in'}</b><span>{x.semanas} sem.{x.multas ? ` · multas $${x.multas.toFixed(1)}M` : ''} · {x.fim}</span></li>
-                ))}
-              </ul>
-            </details>
-          )}
-          {p.leilao && p.leilao.lances.length > 0 && (
-            <details>
-              <summary className="cursor-pointer text-[12px] text-faint">Leilão da free agency {p.leilao.temporada}: venceu o {sigla(p.leilao.vencedor)} · {p.leilao.lances.length} lances</summary>
-              <ol className="mt-1.5 space-y-0.5 text-[12px] text-dim">
-                {p.leilao.lances.map((l, i) => {
-                  const antes = p.leilao!.lances.slice(0, i).some(x => x.teamId === l.teamId);
-                  return <li key={i} className="flex gap-2"><span className="w-12 shrink-0 text-faint">dia {l.dia}</span><b className={l.teamId === p.leilao!.vencedor ? 'text-grass' : 'text-ink'}>{sigla(l.teamId)}</b><span>{antes ? 'sobe para' : 'entra com'} ${l.base.toFixed(1)}M/ano × {l.anos}</span></li>;
-                })}
-              </ol>
-            </details>
-          )}
+          <CarreiraContratual p={p} />
           {hist.length >= 2 && (
             <div>
               <div className="mb-1 flex flex-wrap items-center justify-between gap-2"><span className="text-[12px] text-faint">Evolução da nota por temporada</span>
@@ -328,5 +303,64 @@ function CompareCard({ g, a, b, onClose, onBack }: { g: GameState; a: Player; b:
         </div>
       </div>
     </div>
+  );
+}
+
+/** Contrato ano a ano, incentivos, tags, pactos, impasses e leilão da FA num lugar só. */
+function CarreiraContratual({ p }: { p: Player }) {
+  const { st } = useGame();
+  const g = st.game!;
+  const sigla = (id: string) => g.teams.find(t => t.id === id)?.sigla ?? id;
+  const impasseAgora = !!(p.holdout || p.holdin);
+  const nImp = (p.impasses?.length ?? 0) + (impasseAgora ? 1 : 0);
+  const caps = p.contract?.capHits ?? [];
+  // na offseason, o 1º ano do contrato é a próxima temporada
+  const ano0 = g.settings.temporada + (g.settings.fase === 'OFF' ? 1 : 0);
+  const extras = [nImp && `${nImp} impasse(s)`, p.tagAnos?.length && `${p.tagAnos.length} tag(s)`, p.leilao?.lances.length && 'leilão na FA', p.pacto && 'pacto'].filter(Boolean);
+  if (!p.teamId && !extras.length) return null;
+  return (
+    <details className="rounded border border-line2 px-3 py-2" open={impasseAgora}>
+      <summary className="cursor-pointer text-[12px] text-faint">
+        Carreira contratual{caps.length ? ` · ${caps.length} ano(s) de contrato` : ''}{extras.length ? ` · ${extras.join(' · ')}` : ''}{p.holdout ? ' · em holdout agora' : p.holdin ? ' · em hold-in agora' : ''}
+      </summary>
+      <div className="mt-2 space-y-2.5 text-[12px] text-dim">
+        {caps.length > 0 && (
+          <div>
+            <div className="mb-1 text-[11px] text-faint">Cap hit por temporada</div>
+            <div className="flex flex-wrap gap-1.5">{caps.map((h, i) => {
+              const livre = p.contract?.saidaApos != null && i >= p.contract.saidaApos;
+              return <span key={i} className={`tag ${livre ? 'border-grass/60 text-grass' : i === 0 ? 'border-gold/70 text-goldhi' : 'border-line text-dim'}`} title={livre ? 'Sem garantia: cortar não gera dead cap' : undefined}>{ano0 + i}: ${h.toFixed(1)}M{livre ? ' · livre' : ''}</span>;
+            })}</div>
+          </div>
+        )}
+        <ul className="space-y-0.5 font-mono text-[11.5px]">
+          {p.incentivo && <li><span className="text-faint">Incentivo</span> ${p.incentivo.valor.toFixed(1)}M por {textoIncentivo(p.pos, p.incentivo.tipo)}</li>}
+          {p.tagAnos?.length ? <li><span className="text-faint">Franchise tag</span> {p.tagAnos.join(', ')}</li> : null}
+          {p.pacto && <li><span className="text-faint">Pacto</span> sem impasse até {p.pacto}</li>}
+        </ul>
+        {nImp > 0 && (
+          <div>
+            <div className="mb-1 text-[11px] text-faint">Impasses</div>
+            <ul className="space-y-0.5 font-mono text-[11.5px]">
+              {impasseAgora && <li className="flex gap-2"><span className="w-12 shrink-0 text-faint">agora</span><b className={p.holdout ? 'text-blood' : 'text-gold'}>{p.holdout ? 'Holdout' : 'Hold-in'}</b><span>{p.holdoutSemanas ?? 0} sem.{p.multasImpasse ? ` · multas $${p.multasImpasse.toFixed(1)}M` : ''} · em andamento</span></li>}
+              {[...(p.impasses ?? [])].reverse().map((x, i) => (
+                <li key={i} className="flex gap-2"><span className="w-12 shrink-0 text-faint">{x.temporada}</span><b className={x.tipo === 'holdout' ? 'text-blood' : 'text-gold'}>{x.tipo === 'holdout' ? 'Holdout' : 'Hold-in'}</b><span>{x.semanas} sem.{x.multas ? ` · multas $${x.multas.toFixed(1)}M` : ''} · {x.fim}</span></li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {p.leilao && p.leilao.lances.length > 0 && (
+          <div>
+            <div className="mb-1 text-[11px] text-faint">Leilão da free agency {p.leilao.temporada}: venceu o {sigla(p.leilao.vencedor)}</div>
+            <ol className="space-y-0.5">
+              {p.leilao.lances.map((l, i) => {
+                const antes = p.leilao!.lances.slice(0, i).some(x => x.teamId === l.teamId);
+                return <li key={i} className="flex gap-2"><span className="w-12 shrink-0 text-faint">dia {l.dia}</span><b className={l.teamId === p.leilao!.vencedor ? 'text-grass' : 'text-ink'}>{sigla(l.teamId)}</b><span>{antes ? 'sobe para' : 'entra com'} ${l.base.toFixed(1)}M/ano × {l.anos}</span></li>;
+              })}
+            </ol>
+          </div>
+        )}
+      </div>
+    </details>
   );
 }

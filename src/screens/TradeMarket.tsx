@@ -3,6 +3,7 @@ import { useGame } from '../state/store';
 import { capUsed, fmtM, teamById } from '../game/season';
 import { carenciasDeTroca, modoDoTime, rodadaPorJogador, vendaveis } from '../game/aitrades';
 import { TRADE_DEADLINE_WEEK } from '../game/trades';
+import { provaveisTagsIA } from '../game/holdout';
 import { computeStandings } from '../game/tiebreakers';
 import { Panel, PosBadge, Ovr, TeamCrest } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
@@ -17,6 +18,8 @@ export function TradeMarketScreen() {
   const { st, dispatch } = useGame();
   const g = st.game!;
   const [filtro, setFiltro] = useState<'todos' | 'rebuild' | 'all_in'>('todos');
+  const [alvo, setAlvo] = useState<{ teamId: string; playerId: string; n: number }>();
+  const tags = useMemo(() => g.settings.fase === 'PRE' || g.settings.fase === 'REG' ? provaveisTagsIA(g) : [], [g]);
   const tab = useMemo(() => computeStandings(g), [g]);
   const linhas = useMemo(() => g.teams.map(t => {
     const r = tab.get(t.id);
@@ -64,7 +67,29 @@ export function TradeMarketScreen() {
         </Panel>
       )}
 
-      <div id="propor-troca" className="scroll-mt-4"><TradesScreen /></div>
+      {aberto && tags.length > 0 && (
+        <Panel title={`Prováveis franchise tags da IA (${tags.length})`} pad={false}
+          right={<span className="text-[12px] text-faint">estrelas em último ano · ~60% ficam presas pela tag e nem chegam à free agency</span>}>
+          <div className="overflow-x-auto">
+            <table className="tbl">
+              <thead><tr><th>Time</th><th>POS</th><th>Jogador</th><th className="num">OVR</th><th className="num">Idade</th><th className="num">Salário</th><th className="num">Valor da tag</th><th /></tr></thead>
+              <tbody>{tags.slice(0, 10).map(({ p, teamId, valor }) => { const t = teamById(g, teamId); return (
+                <tr key={p.id}>
+                  <td><span className="flex items-center gap-1.5"><TeamCrest {...t} size={18} />{t.sigla}</span></td>
+                  <td><PosBadge pos={p.pos} /></td><td><PlayerLink p={p} /></td>
+                  <td className="num"><Ovr v={p.ovr} /></td><td className="num">{p.idade}</td>
+                  <td className="num font-mono text-[12px]">{fmtM(p.salario)}</td>
+                  <td className="num font-mono text-[12px] text-goldhi">{fmtM(valor)}</td>
+                  <td><button className="btn btn-sm btn-gold" onClick={() => { setAlvo(a => ({ teamId, playerId: p.id, n: (a?.n ?? 0) + 1 })); setTimeout(() => document.getElementById('propor-troca')?.scrollIntoView({ behavior: 'smooth' }), 50); }}>Montar troca</button></td>
+                </tr>
+              ); })}</tbody>
+            </table>
+          </div>
+          <p className="px-4 py-1.5 text-[11.5px] text-faint">Trocando antes do deadline, o jogador chega no último ano: você pode estender (começa na próxima temporada) ou usar a sua própria tag.</p>
+        </Panel>
+      )}
+
+      <div id="propor-troca" className="scroll-mt-4"><TradesScreen alvo={alvo} /></div>
 
       <div className="grid gap-4 xl:grid-cols-[1fr_340px]">
         <Panel title="Postura dos 32 times" pad={false}

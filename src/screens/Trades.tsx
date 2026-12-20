@@ -9,7 +9,7 @@
  * A IA dos outros GMs avalia valor + necessidade posicional.
  * ============================================================ */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useGame } from '../state/store';
 import { teamById, playersOf, fmtM } from '../game/season';
 import {
@@ -65,13 +65,18 @@ function Dot({ cor }: { cor: string }) {
   return <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: cor }} />;
 }
 
-export function TradesScreen() {
+export function TradesScreen({ alvo }: { alvo?: { teamId: string; playerId: string; n: number } } = {}) {
   const { st, dispatch } = useGame();
   const g = st.game!;
 
   const [toId, setToId] = useState(() => g.teams.find(t => t.id !== g.userTeam)!.id);
   const [give, setGive] = useState<TradeAsset[]>([]);
   const [get, setGet] = useState<TradeAsset[]>([]);
+  // atalho vindo de outra tela: abre a troca com o time e o jogador já escolhidos
+  useEffect(() => {
+    if (!alvo) return;
+    setToId(alvo.teamId); setGive([]); setGet([{ kind: 'player', playerId: alvo.playerId }]);
+  }, [alvo?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   const [conditionalMode, setConditionalMode] = useState(false);
   const [condition, setCondition] = useState<ConditionalPickCondition>('team_makes_playoffs');
   const [upgradedRound, setUpgradedRound] = useState(3);
