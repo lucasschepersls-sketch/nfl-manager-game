@@ -13,7 +13,7 @@ import {
   calcExpectations, negotiationHappiness, happinessVerdict, makeContract,
   STRUCT_DESC, STRUCT_LABEL,
 } from '../game/contracts';
-import { restructureSaving as restructureSavingVY, riscoHoldout } from '../game/contracts';
+import { extensaoAdiada, restructureSaving as restructureSavingVY, riscoHoldout } from '../game/contracts';
 import type { ContractStructure, Player } from '../game/types';
 import type { Pos } from '../game/types';
 import { Panel, PosBadge, Ovr, TeamCrest } from '../components/ui';
@@ -92,13 +92,21 @@ export function NegotiationsScreen() {
   const verdict = hap ? happinessVerdict(hap.total) : null;
   const contrato = sel ? makeContract(offer) : null;
 
-  const usado = capUsed(g, g.userTeam);
-  const usadoSemEle = sel && !renovando ? usado - capHitOf(sel) : usado;
+  // com a temporada em andamento a extensão começa quando o contrato atual acabar (não pesa no cap deste ano)
+  const adiada = !!sel && !renovando && extensaoAdiada(g.settings.fase, sel.contract);
+  const anoInicio = adiada ? sel!.contract!.capHits.length : 0;
+  const tetoInicio = Math.round(g.settings.cap * Math.pow(1 + g.settings.tvGrowth / 100, anoInicio) * 10) / 10;
+  const usado = adiada
+    ? Math.round((playersOf(g, g.userTeam).reduce((t, p) => t + (p.contract?.capHits?.[anoInicio] ?? 0), 0) + (anoInicio === 1 ? t.deadCapProx ?? 0 : 0)) * 10) / 10
+    : capUsed(g, g.userTeam);
+  const usadoSemEle = sel && !renovando && !adiada ? usado - capHitOf(sel) : usado;
   const novoHit = contrato?.capHits[0] ?? 0;
   const capDepois = Math.round((usadoSemEle + novoHit) * 10) / 10;
-  const estoura = capDepois > g.settings.cap;
+  const passaTeto = capDepois > tetoInicio;
+  const estoura = passaTeto && !adiada;
 
-  const maxBase = sel ? Math.max(0.75, Math.round((g.settings.cap - usadoSemEle) * 10) / 10) : 1;
+  const livreBase = Math.round((tetoInicio - usadoSemEle) * 10) / 10;
+  const maxBase = sel && exp ? Math.max(0.75, adiada ? Math.round(exp.aav * 1.5 * 10) / 10 : Math.min(livreBase, Math.max(5, Math.round(exp.aav * 2 * 10) / 10))) : 1;
   const canRestructure = !!sel?.contract && sel.contract.capHits.length >= 2 && !sel.contract.restructured;
   const restructureSaving = canRestructure && sel?.contract ? Math.max(0, Math.round((sel.contract.capHits[0] - (sel.salario * 0.4 + sel.salario * 0.6 / sel.contract.capHits.length)) * 10) / 10) : 0;
 
@@ -326,7 +334,7 @@ export function NegotiationsScreen() {
                     <div className="flex flex-wrap gap-1.5">
                       {contrato.capHits.map((h, i) => (
                         <span key={i} className={`tag ${i === 0 ? 'border-gold/70 text-goldhi' : 'border-line text-dim'}`}>
-                          Ano {i + 1}: {fmtM(h)}
+                          {adiada ? g.settings.temporada + anoInicio + i : `Ano ${i + 1}`}: {fmtM(h)}
                         </span>
                       ))}
                     </div>
@@ -334,12 +342,18 @@ export function NegotiationsScreen() {
                       <div className="flex justify-between text-dim" title="Soma de todos os anos (bônus incluído)"><span>Valor total do contrato</span><span className="text-ink">{fmtM(contrato.total)}</span></div>
                       <div className="flex justify-between text-dim" title="Bônus de assinatura + base do ano 1 protegido — o clube paga mesmo se dispensar"><span>Dinheiro garantido</span><span className="text-ice">{fmtM(contrato.guaranteed)}</span></div>
                       <div className="my-1 border-t border-line2" />
-                      <div className="flex justify-between text-dim"><span>Cap usado (sem ele)</span><span>{fmtM(usadoSemEle)}</span></div>
+                      {adiada && <div className="text-ice">Extensão: o contrato atual segue até o fim; a oferta vale a partir de {g.settings.temporada + anoInicio}.</div>}
+                      <div className="flex justify-between text-dim"><span>{adiada ? `Já comprometido em ${g.settings.temporada + anoInicio}` : 'Cap usado (sem ele)'}</span><span>{fmtM(usadoSemEle)}</span></div>
                       <div className="flex justify-between text-dim"><span>+ ano 1 da oferta</span><span className="text-goldhi">{fmtM(novoHit)}</span></div>
-                      <div className="flex justify-between font-bold" style={{ color: estoura ? 'var(--color-blood)' : 'var(--color-grass)' }}>
-                        <span>Cap após assinar</span><span>{fmtM(capDepois)} / {fmtM(g.settings.cap)}</span>
+                      <div className="flex justify-between font-bold" style={{ color: passaTeto ? 'var(--color-blood)' : 'var(--color-grass)' }}>
+                        <span>{adiada ? `Cap ${g.settings.temporada + anoInicio} (projeção)` : 'Cap após assinar'}</span><span>{fmtM(capDepois)} / {fmtM(tetoInicio)}</span>
                       </div>
                     </div>
+                    {adiada && passaTeto && (
+                      <div className="mt-2 border border-gold/50 px-2.5 py-1.5 font-mono text-[11px] text-goldhi">
+                        Passa a projeção de {g.settings.temporada + anoInicio} em {fmtM(Math.round((capDepois - tetoInicio) * 10) / 10)}: dá para assinar, mas será preciso abrir espaço até lá.
+                      </div>
+                    )}
                     {estoura && (
                       <div className="mt-2 border border-blood/50 bg-[rgba(210,31,60,0.1)] px-2.5 py-1.5 font-mono text-[11px] text-blood">
                         ⚠ Estoura o teto em {fmtM(Math.round((capDepois - g.settings.cap) * 10) / 10)} — a oferta será bloqueada.

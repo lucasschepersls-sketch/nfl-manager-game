@@ -92,6 +92,8 @@ export interface PlayerContract {
   voidYears?: number;
   /** Anos (a partir de agora) até a saída livre: depois deles, cortar não gera dead cap. */
   saidaApos?: number;
+  /** Extensão assinada durante a temporada: depois de `anos` temporadas, a parcela anual do bônus passa a `valor`. */
+  bonusPerYearApos?: { anos: number; valor: number };
 }
 
 export interface Player {

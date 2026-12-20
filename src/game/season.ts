@@ -44,7 +44,7 @@ import {
 import { addChurn, adjustReputation, recalcChemistry, teamChemistry } from './franchise';
 import {
   acceptanceRoll, calcExpectations, franchiseTagValue, happinessVerdict,
-  makeContract, makeTagContract, negotiationHappiness, shouldHoldout, shouldHoldin, deadCapIfCut, migrateLegacyContract,
+  makeContract, makeTagContract, negotiationHappiness, comporExtensao, extensaoAdiada, shouldHoldout, shouldHoldin, deadCapIfCut, migrateLegacyContract,
   STRUCT_LABEL, salaryCurve, restructureContract, restructureSaving,
 } from './contracts';
 import { playerExpectations, playerHappiness, staffExpectations, staffHappiness } from './negotiations';
@@ -954,6 +954,9 @@ function endSeason(s: GameState, rng: Rng) {
       migrateLegacyContract(p);
       p.contract.bonusRemaining = Math.max(0, Math.round(((p.contract.bonusRemaining ?? p.contract.bonus) - (p.contract.bonusPerYear ?? 0)) * 10) / 10);
       p.contract.capHits.shift();
+      if (p.contract.bonusPerYearApos && --p.contract.bonusPerYearApos.anos <= 0) {
+        p.contract.bonusPerYear = p.contract.bonusPerYearApos.valor; p.contract.bonusPerYearApos = undefined;
+      }
       const guarantees = p.contract.guaranteedSalaryByYear ?? [];
       guarantees.shift();
       p.contract.guaranteedSalaryByYear = guarantees;
@@ -1994,11 +1997,12 @@ export function negotiateContract(
   if (o.years < 1 || o.years > 5) return { ok: false, msg: 'Contratos têm de 1 a 5 anos.' };
   if (o.base <= 0) return { ok: false, msg: 'Salário-base precisa ser positivo.' };
 
-  // o cap precisa comportar o novo cap hit (ano 1)
+  // fora da offseason, a extensão começa só quando o contrato atual acabar: não pesa no cap deste ano
+  const adiada = extensaoAdiada(s.settings.fase, p.contract);
   const usadoSemEle = capUsed(s, s.userTeam) - capHitOf(p);
   const capBefore = s.settings.cap - (usadoSemEle + capHitOf(p));
   const novoHit = makeContract(o).capHits[0];
-  if (usadoSemEle + novoHit > s.settings.cap) {
+  if (!adiada && usadoSemEle + novoHit > s.settings.cap) {
     return {
       ok: false,
       msg: `Cap insuficiente: a oferta pesa ${fmtM(novoHit)} no ano 1 e restam ${fmtM(Math.max(0, Math.round((s.settings.cap - usadoSemEle) * 10) / 10))}.`,
@@ -2027,11 +2031,17 @@ export function negotiateContract(
   }
 
   const moralBefore = p.moral;
-  p.contract = makeContract(o);
-  p.incentivo = o.incentivo?.valor ? { ...o.incentivo, anos: o.years } : undefined;
-  addEvento(p, s.settings.temporada, `Estende contrato · ${fmtM(o.base)}/ano por ${o.years} ano${o.years > 1 ? 's' : ''}`);
-  p.contrato = o.years;
-  p.salario = o.base;
+  if (adiada && p.contract) {
+    const restam = p.contract.capHits.length;
+    p.contract = comporExtensao(p.contract, makeContract(o));
+    p.contrato = restam + o.years;
+  } else {
+    p.contract = makeContract(o);
+    p.contrato = o.years;
+    p.salario = o.base;
+  }
+  p.incentivo = o.incentivo?.valor ? { ...o.incentivo, anos: p.contrato } : undefined;
+  addEvento(p, s.settings.temporada, `Estende contrato · ${fmtM(o.base)}/ano por ${o.years} ano${o.years > 1 ? 's' : ''}${adiada ? ` (a partir de ${s.settings.temporada + p.contrato - o.years})` : ''}`);
   encerrarImpasse(s, p, `extensão (${fmtM(o.base)}/ano × ${o.years})`); p.atrito = undefined; p.multaPerdoada = undefined;
   p.moral = clamp(p.moral + 8, 25, 95);
   const reputation = adjustReputation(s, s.userTeam, p.ovr >= 85 ? 1 : 0);

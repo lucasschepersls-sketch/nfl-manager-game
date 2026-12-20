@@ -256,6 +256,34 @@ export function shouldHoldout(p: Player, inflacao: number, temporada?: number): 
   return ratio < 0.8;
 }
 
+/** Extensão assinada com a temporada em andamento: o contrato atual segue até acabar e
+ *  os anos novos entram depois dele (como na NFL), sem pesar no cap deste ano. */
+export function extensaoAdiada(fase: string, atual?: PlayerContract): boolean {
+  return fase !== 'OFF' && !!atual && atual.capHits.length >= 1;
+}
+
+export function comporExtensao(atual: PlayerContract, novo: PlayerContract): PlayerContract {
+  const restam = atual.capHits.length;
+  const gAtual = atual.guaranteedSalaryByYear ?? atual.capHits.map(() => 0);
+  const gNovo = novo.guaranteedSalaryByYear ?? novo.capHits.map(() => 0);
+  const bonusAtual = atual.bonusRemaining ?? 0;
+  const guaranteedSalaryByYear = [...gAtual, ...gNovo];
+  const bonusRemaining = Math.round((bonusAtual + novo.bonus) * 10) / 10;
+  return {
+    ...novo,
+    years: restam + novo.capHits.length,
+    total: Math.round((atual.capHits.reduce((a, b) => a + b, 0) + novo.total) * 10) / 10,
+    capHits: [...atual.capHits, ...novo.capHits],
+    guaranteedSalaryByYear,
+    bonusRemaining,
+    bonusPerYear: restam === 1 ? bonusAtual : atual.bonusPerYear ?? 0,
+    bonusPerYearApos: { anos: restam, valor: novo.bonusPerYear ?? novo.bonus / Math.max(1, novo.capHits.length) },
+    guaranteed: Math.round((bonusRemaining + guaranteedSalaryByYear.reduce((a, b) => a + b, 0)) * 10) / 10,
+    saidaApos: novo.saidaApos != null ? novo.saidaApos + restam : undefined,
+    restructured: false,
+  };
+}
+
 /** Hold-in: gatilho mais brando (titular mal pago, sem ser estrela) — aparece, mas não treina. */
 export function shouldHoldin(p: Player, inflacao: number, temporada?: number): boolean {
   if (p.contrato !== 1 || p.tag || p.holdout || p.holdin || novato(p, temporada)) return false;
