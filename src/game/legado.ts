@@ -7,6 +7,7 @@ import { galeriaDoTime, MARCOS, type MarcoId, type PatchId } from './premios';
 import { notify } from './messaging';
 import { pushNews, teamById } from './season';
 import { clamp } from './rng';
+import { POS_STATS } from './data';
 
 export interface Lenda {
   playerId: string; nome: string; pos: Pos; teamId: string;
@@ -18,6 +19,11 @@ export interface Lenda {
   ring?: number;      // ano de entrada no Ring of Honor
   camisa?: number;    // ano em que a camisa foi aposentada
   hof?: boolean;
+  /** números com a camisa deste time: [rótulo, total] e o OVR de pico */
+  stats?: [string, number][];
+  pico?: number;
+  mentor?: number;    // voltou como técnico assistente da posição
+  embaixador?: number;
 }
 
 /** Ring of Honor exige 10 pontos de legado; aposentar a camisa, 20 (ou Hall of Fame). */
@@ -48,7 +54,11 @@ export function registrarLenda(s: GameState, p: Player) {
     const nomes: Record<string, string> = { mvp: 'MVP', opoy: 'OPOY', dpoy: 'DPOY', allpro1: 'All-Pro', allpro2: 'All-Pro 2º time', probowl: 'Pro Bowl', campeao: 'Super Bowl' };
     const destaques = [...cont.entries()].filter(([k]) => nomes[k]).map(([k, n]) => `${n > 1 ? `${n}× ` : ''}${nomes[k]}`);
     for (const [k] of cont) if (k.startsWith('marco_')) destaques.push(MARCOS[k.slice(6) as MarcoId].curto);
-    (s.lendas ??= []).push({ playerId: p.id, nome: p.nome, pos: p.pos, teamId, de: Math.min(...anos), ate: Math.max(...anos), temporadas: anos.length, legado, numero: numeroCamisa(p), destaques });
+    const hs = (p.hist ?? []).filter(h => h[1] === teamId);
+    const defs = POS_STATS[p.pos].filter((d, i, a) => a.findIndex(x => x.k === d.k) === i);
+    const stats = defs.map(d => [d.label, hs.reduce((a, h) => a + Number(h[4 + POS_STATS[p.pos].indexOf(d)] ?? 0), 0)] as [string, number]);
+        (s.lendas ??= []).push({ playerId: p.id, nome: p.nome, pos: p.pos, teamId, de: Math.min(...anos), ate: Math.max(...anos), temporadas: anos.length, legado, numero: numeroCamisa(p), destaques,
+      stats, pico: Math.max(...hs.map(h => h[2])) });
   }
 }
 
@@ -119,4 +129,76 @@ export function inducaoHof(s: GameState, e: HallOfFameEntry) {
     availableActions: [{ id: 'goto-hist', label: 'Ver lendas da franquia', kind: 'goto', screen: 'history' }],
   });
   t.moral = clamp(t.moral + 2, 0, 100);
+}
+
+/* ---------- mentores, embaixador e dia da lenda ---------- */
+
+export const MAX_MENTORES = 2;
+const minhaLenda = (s: GameState, playerId: string) => (s.lendas ?? []).find(x => x.playerId === playerId && x.teamId === s.userTeam);
+
+/** Volta como técnico assistente da posição: jovens (até 25) da mesma posição evoluem mais. */
+export function chamarMentor(s: GameState, playerId: string): string | null {
+  const l = minhaLenda(s, playerId); if (!l) return null;
+  if (l.mentor) { l.mentor = undefined; return null; }
+  if (!l.ring) return 'Primeiro, coloque a lenda no Ring of Honor.';
+  if (lendasDoTime(s, s.userTeam).filter(x => x.mentor).length >= MAX_MENTORES) return `No máximo ${MAX_MENTORES} lendas na comissão.`;
+  l.mentor = s.settings.temporada;
+  pushNews(s, 'COMISSÃO', `${l.nome} volta a ${teamById(s, s.userTeam).cidade} como técnico assistente de ${l.pos}.`);
+  return null;
+}
+
+/** Embaixador do clube: a franquia fica mais atraente para agentes livres (reputação). */
+export function nomearEmbaixador(s: GameState, playerId: string): string | null {
+  const l = minhaLenda(s, playerId); if (!l || l.embaixador) return null;
+  if (!l.ring) return 'Primeiro, coloque a lenda no Ring of Honor.';
+  const atual = lendasDoTime(s, s.userTeam).find(x => x.embaixador);
+  if (atual) atual.embaixador = undefined;
+  l.embaixador = s.settings.temporada;
+  const t = teamById(s, s.userTeam);
+  if (!atual) t.reputacao = Math.min(100, t.reputacao + 3);
+  pushNews(s, 'EMBAIXADOR', `${l.nome} é o novo embaixador de ${t.nome}.`);
+  return null;
+}
+
+/** Bônus de evolução para jovens da posição de um mentor do time. */
+export function bonusMentor(s: GameState, p: Player): number {
+  if (!p.teamId || p.idade > 25) return 0;
+  return (s.lendas ?? []).some(l => l.teamId === p.teamId && l.mentor && l.pos === p.pos) ? 0.5 : 0;
+}
+
+/** Dia da lenda: o próximo jogo em casa é dedicado a ela (uma vez por temporada). */
+export function marcarDiaDaLenda(s: GameState, playerId: string): string | null {
+  const l = minhaLenda(s, playerId); if (!l) return null;
+  if (!l.ring) return 'O dia da lenda é para quem está no Ring of Honor.';
+  if (s.diaDaLenda?.temporada === s.settings.temporada) return s.diaDaLenda.feito ? 'O dia da lenda desta temporada já aconteceu.' : `Já marcado para ${(s.lendas ?? []).find(x => x.playerId === s.diaDaLenda!.playerId)?.nome}.`;
+  s.diaDaLenda = { temporada: s.settings.temporada, playerId, feito: false };
+  return null;
+}
+
+/** Chamado ao registrar um resultado: aplica o dia da lenda no primeiro jogo em casa. */
+export function aplicarDiaDaLenda(s: GameState, casaId: string) {
+  const d = s.diaDaLenda;
+  if (!d || d.feito || d.temporada !== s.settings.temporada || casaId !== s.userTeam || s.settings.fase === 'PRE') return;
+  const l = (s.lendas ?? []).find(x => x.playerId === d.playerId);
+  const t = teamById(s, s.userTeam);
+  d.feito = true;
+  t.dinheiro = Math.round((t.dinheiro + 1.5) * 10) / 10;
+  t.moral = clamp(t.moral + 3, 0, 100);
+  pushNews(s, 'DIA DA LENDA', `${t.estadioNome} lotado no dia de ${l?.nome ?? 'uma lenda'}: camisas ${l?.numero ?? ''} nas arquibancadas e $1,5M a mais na bilheteria.`);
+}
+
+/** "O novo X?": o melhor jogador atual do time na mesma posição, comparado à lenda por temporada. */
+export function herdeiro(s: GameState, l: Lenda) {
+  const p = s.players.filter(x => x.teamId === s.userTeam && x.pos === l.pos).sort((a, b) => b.ovr - a.ovr)[0];
+  if (!p || !l.stats) return null;
+  const defs = POS_STATS[l.pos].filter((d, i, a) => a.findIndex(x => x.k === d.k) === i);
+  const hs = (p.hist ?? []).filter(h => h[1] === s.userTeam);
+  const somaTemporada = s.settings.fase !== 'OFF' && p.stats.jogos > 0;   // na offseason o ano já está no histórico
+  const temps = hs.length + (somaTemporada ? 1 : 0);
+  const linhas = defs.map((d, i) => {
+    const idx = POS_STATS[l.pos].indexOf(d);
+    const atual = hs.reduce((a, h) => a + Number(h[4 + idx] ?? 0), 0) + (somaTemporada ? p.stats[d.k] ?? 0 : 0);
+    return { label: d.label, lenda: l.stats![i][1] / Math.max(1, l.temporadas), atual: atual / Math.max(1, temps) };
+  });
+  return { p, temps, linhas };
 }

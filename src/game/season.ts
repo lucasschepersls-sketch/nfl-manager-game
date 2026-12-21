@@ -35,7 +35,7 @@ import { autoStarters as autoStartersF } from './formations';
 import type { Side } from './engine';
 import { NFLMatchEngine, NeedDecision, type DecisionPoint, type ModoPartida, type PlayCall } from './engine';
 import { applyDraftSurprise, resetScouting, scoutBudgetMaxFor } from './scouting';
-import { homenagensIA, inducaoHof, registrarLenda } from './legado';
+import { aplicarDiaDaLenda, bonusMentor, homenagensIA, inducaoHof, registrarLenda } from './legado';
 import { anunciarPremios, bonusPremio, checarMarcos, registrarGaleria, registrarPremios } from './premios';
 import { emptyProBowl, runWeeklyProBowlVoting, selectProBowlRoster, type WeekBox } from './probowl';
 import {
@@ -258,6 +258,7 @@ import { conferenceSeeds, generatePowerRankings, recordPowerRankings, standings,
 export interface AdvanceOutcome { match?: GameResult; eliminado?: boolean; }
 
 function mergeStats(s: GameState, r: GameResult, importantGame: boolean, rivalry?: Rivalry, playoffGame = false) {
+  aplicarDiaDaLenda(s, r.casaId);
   for (const [pid, delta] of Object.entries(r.statDeltas)) {
     const p = s.players.find(x => x.id === pid);
     if (!p) continue;
@@ -915,6 +916,7 @@ function endSeason(s: GameState, rng: Rng) {
     // pico tardio alonga o platô, não cria crescimento depois dos 26
     if (p.idade > 26) growth = Math.min(growth, 0.2);
     growth += (ct - 2) * 0.45;
+    growth += bonusMentor(s, p);   // lenda na comissão acelera os jovens da posição
     if (growth > 0 && p.ovr >= p.pot - 2) growth *= 0.25;
     // teto: quem já chegou ao potencial só oscila; a elite (88+) evolui mais devagar
     if (p.ovr >= p.pot) growth = Math.min(growth, -0.4);
@@ -955,6 +957,13 @@ function endSeason(s: GameState, rng: Rng) {
     }
   }
   homenagensIA(s);
+  // agentes livres: a temporada entra na carreira junto com a dos jogadores com time
+  for (const p of s.faPool) {
+    if (!p.stats.jogos) continue;
+    const career = p.careerStats ?? zeroStats();
+    for (const key of Object.keys(p.stats) as (keyof typeof p.stats)[]) career[key] += p.stats[key];
+    p.careerStats = career;
+  }
   if (aposentados.length)
     pushNews(s, 'APOSENTADORIAS', `${aposentados.length} veteranos penduram as chuteiras, incluindo ${aposentados.slice(0, 2).join(' e ')}.`);
 
@@ -1723,11 +1732,8 @@ export function newSeason(prev: GameState, buildWorld: (s: GameState, rng: Rng, 
   s.settings.semana = 1;
 
   // FAs também: senão quem assina na temporada seguinte chega com os números do ano anterior
-  for (const p of s.faPool) {
-    const career = p.careerStats ?? zeroStats();
-    for (const key of Object.keys(p.stats) as (keyof typeof p.stats)[]) career[key] += p.stats[key];
-    p.careerStats = career; p.stats = zeroStats();
-  }
+  // (a carreira deles já foi somada no fim da temporada)
+  for (const p of s.faPool) p.stats = zeroStats();
   for (const p of s.players) {
     p.stats = zeroStats(); p.lesao = 0; p.lesaoTipo = null; p.lesaoTotal = 0; p.tag = false;
     if (p.status === 'IR') p.status = 'RES';

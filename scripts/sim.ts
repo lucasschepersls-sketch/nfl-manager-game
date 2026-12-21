@@ -55,7 +55,7 @@ function rodar(seed: number) {
     if (neg.length && g.settings.fase !== 'OFF') bad(`${tag}: ${neg.length} jogadores com contrato <= 0 em elenco`);
     const sal0 = g.players.filter(p => p.salario <= 0);
     if (sal0.length) bad(`${tag}: ${sal0.length} com salário <= 0`);
-    const old = g.players.filter(p => p.idade >= 43);
+    const old = g.players.filter(p => p.idade >= (p.pos === 'K' || p.pos === 'P' ? 47 : 43));
     if (old.length) bad(`${tag}: ${old.length} jogadores com 43+ anos (ex ${old[0].nome} ${old[0].idade})`);
     const evLong = g.players.filter(p => (p.eventos?.length ?? 0) > 40);
     if (evLong.length) bad(`${tag}: eventos acima do limite`);

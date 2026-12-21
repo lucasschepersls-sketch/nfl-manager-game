@@ -1,4 +1,4 @@
-import { aposentarCamisa, entrarRing } from '../game/legado';
+import { aposentarCamisa, chamarMentor, entrarRing, marcarDiaDaLenda, nomearEmbaixador } from '../game/legado';
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode, type Dispatch } from 'react';
 import type { ModoPartida } from '../game/engine';
 import { fazerPacto, responderImprensa, type RespostaImprensa } from '../game/holdout';
@@ -247,7 +247,7 @@ export type Action =
   | { type: 'FA_RETIRAR'; playerId: string }
   | { type: 'FOCO'; foco: FocoPlano }
   | { type: 'ENSAIAR'; id: import('../game/playbook').OffPlayId }
-  | { type: 'LEGADO'; playerId: string; acao: 'ring' | 'camisa' }
+  | { type: 'LEGADO'; playerId: string; acao: 'ring' | 'camisa' | 'mentor' | 'embaixador' | 'dia' }
   | { type: 'IR'; playerId: string; voltar?: boolean }
   | { type: 'RESPOND_TRADE'; id: string; aceitar: boolean }
   | { type: 'SWAP_STARTER'; outId: string | null; inId: string }
@@ -519,9 +519,11 @@ function reducerCore(st: StoreState, a: Action): StoreState {
     case 'LEGADO': {
       if (!st.game) return st;
       const g = structuredClone(st.game);
-      const erro = a.acao === 'ring' ? entrarRing(g, a.playerId) : aposentarCamisa(g, a.playerId);
+      const fn = { ring: entrarRing, camisa: aposentarCamisa, mentor: chamarMentor, embaixador: nomearEmbaixador, dia: marcarDiaDaLenda }[a.acao];
+      const erro = fn(g, a.playerId);
       if (erro) return { ...st, toast: erro };
-      return { ...st, game: g, toast: a.acao === 'ring' ? 'Homenagem no Ring of Honor feita.' : 'Camisa aposentada.' };
+      const ok = { ring: 'Homenagem no Ring of Honor feita.', camisa: 'Camisa aposentada.', mentor: 'Comissão técnica atualizada.', embaixador: 'Novo embaixador do clube.', dia: 'Dia da lenda marcado para o próximo jogo em casa.' }[a.acao];
+      return { ...st, game: g, toast: ok };
     }
     case 'ENSAIAR': {
       if (!st.game) return st;

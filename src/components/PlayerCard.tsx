@@ -1,4 +1,5 @@
 import { Insignias, PatchesDoJogador } from './Patches';
+import { carreiraAteAgora } from '../game/seasonStats';
 import { textoIncentivo } from '../game/incentivos';
 import { useEffect, useRef } from 'react';
 import { useGame } from '../state/store';
@@ -25,9 +26,6 @@ export function PlayerLink({ p, className = '', face = false }: { p: Pick<Player
     </button>
   );
 }
-
-const sumStats = (a: PlayerStats, b: PlayerStats) =>
-  Object.fromEntries(Object.keys(a).map(k => [k, a[k as keyof PlayerStats] + (b[k as keyof PlayerStats] ?? 0)])) as unknown as PlayerStats;
 
 /** Colunas do histórico: as estatísticas distintas da posição (OL só tem jogos). */
 const histCols = (pos: Player['pos']) => POS_STATS[pos].map((k, i) => ({ ...k, i })).filter((k, i, a) => k.k !== 'jogos' && a.findIndex(x => x.k === k.k) === i);
@@ -96,6 +94,8 @@ export function PlayerCard() {
   const ovrTxt = revelado ? null : estimateAspect(p, 'ovr').label;
   const potTxt = revelado ? p.pot : estimateAspect(p, 'pot').label;
   const hist = p.hist ?? [];
+  // na offseason o ano encerrado já está no histórico: o ponto atual é o da próxima temporada
+  const anoAtual = g.settings.fase === 'OFF' ? g.settings.temporada + 1 : g.settings.temporada;
   const sparkPts = [...hist.map(h => h[2]), p.ovr];
   const anos = p.contract?.capHits.length ?? p.contrato;
   const isMine = p.teamId === g.userTeam;
@@ -181,16 +181,16 @@ export function PlayerCard() {
           {p.stats.jogos > 0
             ? <StatRow p={p} stats={p.stats} label={`Temporada ${g.settings.temporada}`} />
             : <p className="text-[13px] text-faint">Ainda não entrou em campo na temporada {g.settings.temporada}.</p>}
-          {p.careerStats && p.careerStats.jogos > 0 && <StatRow p={p} stats={sumStats(p.careerStats, p.stats)} label="Carreira (no jogo)" />}
+          {p.careerStats && p.careerStats.jogos > 0 && <StatRow p={p} stats={carreiraAteAgora(g, p)} label="Carreira (no jogo)" />}
           <Trajetoria g={g} p={p} />
           <CarreiraContratual p={p} />
           {hist.length >= 2 && (
             <div>
               <div className="mb-1 flex flex-wrap items-center justify-between gap-2"><span className="text-[12px] text-faint">Evolução da nota por temporada</span>
                 <Legend items={[{ name: 'OVR', color: SERIES[0] }, { name: 'Potencial hoje', color: 'rgb(var(--ink-rgb) / .45)', kind: 'dash' }]} /></div>
-              <LineChart height={150} x={[...hist.map(h => h[0]), g.settings.temporada]} refY={p.pot} refLabel={`Potencial ${p.pot}`}
+              <LineChart height={150} x={[...hist.map(h => h[0]), anoAtual]} refY={p.pot} refLabel={`Potencial ${p.pot}`}
                 series={[{ name: 'OVR', color: SERIES[0], values: [...hist.map(h => h[2]), p.ovr] }]}
-                xTitle={i => i < hist.length ? `${hist[i][0]} · ${sigla(hist[i][1])} · ${hist[i][3]} jogos` : `${g.settings.temporada} (atual)`} />
+                xTitle={i => i < hist.length ? `${hist[i][0]} · ${sigla(hist[i][1])} · ${hist[i][3]} jogos` : `${anoAtual} (atual)`} />
             </div>
           )}
           {hist.length > 0 && (

@@ -1,5 +1,6 @@
 import { useGame } from '../state/store';
-import { lendasDoTime, MIN_CAMISA, MIN_RING } from '../game/legado';
+import { herdeiro, lendasDoTime, MAX_MENTORES, MIN_CAMISA, MIN_RING } from '../game/legado';
+import { baixarAlmanaque } from '../game/almanaque';
 import { teamById, playersOf } from '../game/season';
 import { Panel, TeamCrest } from '../components/ui';
 import type { FranchiseHistory, GameState, SeasonRecord } from '../game/types';
@@ -7,11 +8,14 @@ import { galeriaDoTime, ordemPatch, type ItemGaleria, type PatchId } from '../ga
 import { Patch } from '../components/Patches';
 import { PlayerLink } from '../components/PlayerCard';
 
-/** Lendas: Ring of Honor e camisas aposentadas (decisão sua; a IA homenageia as dela sozinha). */
+/** Lendas: Ring of Honor, camisas, estátua, comissão, embaixador e dia da lenda. */
 function LendasFranquia({ g }: { g: GameState }) {
   const { dispatch } = useGame();
   const lendas = lendasDoTime(g, g.userTeam);
   const camisas = lendas.filter(l => l.camisa);
+  const mentores = lendas.filter(l => l.mentor).length;
+  const dia = g.diaDaLenda?.temporada === g.settings.temporada ? g.diaDaLenda : null;
+  const act = (playerId: string, acao: 'ring' | 'camisa' | 'mentor' | 'embaixador' | 'dia') => dispatch({ type: 'LEGADO', playerId, acao });
   return (
     <Panel title="Lendas da franquia" right={<span className="font-mono text-[11.5px] text-faint">Ring of Honor {lendas.filter(l => l.ring).length} · camisas {camisas.length}</span>}>
       {camisas.length > 0 && (
@@ -24,31 +28,52 @@ function LendasFranquia({ g }: { g: GameState }) {
           ))}
         </div>
       )}
+      {dia && <p className="mb-2 text-[12.5px] text-dim">{dia.feito ? 'Dia da lenda desta temporada: feito.' : `Dia da lenda marcado: ${lendas.find(l => l.playerId === dia.playerId)?.nome} no próximo jogo em casa.`}</p>}
       {!lendas.length ? (
         <p className="text-[13px] text-dim">Quando um jogador marcante se aposenta (3+ temporadas aqui e conquistas com a camisa), ele vira lenda. Ring of Honor a partir de {MIN_RING} pontos de legado; camisa aposentada a partir de {MIN_CAMISA} ou com Hall of Fame.</p>
       ) : (
-        <table className="tbl">
-          <thead><tr><th>Lenda</th><th>No time</th><th>Destaques</th><th className="num">Legado</th><th></th></tr></thead>
-          <tbody>
-            {lendas.map(l => (
-              <tr key={l.playerId}>
-                <td><b>#{l.numero} {l.nome}</b> <span className="text-faint">{l.pos}</span>{l.hof && <span className="tag ml-1 border-gold/60 text-goldhi">HoF</span>}</td>
-                <td className="text-dim">{l.de}–{l.ate} · {l.temporadas} temp.</td>
-                <td className="text-[12px] text-dim">{l.destaques.join(', ') || '—'}</td>
-                <td className="num font-bold">{l.legado}</td>
-                <td className="whitespace-nowrap text-right">
+        <div className="divide-y divide-line2">
+          {lendas.map(l => {
+            const her = herdeiro(g, l);
+            return (
+              <div key={l.playerId} className="py-2.5">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="min-w-[210px]"><b>#{l.numero} {l.nome}</b> <span className="text-faint">{l.pos}</span>{l.hof && <span className="tag ml-1 border-gold/60 text-goldhi">HoF</span>}</span>
+                  <span className="text-[12.5px] text-dim">{l.de}–{l.ate} · {l.temporadas} temp.</span>
+                  <span className="min-w-0 flex-1 truncate text-[12px] text-dim">{l.destaques.join(', ') || '—'}</span>
+                  <span className="text-[12.5px]">legado <b>{l.legado}</b></span>
+                </div>
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                   {l.ring ? <span className="tag border-ice/50 text-ice">Ring {l.ring}</span>
-                    : <button className="btn btn-sm btn-ghost" disabled={l.legado < MIN_RING} onClick={() => dispatch({ type: 'LEGADO', playerId: l.playerId, acao: 'ring' })}>Ring of Honor</button>}
-                  {' '}
+                    : <button className="btn btn-sm btn-ghost" disabled={l.legado < MIN_RING} onClick={() => act(l.playerId, 'ring')}>Ring of Honor</button>}
                   {l.camisa ? <span className="tag border-gold/60 text-goldhi">#{l.numero} aposentada</span>
-                    : <button className="btn btn-sm btn-gold" disabled={l.legado < MIN_CAMISA && !l.hof} onClick={() => dispatch({ type: 'LEGADO', playerId: l.playerId, acao: 'camisa' })}>Aposentar #{l.numero}</button>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                    : <button className="btn btn-sm btn-gold" disabled={l.legado < MIN_CAMISA && !l.hof} onClick={() => act(l.playerId, 'camisa')}>Aposentar #{l.numero}</button>}
+                  {l.ring && <button className={`btn btn-sm ${l.mentor ? 'btn-gold' : 'btn-ghost'}`} disabled={!l.mentor && mentores >= MAX_MENTORES} aria-pressed={!!l.mentor} onClick={() => act(l.playerId, 'mentor')}>{l.mentor ? `Assistente de ${l.pos} ✓` : `Assistente de ${l.pos}`}</button>}
+                  {l.ring && (l.embaixador ? <span className="tag">Embaixador</span> : <button className="btn btn-sm btn-ghost" onClick={() => act(l.playerId, 'embaixador')}>Embaixador</button>)}
+                  {l.ring && !dia && <button className="btn btn-sm btn-ghost" onClick={() => act(l.playerId, 'dia')}>Dia da lenda</button>}
+                </div>
+                {her && (
+                  <details className="mt-1.5 text-[12.5px]">
+                    <summary className="cursor-pointer text-dim">O novo {l.nome.split(' ').slice(-1)[0]}? {her.p.nome} (OVR {her.p.ovr})</summary>
+                    <table className="tbl mt-1 max-w-[560px]">
+                      <thead><tr><th>Por temporada no time</th><th className="num">{l.nome}</th><th className="num">{her.p.nome}</th></tr></thead>
+                      <tbody>
+                        <tr><td>OVR (pico × atual)</td><td className="num">{l.pico ?? '—'}</td><td className="num">{her.p.ovr}</td></tr>
+                        <tr><td>Temporadas</td><td className="num">{l.temporadas}</td><td className="num">{her.temps}</td></tr>
+                        {her.linhas.map(x => (
+                          <tr key={x.label}><td>{x.label}</td><td className="num">{Math.round(x.lenda).toLocaleString('pt-BR')}</td>
+                            <td className={`num ${x.atual >= x.lenda ? 'font-bold text-grass' : ''}`}>{Math.round(x.atual).toLocaleString('pt-BR')}</td></tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </details>
+                )}
+              </div>
+            );
+          })}
+        </div>
       )}
-      <p className="mt-2 text-[11.5px] text-faint">Ring of Honor: moral +2 e reputação +1. Camisa aposentada: moral +4, reputação +2 e $2M em vendas.</p>
+      <p className="mt-2 text-[11.5px] text-faint">Ring of Honor: moral +2, reputação +1. Camisa: moral +4, reputação +2, $2M. Assistente (até {MAX_MENTORES}): jovens da posição evoluem mais. Embaixador: reputação +3. Dia da lenda (1 por temporada): próximo jogo em casa rende $1,5M e moral +3.</p>
     </Panel>
   );
 }
@@ -157,6 +182,7 @@ export default function HistoryScreen() {
             </h1>
           </div>
           <div className="ml-auto flex items-center gap-5">
+            <button className="btn btn-sm btn-ghost" onClick={() => baixarAlmanaque(g)} title="Página HTML com campanhas, títulos, lendas e prêmios, para guardar ou compartilhar">Baixar almanaque</button>
             {h.superBowls > 0 && (
               <div className="text-center">
                 <div className="font-disp text-[36px] font-black leading-none text-goldhi">{h.superBowls}</div>
@@ -225,7 +251,7 @@ export default function HistoryScreen() {
         </Panel>
 
         {/* líderes de todos os tempos */}
-        <Panel title="Líderes de todos os tempos" pad={false}>
+        <Panel title="Melhor temporada individual" pad={false}>
           <table className="tbl">
             <tbody>
               {leaderRow('Jardas de passe', h.allTimeLeaders.passingYds, ' jd')}

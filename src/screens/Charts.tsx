@@ -3,7 +3,8 @@ import { curvaTemporada, vitoriasAcumuladas, type CurvaTemporada } from '../game
 import { listSlots, readSlot, type SaveMeta } from '../state/saves';
 import { normalizeSave } from '../state/store';
 import { useGame } from '../state/store';
-import { capHitOf, fmtM, playersOf, teamById } from '../game/season';
+import { capHitOf, capUsed, fmtM, playersOf, standings, teamById } from '../game/season';
+import { pontosAtaque, pontosDefesa } from '../game/premios';
 import { Panel } from '../components/ui';
 import { usePersistentState } from '../state/persist';
 import { BarRows, Columns, Legend, LineChart, Scatter, SERIES } from '../components/charts';
@@ -80,6 +81,89 @@ function SalarioOvr({ g }: { g: GameState }) {
       <div className="mb-2"><Legend items={[{ name: 'Seu time', color: SERIES[0], kind: 'dot' }, { name: 'Resto da liga', color: 'var(--series-neutral)', kind: 'dot' }, { name: 'Salário típico pela nota', color: 'rgb(var(--ink-rgb) / .45)', kind: 'dash' }]} /></div>
       <Scatter pts={pts} xName="OVR" yName="Cap hit" fmtY={v => fmtM(v)} />
       <p className="mt-1 text-[12px] text-faint">Abaixo da linha: rende mais do que ganha. Clique num ponto para abrir o jogador.{meus.length ? ` Seus ${pos}: ${meus.map(p => `${p.label.split(' ').slice(-1)[0]} ${p.x}/${fmtM(p.y)}`).join(', ')}.` : ''}</p>
+    </Panel>
+  );
+}
+
+/** Estatística da temporada × salário: quem produz acima da linha rende mais do que custa. */
+const METRICAS: { k: keyof PlayerStats | 'prod'; label: string; pos: Pos[] }[] = [
+  { k: 'prod', label: 'Produção total (pontos)', pos: ['QB', 'RB', 'WR', 'TE', 'DL', 'LB', 'CB', 'S'] },
+  { k: 'py', label: 'Jardas de passe', pos: ['QB'] }, { k: 'ptd', label: 'TDs de passe', pos: ['QB'] },
+  { k: 'ry', label: 'Jardas corridas', pos: ['RB', 'QB'] }, { k: 'rtd', label: 'TDs corridos', pos: ['RB'] },
+  { k: 'recYds', label: 'Jardas recebidas', pos: ['WR', 'TE', 'RB'] }, { k: 'rec', label: 'Recepções', pos: ['WR', 'TE', 'RB'] }, { k: 'recTD', label: 'TDs recebidos', pos: ['WR', 'TE'] },
+  { k: 'sacks', label: 'Sacks', pos: ['DL', 'LB'] }, { k: 'tackles', label: 'Tackles', pos: ['LB', 'S', 'CB', 'DL'] },
+  { k: 'intDef', label: 'Interceptações', pos: ['CB', 'S', 'LB'] }, { k: 'passesDefended', label: 'Passes defendidos', pos: ['CB', 'S'] },
+  { k: 'fgM', label: 'Field goals certos', pos: ['K'] }, { k: 'puntYds', label: 'Jardas de punt', pos: ['P'] },
+];
+function ProducaoSalario({ g }: { g: GameState }) {
+  const { dispatch } = useGame();
+  const [mk, setMk] = usePersistentState<string>('graf.prodMetrica', 'prod');
+  const m = METRICAS.find(x => x.k === mk) ?? METRICAS[0];
+  const [pos, setPos] = usePersistentState<Pos | 'todas'>('graf.prodPos', 'todas');
+  const posOk = pos === 'todas' || m.pos.includes(pos) ? pos : 'todas';
+  const valor = (p: Player) => m.k === 'prod' ? (['DL', 'LB', 'CB', 'S'].includes(p.pos) ? pontosDefesa(p.stats) : pontosAtaque(p.stats)) : p.stats[m.k as keyof PlayerStats];
+  const pts = useMemo(() => g.players
+    .filter(p => p.teamId && p.stats.jogos > 0 && (posOk === 'todas' ? m.pos.includes(p.pos) : p.pos === posOk))
+    .map(p => ({ p, v: Math.round(valor(p) * 10) / 10 })).filter(x => x.v > 0)
+    .map(({ p, v }) => ({
+      id: p.id, x: capHitOf(p), y: v, label: p.nome, sub: `${p.pos} · ${teamById(g, p.teamId!).sigla} · ${p.stats.jogos} jogos · OVR ${p.ovr}`, mine: p.teamId === g.userTeam,
+      onClick: () => dispatch({ type: 'OPEN_CARD', playerId: p.id }),
+    })), [g, m, posOk]); // eslint-disable-line react-hooks/exhaustive-deps
+  // custo-benefício: produção por $1M de cap (mínimo de 1M para não premiar salário simbólico)
+  const custo = [...pts].map(p => ({ ...p, r: p.y / Math.max(1, p.x) })).sort((a, b) => b.r - a.r);
+  const fmtV = (v: number) => v >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(Math.round(v * 10) / 10);
+  return (
+    <Panel title={`${m.label} × Salário`} right={
+      <div className="flex gap-1.5">
+        <select className="sel" aria-label="Estatística comparada ao salário" value={m.k} onChange={e => setMk(e.target.value)}>
+          {METRICAS.map(x => <option key={x.k} value={x.k}>{x.label}</option>)}
+        </select>
+        <select className="sel" aria-label="Posição comparada ao salário" value={posOk} onChange={e => setPos(e.target.value as Pos | 'todas')}>
+          <option value="todas">Todas ({m.pos.join('/')})</option>
+          {m.pos.map(p => <option key={p} value={p}>{p}</option>)}
+        </select>
+      </div>}>
+      <div className="mb-2"><Legend items={[{ name: 'Seu time', color: SERIES[0], kind: 'dot' }, { name: 'Resto da liga', color: 'var(--series-neutral)', kind: 'dot' }, { name: 'Produção esperada pelo salário', color: 'rgb(var(--ink-rgb) / .45)', kind: 'dash' }]} /></div>
+      <div className="grid gap-4 lg:grid-cols-[1fr_260px]">
+        <Scatter pts={pts} xName="Cap hit" yName={m.label} fmtX={v => fmtM(v)} fmtY={fmtV} trend="linear" />
+        <div className="text-[12.5px]">
+          <div className="mb-1 font-semibold text-dim">Melhor custo-benefício</div>
+          <ol className="space-y-1">
+            {custo.slice(0, 6).map((p, i) => (
+              <li key={p.id} className={`flex items-baseline gap-1.5 ${p.mine ? 'font-bold text-goldhi' : ''}`}>
+                <span className="w-4 text-faint">{i + 1}.</span>
+                <button className="player-link truncate" onClick={p.onClick}>{p.label}</button>
+                <span className="ml-auto whitespace-nowrap tabular-nums text-dim">{fmtV(p.r)}/$1M</span>
+              </li>
+            ))}
+          </ol>
+          {(() => { const meus = custo.filter(p => p.mine); return meus.length ? <p className="mt-2 text-faint">Seu melhor: {meus[0].label} ({custo.indexOf(meus[0]) + 1}º de {custo.length}).</p> : null; })()}
+        </div>
+      </div>
+      <p className="mt-1 text-[12px] text-faint">Acima da linha: produz mais do que o salário sugere. Clique num ponto para abrir o jogador.</p>
+    </Panel>
+  );
+}
+
+/** Folha salarial × resultado: quem tira mais vitórias (ou pontos) de cada dólar. */
+function FolhaResultado({ g }: { g: GameState }) {
+  const [y, setY] = usePersistentState<'v' | 'pts' | 'saldo'>('graf.folhaY', 'v');
+  const tab = useMemo(() => new Map(standings(g).map(r => [r.teamId, r])), [g]);
+  const nomeY = { v: 'Vitórias', pts: 'Pontos feitos', saldo: 'Saldo de pontos (+100)' }[y];
+  const pts = g.teams.map(t => {
+    const r = tab.get(t.id);
+    const val = !r ? 0 : y === 'v' ? r.v + r.e * 0.5 : y === 'pts' ? r.pf : r.net + 100;
+    return { id: t.id, x: Math.round(capUsed(g, t.id) * 10) / 10, y: Math.max(0, val), label: `${t.cidade} ${t.nome}`, sub: r ? `${r.v}-${r.d}${r.e ? `-${r.e}` : ''} · saldo ${r.net >= 0 ? '+' : ''}${r.net}` : '', mine: t.id === g.userTeam };
+  });
+  const jogou = pts.some(p => p.y > 0);
+  return (
+    <Panel title={`Folha × ${nomeY}`} right={
+      <select className="sel" aria-label="Medida do resultado" value={y} onChange={e => setY(e.target.value as typeof y)}>
+        <option value="v">Vitórias</option><option value="pts">Pontos feitos</option><option value="saldo">Saldo de pontos</option>
+      </select>}>
+      {jogou ? <Scatter pts={pts} xName="Folha (cap usado)" yName={nomeY} fmtX={v => fmtM(v)} trend="linear" height={260} />
+        : <p className="text-[13px] text-faint">Aparece depois dos primeiros jogos da temporada regular.</p>}
+      <p className="mt-1 text-[12px] text-faint">Cada ponto é um time. Acima da linha: resultado melhor do que a folha sugere.</p>
     </Panel>
   );
 }
@@ -203,6 +287,8 @@ export default function ChartsScreen() {
         <CapPorPosicao g={g} />
       </div>
       <SalarioOvr g={g} />
+      <ProducaoSalario g={g} />
+      <FolhaResultado g={g} />
       <div className="grid gap-4 xl:grid-cols-2">
         <Historico g={g} />
         <DraftPorRodada g={g} />

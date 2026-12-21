@@ -128,7 +128,7 @@ export function BarRows({ rows, fmt = v => String(v), max, markerName }: { rows:
 /* ================= dispersão ================= */
 export interface Pt { id: string; x: number; y: number; label: string; sub?: string; mine?: boolean; onClick?: () => void }
 export function Scatter({ pts, xName, yName, fmtX = v => String(v), fmtY = v => String(v), trend = true, height = 300 }: {
-  pts: Pt[]; xName: string; yName: string; fmtX?: (v: number) => string; fmtY?: (v: number) => string; trend?: boolean; height?: number;
+  pts: Pt[]; xName: string; yName: string; fmtX?: (v: number) => string; fmtY?: (v: number) => string; trend?: boolean | 'linear'; height?: number;
 }) {
   const [ref, W] = useWidth();
   const [hi, setHi] = useState<Pt | null>(null);
@@ -140,7 +140,14 @@ export function Scatter({ pts, xName, yName, fmtX = v => String(v), fmtY = v => 
   const py = (v: number) => T + (1 - (v - yt[0]) / (yt[yt.length - 1] - yt[0] || 1)) * (H - T - B);
   // tendência: regressão exponencial simples (salário cresce rápido com a nota)
   let tr: string | null = null;
-  if (trend && pts.length > 5) {
+  if (trend === 'linear' && pts.length > 5) {
+    // tendência linear: produção esperada para cada faixa de salário
+    const n = pts.length, sx = pts.reduce((a, p) => a + p.x, 0), sy = pts.reduce((a, p) => a + p.y, 0);
+    const sxx = pts.reduce((a, p) => a + p.x * p.x, 0), sxy = pts.reduce((a, p) => a + p.x * p.y, 0);
+    const b = (n * sxy - sx * sy) / (n * sxx - sx * sx || 1), a = (sy - b * sx) / n;
+    const y0 = Math.max(yt[0], Math.min(yt[yt.length - 1], a + b * xt[0])), y1 = Math.max(yt[0], Math.min(yt[yt.length - 1], a + b * xt[xt.length - 1]));
+    tr = `M${px(xt[0])},${py(y0)}L${px(xt[xt.length - 1])},${py(y1)}`;
+  } else if (trend && pts.length > 5) {
     const ps = pts.filter(p => p.y > 0);
     const n = ps.length, sx = ps.reduce((a, p) => a + p.x, 0), sy = ps.reduce((a, p) => a + Math.log(p.y), 0);
     const sxx = ps.reduce((a, p) => a + p.x * p.x, 0), sxy = ps.reduce((a, p) => a + p.x * Math.log(p.y), 0);

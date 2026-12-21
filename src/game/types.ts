@@ -779,7 +779,9 @@ export interface GameState {
   /** temporadas em que você foi Técnico do Ano */
   tecnicoDoAno?: number[];
   /** ex-jogadores marcantes de cada franquia (Ring of Honor e camisas aposentadas) */
-  lendas?: import('./legado').Lenda[];               // votação semanal do Pro Bowl
+  lendas?: import('./legado').Lenda[];
+  /** jogo em casa dedicado a uma lenda (um por temporada) */
+  diaDaLenda?: { temporada: number; playerId: string; feito: boolean };               // votação semanal do Pro Bowl
   trainingState: TrainingCenterState;  // estado do centro de treinamento
   messages: Message[];                 // caixa de entrada centralizada
   coachHistory: CoachPerformance[];    // avaliações semanais do técnico

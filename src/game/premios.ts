@@ -9,6 +9,7 @@ import { addEvento } from './eventos';
 import { notify } from './messaging';
 import { pushNews, teamById } from './season';
 import { clamp } from './rng';
+import { carreiraAteAgora } from './seasonStats';
 
 export type PremioId = 'mvp' | 'opoy' | 'dpoy' | 'oroy' | 'droy' | 'cpoy' | 'coy';
 export type LiderId = 'py' | 'ptd' | 'ry' | 'rtd' | 'rec' | 'recYds' | 'recTD' | 'sacks' | 'intDef' | 'tackles';
@@ -276,11 +277,11 @@ export function galeriaDoTime(s: GameState, teamId: string): ItemGaleria[] {
 }
 
 /** Marcos de carreira à vista: total (carreira + temporada atual) a até 15% do número redondo. */
-export function marcosProximos(p: Pick<Player, 'careerStats' | 'stats' | 'patches'>): { id: MarcoId; nome: string; falta: number; total: number; meta: number }[] {
+export function marcosProximos(s: Pick<GameState, 'settings'>, p: Pick<Player, 'careerStats' | 'stats' | 'patches'>): { id: MarcoId; nome: string; falta: number; total: number; meta: number }[] {
   const out: { id: MarcoId; nome: string; falta: number; total: number; meta: number }[] = [];
   for (const [mid, m] of Object.entries(MARCOS) as [MarcoId, typeof MARCOS[MarcoId]][]) {
     if (p.patches?.some(x => x.id === `marco_${mid}`)) continue;
-    const total = (p.careerStats?.[m.k] ?? 0) + (p.stats?.[m.k] ?? 0);
+    const total = carreiraAteAgora(s, p)[m.k];
     const falta = m.v - total;
     if (falta > 0 && falta <= m.v * 0.15) out.push({ id: mid, nome: m.nome, falta: Math.ceil(falta), total, meta: m.v });
   }

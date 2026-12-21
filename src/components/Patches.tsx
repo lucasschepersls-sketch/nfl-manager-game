@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Player } from '../game/types';
+import { useGame } from '../state/store';
 import { MARCOS, marcosProximos, patchesAgrupados, patchInfo, type LiderId, type PatchId } from '../game/premios';
 
 const LIDER_PATCH: Record<LiderId, [string, string]> = {
@@ -126,7 +127,8 @@ export function Insignias({ fonte, size = 44, legenda = false, vazio }: { fonte:
 /** Seção do cartão do jogador. */
 export function PatchesDoJogador({ p }: { p: Player }) {
   const tem = patchesAgrupados(p).length > 0;
-  const prox = marcosProximos(p);
+  const { st } = useGame();
+  const prox = st.game ? marcosProximos(st.game, p) : [];
   if (!tem && !prox.length) return null;
   return (
     <section aria-label="Prêmios e honrarias" className="border-b border-line2 px-5 py-3">

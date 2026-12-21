@@ -615,7 +615,7 @@ function CorridaMvp({ g }: { g: GameState }) {
 }
 
 function MarcosDoElenco({ g }: { g: GameState }) {
-  const lista = useMemo(() => playersOf(g, g.userTeam).flatMap(p => marcosProximos(p).map(m => ({ p, m }))).sort((a, b) => a.m.falta / a.m.meta - b.m.falta / b.m.meta).slice(0, 4), [g]);
+  const lista = useMemo(() => playersOf(g, g.userTeam).flatMap(p => marcosProximos(g, p).map(m => ({ p, m }))).sort((a, b) => a.m.falta / a.m.meta - b.m.falta / b.m.meta).slice(0, 4), [g]);
   if (!lista.length) return null;
   return (
     <Panel title="Marcos à vista">
