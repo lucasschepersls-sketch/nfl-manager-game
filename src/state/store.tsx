@@ -1,3 +1,4 @@
+import { aposentarCamisa, entrarRing } from '../game/legado';
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode, type Dispatch } from 'react';
 import type { ModoPartida } from '../game/engine';
 import { fazerPacto, responderImprensa, type RespostaImprensa } from '../game/holdout';
@@ -246,6 +247,7 @@ export type Action =
   | { type: 'FA_RETIRAR'; playerId: string }
   | { type: 'FOCO'; foco: FocoPlano }
   | { type: 'ENSAIAR'; id: import('../game/playbook').OffPlayId }
+  | { type: 'LEGADO'; playerId: string; acao: 'ring' | 'camisa' }
   | { type: 'IR'; playerId: string; voltar?: boolean }
   | { type: 'RESPOND_TRADE'; id: string; aceitar: boolean }
   | { type: 'SWAP_STARTER'; outId: string | null; inId: string }
@@ -513,6 +515,13 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       const g = structuredClone(st.game);
       const r = a.voltar ? voltarDoIr(g, a.playerId) : colocarNoIr(g, a.playerId);
       return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
+    case 'LEGADO': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game);
+      const erro = a.acao === 'ring' ? entrarRing(g, a.playerId) : aposentarCamisa(g, a.playerId);
+      if (erro) return { ...st, toast: erro };
+      return { ...st, game: g, toast: a.acao === 'ring' ? 'Homenagem no Ring of Honor feita.' : 'Camisa aposentada.' };
     }
     case 'ENSAIAR': {
       if (!st.game) return st;

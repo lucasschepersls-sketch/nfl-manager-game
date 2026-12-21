@@ -548,6 +548,8 @@ export interface HallOfFameEntry {
   /** prêmios da carreira (MVP, All-Pro, líderes...), também exibidos como patches */
   patches?: { ano: number; id: import('./premios').PatchId }[];
   eventos?: { ano: number; txt: string }[];
+  /** times por onde passou (discurso de indução) */
+  times?: string[];
   fanVotes: number;
   mediaVotes: number;
   playerVotes: number;
@@ -775,7 +777,9 @@ export interface GameState {
   /** conquistas individuais com o time da época (galeria da franquia) */
   galeria?: import('./premios').ItemGaleria[];
   /** temporadas em que você foi Técnico do Ano */
-  tecnicoDoAno?: number[];               // votação semanal do Pro Bowl
+  tecnicoDoAno?: number[];
+  /** ex-jogadores marcantes de cada franquia (Ring of Honor e camisas aposentadas) */
+  lendas?: import('./legado').Lenda[];               // votação semanal do Pro Bowl
   trainingState: TrainingCenterState;  // estado do centro de treinamento
   messages: Message[];                 // caixa de entrada centralizada
   coachHistory: CoachPerformance[];    // avaliações semanais do técnico

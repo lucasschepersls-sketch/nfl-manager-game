@@ -35,6 +35,7 @@ import { autoStarters as autoStartersF } from './formations';
 import type { Side } from './engine';
 import { NFLMatchEngine, NeedDecision, type DecisionPoint, type ModoPartida, type PlayCall } from './engine';
 import { applyDraftSurprise, resetScouting, scoutBudgetMaxFor } from './scouting';
+import { homenagensIA, inducaoHof, registrarLenda } from './legado';
 import { anunciarPremios, bonusPremio, checarMarcos, registrarGaleria, registrarPremios } from './premios';
 import { emptyProBowl, runWeeklyProBowlVoting, selectProBowlRoster, type WeekBox } from './probowl';
 import {
@@ -944,14 +945,16 @@ function endSeason(s: GameState, rng: Rng) {
         const team = teamById(s, p.teamId);
         team.deadCap = Math.round(((team.deadCap ?? 0) + deadCapIfCut(p, 1)) * 10) / 10;
       }
+      registrarLenda(s, p);
       // entra na cédula quem tem currículo: Pro Bowls, títulos e prêmios (MVP e All-Pro pesam mais)
       if (pontosHof(p.careerProBowls ?? 0, p.careerChampionships ?? 0, p.patches) >= 9)
         s.hallOfFame.push({ playerId: p.id, nome: p.nome, pos: p.pos, yearsRetired: 0, proBowls: p.careerProBowls ?? 0, championships: p.careerChampionships ?? 0, careerStats: { ...(p.careerStats ?? p.stats) },
-          patches: p.patches ? [...p.patches] : undefined, eventos: p.eventos?.filter(e => e.txt === 'Selecionado ao Pro Bowl' || e.txt.startsWith('Campeão do Super Bowl')),
+          patches: p.patches ? [...p.patches] : undefined, times: [...new Set((p.hist ?? []).map(h => h[1]))], eventos: p.eventos?.filter(e => e.txt === 'Selecionado ao Pro Bowl' || e.txt.startsWith('Campeão do Super Bowl')),
           fanVotes: 0, mediaVotes: 0, playerVotes: 0, totalVotes: 0, inducted: false, jerseyRetired: false });
       s.players = s.players.filter(x => x.id !== p.id);
     }
   }
+  homenagensIA(s);
   if (aposentados.length)
     pushNews(s, 'APOSENTADORIAS', `${aposentados.length} veteranos penduram as chuteiras, incluindo ${aposentados.slice(0, 2).join(' e ')}.`);
 
@@ -1050,7 +1053,7 @@ function evaluateHallOfFame(s: GameState): void {
     entry.mediaVotes = Math.min(100, 40 + n('allpro1') * 6 + n('allpro2') * 2 + (n('opoy') + n('dpoy')) * 6 + n('mvp') * 6 + (eliteStats ? 20 : 0));
     entry.playerVotes = Math.min(100, 50 + entry.championships * 10 + n('mvp') * 5 + n('allpro1') * 2);
     entry.totalVotes = Math.round(entry.fanVotes * 0.5 + entry.mediaVotes * 0.3 + entry.playerVotes * 0.2);
-    if (entry.totalVotes >= 75) { entry.inducted = true; entry.jerseyRetired = true; pushNews(s, 'HALL OF FAME', `${entry.nome} foi imortalizado no Hall of Fame. A camisa ${entry.pos} será aposentada.`); }
+    if (entry.totalVotes >= 75) { entry.inducted = true; entry.jerseyRetired = true; pushNews(s, 'HALL OF FAME', `${entry.nome} (${entry.pos}) foi imortalizado no Hall of Fame.`); inducaoHof(s, entry); }
   }
 }
 

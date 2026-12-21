@@ -275,6 +275,18 @@ export function galeriaDoTime(s: GameState, teamId: string): ItemGaleria[] {
   return out.sort((a, b) => b[0] - a[0] || ordemPatch(a[1]) - ordemPatch(b[1]));
 }
 
+/** Marcos de carreira à vista: total (carreira + temporada atual) a até 15% do número redondo. */
+export function marcosProximos(p: Pick<Player, 'careerStats' | 'stats' | 'patches'>): { id: MarcoId; nome: string; falta: number; total: number; meta: number }[] {
+  const out: { id: MarcoId; nome: string; falta: number; total: number; meta: number }[] = [];
+  for (const [mid, m] of Object.entries(MARCOS) as [MarcoId, typeof MARCOS[MarcoId]][]) {
+    if (p.patches?.some(x => x.id === `marco_${mid}`)) continue;
+    const total = (p.careerStats?.[m.k] ?? 0) + (p.stats?.[m.k] ?? 0);
+    const falta = m.v - total;
+    if (falta > 0 && falta <= m.v * 0.15) out.push({ id: mid, nome: m.nome, falta: Math.ceil(falta), total, meta: m.v });
+  }
+  return out;
+}
+
 /** Fim de temporada (carreira já somada): entrega patches de marcos de carreira. */
 export function checarMarcos(s: GameState, p: Player) {
   const c = p.careerStats; if (!c) return;

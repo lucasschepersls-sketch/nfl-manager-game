@@ -1,7 +1,8 @@
 import { OFF_PLAYS } from '../game/playbook';
 import { VestiarioChip } from '../components/VestiarioChip';
 import { useMemo, useState } from 'react';
-import { corrida, type CorridaId } from '../game/premios';
+import { corrida, marcosProximos, type CorridaId } from '../game/premios';
+import { MarcosAVista } from '../components/Patches';
 import { weeksPlayed } from '../game/seasonStats';
 import { usePersistentState } from '../state/persist';
 import { chancesReuniao, META_TXT, ORCAMENTO_TXT, PEDIDO_TXT, reuniaoPendente, type MetaPosicao, type Orcamento, type Pedido } from '../game/donoreuniao';
@@ -168,6 +169,7 @@ export function ClubHomeScreen() {
 
         <PrecisaDeVoce g={g} erros={chk.erros} />
         {fase === 'REG' && <CorridaMvp g={g} />}
+        <MarcosDoElenco g={g} />
       </div>
 
       <Panel title="Notícias" pad={false} right={
@@ -608,6 +610,16 @@ function CorridaMvp({ g }: { g: GameState }) {
       {lista.slice(0, 3).map((x, i) => linha(x, i, x.teamId === g.userTeam))}
       {meuIdx >= 3 && linha(lista[meuIdx], meuIdx, true)}
       {lista.length > 0 && meuIdx < 0 && <p className="px-4 py-2 text-[12px] text-dim">Nenhum jogador seu nesta corrida.</p>}
+    </Panel>
+  );
+}
+
+function MarcosDoElenco({ g }: { g: GameState }) {
+  const lista = useMemo(() => playersOf(g, g.userTeam).flatMap(p => marcosProximos(p).map(m => ({ p, m }))).sort((a, b) => a.m.falta / a.m.meta - b.m.falta / b.m.meta).slice(0, 4), [g]);
+  if (!lista.length) return null;
+  return (
+    <Panel title="Marcos à vista">
+      {lista.map(({ p, m }) => <MarcosAVista key={p.id + m.id} lista={[m]} nome={p.nome} />)}
     </Panel>
   );
 }

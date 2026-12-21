@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Player } from '../game/types';
-import { patchesAgrupados, patchInfo, type LiderId, type PatchId } from '../game/premios';
+import { MARCOS, marcosProximos, patchesAgrupados, patchInfo, type LiderId, type PatchId } from '../game/premios';
 
 const LIDER_PATCH: Record<LiderId, [string, string]> = {
   py: ['JDS', 'PASSE'], ptd: ['TD', 'PASSE'], ry: ['JDS', 'CORRIDA'], rtd: ['TD', 'CORRIDA'],
@@ -72,7 +72,7 @@ const SIGLA_CURTA: Partial<Record<PatchId, string>> = { allpro1: 'ALL-PRO', allp
 
 export function tituloPatch(id: PatchId, anos: number[]): string {
   const info = patchInfo(id);
-  return `${info.titulo}${anos.length > 1 ? ` · ${anos.length} vezes` : ''} · ${anos.join(', ')}`;
+  return `${info.titulo}${anos.length > 1 ? ` · ${anos.length} vezes` : ''}${anos.length ? ` · ${anos.join(', ')}` : ' · a caminho'}`;
 }
 
 /**
@@ -125,11 +125,33 @@ export function Insignias({ fonte, size = 44, legenda = false, vazio }: { fonte:
 
 /** Seção do cartão do jogador. */
 export function PatchesDoJogador({ p }: { p: Player }) {
-  if (!patchesAgrupados(p).length) return null;
+  const tem = patchesAgrupados(p).length > 0;
+  const prox = marcosProximos(p);
+  if (!tem && !prox.length) return null;
   return (
     <section aria-label="Prêmios e honrarias" className="border-b border-line2 px-5 py-3">
-      <h3 className="mb-1 text-[13px] font-semibold text-dim">Prêmios e honrarias <span className="font-normal text-faint">· passe o mouse para ver os anos</span></h3>
-      <Insignias fonte={p} size={52} legenda />
+      {tem && <>
+        <h3 className="mb-1 text-[13px] font-semibold text-dim">Prêmios e honrarias <span className="font-normal text-faint">· passe o mouse para ver os anos</span></h3>
+        <Insignias fonte={p} size={52} legenda />
+      </>}
+      {prox.length > 0 && <MarcosAVista lista={prox} />}
     </section>
+  );
+}
+
+/** Barra de progresso até o próximo marco de carreira. */
+export function MarcosAVista({ lista, nome }: { lista: ReturnType<typeof marcosProximos>; nome?: string }) {
+  return (
+    <div className="mt-2 space-y-1.5">
+      {lista.map(m => (
+        <div key={m.id} className="flex items-center gap-2 text-[12.5px]">
+          <Patch id={`marco_${m.id}`} anos={[]} size={26} legenda={false} />
+          <div className="min-w-0 flex-1">
+            <div className="truncate">{nome && <b>{nome}: </b>}faltam <b className="tabular-nums">{m.falta.toLocaleString('pt-BR')}</b> para {MARCOS[m.id].nome.replace(' na carreira', '')}</div>
+            <div className="mt-0.5 h-1.5 overflow-hidden rounded bg-line2"><div className="h-full bg-gold" style={{ width: `${Math.min(100, (m.total / m.meta) * 100)}%` }} /></div>
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }
