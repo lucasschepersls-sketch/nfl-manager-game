@@ -1,3 +1,4 @@
+import { sobrenome } from '../game/nome';
 import { useEffect, useMemo, useState } from 'react';
 import { curvaTemporada, vitoriasAcumuladas, type CurvaTemporada } from '../game/curvas';
 import { listSlots, readSlot, type SaveMeta } from '../state/saves';
@@ -64,23 +65,39 @@ function CapPorPosicao({ g }: { g: GameState }) {
   );
 }
 
+/** Recorte dos gráficos de dispersão: liga toda, só a divisão ou só o seu time (rivais de divisão em destaque). */
+type Escopo = 'liga' | 'div' | 'meu';
+function useEscopo(g: GameState, chave: string) {
+  const [esc, setEsc] = usePersistentState<Escopo>(`graf.esc.${chave}`, 'liga');
+  const meu = teamById(g, g.userTeam);
+  const rival = (teamId?: string | null) => { if (!teamId || teamId === g.userTeam) return false; const t = teamById(g, teamId); return t.conf === meu.conf && t.div === meu.div; };
+  const mantem = (teamId?: string | null) => esc === 'liga' || teamId === g.userTeam || (esc === 'div' && rival(teamId));
+  const seletor = (
+    <select className="sel" aria-label={`Recorte do gráfico ${chave}`} value={esc} onChange={e => setEsc(e.target.value as Escopo)}>
+      <option value="liga">Liga toda</option><option value="div">Minha divisão</option><option value="meu">Só meu time</option>
+    </select>);
+  const legenda = [{ name: 'Seu time', color: SERIES[0], kind: 'dot' as const }, { name: 'Rivais de divisão', color: SERIES[1], kind: 'dot' as const }, ...(esc === 'liga' ? [{ name: 'Resto da liga', color: 'var(--series-neutral)', kind: 'dot' as const }] : [])];
+  return { esc, rival, mantem, seletor, legenda };
+}
+
 /** Salário × OVR: quem rende acima do que ganha fica abaixo da linha tracejada. */
 function SalarioOvr({ g }: { g: GameState }) {
   const { dispatch } = useGame();
   const [pos, setPos] = usePersistentState<Pos>('graf.pos', 'WR');
-  const pts = g.players.filter(p => p.pos === pos && p.ovr >= 55).map(p => ({
-    id: p.id, x: p.ovr, y: capHitOf(p), label: p.nome, sub: `${teamById(g, p.teamId!).sigla} · ${p.idade} anos · ${p.contrato} ano(s)`, mine: p.teamId === g.userTeam,
+  const esc = useEscopo(g, 'salário');
+  const pts = g.players.filter(p => p.pos === pos && p.ovr >= 55 && p.teamId && esc.mantem(p.teamId)).map(p => ({
+    id: p.id, x: p.ovr, y: capHitOf(p), label: p.nome, sub: `${teamById(g, p.teamId!).sigla} · ${p.idade} anos · ${p.contrato} ano(s)`, mine: p.teamId === g.userTeam, rival: esc.rival(p.teamId),
     onClick: () => dispatch({ type: 'OPEN_CARD', playerId: p.id }),
   }));
   const meus = pts.filter(p => p.mine);
   return (
-    <Panel title="Salário × OVR" right={
+    <Panel title="Salário × OVR" right={<div className="flex gap-1.5">{esc.seletor}
       <select className="sel" aria-label="Posição do gráfico de salário" value={pos} onChange={e => setPos(e.target.value as Pos)}>
         {POS.map(p => <option key={p} value={p}>{p}</option>)}
-      </select>}>
-      <div className="mb-2"><Legend items={[{ name: 'Seu time', color: SERIES[0], kind: 'dot' }, { name: 'Resto da liga', color: 'var(--series-neutral)', kind: 'dot' }, { name: 'Salário típico pela nota', color: 'rgb(var(--ink-rgb) / .45)', kind: 'dash' }]} /></div>
+      </select></div>}>
+      <div className="mb-2"><Legend items={[...esc.legenda, { name: 'Salário típico pela nota', color: 'rgb(var(--ink-rgb) / .45)', kind: 'dash' }]} /></div>
       <Scatter pts={pts} xName="OVR" yName="Cap hit" fmtY={v => fmtM(v)} />
-      <p className="mt-1 text-[12px] text-faint">Abaixo da linha: rende mais do que ganha. Clique num ponto para abrir o jogador.{meus.length ? ` Seus ${pos}: ${meus.map(p => `${p.label.split(' ').slice(-1)[0]} ${p.x}/${fmtM(p.y)}`).join(', ')}.` : ''}</p>
+      <p className="mt-1 text-[12px] text-faint">Abaixo da linha: rende mais do que ganha. Clique num ponto para abrir o jogador.{meus.length ? ` Seus ${pos}: ${meus.map(p => `${sobrenome(p.label)} ${p.x}/${fmtM(p.y)}`).join(', ')}.` : ''}</p>
     </Panel>
   );
 }
@@ -102,19 +119,20 @@ function ProducaoSalario({ g }: { g: GameState }) {
   const [pos, setPos] = usePersistentState<Pos | 'todas'>('graf.prodPos', 'todas');
   const posOk = pos === 'todas' || m.pos.includes(pos) ? pos : 'todas';
   const valor = (p: Player) => m.k === 'prod' ? (['DL', 'LB', 'CB', 'S'].includes(p.pos) ? pontosDefesa(p.stats) : pontosAtaque(p.stats)) : p.stats[m.k as keyof PlayerStats];
+  const esc = useEscopo(g, 'produção');
   const pts = useMemo(() => g.players
-    .filter(p => p.teamId && p.stats.jogos > 0 && (posOk === 'todas' ? m.pos.includes(p.pos) : p.pos === posOk))
+    .filter(p => p.teamId && esc.mantem(p.teamId) && p.stats.jogos > 0 && (posOk === 'todas' ? m.pos.includes(p.pos) : p.pos === posOk))
     .map(p => ({ p, v: Math.round(valor(p) * 10) / 10 })).filter(x => x.v > 0)
     .map(({ p, v }) => ({
-      id: p.id, x: capHitOf(p), y: v, label: p.nome, sub: `${p.pos} · ${teamById(g, p.teamId!).sigla} · ${p.stats.jogos} jogos · OVR ${p.ovr}`, mine: p.teamId === g.userTeam,
+      id: p.id, x: capHitOf(p), y: v, label: p.nome, sub: `${p.pos} · ${teamById(g, p.teamId!).sigla} · ${p.stats.jogos} jogos · OVR ${p.ovr}`, mine: p.teamId === g.userTeam, rival: esc.rival(p.teamId),
       onClick: () => dispatch({ type: 'OPEN_CARD', playerId: p.id }),
-    })), [g, m, posOk]); // eslint-disable-line react-hooks/exhaustive-deps
+    })), [g, m, posOk, esc.esc]); // eslint-disable-line react-hooks/exhaustive-deps
   // custo-benefício: produção por $1M de cap (mínimo de 1M para não premiar salário simbólico)
   const custo = [...pts].map(p => ({ ...p, r: p.y / Math.max(1, p.x) })).sort((a, b) => b.r - a.r);
   const fmtV = (v: number) => v >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(Math.round(v * 10) / 10);
   return (
     <Panel title={`${m.label} × Salário`} right={
-      <div className="flex gap-1.5">
+      <div className="flex gap-1.5">{esc.seletor}
         <select className="sel" aria-label="Estatística comparada ao salário" value={m.k} onChange={e => setMk(e.target.value)}>
           {METRICAS.map(x => <option key={x.k} value={x.k}>{x.label}</option>)}
         </select>
@@ -123,7 +141,7 @@ function ProducaoSalario({ g }: { g: GameState }) {
           {m.pos.map(p => <option key={p} value={p}>{p}</option>)}
         </select>
       </div>}>
-      <div className="mb-2"><Legend items={[{ name: 'Seu time', color: SERIES[0], kind: 'dot' }, { name: 'Resto da liga', color: 'var(--series-neutral)', kind: 'dot' }, { name: 'Produção esperada pelo salário', color: 'rgb(var(--ink-rgb) / .45)', kind: 'dash' }]} /></div>
+      <div className="mb-2"><Legend items={[...esc.legenda, { name: 'Produção esperada pelo salário', color: 'rgb(var(--ink-rgb) / .45)', kind: 'dash' }]} /></div>
       <div className="grid gap-4 lg:grid-cols-[1fr_260px]">
         <Scatter pts={pts} xName="Cap hit" yName={m.label} fmtX={v => fmtM(v)} fmtY={fmtV} trend="linear" />
         <div className="text-[12.5px]">
@@ -185,6 +203,57 @@ function Lideres({ g }: { g: GameState }) {
     </Panel>
   );
 }
+
+/** Idade × produção: curva de envelhecimento por posição (histórico real + temporadas simuladas). */
+function IdadeProducao({ g }: { g: GameState }) {
+  const [pos, setPos] = usePersistentState<Pos>('graf.idadePos', 'RB');
+  // curva de envelhecimento pelo método do delta: variação média do OVR do MESMO jogador de um ano para o outro
+  // (evita o viés de sobrevivência: só os bons chegam velhos, então a média simples por idade não cai)
+  const dados = useMemo(() => {
+    const off = g.settings.fase === 'OFF' ? 1 : 0;
+    const acc = new Map<string, { s: number; n: number }>();
+    const add = (k: string, v: number) => { const e = acc.get(k) ?? { s: 0, n: 0 }; e.s += v; e.n++; acc.set(k, e); };
+    for (const p of [...g.players, ...g.faPool]) {
+      const hs = [...(p.hist ?? [])].sort((a, b) => a[0] - b[0]);
+      for (let i = 1; i < hs.length; i++) {
+        if (hs[i][0] !== hs[i - 1][0] + 1) continue;
+        const idade = p.idade - off - (g.settings.temporada - hs[i][0]);
+        if (idade < 22 || idade > 38) continue;
+        const d = hs[i][2] - hs[i - 1][2];
+        add(`${p.pos}|${idade}`, d); add(`*|${idade}`, d);
+      }
+    }
+    const serie = (k: string) => { let c = 0, parou = false; return IDADES.map(i => {
+      if (i === IDADES[0]) return 0;
+      const e = acc.get(`${k}|${i}`); if (parou || !e || e.n < 4) { parou = true; return null; }
+      c += e.s / e.n; return Math.round(c * 10) / 10;
+    }); };
+    return { pos: serie(pos), liga: serie('*'), n: IDADES.reduce((a, i) => a + (acc.get(`${pos}|${i}`)?.n ?? 0), 0) };
+  }, [g, pos]);
+  const vals = dados.pos.flatMap((v, i) => v == null ? [] : [{ v, idade: IDADES[i] }]);
+  const pico = vals.length ? vals.reduce((a, b) => (b.v > a.v ? b : a)) : null;
+  const queda = pico ? vals.find(x => x.idade > pico.idade && x.v <= pico.v - 3) : undefined;
+  const meus = queda ? playersOf(g, g.userTeam).filter(p => p.pos === pos && p.idade >= queda.idade - 1) : [];
+  return (
+    <Panel title="Idade × produção" right={
+      <select className="sel" aria-label="Posição do gráfico de idade" value={pos} onChange={e => setPos(e.target.value as Pos)}>
+        {POS.map(p => <option key={p} value={p}>{p}</option>)}
+      </select>}>
+      <div className="mb-2"><Legend items={[{ name: pos, color: SERIES[0] }, { name: 'Todas as posições', color: 'var(--series-neutral)', kind: 'dash' }]} /></div>
+      {vals.length >= 3 ? <>
+        <LineChart x={IDADES} height={220} fmt={v => `${v > 0 ? '+' : ''}${v.toFixed(0)}`} refY={0} xTitle={i => `${IDADES[i]} anos`}
+          series={[{ name: pos, color: SERIES[0], values: dados.pos }, { name: 'Todas', color: 'var(--series-neutral)', values: dados.liga, dash: true }]} />
+        <p className="mt-1 text-[12px] text-faint">
+          {pico && `Pico aos ${pico.idade} anos (+${pico.v.toFixed(0)} sobre os 21). `}
+          {queda ? `A queda de 3+ pontos começa por volta dos ${queda.idade}.` : 'Sem queda clara na faixa com dados.'}
+          {meus.length > 0 && ` No seu elenco, perto ou depois disso: ${meus.map(p => `${sobrenome(p.nome)} (${p.idade})`).join(', ')}.`}
+          {` Variação média do OVR do mesmo jogador de um ano para o outro, somada desde os 21 (${dados.n} pares de temporadas de ${pos}).`}
+        </p>
+      </> : <p className="text-[13px] text-faint">Poucos dados para esta posição.</p>}
+    </Panel>
+  );
+}
+const IDADES = Array.from({ length: 18 }, (_, i) => 21 + i);
 
 /** Acerto do draft: % dos draftados no jogo que viraram titulares, por rodada. */
 function DraftPorRodada({ g }: { g: GameState }) {
@@ -289,6 +358,7 @@ export default function ChartsScreen() {
       <SalarioOvr g={g} />
       <ProducaoSalario g={g} />
       <FolhaResultado g={g} />
+      <IdadeProducao g={g} />
       <div className="grid gap-4 xl:grid-cols-2">
         <Historico g={g} />
         <DraftPorRodada g={g} />

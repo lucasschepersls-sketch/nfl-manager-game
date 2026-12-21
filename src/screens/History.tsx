@@ -1,4 +1,8 @@
+import { sobrenome } from '../game/nome';
+import { useMemo } from 'react';
 import { useGame } from '../state/store';
+import { usePersistentState } from '../state/persist';
+import { CHAVES_LIDER, lideresDaFranquia } from '../game/lideresFranquia';
 import { herdeiro, lendasDoTime, MAX_MENTORES, MIN_CAMISA, MIN_RING } from '../game/legado';
 import { baixarAlmanaque } from '../game/almanaque';
 import { teamById, playersOf } from '../game/season';
@@ -23,7 +27,7 @@ function LendasFranquia({ g }: { g: GameState }) {
           {camisas.map(l => (
             <div key={l.playerId} className="flex w-[74px] flex-col items-center rounded border border-gold/50 bg-gold/10 px-1 py-1.5 text-center" title={`${l.nome} · aposentada em ${l.camisa}`}>
               <span className="font-disp text-[26px] font-extrabold leading-none text-goldhi">{l.numero}</span>
-              <span className="mt-0.5 w-full truncate text-[10.5px] text-dim">{l.nome.split(' ').slice(-1)[0]}</span>
+              <span className="mt-0.5 w-full truncate text-[10.5px] text-dim">{sobrenome(l.nome)}</span>
             </div>
           ))}
         </div>
@@ -54,7 +58,7 @@ function LendasFranquia({ g }: { g: GameState }) {
                 </div>
                 {her && (
                   <details className="mt-1.5 text-[12.5px]">
-                    <summary className="cursor-pointer text-dim">O novo {l.nome.split(' ').slice(-1)[0]}? {her.p.nome} (OVR {her.p.ovr})</summary>
+                    <summary className="cursor-pointer text-dim">O novo {sobrenome(l.nome)}? {her.p.nome} (OVR {her.p.ovr})</summary>
                     <table className="tbl mt-1 max-w-[560px]">
                       <thead><tr><th>Por temporada no time</th><th className="num">{l.nome}</th><th className="num">{her.p.nome}</th></tr></thead>
                       <tbody>
@@ -114,6 +118,35 @@ function LinhaDoTempo({ g, seasons }: { g: GameState; seasons: SeasonRecord[] })
 }
 
 /** Galeria de patches da franquia: toda conquista individual de quem vestia a camisa naquele ano. */
+/** Líderes de carreira da franquia: soma de todas as temporadas com a camisa do time. */
+function LideresCarreira({ g }: { g: GameState }) {
+  const [k, setK] = usePersistentState<string>('hist.lider', 'py');
+  const chave = CHAVES_LIDER.find(c => c.k === k) ?? CHAVES_LIDER[0];
+  const linhas = useMemo(() => lideresDaFranquia(g, g.userTeam, chave.k), [g, chave.k]);
+  return (
+    <Panel title="Líderes de carreira da franquia" right={
+      <select className="sel" aria-label="Estatística dos líderes de carreira" value={chave.k} onChange={e => setK(e.target.value)}>
+        {CHAVES_LIDER.map(c => <option key={c.k} value={c.k}>{c.label}</option>)}
+      </select>}>
+      {!linhas.length ? <p className="text-[13px] text-dim">Ninguém registrou {chave.label.toLowerCase()} com esta camisa ainda.</p> : (
+        <table className="tbl"><thead><tr><th className="num">#</th><th>Jogador</th><th>POS</th><th className="num">Temporadas</th><th>Período</th><th className="num">{chave.label}</th></tr></thead><tbody>
+          {linhas.map((l, i) => (
+            <tr key={l[0]}>
+              <td className="num text-faint">{i + 1}</td>
+              <td><PlayerLink p={{ id: l[0], nome: l[1] }} />{l.ativo && <span className="ml-1.5 text-[10.5px] text-gold">em atividade</span>}</td>
+              <td className="text-dim">{l[2]}</td>
+              <td className="num">{l[4]}</td>
+              <td className="font-mono text-[11.5px] text-dim">{l[5] === l[6] ? l[5] : `${l[5]}–${l[6]}`}</td>
+              <td className="num font-semibold">{l[3].toLocaleString('pt-BR')}</td>
+            </tr>
+          ))}
+        </tbody></table>
+      )}
+      <p className="mt-2 text-[12px] text-faint">Soma de todas as temporadas de cada jogador com o time, incluindo a carreira real antes do jogo começar.</p>
+    </Panel>
+  );
+}
+
 function GaleriaFranquia({ g }: { g: GameState }) {
   const itens = galeriaDoTime(g, g.userTeam);
   const grupos = new Map<PatchId, ItemGaleria[]>();
@@ -147,7 +180,7 @@ export default function HistoryScreen() {
   const h: FranchiseHistory | undefined = g.historico?.[g.userTeam];
 
   if (!h || h.seasons.length === 0) {
-    return (
+    return (<div className="space-y-4">
       <Panel title="Histórico da Franquia">
         <div className="px-5 py-10 text-center">
           <div className="font-disp text-[26px] font-bold text-dim">Nenhuma temporada registrada ainda</div>
@@ -156,7 +189,8 @@ export default function HistoryScreen() {
           </p>
         </div>
       </Panel>
-    );
+      <LideresCarreira g={g} />
+    </div>);
   }
 
   const leaderRow = (label: string, val: { nome: string; valor: number } | null, suffix = '') => (
@@ -267,6 +301,7 @@ export default function HistoryScreen() {
       </div>
 
       <LinhaDoTempo g={g} seasons={h.seasons} />
+      <LideresCarreira g={g} />
       <LendasFranquia g={g} />
       <GaleriaFranquia g={g} />
 

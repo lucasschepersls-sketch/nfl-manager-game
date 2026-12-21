@@ -35,6 +35,7 @@ import { autoStarters as autoStartersF } from './formations';
 import type { Side } from './engine';
 import { NFLMatchEngine, NeedDecision, type DecisionPoint, type ModoPartida, type PlayCall } from './engine';
 import { applyDraftSurprise, resetScouting, scoutBudgetMaxFor } from './scouting';
+import { registrarLideres } from './lideresFranquia';
 import { aplicarDiaDaLenda, bonusMentor, homenagensIA, inducaoHof, registrarLenda } from './legado';
 import { anunciarPremios, bonusPremio, checarMarcos, registrarGaleria, registrarPremios } from './premios';
 import { emptyProBowl, runWeeklyProBowlVoting, selectProBowlRoster, type WeekBox } from './probowl';
@@ -948,6 +949,7 @@ function endSeason(s: GameState, rng: Rng) {
         team.deadCap = Math.round(((team.deadCap ?? 0) + deadCapIfCut(p, 1)) * 10) / 10;
       }
       registrarLenda(s, p);
+      registrarLideres(s, p);
       // entra na cédula quem tem currículo: Pro Bowls, títulos e prêmios (MVP e All-Pro pesam mais)
       if (pontosHof(p.careerProBowls ?? 0, p.careerChampionships ?? 0, p.patches) >= 9)
         s.hallOfFame.push({ playerId: p.id, nome: p.nome, pos: p.pos, yearsRetired: 0, proBowls: p.careerProBowls ?? 0, championships: p.careerChampionships ?? 0, careerStats: { ...(p.careerStats ?? p.stats) },

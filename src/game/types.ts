@@ -150,6 +150,8 @@ export interface Player {
   careerStats?: PlayerStats;
   /** patches de prêmios, All-Pro e liderança estatística (cartão do jogador) */
   patches?: { ano: number; id: import('./premios').PatchId }[];
+  /** número da camisa (elencos reais) */
+  numero?: number;
   scout?: ProspectInfo;
   /** Incentivo por desempenho vigente (vale enquanto durar o contrato). */
   incentivo?: { tipo: IncentivoTipo; valor: number; anos: number };
@@ -780,6 +782,8 @@ export interface GameState {
   tecnicoDoAno?: number[];
   /** ex-jogadores marcantes de cada franquia (Ring of Honor e camisas aposentadas) */
   lendas?: import('./legado').Lenda[];
+  /** líderes de carreira por time (aposentados): teamId → estatística → linhas */
+  lideresFranquia?: Record<string, Record<string, import('./lideresFranquia').LinhaLider[]>>;
   /** jogo em casa dedicado a uma lenda (um por temporada) */
   diaDaLenda?: { temporada: number; playerId: string; feito: boolean };               // votação semanal do Pro Bowl
   trainingState: TrainingCenterState;  // estado do centro de treinamento

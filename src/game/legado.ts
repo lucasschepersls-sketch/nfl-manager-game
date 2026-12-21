@@ -35,7 +35,8 @@ const peso = (id: PatchId) => PESO[id] ?? (id.startsWith('marco_') ? 3 : 1);
 
 /** Número de camisa estável (o jogo não guarda números): sai do id, dentro da faixa da posição na NFL. */
 const FAIXA: Record<Pos, [number, number]> = { QB: [1, 19], K: [1, 19], P: [1, 19], RB: [20, 49], CB: [20, 49], S: [20, 49], WR: [10, 19], TE: [80, 89], LB: [40, 59], OL: [60, 79], DL: [90, 99] };
-export function numeroCamisa(p: Pick<Player, 'id' | 'pos'>): number {
+export function numeroCamisa(p: Pick<Player, 'id' | 'pos' | 'numero'>): number {
+  if (p.numero) return p.numero;
   let h = 0; for (const c of p.id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   const [a, b] = FAIXA[p.pos]; return a + (h % (b - a + 1));
 }

@@ -1,9 +1,11 @@
+import { sobrenome } from '../game/nome';
 import { useMemo, useState } from 'react';
 import { DC_STYLES, OC_STYLES, encaixeEstilo, rotuloEncaixe, styleOf, type CoordStyle } from '../game/coordinators';
 import { usePersistentState } from '../state/persist';
 import { IR_MIN_SEMANAS, IR_RETORNOS, RECAIDA_SEMANAS, podeIr, podeVoltarIr } from '../game/injuries';
 import { useGame } from '../state/store';
-import { teamById, playersOf, staffOf, capUsed, fmtM } from '../game/season';
+import { teamById, playersOf, staffOf, capUsed, capHitOf, standings, fmtM } from '../game/season';
+import { pontosAtaque, pontosDefesa } from '../game/premios';
 import { ATTR_KEYS, ATTR_FULL, UNIT_OF, POS_LABEL } from '../game/data';
 import { Panel, PosBadge, Ovr, Bar, AttrCell } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
@@ -263,7 +265,7 @@ function CapTimeline() {
               {a.dead > 0 && <span>dead cap <b className="text-blood">{fmtM(a.dead)}</b></span>}
               {a.credito > 0 && <span>rollover <b className="text-grass">+{fmtM(a.credito)}</b></span>}
               <span>{a.sob} sob contrato</span>
-              {a.maiores.length > 0 && <span className="truncate text-faint">maiores: {a.maiores.map(p => `${p.nome.split(' ').slice(-1)[0]} ${fmtM(p.contract?.capHits?.[a.i] ?? p.salario)}`).join(' · ')}</span>}
+              {a.maiores.length > 0 && <span className="truncate text-faint">maiores: {a.maiores.map(p => `${sobrenome(p.nome)} ${fmtM(p.contract?.capHits?.[a.i] ?? p.salario)}`).join(' · ')}</span>}
             </div>
           </div>
           <div className="text-right">
@@ -277,6 +279,84 @@ function CapTimeline() {
         </div>
       ))}
       <p className="px-3 py-2 font-body text-[11px] text-faint">O teto futuro usa o crescimento atual da receita de TV ({g.settings.tvGrowth}%/ano). O dead cap de {g.settings.temporada + 1} vem dos cortes pós-1º de junho e dos incentivos batidos. “Sem garantia” são contratos com cláusula de corte: cortar não deixa dead cap.</p>
+    </Panel>
+  );
+}
+
+/** Regressão linear simples y = a + b·x. */
+function ajuste(xs: number[], ys: number[]) {
+  const n = xs.length; if (n < 4) return null;
+  const sx = xs.reduce((a, v) => a + v, 0), sy = ys.reduce((a, v) => a + v, 0);
+  const sxx = xs.reduce((a, v) => a + v * v, 0), sxy = xs.reduce((a, v, i) => a + v * ys[i], 0);
+  const b = (n * sxy - sx * sy) / (n * sxx - sx * sx || 1); return { a: (sy - b * sx) / n, b };
+}
+const DEF_POS: Pos[] = ['DL', 'LB', 'CB', 'S'];
+const prodDe = (p: Player) => DEF_POS.includes(p.pos) ? pontosDefesa(p.stats) : pontosAtaque(p.stats);
+
+/** Custo por vitória (seu time × liga) e contratos que pesam mais do que entregam. */
+function ValorDaFolha() {
+  const { st, dispatch } = useGame();
+  const g = st.game!;
+  const tab = standings(g);
+  const jogou = tab.some(r => r.v + r.d + r.e > 0);
+  const ultima = (id: string) => { const ss = g.historico?.[id]?.seasons; return ss?.[ss.length - 1]; };
+  const vit = (id: string) => { if (jogou) { const r = tab.find(x => x.teamId === id); return r ? r.v + r.e * 0.5 : 0; } return ultima(id)?.vitorias ?? 0; };
+  const custos = g.teams.map(t => ({ id: t.id, v: vit(t.id), c: capUsed(g, t.id) })).map(x => ({ ...x, cpv: x.c / Math.max(0.5, x.v) })).sort((a, b) => a.cpv - b.cpv);
+  const eu = custos.find(x => x.id === g.userTeam)!;
+  const media = custos.reduce((a, x) => a + x.cpv, 0) / custos.length;
+  const rank = custos.indexOf(eu) + 1;
+  const semBase = !jogou && !ultima(g.userTeam);
+
+  // contrato ruim: cap hit muito acima do esperado pela nota (e, com 4+ jogos, pela produção)
+  const ruins = useMemo(() => {
+    const out: { p: Player; cap: number; esperado: number; motivo: string }[] = [];
+    const porPos = new Map<Pos, Player[]>();
+    for (const p of g.players) if (p.teamId && p.ovr >= 55) porPos.set(p.pos, [...(porPos.get(p.pos) ?? []), p]);
+    for (const p of playersOf(g, g.userTeam)) {
+      const cap = capHitOf(p); if (cap < 4) continue;
+      const liga = porPos.get(p.pos) ?? [];
+      const fo = ajuste(liga.map(x => x.ovr), liga.map(capHitOf));
+      const esperado = fo ? Math.max(0.8, fo.a + fo.b * p.ovr) : cap;
+      let motivo = '';
+      if (cap - esperado >= Math.max(3, cap * 0.35)) motivo = `OVR ${p.ovr} costuma valer ${fmtM(esperado)}`;
+      if (!['OL', 'K', 'P'].includes(p.pos) && p.stats.jogos >= 4) {
+        const ativos = liga.filter(x => x.stats.jogos >= 4);
+        const fp = ajuste(ativos.map(capHitOf), ativos.map(prodDe));
+        const prev = fp ? fp.a + fp.b * cap : 0;
+        if (prev > 0 && prodDe(p) < prev * 0.55) motivo = `${motivo ? motivo + '; ' : ''}produz ${Math.round((prodDe(p) / prev) * 100)}% do esperado pelo salário`;
+      }
+      if (motivo) out.push({ p, cap, esperado, motivo });
+    }
+    return out.sort((a, b) => (b.cap - b.esperado) - (a.cap - a.esperado)).slice(0, 6);
+  }, [g]);
+
+  return (
+    <Panel title="Valor da folha">
+      <div className="grid gap-5 lg:grid-cols-[280px_1fr]">
+        <div>
+          <div className="text-[12px] text-dim">Custo por vitória {jogou ? 'nesta temporada' : 'na última temporada'}</div>
+          {semBase ? <p className="mt-1 text-[13px] text-faint">Aparece depois dos primeiros jogos.</p> : <>
+            <div className="font-disp text-[30px] font-extrabold tabular-nums">{fmtM(eu.cpv)}</div>
+            <div className="text-[12.5px] text-dim">Média da liga: <b className="text-ink">{fmtM(media)}</b> · {rank}º mais eficiente de {custos.length}</div>
+            <div className="mt-2 h-2 bg-line2"><div className="h-2" style={{ width: `${((custos.length - rank + 1) / custos.length) * 100}%`, background: eu.cpv <= media ? 'var(--series-1)' : '#c0392b' }} /></div>
+            <p className="mt-2 text-[11.5px] text-faint">Folha usada ÷ vitórias ({eu.v} vitória{eu.v === 1 ? '' : 's'}, {fmtM(eu.c)} de cap). Quanto menor, mais vitória por dólar.</p>
+          </>}
+        </div>
+        <div>
+          <div className="mb-1 text-[12px] text-dim">Contratos que pesam mais do que entregam</div>
+          {!ruins.length ? <p className="text-[13px] text-faint">Nenhum contrato muito acima do valor de mercado pela nota ou pela produção.</p> : (
+            <ul className="divide-y divide-line2">
+              {ruins.map(({ p, cap, motivo }) => (
+                <li key={p.id} className="flex flex-wrap items-baseline gap-x-2 py-1.5 text-[12.5px]">
+                  <PosBadge pos={p.pos} /><PlayerLink p={p} />
+                  <span className="tabular-nums text-blood">{fmtM(cap)}</span>
+                  <span className="text-faint">{motivo} · {p.contrato} ano(s), corte custa {fmtM(deadCapIfCut(p))}</span>
+                </li>
+              ))}
+            </ul>)}
+          {ruins.length > 0 && <button className="btn btn-sm btn-ghost mt-2" onClick={() => dispatch({ type: 'SCREEN', screen: 'mercado-trocas' })}>Procurar troca</button>}
+        </div>
+      </div>
     </Panel>
   );
 }
@@ -311,6 +391,8 @@ export function PlanningScreen() {
     <FranchiseMomentPanel g={g} teamId={g.userTeam} />
 
     <CapTimeline />
+
+    <ValorDaFolha />
 
 
     <Panel title={`Contratos e projeção · ${rows.length} jogadores`} pad={false} right={<div className="flex items-center gap-2"><select aria-label="Ordenar contratos" className="sel" value={sort} onChange={e => setSort(e.target.value as typeof sort)}><option value="cap">Maior cap hit</option><option value="expiring">Contrato mais curto</option><option value="position">Posição</option></select></div>}>

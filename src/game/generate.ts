@@ -19,7 +19,7 @@ import { initialPickOwners } from './trades';
 import { balanceElite } from './scouting';
 import { initializeOwnerGoals } from './ownership';
 import { autoStarters, bestFormations } from './formations';
-import { buildRealFreeAgents, buildRealRoster, hasRealRosters } from './realRosters';
+import { buildRealFreeAgents, buildRealRoster, hasRealRosters, realHeadCoach } from './realRosters';
 
 export function buildRivalries(teams: Team[]): Rivalry[] {
   const rivalries: Rivalry[] = [];
@@ -194,7 +194,12 @@ export function newGame(userTeamId: string, seed: number): GameState {
   const real = hasRealRosters();
   TEAMS_DEF.forEach((d, i) => {
     players.push(...((real && buildRealRoster(d.sigla, teams[i].id, rng)) || buildRoster(teams[i], d.forca, rng)));
-    staff.push(...buildStaff(teams[i], rng));
+    const st = buildStaff(teams[i], rng);
+    // técnico principal real (a comissão auxiliar segue gerada: não há fonte pública de coordenadores)
+    const hc = real ? realHeadCoach(d.sigla) : null;
+    const chefe = st.find(m => m.funcao === 'Técnico Principal');
+    if (hc && chefe) { chefe.nome = hc.nome; chefe.nivel = hc.nivel; chefe.experiencia = Math.max(chefe.experiencia, hc.experiencia); }
+    staff.push(...st);
   });
   const humanCoach = staff.find(member => member.teamId === userTeamId && member.funcao === 'Técnico Principal');
   if (humanCoach) {

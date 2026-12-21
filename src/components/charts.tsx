@@ -126,7 +126,7 @@ export function BarRows({ rows, fmt = v => String(v), max, markerName }: { rows:
 }
 
 /* ================= dispersão ================= */
-export interface Pt { id: string; x: number; y: number; label: string; sub?: string; mine?: boolean; onClick?: () => void }
+export interface Pt { id: string; x: number; y: number; label: string; sub?: string; mine?: boolean; rival?: boolean; onClick?: () => void }
 export function Scatter({ pts, xName, yName, fmtX = v => String(v), fmtY = v => String(v), trend = true, height = 300 }: {
   pts: Pt[]; xName: string; yName: string; fmtX?: (v: number) => string; fmtY?: (v: number) => string; trend?: boolean | 'linear'; height?: number;
 }) {
@@ -156,7 +156,8 @@ export function Scatter({ pts, xName, yName, fmtX = v => String(v), fmtY = v => 
     tr = xs.map((v, i) => `${i ? 'L' : 'M'}${px(v)},${py(Math.min(yt[yt.length - 1], Math.exp(a + b * v)))}`).join('');
   }
   const r = ref.current?.getBoundingClientRect();
-  const ordem = [...pts].sort((a, b) => Number(!!a.mine) - Number(!!b.mine));
+  const nivel = (p: Pt) => p.mine ? 2 : p.rival ? 1 : 0;
+  const ordem = [...pts].sort((a, b) => nivel(a) - nivel(b));
   return (
     <div ref={ref} className="relative" onPointerLeave={() => setHi(null)}>
       <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} className="block" role="img" aria-label={`${yName} por ${xName}`}>
@@ -167,7 +168,7 @@ export function Scatter({ pts, xName, yName, fmtX = v => String(v), fmtY = v => 
         {ordem.map(p => (
           <g key={p.id} onPointerEnter={() => setHi(p)} onClick={p.onClick} style={{ cursor: p.onClick ? 'pointer' : undefined }}>
             <circle cx={px(p.x)} cy={py(p.y)} r={12} fill="transparent" />
-            <circle cx={px(p.x)} cy={py(p.y)} r={p.mine ? 5 : 4} fill={p.mine ? 'var(--series-1)' : 'var(--series-neutral)'} fillOpacity={p.mine ? 1 : 0.7}
+            <circle cx={px(p.x)} cy={py(p.y)} r={p.mine ? 5 : p.rival ? 4.5 : 4} fill={p.mine ? 'var(--series-1)' : p.rival ? 'var(--series-2)' : 'var(--series-neutral)'} fillOpacity={p.mine || p.rival ? 1 : 0.7}
               stroke={hi?.id === p.id ? 'var(--color-ink)' : 'var(--color-panel)'} strokeWidth={hi?.id === p.id ? 2 : 1.5} />
           </g>
         ))}

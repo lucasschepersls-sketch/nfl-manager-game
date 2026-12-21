@@ -4,15 +4,26 @@
  * do OverTheCap). As notas são estimadas a partir desses dados.
  * ============================================================ */
 
-import type { Attrs, Player, PlayerContract, Pos } from './types';
+import type { Attrs, Player, PlayerContract, PlayerStats, Pos } from './types';
+import type { PatchId } from './premios';
 import { zeroStats } from './types';
 import { Rng, clamp } from './rng';
 import { CAP_BASE, OVR_WEIGHTS, STARTER_SLOTS, computeOvr, rookieSalary, salaryFor } from './data';
 import raw from './realRosters.json';
 
+type Hist = [number, string, number, number, number, number, number];
 type Row = [string, Pos, number, number, number | null, string, number | null, number, number | null, number | null, number | null, 'A' | 'PS' | 'FA',
-  ([number, number, number, number, string] | null)?];
-const DATA = raw as unknown as { season: number; teams: Record<string, Row[]>; freeAgents: Row[] };
+  ([number, number, number, number, string] | null)?, Hist[]?, (number[] | null)?, [number, string][]?];
+const DATA = raw as unknown as { season: number; teams: Record<string, Row[]>; freeAgents: Row[]; careerKeys?: (keyof PlayerStats)[];
+  coaches?: Record<string, [string, number, number, number, number, number]> };
+
+/** Estatísticas reais da carreira (todas as temporadas até a anterior ao jogo). */
+function carreiraReal(v: number[] | null | undefined): PlayerStats {
+  const c = zeroStats();
+  if (!v || !DATA.careerKeys) return c;
+  DATA.careerKeys.forEach((k, i) => { if (k in c) c[k] = v[i] ?? 0; });
+  return c;
+}
 
 export const REAL_ROSTER_SEASON = DATA.season;
 export const hasRealRosters = () => Object.keys(DATA.teams).length === 32;
@@ -66,6 +77,11 @@ function toPlayer(r: Row, teamId: string | null, rng: Rng): Player {
     ? Math.max(0.6, Math.round(capPct * CAP_BASE * 10) / 10)
     : rookieDeal ? rookieSalary(real) : Math.max(0.6, salaryFor(real, rng));
   const contrato = anos ?? (rookieDeal ? Math.max(1, 4 - exp) : rng.weighted([1, 2], [65, 35]));
+  const careerStats = carreiraReal(r[14]);
+  // histórico de todas as temporadas reais; saves antigos do JSON só tinham a anterior
+  const hist: Player['hist'] = r[13]?.length ? r[13].map(h => [...h] as Hist)
+    : r[12] ? [[DATA.season - 1, r[12][4].toLowerCase(), real, r[12][0], r[12][1], r[12][2], r[12][3]]] : undefined;
+  const patches = (r[15] ?? []).map(([ano, id]) => ({ ano, id: `marco_${id}` as PatchId }));
   return {
     id: `r${++rid}`, teamId, nome, pos, idade,
     contract: capPct != null && garantidoPorAno != null ? realContract(salario, contrato, garantidoPorAno) : undefined,
@@ -78,11 +94,13 @@ function toPlayer(r: Row, teamId: string | null, rng: Rng): Player {
     moral: rng.int(58, 80),
     clutchRating: clamp(70 + (real > 85 ? 10 : 0) + rng.int(-5, 5), 0, 100),
     tag: false, rookie: exp === 0,
-    jogosCarreira: exp * 15,
+    jogosCarreira: careerStats.jogos || exp * 15,
     careerProBowls: 0, careerChampionships: 0,
     anosNoTime: teamId ? rng.int(0, Math.min(exp, 6)) : 0,
-    stats: zeroStats(), careerStats: zeroStats(),
-    ...(r[12] ? { hist: [[DATA.season - 1, r[12][4].toLowerCase(), real, r[12][0], r[12][1], r[12][2], r[12][3]]] } : {}),
+    stats: zeroStats(), careerStats,
+    ...(hist ? { hist } : {}),
+    ...(patches.length ? { patches } : {}),
+    ...(r[6] ? { numero: r[6] } : {}),
   };
 }
 
@@ -113,4 +131,18 @@ export function setPlayerOvr(p: Player, target: number): void {
   }
   p.ovr = computeOvr(p.pos, p.attrs);
   if (p.pot < p.ovr) p.pot = p.ovr;
+}
+
+/**
+ * Técnico principal real do time: nome e retrospecto desde 1999 (temporadas, V-D-E, vitórias em playoffs).
+ * O nível sai do aproveitamento, com peso para playoffs; quem tem menos de um ano de dados fica no meio.
+ */
+export function realHeadCoach(sigla: string): { nome: string; nivel: number; experiencia: number; recorde: string } | null {
+  const c = DATA.coaches?.[sigla];
+  if (!c) return null;
+  const [nome, temps, v, d, e, pv] = c;
+  const jogos = v + d + e;
+  const wp = jogos ? (v + e * 0.5) / jogos : 0.5;
+  const nivel = jogos < 17 ? 3 : clamp(Math.round(0.5 + wp * 5 + Math.min(1, pv / 10)), 1, 5);
+  return { nome, nivel, experiencia: Math.max(1, temps), recorde: `${v}-${d}${e ? `-${e}` : ''}${pv ? `, ${pv} vitória(s) em playoffs` : ''}` };
 }

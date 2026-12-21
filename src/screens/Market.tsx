@@ -1,3 +1,4 @@
+import { sobrenome } from '../game/nome';
 import { useMemo, useState } from 'react';
 import { nomeBate, usePersistentState } from '../state/persist';
 import { useGame } from '../state/store';
@@ -440,7 +441,7 @@ function RelatorioFAPorTime() {
   const visiveis = todos ? linhas : linhas.filter((r, i) => i < 8 || r.t.id === g.userTeam);
   const nomes = (xs: typeof linhas[0]['chegou']) => xs.slice(0, 3).map(x => {
     const p = g.players.find(y => y.id === x.id);
-    return p ? `${p.pos} ${p.nome.split(' ').slice(-1)[0]} (${x.ovr})` : null;
+    return p ? `${p.pos} ${sobrenome(p.nome)} (${x.ovr})` : null;
   }).filter(Boolean).join(', ') + (xs.length > 3 ? ` +${xs.length - 3}` : '');
   return (
     <Panel title={`Free agency ${fa.temporada} por time`} pad={false}

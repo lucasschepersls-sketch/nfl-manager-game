@@ -1,3 +1,4 @@
+import { sobrenome } from './nome';
 /**
  * Coletiva pós-jogo: três perguntas por entrevista, montadas a partir do que
  * aconteceu na partida (destaques, erros, lesões, sequência, próximo rival...).
@@ -16,7 +17,7 @@ export const TONE_LABEL: Record<PressResponse, string> = {
   confident: 'Confiante', humble: 'Humilde', deflect: 'Desconversar',
 };
 
-const short = (n: string) => n.split(' ').slice(-1)[0];
+const short = (n: string) => sobrenome(n);
 
 function gameScore(d: Partial<Player['stats']>) {
   return (d.py ?? 0) / 25 + (d.ptd ?? 0) * 4 - (d.int ?? 0) * 2.5 + (d.ry ?? 0) / 10 + (d.rtd ?? 0) * 6
