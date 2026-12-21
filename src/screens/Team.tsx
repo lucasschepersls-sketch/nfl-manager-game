@@ -6,8 +6,8 @@ import { IR_MIN_SEMANAS, IR_RETORNOS, RECAIDA_SEMANAS, podeIr, podeVoltarIr } fr
 import { useGame } from '../state/store';
 import { teamById, playersOf, staffOf, capUsed, capHitOf, standings, fmtM } from '../game/season';
 import { cotacaoDespejo } from '../game/aitrades';
-import { contratosRuins, gastoPorPosicao, idadeTitulares, titularesEnvelhecendo } from '../game/valor';
-import { encaixeFoco, ganhoSemanal, INTENSIDADE_INFO, MAX_INDIVIDUAL, recomendacoesTreino, resumoTreino, textoAttrs } from '../game/training';
+import { carenciasElenco, contratosRuins, gastoPorPosicao, idadeTitulares, titularesEnvelhecendo } from '../game/valor';
+import { attrsDaPosicao, encaixeFoco, ganhoSemanal, INTENSIDADE_INFO, MAX_INDIVIDUAL, recomendacoesTreino, resumoTreino, textoAttrs } from '../game/training';
 import { ATTR_KEYS, ATTR_FULL, UNIT_OF, POS_LABEL } from '../game/data';
 import { Panel, PosBadge, Ovr, Bar, AttrCell } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
@@ -287,7 +287,7 @@ function CapTimeline() {
 
 
 /** Custo por vitória (seu time × liga) e contratos que pesam mais do que entregam. */
-function ValorDaFolha() {
+function ValorDaFolha({ right }: { right?: React.ReactNode }) {
   const { st, dispatch } = useGame();
   const g = st.game!;
   const tab = standings(g);
@@ -306,7 +306,7 @@ function ValorDaFolha() {
   const porPos = useMemo(() => gastoPorPosicao(g, g.userTeam), [g]);
 
   return (
-    <Panel title="Valor da folha">
+    <Panel title="Valor da folha" right={right}>
       <div className="grid gap-5 lg:grid-cols-[280px_1fr]">
         <div>
           <div className="text-[12px] text-dim">Custo por vitória {jogou ? 'nesta temporada' : 'na última temporada'}</div>
@@ -359,7 +359,7 @@ function ValorDaFolha() {
 }
 
 /** Envelhecimento do elenco: idade dos titulares × liga e quem está perto da idade de queda da posição. */
-function EnvelhecimentoElenco() {
+function EnvelhecimentoElenco({ right }: { right?: React.ReactNode }) {
   const { st } = useGame();
   const g = st.game!;
   const lista = useMemo(() => titularesEnvelhecendo(g, g.userTeam), [g]);
@@ -369,7 +369,7 @@ function EnvelhecimentoElenco() {
   const rank = [...liga].sort((a, b) => b - a).indexOf(minha) + 1;
   const passou = lista.filter(x => x.p.idade >= x.queda).length;
   return (
-    <Panel title="Envelhecimento do elenco">
+    <Panel title="Envelhecimento do elenco" right={right}>
       <div className="grid gap-5 lg:grid-cols-[260px_1fr]">
         <div>
           <div className="text-[12px] text-dim">Idade média dos titulares</div>
@@ -390,6 +390,36 @@ function EnvelhecimentoElenco() {
             </tbody></table>)}
         </div>
       </div>
+    </Panel>
+  );
+}
+
+/** Análises do elenco em abas: valor da folha, idade e carências. */
+function AnaliseElenco() {
+  const { st } = useGame();
+  const g = st.game!;
+  const [aba, setAba] = usePersistentState<'folha' | 'idade' | 'carencias'>('plan.analise', 'folha');
+  const abas = (
+    <div className="flex gap-1" role="tablist" aria-label="Análise do elenco">
+      {([['folha', 'Valor da folha'], ['idade', 'Envelhecimento'], ['carencias', 'Carências']] as const).map(([k, l]) => (
+        <button key={k} role="tab" aria-selected={aba === k} className={`btn btn-sm ${aba === k ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setAba(k)}>{l}</button>
+      ))}
+    </div>
+  );
+  if (aba === 'folha') return <ValorDaFolha right={abas} />;
+  if (aba === 'idade') return <EnvelhecimentoElenco right={abas} />;
+  const car = carenciasElenco(g, g.userTeam);
+  return (
+    <Panel title="Carências do elenco" right={abas}>
+      {!car.length ? <p className="text-[13px] text-faint">Nenhuma posição abaixo da liga, envelhecendo ou sem reposição.</p> : (
+        <table className="tbl"><thead><tr><th>POS</th><th>Urgência</th><th>Por quê</th></tr></thead>
+          <tbody>{car.map((c, i) => (
+            <tr key={c.pos}>
+              <td><PosBadge pos={c.pos} /></td>
+              <td className="w-32"><span className="block h-[6px] w-24 overflow-hidden rounded-full bg-line2"><span className="block h-full bg-blood" style={{ width: `${Math.min(100, c.nota * 10)}%`, opacity: i < 3 ? 1 : 0.55 }} /></span></td>
+              <td className="text-[12.5px] text-dim">{c.motivos.join('; ')}</td>
+            </tr>))}</tbody></table>)}
+      <p className="mt-2 text-[11.5px] text-faint">Soma de: titulares abaixo da média da liga, titulares na idade de queda, contratos acabando, falta de jovens com potencial e de reserva. As mesmas carências aparecem no draft e no plano de draft do Scouting.</p>
     </Panel>
   );
 }
@@ -425,9 +455,7 @@ export function PlanningScreen() {
 
     <CapTimeline />
 
-    <ValorDaFolha />
-
-    <EnvelhecimentoElenco />
+    <AnaliseElenco />
 
 
     <Panel title={`Contratos e projeção · ${rows.length} jogadores`} pad={false} right={<div className="flex items-center gap-2"><select aria-label="Ordenar contratos" className="sel" value={sort} onChange={e => setSort(e.target.value as typeof sort)}><option value="cap">Maior cap hit</option><option value="expiring">Contrato mais curto</option><option value="position">Posição</option></select></div>}>
@@ -509,7 +537,13 @@ function CentroTreino() {
           {jovens.slice(0, 12).map(({ p, ganho }) => {
             const no = ts.playersTraining.includes(p.id);
             return <tr key={p.id}>
-              <td><PosBadge pos={p.pos} /></td><td><PlayerLink p={p} /> <span className="text-[11px] text-faint">{p.idade} anos</span></td>
+              <td><PosBadge pos={p.pos} /></td><td><PlayerLink p={p} /> <span className="text-[11px] text-faint">{p.idade} anos</span>
+                {no && <select className="sel mt-1 block max-w-full text-[11.5px]" aria-label={`Prioridade de ${p.nome}`} value={ts.planos?.[p.id] ?? ''}
+                title="Plano de desenvolvimento: metade dos pontos vai para o atributo escolhido"
+                onChange={e => dispatch({ type: 'TRAINING_PLANO', playerId: p.id, attr: (e.target.value || null) as AttrKey | null })}>
+                <option value="">Sem prioridade</option>
+                {attrsDaPosicao(p.pos).map(k => <option key={k} value={k}>{ATTR_FULL[k]} ({p.attrs[k]})</option>)}
+              </select>}</td>
               <td className="num"><Ovr v={p.ovr} /> <span className="text-faint">/ {p.pot}</span></td>
               <td className="num tabular-nums text-dim">{ganho.toFixed(2)}</td>
               <td className="text-right"><button className={`btn btn-sm ${no ? 'btn-gold' : 'btn-ghost'}`} disabled={!no && ts.playersTraining.length >= MAX_INDIVIDUAL}

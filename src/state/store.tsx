@@ -3,7 +3,7 @@ import { aposentarCamisa, chamarMentor, entrarRing, marcarDiaDaLenda, nomearEmba
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode, type Dispatch } from 'react';
 import type { ModoPartida } from '../game/engine';
 import { fazerPacto, responderImprensa, type RespostaImprensa } from '../game/holdout';
-import type { ContractOffer, Focus, GameState, JobInterviewResponse, MessageCategory, Player, Pos, PressResponse, PStatus, Screen, TradeAsset } from '../game/types';
+import type { AttrKey, ContractOffer, Focus, GameState, JobInterviewResponse, MessageCategory, Player, Pos, PressResponse, PStatus, Screen, TradeAsset } from '../game/types';
 import { zeroStats } from '../game/types';
 import { newGame, buildWorldFor, buildRivalries } from '../game/generate';
 import type { PlayCall } from '../game/engine';
@@ -38,7 +38,7 @@ import { alternarProtecao, rebaixarAoPS } from '../game/practicesquad';
 import { aceitarContraproposta, recusarContraproposta } from '../game/agente';
 import { investigate, studyOpponent, toggleBoard, definirRegiao } from '../game/scouting';
 import { initializeOwnerGoals } from '../game/ownership';
-import { answerJobInterview, answerPressResponse, autoArchiveInfo, markRead, toggleStar, toggleArchive, removeMessage, markAllRead, applyToJob, publishNews, responderEntrevista, assinarContrato, desistirEntrevista } from '../game/messaging';
+import { answerJobInterview, answerPressResponse, pickPressQuestion, autoArchiveInfo, markRead, toggleStar, toggleArchive, removeMessage, markAllRead, applyToJob, publishNews, responderEntrevista, assinarContrato, desistirEntrevista } from '../game/messaging';
 
 
 /** Completa campos que saves de versões antigas não têm. Devolve null se não for um save válido. */
@@ -256,6 +256,7 @@ export type Action =
   | { type: 'FOCUS'; focus: Focus }
   | { type: 'TRAINING_INTENSITY'; intensity: 'LEVE' | 'NORMAL' | 'INTENSO' }
   | { type: 'TRAINING_INDIVIDUAL'; playerId: string }
+  | { type: 'TRAINING_PLANO'; playerId: string; attr: AttrKey | null }
   | { type: 'DESPEJAR_CONTRATO'; playerId: string }
   | { type: 'DRAFT_PICK'; playerId: string; live?: boolean }
   | { type: 'DRAFT_STEP' }
@@ -296,6 +297,7 @@ export type Action =
   | { type: 'MSG_READ_ALL'; category?: MessageCategory }
   | { type: 'APPLY_JOB'; jobId: number }
   | { type: 'PRESS_RESPONSE'; messageId: number; response: PressResponse }
+  | { type: 'PRESS_PICK'; messageId: number; pick: number }
   | { type: 'JOB_INTERVIEW'; jobId: number; response: JobInterviewResponse }
   | { type: 'ENTREVISTA_RESP'; opcaoId: string }
   | { type: 'ENTREVISTA_CONTRATO'; id: 'longo' | 'padrao' | 'curto' }
@@ -567,6 +569,13 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       const g = structuredClone(st.game);
       g.trainingState.intensity = a.intensity;
       return { ...st, game: g, toast: `Intensidade de treino: ${a.intensity.toLowerCase()}.` };
+    }
+    case 'TRAINING_PLANO': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game);
+      const planos = (g.trainingState.planos ??= {});
+      if (a.attr) planos[a.playerId] = a.attr; else delete planos[a.playerId];
+      return { ...st, game: g };
     }
     case 'TRAINING_INDIVIDUAL': {
       if (!st.game) return st;
@@ -854,6 +863,12 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       const g = structuredClone(st.game);
       desistirEntrevista(g);
       return { ...st, game: g };
+    }
+    case 'PRESS_PICK': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game);
+      const r = pickPressQuestion(g, a.messageId, a.pick);
+      return r.ok ? { ...st, game: g } : { ...st, toast: r.msg };
     }
     case 'PRESS_RESPONSE': {
       if (!st.game) return st;

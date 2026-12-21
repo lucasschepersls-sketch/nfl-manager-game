@@ -248,6 +248,8 @@ export interface Staff {
   isHuman?: boolean;
   /** Estilo de chamada (só coordenadores). */
   estilo?: import('./coordinators').CoordStyle;
+  /** Coordenadores: [ano, sigla do time, posição do ataque (OC) ou da defesa (DC) na liga, 1–32]. */
+  carreira?: [number, string, number][];
 }
 
 /* ---------- partida ---------- */
@@ -453,7 +455,10 @@ export type MessagePriority = 'urgent' | 'normal' | 'low';
 export interface MessageAction {
   id: string;
   label: string;
-  kind: 'goto' | 'apply_job' | 'dismiss' | 'press_response' | 'job_interview';
+  kind: 'goto' | 'apply_job' | 'dismiss' | 'press_response' | 'press_pick' | 'job_interview';
+  /** press_pick: índice da pergunta escolhida */
+  pick?: number;
+  reporter?: string;
   screen?: Screen;
   jobId?: number;
   response?: PressResponse | JobInterviewResponse;

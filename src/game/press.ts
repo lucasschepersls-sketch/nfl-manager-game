@@ -451,7 +451,7 @@ export function buildPressQuestions(s: GameState, r: GameResult, rivalry: boolea
   extra.sort((a, b) => peso(b) - peso(a));
   const escolhidas: PressQuestion[] = [];
   for (const q of [extra[0], ...rng.shuffle(extra.slice(1))]) {
-    if (!q || escolhidas.length >= 2) continue;
+    if (!q || escolhidas.length >= 3) continue;
     if (q.playerId && escolhidas.some(x => x.playerId === q.playerId)) continue;
     escolhidas.push(q);
   }
@@ -463,6 +463,33 @@ export function buildPressQuestions(s: GameState, r: GameResult, rivalry: boolea
   for (const k of Object.keys(mem.temas)) if (mem.n - mem.temas[k] > 20) delete mem.temas[k];
   mem.decl = mem.decl.filter(d => mem.n - d.n <= 8);
   return { questions, won: ctx.won, my, against, opp };
+}
+
+/** Na escolha, cada pergunta ainda não respondida vira um botão. */
+export const pressPicks = (qs: PressQuestion[], feitas: number[]): MessageAction[] =>
+  qs.map((q, i) => ({ q, i })).filter(x => !feitas.includes(x.i)).map(({ q, i }) => ({ id: `press_pick_${i}`, label: q.q, kind: 'press_pick' as const, pick: i, reporter: q.reporter }));
+
+/** Pergunta deixada sem resposta: vira manchete e, às vezes, custa alguma coisa. */
+export function perguntaIgnorada(s: GameState, q: PressQuestion): string {
+  const team = s.teams.find(t => t.id === s.userTeam)!;
+  const p = q.playerId ? s.players.find(x => x.id === q.playerId) : undefined;
+  const nome = p ? short(p.nome) : '';
+  const tema = q.tema ?? '';
+  const tec = `O técnico do ${team.sigla}`;
+  if (tema.startsWith('cobra:')) { team.reputacao = clamp(team.reputacao - 1, 0, 100); return `${tec} encerrou a coletiva sem responder à cobrança sobre ${nome || 'o que disse semanas atrás'}. Reputação −1.`; }
+  if (tema.startsWith('jog:insat:') && p) { p.moral = clamp(p.moral - 3, 25, 95); return `${tec} desviou da pergunta sobre a insatisfação de ${nome}. O jogador não gostou: moral −3.`; }
+  if (tema.startsWith('jog:contrato:') && p) return `Sem resposta sobre o contrato de ${nome}: o silêncio do ${team.sigla} alimenta especulação.`;
+  if (tema.startsWith('jog:les:') && p) return `${tec} não quis falar da lesão de ${nome}. Prazo de volta segue indefinido.`;
+  if (tema.startsWith('jog:') && p) return `${tec} preferiu não comentar sobre ${nome}.`;
+  if (tema.startsWith('main:')) return `${tec} evitou falar do jogo em si na coletiva.`;
+  if (tema.startsWith('tabela')) return `${tec} não quis falar de playoffs nem de tabela.`;
+  if (tema.startsWith('coord:')) return `${tec} não respondeu sobre o trabalho dos coordenadores.`;
+  if (tema.startsWith('troca:')) return `${tec} não comentou a troca recente.`;
+  if (tema === 'seq:d') return `${tec} não respondeu se o vestiário ainda acredita no trabalho dele depois da sequência de derrotas.`;
+  if (tema === 'seq:v') return `${tec} não quis falar da sequência de vitórias. Superstição?`;
+  if (tema === 'publico') return `${tec} não respondeu sobre a relação com a torcida.`;
+  if (tema === 'prox') return `${tec} não quis falar do próximo adversário.`;
+  return `${tec} deixou uma pergunta sem resposta: “${q.q.length > 90 ? q.q.slice(0, 88) + '…' : q.q}”`;
 }
 
 export const pressActions = (q: PressQuestion, step: number): MessageAction[] =>

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { nomeBate, usePersistentState } from '../state/persist';
+import { carenciasElenco } from '../game/valor';
 import { useGame } from '../state/store';
 import { playersOf, projectFirstRound, teamById, userPickNumbers, SCOUT_HIRE_COST, fmtM } from '../game/season';
 import { accuracyRange, estimateAspect, GRADE_MEANING, needGradeFor, REGIOES, regiaoDe } from '../game/scouting';
@@ -8,7 +9,7 @@ import { Panel, PosBadge, GradeBadge, Bar, Icons, TeamCrest } from '../component
 import { PlayerLink } from '../components/PlayerCard';
 import { POS_DRAFT_BONUS, projectedPicks } from '../game/livedraft';
 import { ProjBadge } from '../components/ProjBadge';
-import type { GradeLetter, Pos } from '../game/types';
+import type { GradeLetter, Player, Pos } from '../game/types';
 
 const GRADE_RANK: Record<GradeLetter, number> = {
   'A+': 11, 'A': 10, 'A-': 9, 'B+': 8, 'B': 7, 'B-': 6,
@@ -264,25 +265,43 @@ function DisponiveisNaVez() {
   const g = st.game!;
   const proj = useMemo(() => projectedPicks(g), [g.draftClass, g.draftState?.projecao]); // eslint-disable-line react-hooks/exhaustive-deps
   const picks = useMemo(() => userPickNumbers(g), [g]);
-  const n = picks[0];
-  if (!n) return null;
+  const carencias = useMemo(() => carenciasElenco(g, g.userTeam).slice(0, 5), [g]);
+  if (!picks.length) return null;
+  const carPos = new Map(carencias.map((c, i) => [c.pos, i]));
   const tomados = new Set((g.draftState?.log ?? []).map(l => l.playerId));
-  const lista = g.draftClass
-    .filter(p => !tomados.has(p.id) && (proj.get(p.id) ?? 999) >= n - 2)
-    .sort((a, b) => (proj.get(a.id) ?? 999) - (proj.get(b.id) ?? 999))
-    .slice(0, 6);
+  const usados = new Set<string>();
+  // para cada uma das suas próximas escolhas: quem deve sobrar e quem atende a uma carência
+  const plano = picks.slice(0, 4).map(n => {
+    const disp = g.draftClass
+      .filter(p => !tomados.has(p.id) && !usados.has(p.id) && (proj.get(p.id) ?? 999) >= n - 2)
+      .sort((a, b) => (proj.get(a.id) ?? 999) - (proj.get(b.id) ?? 999))
+      .slice(0, 12);
+    const nota = (p: Player) => (carPos.has(p.pos) ? 6 - carPos.get(p.pos)! : 0) * 2 + (estimateAspect(p, 'pot').center ?? 60) / 10 - ((proj.get(p.id) ?? n) - n) / 16;
+    const alvo = [...disp].filter(p => carPos.has(p.pos)).sort((a, b) => nota(b) - nota(a))[0] ?? disp[0];
+    if (alvo) usados.add(alvo.id);
+    return { n, alvo, outros: disp.filter(p => p.id !== alvo?.id).slice(0, 4) };
+  });
+  const Linha = ({ p, destaque }: { p: Player; destaque?: boolean }) => (
+    <div className={`flex items-center gap-2 py-1 text-[12.5px] ${destaque ? 'font-semibold' : ''}`}>
+      <span className="w-10 text-right font-mono text-[11px] text-faint">#{proj.get(p.id) ?? '–'}</span>
+      <PosBadge pos={p.pos} />
+      <PlayerLink p={p} className="min-w-0 flex-1 truncate" />
+      {carPos.has(p.pos) && <span className="text-[10px] text-blood" aria-label="carência" title={`Carência: ${carencias[carPos.get(p.pos)!].motivos.join('; ')}`}>●</span>}
+      <GradeBadge grade={estimateAspect(p, 'pot').grade} />
+    </div>
+  );
   return (
     <div className="border-t border-line2 px-3 py-2">
-      <div className="mb-1 text-[12px] font-semibold text-ink">Prováveis na sua vez · #{n} (R{Math.ceil(n / 32)})</div>
-      {lista.map(p => (
-        <div key={p.id} className="flex items-center gap-2 py-1 text-[12.5px]">
-          <span className="w-10 text-right font-mono text-[11px] text-faint">#{proj.get(p.id)}</span>
-          <PosBadge pos={p.pos} />
-          <PlayerLink p={p} className="min-w-0 flex-1 truncate" />
-          <GradeBadge grade={estimateAspect(p, 'pot').grade} />
+      <div className="mb-1 text-[12px] font-semibold text-ink">Seu plano de draft</div>
+      {carencias.length > 0 && <div className="mb-1.5 text-[11.5px] text-faint"><span className="text-blood">●</span> carência: {carencias.map(c => c.pos).join(', ')}</div>}
+      {plano.map(({ n, alvo, outros }) => (
+        <div key={n} className="mb-2">
+          <div className="text-[11.5px] text-dim">Escolha #{n} (R{Math.ceil(n / 32)}): {alvo ? 'alvo sugerido' : 'sem projeção'}</div>
+          {alvo && <Linha p={alvo} destaque />}
+          {outros.length > 0 && <details className="text-[12px]"><summary className="cursor-pointer text-faint">outros que devem estar lá ({outros.length})</summary>{outros.map(p => <Linha key={p.id} p={p} />)}</details>}
         </div>
       ))}
-      {picks.length > 1 && <div className="mt-1 font-mono text-[11px] text-faint">Suas outras escolhas: {picks.slice(1, 7).map(x => `#${x}`).join(', ')}{picks.length > 7 ? '…' : ''}</div>}
+      {picks.length > 4 && <div className="mt-1 font-mono text-[11px] text-faint">Depois: {picks.slice(4, 10).map(x => `#${x}`).join(', ')}{picks.length > 10 ? '…' : ''}</div>}
     </div>
   );
 }

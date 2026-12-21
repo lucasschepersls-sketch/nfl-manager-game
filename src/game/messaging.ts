@@ -16,7 +16,7 @@ import { genName, genNameUnico } from './data';
 import { nomesStaff } from './offseason';
 import { pacienciaReuniao } from './donoreuniao';
 import { activeOwnerGoal, ownerGoalScore } from './ownership';
-import { applyPressTone, buildPressQuestions, pressActions, resolvePressPromise, TONE_LABEL, type PressQuestion } from './press';
+import { applyPressTone, buildPressQuestions, perguntaIgnorada, pressActions, pressPicks, resolvePressPromise, TONE_LABEL, type PressQuestion } from './press';
 
 /* ---------- metadados de categoria (ícone, rótulo, cor) ---------- */
 export const CATEGORY_META: Record<MessageCategory, { label: string; icon: string; color: string }> = {
@@ -980,14 +980,31 @@ export function sendPostgameInterview(s: GameState, result: GameResult, rivalry:
     publishNews(s, 'ENTREVISTA', promessa, { teamIds: [s.userTeam] });
   }
   const { questions, won, my, against, opp } = buildPressQuestions(s, result, rivalry, rng);
+  const responder = Math.min(RESPOSTAS_COLETIVA, questions.length);
   notify(s, {
     category: 'media', sender: 'Sala de imprensa', senderIcon: '🎙️',
     subject: `Coletiva ${won ? `após a vitória sobre ${opp.sigla}` : `após a derrota para ${opp.sigla}`} · ${my}–${against}`,
-    body: `Três perguntas na sala de imprensa depois do jogo contra ${opp.cidade} ${opp.nome}. Cada resposta mexe com o vestiário e com a sua imagem, e a imprensa guarda o que você disser.\n\n1. ${questions[0].reporter ?? 'Repórter'}:\n“${questions[0].q}”`,
+    body: `Jogo contra ${opp.cidade} ${opp.nome}. ${questions.length} repórteres levantaram a mão e há tempo para ${responder} resposta(s). Escolha a quem responder: o resto sai nas manchetes como pergunta que você evitou.`,
     priority: (!won && Math.abs(my - against) >= 20) || rivalry ? 'normal' : 'low',
-    dataPayload: { pressConference: true, matchId: result.matchId, teamId: s.userTeam, outcome: won ? 'win' : 'loss', questions, step: 0 },
-    availableActions: pressActions(questions[0], 0),
+    dataPayload: { pressConference: true, matchId: result.matchId, teamId: s.userTeam, outcome: won ? 'win' : 'loss', questions, fase: 'escolha', feitas: [], responder },
+    availableActions: pressPicks(questions, []),
   });
+}
+
+const RESPOSTAS_COLETIVA = 2;
+
+/** Escolhe a próxima pergunta a responder na coletiva. */
+export function pickPressQuestion(s: GameState, messageId: number, idx: number): { ok: boolean; msg: string } {
+  const message = s.messages.find(item => item.id === messageId && item.dataPayload?.pressConference === true);
+  const qs = message?.dataPayload?.questions as PressQuestion[] | undefined;
+  if (!message || !qs || message.dataPayload?.fase !== 'escolha' || !qs[idx]) return { ok: false, msg: 'Esta coletiva já terminou.' };
+  const feitas = (message.dataPayload.feitas as number[]) ?? [];
+  if (feitas.includes(idx)) return { ok: false, msg: 'Você já respondeu essa.' };
+  const q = qs[idx];
+  message.body += `\n\n${feitas.length + 1}. ${q.reporter ?? 'Repórter'}:\n“${q.q}”`;
+  message.availableActions = pressActions(q, idx);
+  message.dataPayload = { ...message.dataPayload, fase: 'resposta', atual: idx };
+  return { ok: true, msg: `Pergunta de ${q.reporter ?? 'repórter'}.` };
 }
 
 export function answerPressResponse(s: GameState, messageId: number, response: PressResponse): { ok: boolean; msg: string } {
@@ -995,6 +1012,37 @@ export function answerPressResponse(s: GameState, messageId: number, response: P
   if (!message) return { ok: false, msg: 'Esta entrevista já foi respondida.' };
   const qs = message.dataPayload?.questions as PressQuestion[] | undefined;
   if (!qs) return answerLegacyPress(s, messageId, response);
+  if (message.dataPayload?.fase === undefined) return answerSequencial(s, message, qs, response);
+  if (message.dataPayload.fase !== 'resposta') return { ok: false, msg: 'Escolha uma pergunta primeiro.' };
+  const idx = message.dataPayload.atual as number;
+  const q = qs[idx];
+  const answer = q?.answers.find(item => item.tone === response);
+  if (!q || !answer) return { ok: false, msg: 'Esta entrevista já foi respondida.' };
+  const won = message.dataPayload.outcome === 'win';
+  const efeito = applyPressTone(s, q, response, won);
+  message.body += `\n\nVocê: “${answer.label}”\n→ ${efeito}`;
+  const feitas = [...((message.dataPayload.feitas as number[]) ?? []), idx];
+  const responder = (message.dataPayload.responder as number) ?? RESPOSTAS_COLETIVA;
+  const team = teamOf(s, s.userTeam);
+  publishNews(s, 'ENTREVISTA', `Técnico do ${team.sigla}: “${answer.label}”`, { teamIds: [team.id] });
+  if (feitas.length < responder && feitas.length < qs.length) {
+    message.availableActions = pressPicks(qs, feitas);
+    message.dataPayload = { ...message.dataPayload, fase: 'escolha', feitas, atual: undefined };
+    return { ok: true, msg: `${TONE_LABEL[response]}: ${efeito}. Escolha a próxima pergunta.` };
+  }
+  message.availableActions = undefined;
+  message.dataPayload = { ...message.dataPayload, fase: 'fim', feitas, done: true };
+  const ignoradas = qs.filter((_, i) => !feitas.includes(i)).map(x => perguntaIgnorada(s, x));
+  if (ignoradas.length) {
+    message.body += `\n\nSem resposta, nas manchetes:\n${ignoradas.map(x => `• ${x}`).join('\n')}`;
+    for (const txt of ignoradas) publishNews(s, 'ENTREVISTA', txt, { teamIds: [team.id] });
+  }
+  message.body += `\n\nFim da coletiva. Moral do time ${team.moral}/100 · química ${team.quimica} · reputação ${team.reputacao}.`;
+  return { ok: true, msg: `${TONE_LABEL[response]}: ${efeito}. Coletiva encerrada.` };
+}
+
+/** Coletivas salvas no formato antigo: perguntas em sequência, todas respondidas. */
+function answerSequencial(s: GameState, message: Message, qs: PressQuestion[], response: PressResponse): { ok: boolean; msg: string } {
   const step = (message.dataPayload?.step as number) ?? 0;
   const q = qs[step];
   const answer = q?.answers.find(item => item.tone === response);
@@ -1010,12 +1058,8 @@ export function answerPressResponse(s: GameState, messageId: number, response: P
   } else {
     message.availableActions = undefined;
     message.dataPayload = { ...message.dataPayload, step: step + 1, done: true };
-    const team = teamOf(s, s.userTeam);
-    message.body += `\n\nFim da coletiva. Moral do time ${team.moral}/100 · química ${team.quimica} · reputação ${team.reputacao}.`;
   }
-  const team = teamOf(s, s.userTeam);
-  publishNews(s, 'ENTREVISTA', `Técnico do ${team.sigla}: “${answer.label}”`, { teamIds: [team.id] });
-  return { ok: true, msg: proxima ? `${TONE_LABEL[response]}: ${efeito}. Próxima pergunta.` : `${TONE_LABEL[response]}: ${efeito}. Coletiva encerrada.` };
+  return { ok: true, msg: `${TONE_LABEL[response]}: ${efeito}.` };
 }
 
 function answerLegacyPress(s: GameState, messageId: number, response: PressResponse): { ok: boolean; msg: string } {

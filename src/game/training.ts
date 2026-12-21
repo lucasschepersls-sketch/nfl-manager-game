@@ -31,7 +31,12 @@ export interface TrainingCenterState {
   log?: TreinoLog[];
   /** lesões sofridas no treino nesta temporada */
   lesoesTreino?: { semana: number; nome: string; semanas: number }[];
+  /** plano de desenvolvimento: atributo prioritário de quem está no programa individual */
+  planos?: Record<string, AttrKey>;
 }
+
+/** Atributos que contam no OVR da posição, do mais ao menos importante (opções do plano individual). */
+export const attrsDaPosicao = (pos: Player['pos']): AttrKey[] => [...OVR_WEIGHTS[pos]].sort((a, b) => b[1] - a[1]).map(([k]) => k);
 
 export const MAX_INDIVIDUAL = 3;
 
@@ -68,8 +73,10 @@ export function ganhoSemanal(p: Player, snaps: number, ct: number, intensidade: 
 }
 
 /** Sorteia em qual atributo cai cada ponto: pesos da posição, com o foco valendo o dobro. */
-function sortearAttr(p: Player, focus: Focus, rng: Rng): AttrKey {
+function sortearAttr(p: Player, focus: Focus, rng: Rng, prioridade?: AttrKey): AttrKey {
   const focoKeys = FOCUS_ATTRS[focus];
+  // plano individual: metade dos pontos vai direto para o atributo escolhido
+  if (prioridade && p.attrs[prioridade] < 95 && rng.chance(0.5)) return prioridade;
   const opcoes = OVR_WEIGHTS[p.pos].map(([k, w]) => [k, w * (focoKeys.includes(k) ? 2 : 1)] as [AttrKey, number]);
   const total = opcoes.reduce((a, [, w]) => a + w, 0);
   let r = rng.f(0, total);
@@ -83,7 +90,8 @@ function planoIA(s: GameState, teamId: string): TrainingCenterState {
   const media = (pos: string[]) => { const l = elenco.filter(p => pos.includes(p.pos)); return l.length ? l.reduce((a, p) => a + p.ovr, 0) / l.length : 70; };
   const ataque = media(['QB', 'RB', 'WR', 'TE', 'OL']), defesa = media(['DL', 'LB', 'CB', 'S']);
   const jovens = s.players.filter(p => p.teamId === teamId && p.idade <= 24 && p.pot > p.ovr).sort((a, b) => (b.pot - b.ovr) - (a.pot - a.ovr)).slice(0, 2);
-  return { focus: defesa < ataque - 2 ? 'DEFESA' : ataque < defesa - 2 ? 'PASSE' : 'FISICO', intensity: 'NORMAL', playersTraining: jovens.map(p => p.id) };
+  return { focus: defesa < ataque - 2 ? 'DEFESA' : ataque < defesa - 2 ? 'PASSE' : 'FISICO', intensity: 'NORMAL', playersTraining: jovens.map(p => p.id),
+    planos: Object.fromEntries(jovens.map(p => [p.id, attrsDaPosicao(p.pos)[0]])) };
 }
 
 export interface ResultadoTreino { playerId: string; nome: string; improvements: Partial<Record<AttrKey, number>>; ovrDe: number; ovrPara: number }
@@ -111,7 +119,7 @@ export function semanaDeTreino(s: GameState, rng: Rng, snaps: Record<string, num
       const ganhos: Partial<Record<AttrKey, number>> = {};
       const ovrDe = p.ovr;
       while (pontos-- > 0) {
-        const k = sortearAttr(p, plano.focus, rng);
+        const k = sortearAttr(p, plano.focus, rng, individual ? plano.planos?.[p.id] : undefined);
         if (p.attrs[k] >= 95) continue;
         p.attrs[k] += 1; ganhos[k] = (ganhos[k] ?? 0) + 1;
       }

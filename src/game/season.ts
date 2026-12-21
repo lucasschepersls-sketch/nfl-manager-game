@@ -22,7 +22,7 @@ import { computeCompPicks, draftValue, freezeProjection, logPick, overallPick, p
 import { buildDigest } from './weekly';
 import { tickInjuries } from './injuries';
 import { focosAtivos } from './gameplan';
-import { addEvento, assinouAgora, aiCortesJunho, aiCorteParaEspaco, aiExtensoes, aiOpcao5, avisoHoldout, autoResolveOfferSheets, ensureStaffMarket, logOff, offseasonGrades, rollOfferSheets, suggestBase } from './offseason';
+import { addEvento, assinouAgora, aiCortesJunho, aiCorteParaEspaco, aiExtensoes, aiOpcao5, avisoHoldout, autoResolveOfferSheets, ensureStaffMarket, logOff, registrarCarreiraCoordenadores, offseasonGrades, rollOfferSheets, suggestBase } from './offseason';
 import type {
   Conf, ContractOffer, ContractStructure, Focus, FranchiseHistory, GameResult, GameState, LiveEvent, Match, Player, Pos, PowerRankingEntry, Rivalry, Screen, SeasonRecord, Staff, Team, TeamBox, TeamSeasonStats,
 } from './types';
@@ -955,6 +955,7 @@ function endSeason(s: GameState, rng: Rng) {
   }
   homenagensIA(s);
   alertaEnvelhecimento(s);
+  registrarCarreiraCoordenadores(s);
   // agentes livres: a temporada entra na carreira junto com a dos jogadores com time
   for (const p of s.faPool) {
     if (!p.stats.jogos) continue;

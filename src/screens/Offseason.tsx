@@ -14,7 +14,7 @@ import { calcExpectations } from '../game/contracts';
 import { estimateAspect } from '../game/scouting';
 import { Panel, Bar, PosBadge, Ovr, TeamCrest } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
-import type { GameState, Player, Screen } from '../game/types';
+import type { GameState, Player, Screen, Staff } from '../game/types';
 
 
 const PASSOS: Record<number, string[]> = {
@@ -462,6 +462,7 @@ function ComissaoMercado({ g }: { g: GameState }) {
                     <span className="text-goldhi">{'★'.repeat(c.nivel)}</span>{'☆'.repeat(5 - c.nivel)} · {fmtM(c.salario)}/ano · {c.contrato} anos
                     {atual && <> · atual: {atual.nome} {'★'.repeat(atual.nivel)}</>}
                   </div>
+                  {c.carreira?.length ? <CarreiraCoord c={c} atual={atual} /> : null}
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1">
                   <span className="text-[11.5px]" style={{ color: int >= 65 ? 'var(--color-grass)' : int >= 40 ? 'var(--color-goldhi)' : 'var(--color-blood)' }}>Interesse {int}%</span>
@@ -487,6 +488,21 @@ function ComissaoMercado({ g }: { g: GameState }) {
       )}
       <p className="border-t border-line2 px-4 py-2 text-[12px] text-faint">Nível dos coordenadores pesa nas jogadas; médico e preparador, nas lesões e na fadiga. Trocar alguém paga metade do contrato restante. Se recusar, o profissional some do mercado; +25% no salário aumenta o interesse.</p>
     </Panel>
+  );
+}
+
+/** Retrospecto do coordenador: posição da unidade na liga por temporada, comparada ao seu atual. */
+function CarreiraCoord({ c, atual }: { c: Staff; atual?: Staff }) {
+  const un = c.funcao === 'Coordenador Ofensivo' ? 'ataque' : 'defesa';
+  const media = (x: Staff) => x.carreira?.length ? x.carreira.reduce((a, r) => a + r[2], 0) / x.carreira.length : null;
+  const m = media(c), ma = atual ? media(atual) : null;
+  const cor = (r: number) => r <= 8 ? 'var(--color-grass)' : r <= 20 ? 'var(--color-ink)' : 'var(--color-blood)';
+  return (
+    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11.5px] text-faint" title={`Posição do ${un} na liga em cada temporada (1º = melhor)`}>
+      <span>{un}:</span>
+      {c.carreira!.map(([ano, sigla, r]) => <span key={ano} className="tabular-nums"><span style={{ color: cor(r) }}>{r}º</span> {sigla} {String(ano).slice(2)}</span>)}
+      {m != null && <span className="text-dim">· média {m.toFixed(0)}º{ma != null && <> (atual {ma.toFixed(0)}º)</>}</span>}
+    </div>
   );
 }
 

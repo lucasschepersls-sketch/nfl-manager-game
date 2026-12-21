@@ -158,10 +158,42 @@ export function ensureStaffMarket(s: GameState) {
         id: `sm${s.settings.temporada}-${out.length}`, teamId: '', nome: genNameUnico(rng, usados), funcao, nivel, experiencia,
         salario: staffMarketValue(nivel, experiencia), bonus: 0, contrato: nivel >= 4 ? 3 : 2, moral: 75,
         ...(estilo ? { estilo: estilo as Staff['estilo'] } : {}),
+        ...(funcao.startsWith('Coordenador') ? { carreira: carreiraPregressa(s, rng, nivel, experiencia) } : {}),
       });
     }
   }
   s.staffMercado = out;
+}
+
+/** Passado de um coordenador que chega ao mercado: até 5 temporadas, coerentes com o nível. */
+function carreiraPregressa(s: GameState, rng: Rng, nivel: number, experiencia: number): [number, string, number][] {
+  const anos = Math.min(5, Math.max(1, Math.floor(experiencia / 3)));
+  const out: [number, string, number][] = [];
+  let time = rng.pick(s.teams).sigla;
+  for (let i = anos; i >= 1; i--) {
+    if (rng.chance(0.25)) time = rng.pick(s.teams).sigla;
+    out.push([s.settings.temporada - i, time, clamp(35 - nivel * 6 + rng.int(-6, 6), 1, 32)]);
+  }
+  return out;
+}
+
+/** Fim da temporada: cada coordenador ganha uma linha na carreira com a posição da sua unidade na liga. */
+export function registrarCarreiraCoordenadores(s: GameState) {
+  const ano = s.settings.temporada;
+  const linhas = s.teams.map(t => ({ t, r: s.historico?.[t.id]?.seasons.find(x => x.temporada === ano) })).filter(x => x.r);
+  if (!linhas.length) return;
+  const ataque = [...linhas].sort((a, b) => b.r!.pf - a.r!.pf).map(x => x.t.id);
+  const defesa = [...linhas].sort((a, b) => a.r!.pc - b.r!.pc).map(x => x.t.id);
+  for (const m of s.staff) {
+    if (m.funcao !== 'Coordenador Ofensivo' && m.funcao !== 'Coordenador Defensivo') continue;
+    const t = s.teams.find(x => x.id === m.teamId); if (!t) continue;
+    const rank = (m.funcao === 'Coordenador Ofensivo' ? ataque : defesa).indexOf(t.id) + 1;
+    if (!rank) continue;
+    const c = (m.carreira ??= []);
+    if (c.some(x => x[0] === ano)) continue;
+    c.push([ano, t.sigla, rank]);
+    if (c.length > 8) c.splice(0, c.length - 8);
+  }
 }
 
 export function staffBuyout(st: Staff | undefined) {

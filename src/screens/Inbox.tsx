@@ -154,6 +154,7 @@ export function InboxScreen() {
   const runAction = (a: NonNullable<Message['availableActions']>[number], messageId: number) => {
     if (a.kind === 'goto' && a.screen) dispatch({ type: 'SCREEN', screen: a.screen });
     else if (a.kind === 'apply_job' && a.jobId != null) dispatch({ type: 'APPLY_JOB', jobId: a.jobId });
+    else if (a.kind === 'press_pick' && a.pick != null) dispatch({ type: 'PRESS_PICK', messageId, pick: a.pick });
     else if (a.kind === 'press_response' && a.response) dispatch({ type: 'PRESS_RESPONSE', messageId, response: a.response as PressResponse });
     else if (a.kind === 'job_interview' && a.jobId != null && a.response) dispatch({ type: 'JOB_INTERVIEW', jobId: a.jobId, response: a.response as JobInterviewResponse });
   };
@@ -302,7 +303,22 @@ export function InboxScreen() {
               {selected.category === 'super_bowl' && <SuperBowlPayload msg={selected} />}
 
               {selected.availableActions && selected.availableActions.length > 0 && (
-                selected.availableActions.every(a => a.kind === 'press_response') ? (
+                selected.availableActions.every(a => a.kind === 'press_pick') ? (
+                  <div className="mt-4">
+                    <div className="mb-1.5 text-[12.5px] text-dim">
+                      Escolha a quem responder ({((selected.dataPayload?.feitas as number[]) ?? []).length + 1} de {(selected.dataPayload?.responder as number) ?? 2}). Quem ficar sem resposta vira manchete.
+                    </div>
+                    <div className="grid gap-2">
+                      {selected.availableActions.map(a => (
+                        <button key={a.id} onClick={() => runAction(a, selected.id)}
+                          className="flex flex-col items-start gap-0.5 border border-line bg-panel2 px-3 py-2 text-left transition-colors hover:border-gold">
+                          <span className="text-[11.5px] font-semibold text-goldhi">{a.reporter ?? 'Repórter'}</span>
+                          <span className="font-body text-[13.5px] text-ink">“{a.label}”</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : selected.availableActions.every(a => a.kind === 'press_response') ? (
                   <div className="mt-4 grid gap-2">
                     {selected.availableActions.map(a => (
                       <button key={a.id} onClick={() => runAction(a, selected.id)}
