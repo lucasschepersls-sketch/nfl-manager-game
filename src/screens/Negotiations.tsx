@@ -1,3 +1,4 @@
+import { bonusPremio } from '../game/premios';
 import { VestiarioChip } from '../components/VestiarioChip';
 import { IncentivoEditor } from '../components/IncentivoEditor';
 import { SaidaEditor } from '../components/SaidaEditor';
@@ -230,6 +231,7 @@ export function NegotiationsScreen() {
                     {exp.anos} anos · {fmtM(exp.aav)}/ano
                   </div>
                   <div className="mt-0.5 font-mono text-[11px] text-dim">{STRUCT_LABEL[exp.structure]} · total ~{fmtM(exp.total)}</div>
+                  {(() => { const b = bonusPremio(sel); return b ? <div className="mt-0.5 text-[11.5px] text-goldhi" title="Prêmios da última temporada ou da anterior valorizam o jogador no mercado">🏆 {b.motivo}: pedido +{Math.round((b.mult - 1) * 100)}%</div> : null; })()}
                 </div>
               </div>
             </div>

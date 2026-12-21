@@ -1,4 +1,4 @@
-import { PatchesDoJogador } from './Patches';
+import { Insignias, PatchesDoJogador } from './Patches';
 import { textoIncentivo } from '../game/incentivos';
 import { useEffect, useRef } from 'react';
 import { useGame } from '../state/store';
@@ -292,6 +292,7 @@ function CompareCard({ g, a, b, onClose, onBack }: { g: GameState; a: Player; b:
           <table className="tbl">
             <thead><tr><th className="text-left"></th><Head p={a} /><Head p={b} /></tr></thead>
             <tbody>
+              <tr><td className="align-top text-dim">Prêmios</td><td><Insignias fonte={a} size={32} vazio="—" /></td><td><Insignias fonte={b} size={32} vazio="—" /></td></tr>
               {linhas.map(l => <tr key={l.label}><td className="text-dim">{l.label}</td>{cell(l.va, l.vb, l.menorMelhor, l.fmt)}{cell(l.vb, l.va, l.menorMelhor, l.fmt)}</tr>)}
               {attrs.map(({ k }) => (
                 <tr key={k} className={pesos.get(k) ? '' : 'opacity-55'}>

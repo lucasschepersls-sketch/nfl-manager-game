@@ -1,3 +1,4 @@
+import { bonusPremio } from './premios';
 /* ============================================================
  * 💼 SISTEMA DE CONTRATOS — lógica pura (sem dependência de UI)
  *  - Estruturas: Frontloaded / Balanced / Backloaded
@@ -186,7 +187,8 @@ export interface Expectations {
 export function calcExpectations(p: Player, inflacao = 1): Expectations {
   // idade <25: espera 4-5 anos · 25-30: 3-5 · 30+: 1-3
   const anos = p.idade < 25 ? 4 : p.idade <= 27 ? 4 : p.idade <= 30 ? 3 : p.idade <= 32 ? 2 : 1;
-  const aav = baseMarketValue(p.ovr, p.pos, p.idade, inflacao);
+  // prêmio recente (MVP, All-Pro...) sobe o pedido do agente
+  const aav = Math.round(baseMarketValue(p.ovr, p.pos, p.idade, inflacao) * (bonusPremio(p)?.mult ?? 1) * 10) / 10;
   const structure = preferredStructure(p.idade);
   return { anos, aav, structure, total: Math.round(aav * anos * 10) / 10 };
 }

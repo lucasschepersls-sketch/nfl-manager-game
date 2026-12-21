@@ -1,6 +1,8 @@
 import { OFF_PLAYS } from '../game/playbook';
 import { VestiarioChip } from '../components/VestiarioChip';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { corridaMvp } from '../game/premios';
+import { weeksPlayed } from '../game/seasonStats';
 import { usePersistentState } from '../state/persist';
 import { chancesReuniao, META_TXT, ORCAMENTO_TXT, PEDIDO_TXT, reuniaoPendente, type MetaPosicao, type Orcamento, type Pedido } from '../game/donoreuniao';
 import { contrapropostasAtivas } from '../game/agente';
@@ -165,6 +167,7 @@ export function ClubHomeScreen() {
         )}
 
         <PrecisaDeVoce g={g} erros={chk.erros} />
+        {fase === 'REG' && <CorridaMvp g={g} />}
       </div>
 
       <Panel title="Notícias" pad={false} right={
@@ -573,6 +576,29 @@ function PlayoffTracker({ g, className }: { g: GameState; className?: string }) 
           </span>
         </div>
       )}
+    </Panel>
+  );
+}
+
+function CorridaMvp({ g }: { g: GameState }) {
+  const { dispatch } = useGame();
+  const sem = weeksPlayed(g);
+  const lista = useMemo(() => corridaMvp(g, Math.max(1, Math.floor(sem * 0.55))), [g, sem]);
+  if (sem < 3 || !lista.length) return null;
+  const meuIdx = lista.findIndex(x => x.teamId === g.userTeam);
+  const sig = (id: string) => teamById(g, id).sigla;
+  const linha = (x: typeof lista[number], i: number, meu: boolean) => (
+    <div key={x.playerId} className={`flex items-center gap-2 border-b border-line2 px-4 py-2 text-[13px] last:border-b-0 ${meu ? 'bg-gold/10' : ''}`}>
+      <span className="w-6 text-right font-semibold tabular-nums text-dim">{i + 1}º</span>
+      <span className="min-w-0 flex-1 truncate"><b>{x.nome}</b> <span className="text-dim">{x.pos} · {sig(x.teamId)}</span></span>
+      <span className="hidden truncate text-[12px] text-dim sm:inline">{x.linha}</span>
+    </div>
+  );
+  return (
+    <Panel title="Corrida ao MVP" pad={false} right={<button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'SCREEN', screen: 'premios' })}>Ver prêmios</button>}>
+      {lista.slice(0, 3).map((x, i) => linha(x, i, x.teamId === g.userTeam))}
+      {meuIdx >= 3 && linha(lista[meuIdx], meuIdx, true)}
+      {meuIdx < 0 && <p className="px-4 py-2 text-[12px] text-dim">Nenhum jogador seu na corrida ainda.</p>}
     </Panel>
   );
 }

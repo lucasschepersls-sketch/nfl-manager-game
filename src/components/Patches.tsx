@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Player } from '../game/types';
-import { ordemPatch, patchInfo, type LiderId, type PatchId } from '../game/premios';
+import { patchesAgrupados, patchInfo, type LiderId, type PatchId } from '../game/premios';
 
 const LIDER_PATCH: Record<LiderId, [string, string]> = {
   py: ['JDS', 'PASSE'], ptd: ['TD', 'PASSE'], ry: ['JDS', 'CORRIDA'], rtd: ['TD', 'CORRIDA'],
@@ -49,60 +49,72 @@ const ICONE: Record<string, ReactNode> = {
   lider_tackles: <path d="M-11 -6 L-2 0 L-11 6 M11 -6 L2 0 L11 6" fill="none" stroke={W} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />,
 };
 
-const vezes = (n: number) => (n > 1 ? `${n}×: ` : '');
+// Pro Bowl: três estrelas em arco · Super Bowl: anel com pedra
+ICONE.probowl = <g><g transform="translate(-8 2)">{estrela(5.5)}</g><g transform="translate(0 -4)">{estrela(7)}</g><g transform="translate(8 2)">{estrela(5.5)}</g></g>;
+ICONE.campeao = <g><circle cy="3" r="8" fill="none" stroke={W} strokeWidth="3.2" /><path d="M-5 -6 L-2 -11 H2 L5 -6 L0 -2 Z" fill={W} /><path d="M-2 -11 L0 -6 L2 -11" stroke="rgba(0,0,0,.3)" strokeWidth=".8" fill="none" /></g>;
 
-/** Patch bordado: escudo (prêmio), medalhão (All-Pro) ou hexágono (líder). O ano fica no tooltip. */
-export function Patch({ id, anos, size = 64, legenda = true }: { id: PatchId; anos: number[]; size?: number; legenda?: boolean }) {
+const SIGLA_CURTA: Partial<Record<PatchId, string>> = { allpro1: 'ALL-PRO', allpro2: 'ALL-PRO 2', probowl: 'PRO BOWL', campeao: 'CAMPEÃO' };
+
+export function tituloPatch(id: PatchId, anos: number[]): string {
   const info = patchInfo(id);
-  const w = size, h = Math.round(size * 1.12);
-  const stitch = { fill: 'none', stroke: 'rgba(255,255,255,0.75)', strokeWidth: 1.4, strokeDasharray: '3 2.2' } as const;
+  return `${info.titulo}${anos.length > 1 ? ` · ${anos.length} vezes` : ''} · ${anos.join(', ')}`;
+}
+
+/**
+ * Insígnia de carreira, no estilo das galerias de conquistas dos simuladores de gestão:
+ * bloco compacto com o ícone sobre a cor do prêmio, faixa com a sigla e contador quando há
+ * mais de uma conquista. Os anos aparecem no tooltip.
+ */
+export function Patch({ id, anos, size = 56, legenda = true }: { id: PatchId; anos: number[]; size?: number; legenda?: boolean }) {
+  const info = patchInfo(id);
   const lider = id.startsWith('lider_') ? LIDER_PATCH[id.slice(6) as LiderId] : null;
-  const label = lider ? lider[0] : info.tipo === 'allpro' ? 'ALL-PRO' : info.label;
-  const fs = label.length > 5 ? 8.5 : label.length > 3 ? 10.5 : 12;
-  const dica = `${info.titulo} · ${vezes(anos.length)}${anos.join(', ')}`;
+  const faixa = lider ? `${lider[0]} ${lider[1]}`.trim() : SIGLA_CURTA[id] ?? info.label;
+  const fs = faixa.length > 11 ? 5.6 : faixa.length > 7 ? 6.6 : 8;
+  const dica = tituloPatch(id, anos);
+  const n = anos.length;
   return (
-    <figure className={`flex ${legenda ? 'w-[74px]' : ''} shrink-0 flex-col items-center gap-1`} title={dica}>
-      <svg width={w} height={h} viewBox="0 0 64 72" role="img" aria-label={dica}>
+    <figure className={`relative flex shrink-0 flex-col items-center gap-1 ${legenda ? 'w-[70px]' : ''}`} title={dica}>
+      <svg width={size} height={size} viewBox="0 0 56 56" role="img" aria-label={dica}>
         <defs>
-          <linearGradient id={`pg-${id}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor={info.cor} stopOpacity="1" />
-            <stop offset="1" stopColor={info.cor} stopOpacity="0.78" />
+          <linearGradient id={`pt-${id}`} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor={info.cor} />
+            <stop offset="1" stopColor={info.cor} stopOpacity="0.72" />
           </linearGradient>
         </defs>
-        {info.tipo === 'premio' && <>
-          <path d="M32 2 L60 10 L60 36 C60 54 46 64 32 70 C18 64 4 54 4 36 L4 10 Z" fill={`url(#pg-${id})`} stroke="#1a1a1a" strokeOpacity="0.35" strokeWidth="1.5" />
-          <path d="M32 6.5 L56 13.3 L56 36 C56 51.5 44 60.5 32 65.6 C20 60.5 8 51.5 8 36 L8 13.3 Z" {...stitch} />
-        </>}
-        {info.tipo === 'allpro' && <>
-          <circle cx="32" cy="36" r="30" fill={`url(#pg-${id})`} stroke="#1a1a1a" strokeOpacity="0.35" strokeWidth="1.5" />
-          <circle cx="32" cy="36" r="25.5" {...stitch} />
-        </>}
-        {info.tipo === 'lider' && <>
-          <path d="M32 4 L58 19 L58 53 L32 68 L6 53 L6 19 Z" fill={`url(#pg-${id})`} stroke="#1a1a1a" strokeOpacity="0.35" strokeWidth="1.5" />
-          <path d="M32 9 L53.5 21.5 L53.5 50.5 L32 63 L10.5 50.5 L10.5 21.5 Z" {...stitch} />
-        </>}
-        <g transform={`translate(32 ${info.tipo === 'premio' ? 28 : lider?.[1] ? 27 : 29})`}>{ICONE[id]}</g>
-        <text x="32" y={lider?.[1] ? 49 : 52} textAnchor="middle" fontSize={fs} fontWeight="800" fill="#fff" letterSpacing="0.3"
-          style={{ paintOrder: 'stroke', stroke: 'rgba(0,0,0,0.25)', strokeWidth: 1.2 }}>{label}</text>
-        {lider?.[1] && <text x="32" y="57" textAnchor="middle" fontSize="5.6" fill="#fff" opacity="0.92" fontWeight="700" letterSpacing="0.3">{lider[1]}</text>}
+        <rect x="1" y="1" width="54" height="54" rx="7" fill={`url(#pt-${id})`} />
+        <rect x="1" y="1" width="54" height="54" rx="7" fill="none" stroke="rgba(0,0,0,.35)" strokeWidth="1.2" />
+        <rect x="3.5" y="3.5" width="49" height="49" rx="5" fill="none" stroke="rgba(255,255,255,.35)" strokeWidth="1" />
+        {info.tipo === 'lider' && <text x="7" y="12" fontSize="7" fontWeight="800" fill="#fff" opacity=".85">#1</text>}
+        <g transform="translate(28 22) scale(.92)">{ICONE[id]}</g>
+        <path d="M1 41 H55 V48 A7 7 0 0 1 48 55 H8 A7 7 0 0 1 1 48 Z" fill="rgba(0,0,0,.42)" />
+        <text x="28" y={48 + fs * 0.36} textAnchor="middle" fontSize={fs} fontWeight="800" fill="#fff" letterSpacing="0.4">{faixa}</text>
       </svg>
-      {legenda && <figcaption className="text-center text-[10.5px] leading-tight text-dim">{info.titulo.replace('Líder da NFL em ', 'Líder: ')}</figcaption>}
+      {n > 1 && (
+        <span className="absolute -right-1 -top-1 rounded-full border border-panel bg-ink px-1.5 text-[10px] font-bold leading-[16px] text-panel" aria-hidden>{n}×</span>
+      )}
+      {legenda && <figcaption className="text-center text-[10.5px] leading-tight text-dim">{info.titulo.replace('Líder da NFL em ', 'Líder: ').replace(' (anel)', '')}</figcaption>}
     </figure>
   );
 }
 
-/** Patches agrupados por tipo (um patch por conquista, com os anos no tooltip). */
+/** Fileira de insígnias: para jogadores, Hall of Fame e comparações. */
+export function Insignias({ fonte, size = 44, legenda = false, vazio }: { fonte: Pick<Player, 'patches' | 'eventos'>; size?: number; legenda?: boolean; vazio?: string }) {
+  const lista = patchesAgrupados(fonte);
+  if (!lista.length) return vazio ? <span className="text-[12px] text-faint">{vazio}</span> : null;
+  return (
+    <div className="flex flex-wrap gap-2 pt-1">
+      {lista.map(([id, anos]) => <Patch key={id} id={id} anos={anos} size={size} legenda={legenda} />)}
+    </div>
+  );
+}
+
+/** Seção do cartão do jogador. */
 export function PatchesDoJogador({ p }: { p: Player }) {
-  if (!p.patches?.length) return null;
-  const grupos = new Map<PatchId, number[]>();
-  for (const x of p.patches) grupos.set(x.id, [...(grupos.get(x.id) ?? []), x.ano]);
-  const lista = [...grupos.entries()].sort((a, b) => ordemPatch(a[0]) - ordemPatch(b[0]) || b[1].length - a[1].length);
+  if (!patchesAgrupados(p).length) return null;
   return (
     <section aria-label="Prêmios e honrarias" className="border-b border-line2 px-5 py-3">
-      <h3 className="mb-2 text-[13px] font-semibold text-dim">Prêmios e honrarias <span className="font-normal text-faint">· passe o mouse para ver os anos</span></h3>
-      <div className="flex gap-2 overflow-x-auto pb-1">
-        {lista.map(([id, anos]) => <Patch key={id} id={id} anos={anos.sort()} />)}
-      </div>
+      <h3 className="mb-1 text-[13px] font-semibold text-dim">Prêmios e honrarias <span className="font-normal text-faint">· passe o mouse para ver os anos</span></h3>
+      <Insignias fonte={p} size={52} legenda />
     </section>
   );
 }

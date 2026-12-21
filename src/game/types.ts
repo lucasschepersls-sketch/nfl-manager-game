@@ -545,6 +545,9 @@ export interface HallOfFameEntry {
   proBowls: number;
   championships: number;
   careerStats: PlayerStats;
+  /** prêmios da carreira (MVP, All-Pro, líderes...), também exibidos como patches */
+  patches?: { ano: number; id: import('./premios').PatchId }[];
+  eventos?: { ano: number; txt: string }[];
   fanVotes: number;
   mediaVotes: number;
   playerVotes: number;

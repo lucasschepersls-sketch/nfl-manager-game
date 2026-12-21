@@ -35,7 +35,7 @@ import { autoStarters as autoStartersF } from './formations';
 import type { Side } from './engine';
 import { NFLMatchEngine, NeedDecision, type DecisionPoint, type ModoPartida, type PlayCall } from './engine';
 import { applyDraftSurprise, resetScouting, scoutBudgetMaxFor } from './scouting';
-import { anunciarPremios, registrarPremios } from './premios';
+import { anunciarPremios, bonusPremio, registrarPremios } from './premios';
 import { emptyProBowl, runWeeklyProBowlVoting, selectProBowlRoster, type WeekBox } from './probowl';
 import {
   recordCoachEvaluation, sendBoardUpdate, sendTrainingReport,
@@ -238,7 +238,7 @@ import { generateNFLSchedule, initialRanks, type RankMap } from './schedule';
  */
 export function resetPreseasonStats(s: GameState): void {
   // estatísticas da temporada (mantém carreira e jogos de carreira)
-  for (const p of s.players) {
+  for (const p of [...s.players, ...s.faPool]) {
     p.stats = zeroStats();
   }
   // acumuladores por franquia
@@ -943,8 +943,11 @@ function endSeason(s: GameState, rng: Rng) {
         const team = teamById(s, p.teamId);
         team.deadCap = Math.round(((team.deadCap ?? 0) + deadCapIfCut(p, 1)) * 10) / 10;
       }
-      // só entra na lista quem um dia pode ser eleito (5 Pro Bowls e um título)
-      if ((p.careerProBowls ?? 0) >= 5 && (p.careerChampionships ?? 0) >= 1) s.hallOfFame.push({ playerId: p.id, nome: p.nome, pos: p.pos, yearsRetired: 0, proBowls: p.careerProBowls ?? 0, championships: p.careerChampionships ?? 0, careerStats: { ...(p.careerStats ?? p.stats) }, fanVotes: 0, mediaVotes: 0, playerVotes: 0, totalVotes: 0, inducted: false, jerseyRetired: false });
+      // entra na cédula quem tem currículo: Pro Bowls, títulos e prêmios (MVP e All-Pro pesam mais)
+      if (pontosHof(p.careerProBowls ?? 0, p.careerChampionships ?? 0, p.patches) >= 9)
+        s.hallOfFame.push({ playerId: p.id, nome: p.nome, pos: p.pos, yearsRetired: 0, proBowls: p.careerProBowls ?? 0, championships: p.careerChampionships ?? 0, careerStats: { ...(p.careerStats ?? p.stats) },
+          patches: p.patches ? [...p.patches] : undefined, eventos: p.eventos?.filter(e => e.txt === 'Selecionado ao Pro Bowl' || e.txt.startsWith('Campeão do Super Bowl')),
+          fanVotes: 0, mediaVotes: 0, playerVotes: 0, totalVotes: 0, inducted: false, jerseyRetired: false });
       s.players = s.players.filter(x => x.id !== p.id);
     }
   }
@@ -1024,6 +1027,12 @@ function endSeason(s: GameState, rng: Rng) {
   pushNews(s, 'OFFSEASON', 'Fim dos playoffs! Offseason em 4 fases: 1) Renovações (renove quem teve o contrato encerrado) → 2) Free Agency → 3) Draft → 4) Elenco final.');
 }
 
+/** Currículo para o Hall of Fame: Pro Bowl 1, título 2, All-Pro 2 (2º time 1), OPOY/DPOY 3, MVP 5. */
+export function pontosHof(proBowls: number, titulos: number, patches?: { id: string }[]): number {
+  const n = (id: string) => patches?.filter(x => x.id === id).length ?? 0;
+  return proBowls + titulos * 2 + n('allpro1') * 2 + n('allpro2') + (n('opoy') + n('dpoy')) * 3 + n('mvp') * 5;
+}
+
 function evaluateHallOfFame(s: GameState): void {
   // quem não foi eleito em 15 anos sai da cédula
   s.hallOfFame = s.hallOfFame.filter(e => e.inducted || e.yearsRetired < 15);
@@ -1032,11 +1041,13 @@ function evaluateHallOfFame(s: GameState): void {
     entry.yearsRetired++;
     const stats = entry.careerStats;
     const eliteStats = stats.py >= 30000 || stats.ry >= 10000 || stats.recYds >= 10000 || stats.tackles >= 500;
-    const eligible = entry.yearsRetired >= 5 && entry.proBowls >= 5 && eliteStats && entry.championships >= 1;
+    const n = (id: string) => entry.patches?.filter(x => x.id === id).length ?? 0;
+    const pts = pontosHof(entry.proBowls, entry.championships, entry.patches);
+    const eligible = entry.yearsRetired >= 5 && (pts >= 14 || (pts >= 9 && eliteStats));
     if (!eligible) continue;
-    entry.fanVotes = Math.min(100, 60 + entry.proBowls * 3);
-    entry.mediaVotes = Math.min(100, 55 + (eliteStats ? 25 : 0));
-    entry.playerVotes = Math.min(100, 50 + entry.championships * 10);
+    entry.fanVotes = Math.min(100, 50 + entry.proBowls * 3 + n('mvp') * 8);
+    entry.mediaVotes = Math.min(100, 40 + n('allpro1') * 6 + n('allpro2') * 2 + (n('opoy') + n('dpoy')) * 6 + n('mvp') * 6 + (eliteStats ? 20 : 0));
+    entry.playerVotes = Math.min(100, 50 + entry.championships * 10 + n('mvp') * 5 + n('allpro1') * 2);
     entry.totalVotes = Math.round(entry.fanVotes * 0.5 + entry.mediaVotes * 0.3 + entry.playerVotes * 0.2);
     if (entry.totalVotes >= 75) { entry.inducted = true; entry.jerseyRetired = true; pushNews(s, 'HALL OF FAME', `${entry.nome} foi imortalizado no Hall of Fame. A camisa ${entry.pos} será aposentada.`); }
   }
@@ -1707,6 +1718,12 @@ export function newSeason(prev: GameState, buildWorld: (s: GameState, rng: Rng, 
   s.settings.fase = 'PRE';
   s.settings.semana = 1;
 
+  // FAs também: senão quem assina na temporada seguinte chega com os números do ano anterior
+  for (const p of s.faPool) {
+    const career = p.careerStats ?? zeroStats();
+    for (const key of Object.keys(p.stats) as (keyof typeof p.stats)[]) career[key] += p.stats[key];
+    p.careerStats = career; p.stats = zeroStats();
+  }
   for (const p of s.players) {
     p.stats = zeroStats(); p.lesao = 0; p.lesaoTipo = null; p.lesaoTotal = 0; p.tag = false;
     if (p.status === 'IR') p.status = 'RES';
@@ -1792,7 +1809,7 @@ export function newSeason(prev: GameState, buildWorld: (s: GameState, rng: Rng, 
 
 /* ================= renovações / free agency do usuário ================= */
 export function marketValue(p: Player, inflacao = 1): number {
-  return Math.max(0.6, Math.round(salaryCurve(p.ovr, p.pos, p.idade) * inflacao * 10) / 10);
+  return Math.max(0.6, Math.round(salaryCurve(p.ovr, p.pos, p.idade) * inflacao * (bonusPremio(p)?.mult ?? 1) * 10) / 10);
 }
 
 /** Focos de treinamento disponíveis no Centro de Treinamento. */

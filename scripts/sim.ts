@@ -60,6 +60,10 @@ function rodar(seed: number) {
     const evLong = g.players.filter(p => (p.eventos?.length ?? 0) > 40);
     if (evLong.length) bad(`${tag}: eventos acima do limite`);
     for (const t of g.teams) if (t.rollover != null && (!Number.isFinite(t.rollover) || t.rollover < 0 || t.rollover > g.settings.cap * 0.121)) bad(`${tag}: ${t.sigla} rollover inválido (${t.rollover})`);
+    if (g.settings.fase === 'REG') {
+      const jx = [...g.players, ...g.faPool].filter(p => p.stats.jogos > g.settings.semana);
+      if (jx.length) bad(`${tag}: ${jx.length} com mais jogos que semanas (ex ${jx[0].nome} ${jx[0].stats.jogos})`);
+    }
     const vy = g.players.filter(p => (p.contract?.voidYears ?? 0) > 3);
     if (vy.length) bad(`${tag}: ${vy.length} contratos com mais de 3 void years`);
   }

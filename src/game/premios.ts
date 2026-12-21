@@ -12,7 +12,7 @@ import { clamp } from './rng';
 
 export type PremioId = 'mvp' | 'opoy' | 'dpoy' | 'oroy' | 'droy' | 'cpoy' | 'coy';
 export type LiderId = 'py' | 'ptd' | 'ry' | 'rtd' | 'rec' | 'recYds' | 'recTD' | 'sacks' | 'intDef' | 'tackles';
-export type PatchId = PremioId | 'allpro1' | 'allpro2' | `lider_${LiderId}`;
+export type PatchId = PremioId | 'allpro1' | 'allpro2' | 'probowl' | 'campeao' | `lider_${LiderId}`;
 
 export interface Finalista { playerId: string; nome: string; pos: Pos; teamId: string; linha: string; pontos: number }
 export interface PremioTemporada {
@@ -96,6 +96,17 @@ function notaAllPro(p: Player): number {
 
 /* ---------- cálculo ---------- */
 
+const notaMvp = (st: Player['stats'], wp: number, pos: Pos) => pontosAtaque(st) * (0.55 + wp) * (pos === 'QB' ? 1.12 : 0.95);
+
+/** Corrida ao MVP: ranking completo (para a home mostrar a posição do seu melhor jogador). */
+export function corridaMvp(s: GameState, minJogos: number): Finalista[] {
+  const tab = computeStandings(s);
+  return s.players
+    .filter(p => p.teamId && p.stats.jogos >= minJogos && ATAQUE.includes(p.pos))
+    .map(p => ({ p, v: notaMvp(p.stats, tab.get(p.teamId!)?.winPct ?? 0.5, p.pos) }))
+    .filter(x => x.v > 0).sort((a, b) => b.v - a.v).map(x => fin(x.p, x.v));
+}
+
 export function calcularPremios(s: GameState, minJogos = 10): PremiosTemporada {
   const tab = computeStandings(s);
   const min = minJogos;
@@ -107,7 +118,7 @@ export function calcularPremios(s: GameState, minJogos = 10): PremiosTemporada {
   const def = ativos.filter(p => DEFESA.includes(p.pos));
 
   // MVP: produção × campanha, com o peso histórico do QB (quase todo MVP da NFL é QB)
-  const mvp = top(atq, p => pontosAtaque(p.stats) * (0.55 + winPct(p)) * (p.pos === 'QB' ? 1.12 : 0.95));
+  const mvp = top(atq, p => notaMvp(p.stats, winPct(p), p.pos));
   // OPOY: só produção; o QB entra com desconto (o prêmio costuma ir para RB/WR)
   const opoy = top(atq, p => pontosAtaque(p.stats) * (p.pos === 'QB' ? 0.62 : 1));
   const dpoy = top(def, p => pontosDefesa(p.stats) * (0.85 + winPct(p) * 0.3));
@@ -155,8 +166,10 @@ export function calcularPremios(s: GameState, minJogos = 10): PremiosTemporada {
 
 /* ---------- patches ---------- */
 
-export interface PatchInfo { label: string; titulo: string; cor: string; tipo: 'premio' | 'allpro' | 'lider' }
+export interface PatchInfo { label: string; titulo: string; cor: string; tipo: 'premio' | 'allpro' | 'lider' | 'honra' }
 export function patchInfo(id: PatchId): PatchInfo {
+  if (id === 'campeao') return { label: 'SUPER BOWL', titulo: 'Campeão do Super Bowl (anel)', cor: '#7a5a12', tipo: 'honra' };
+  if (id === 'probowl') return { label: 'PRO BOWL', titulo: 'Pro Bowl', cor: '#1d4f91', tipo: 'honra' };
   if (id === 'allpro1') return { label: 'ALL-PRO', titulo: 'All-Pro · 1º time', cor: '#c8a028', tipo: 'allpro' };
   if (id === 'allpro2') return { label: 'ALL-PRO 2', titulo: 'All-Pro · 2º time', cor: '#8c97a8', tipo: 'allpro' };
   if (id.startsWith('lider_')) {
@@ -170,11 +183,43 @@ export function patchInfo(id: PatchId): PatchInfo {
 
 /** Ordem de exibição: prêmios, All-Pro, líderes. */
 export function ordemPatch(id: PatchId): number {
-  const prem: PatchId[] = ['mvp', 'opoy', 'dpoy', 'oroy', 'droy', 'cpoy'];
+  const prem: PatchId[] = ['campeao', 'mvp', 'opoy', 'dpoy', 'oroy', 'droy', 'cpoy'];
   if (prem.includes(id)) return prem.indexOf(id);
   if (id === 'allpro1') return 10;
   if (id === 'allpro2') return 11;
+  if (id === 'probowl') return 12;
   return 20;
+}
+
+/** Todas as conquistas do jogador: prêmios guardados + Pro Bowls e títulos lidos da trajetória. */
+export function patchesDe(p: Pick<Player, 'patches' | 'eventos'>): { ano: number; id: PatchId }[] {
+  const out = [...(p.patches ?? [])];
+  for (const e of p.eventos ?? []) {
+    if (e.txt === 'Selecionado ao Pro Bowl') out.push({ ano: e.ano, id: 'probowl' });
+    else if (e.txt.startsWith('Campeão do Super Bowl')) out.push({ ano: e.ano, id: 'campeao' });
+  }
+  return out;
+}
+
+/** Conquistas agrupadas por tipo, na ordem de exibição. */
+export function patchesAgrupados(p: Pick<Player, 'patches' | 'eventos'>): [PatchId, number[]][] {
+  const g = new Map<PatchId, number[]>();
+  for (const x of patchesDe(p)) g.set(x.id, [...(g.get(x.id) ?? []), x.ano]);
+  return [...g.entries()].map(([k, v]) => [k, v.sort((a, b) => a - b)] as [PatchId, number[]])
+    .sort((a, b) => ordemPatch(a[0]) - ordemPatch(b[0]) || b[1].length - a[1].length);
+}
+
+/** Prêmio recente (última temporada ou a anterior) valoriza o jogador no mercado. */
+export function bonusPremio(p: Pick<Player, 'patches' | 'hist'>): { mult: number; motivo: string } | null {
+  if (!p.patches?.length) return null;
+  const ref = p.hist?.[p.hist.length - 1]?.[0] ?? Math.max(...p.patches.map(x => x.ano));
+  const recentes = p.patches.filter(x => x.ano >= ref - 1);
+  const tabela: [PatchId, number, string][] = [['mvp', 1.12, 'MVP'], ['opoy', 1.08, 'Jogador Ofensivo do Ano'], ['dpoy', 1.08, 'Jogador Defensivo do Ano'], ['allpro1', 1.05, 'All-Pro 1º time'], ['allpro2', 1.02, 'All-Pro 2º time']];
+  for (const [id, mult, motivo] of tabela) {
+    const x = recentes.find(r => r.id === id);
+    if (x) return { mult, motivo: `${motivo} ${x.ano}` };
+  }
+  return null;
 }
 
 function darPatch(s: GameState, playerId: string, id: PatchId) {
