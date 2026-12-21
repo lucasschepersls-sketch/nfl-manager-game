@@ -1,3 +1,4 @@
+import { writeFileSync } from 'fs';
 /**
  * Suíte de simulação: joga N temporadas completas (temporada + offseason + draft)
  * e checa invariantes do mundo. Uso:
@@ -166,6 +167,9 @@ function rodar(seed: number) {
   }
   console.log('IA assina e corta no mesmo ano:', churn, ex.join('; '));
   console.log('Contratos com cláusula de corte (IA):', g.players.filter(p => p.teamId !== g.userTeam && p.contract?.saidaApos != null).length, '| multas do usuário:', g.players.filter(p => p.teamId === g.userTeam).reduce((a, p) => a + (p.multas ?? 0), 0).toFixed(1));
+  for (const pr of g.premios ?? []) console.log(`Prêmios ${pr.temporada}${pr.anunciado ? '' : ' (não anunciados)'}:`, pr.premios.map(x => `${x.id.toUpperCase()} ${x.vencedor ? `${x.vencedor.nome} ${x.vencedor.pos} [${x.vencedor.linha}]` : x.tecnico ? `${x.tecnico.nome} ${x.tecnico.teamId} ${x.tecnico.linha}` : '—'}`).join(' | '), '| líderes', pr.lideres.map(l => `${l.id} ${l.valor}`).join(' '), '| all-pro', pr.allPro.length);
+  if (arg('dump', '')) writeFileSync(arg('dump', ''), JSON.stringify({ format: 'tagm-save', version: 1, game: g }));
+  console.log('Patches:', g.players.reduce((a, p) => a + (p.patches?.length ?? 0), 0));
   console.log('Holdouts na semana 1:', holdoutsSem1.join(' / '), '| hold-ins:', holdinsSem1.join(' / '), '| impasses encerrados:', g.players.reduce((a, p) => a + (p.impasses?.length ?? 0), 0), '| tags da IA:', tagsIA.join(' / '), '| notas FA:', ['A', 'B', 'C', 'D', 'F'].map(k => `${k} ${notasFA[k] ?? 0}`).join(' '));
   if (churn) { console.log('✗ IA cortou jogadores que tinha acabado de contratar'); totalIssues += 1; }
   { const cs = g.staff.filter(x => x.teamId && x.funcao.startsWith('Coordenador')); const d = [1, 2, 3, 4, 5].map(n => cs.filter(x => x.nivel === n).length); console.log('Coordenadores por nível ★1-5:', d.join(' / ')); }

@@ -245,6 +245,7 @@ export type Action =
   | { type: 'WAIVER_PEDIR'; playerId: string }
   | { type: 'FA_RETIRAR'; playerId: string }
   | { type: 'FOCO'; foco: FocoPlano }
+  | { type: 'ENSAIAR'; id: import('../game/playbook').OffPlayId }
   | { type: 'IR'; playerId: string; voltar?: boolean }
   | { type: 'RESPOND_TRADE'; id: string; aceitar: boolean }
   | { type: 'SWAP_STARTER'; outId: string | null; inId: string }
@@ -512,6 +513,16 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       const g = structuredClone(st.game);
       const r = a.voltar ? voltarDoIr(g, a.playerId) : colocarNoIr(g, a.playerId);
       return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
+    case 'ENSAIAR': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game);
+      const t = g.teams.find(x => x.id === g.userTeam)!;
+      const cur = t.ensaiadas ?? [];
+      if (cur.includes(a.id)) { t.ensaiadas = cur.filter(x => x !== a.id); return { ...st, game: g }; }
+      if (cur.length >= 3) return { ...st, toast: 'Já há 3 jogadas ensaiadas: desmarque uma antes.' };
+      t.ensaiadas = [...cur, a.id];
+      return { ...st, game: g };
     }
     case 'FOCO': {
       if (!st.game) return st;

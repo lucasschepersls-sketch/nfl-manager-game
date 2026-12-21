@@ -6,7 +6,7 @@
 
 import type { Rng } from './rng';
 
-export type OffPlayId = 'hb_dive' | 'hb_toss' | 'hb_screen' | 'slants' | 'curl_flat' | 'pa_boot' | 'four_verts';
+export type OffPlayId = 'hb_dive' | 'hb_toss' | 'hb_screen' | 'slants' | 'curl_flat' | 'pa_boot' | 'four_verts' | 'qb_sneak';
 export type DefPlayId = 'cover3' | 'cover2' | 'cover1' | 'blitz' | 'run_stop' | 'prevent';
 
 export interface OffPlay {
@@ -26,6 +26,8 @@ const OL: [number, number][] = [[38, 42], [44, 42], [50, 42], [56, 42], [62, 42]
 export const OFF_PLAYS: OffPlay[] = [
   { id: 'hb_dive', nome: 'HB Dive', formacao: 'I-Form', tipo: 'run', desc: 'Corrida pelo meio. Ganho curto e seguro; sofre contra 8 no box.',
     jogadores: [...OL, [50, 47], [50, 52], [50, 57], [14, 42], [80, 42], [68, 43]], rotas: [[[50, 57], [50, 44], [50, 30]]] },
+  { id: 'qb_sneak', nome: 'QB Sneak', formacao: 'Under Center', tipo: 'run', desc: 'O QB mergulha atrás do center. Quase sempre 1 a 2 jardas: feita para 3ª e 4ª curtas.',
+    jogadores: [...OL, [50, 45], [50, 53], [14, 42], [86, 42], [68, 43], [32, 43]], rotas: [[[50, 45], [50, 36]]] },
   { id: 'hb_toss', nome: 'HB Toss', formacao: 'Singleback', tipo: 'run', desc: 'Corrida para fora. Mais explosiva e mais arriscada; boa contra Cover 2.',
     jogadores: [...OL, [50, 47], [50, 55], [12, 42], [86, 42], [70, 43], [24, 43]], rotas: [[[50, 55], [62, 52], [76, 44], [82, 28]]] },
   { id: 'hb_screen', nome: 'HB Screen', formacao: 'Shotgun', tipo: 'pass', passe: 'short', desc: 'Passe atrás da linha para o RB. Mata a blitz, rende pouco contra zona.',
@@ -65,6 +67,7 @@ const MATRIZ: Record<OffPlayId, number[]> = {
   curl_flat:  [0.2, -0.2, 0.2, -0.4, 0.4, 0.4],
   pa_boot:    [-0.1, 0.1, 0.0, -0.6, 0.8, -0.2],
   four_verts: [-0.3, -0.6, 0.4, 0.5, 0.6, -0.8],
+  qb_sneak:   [0.3, 0.3, 0.3, 0.0, -0.3, 0.6],
 };
 
 export const offPlay = (id: string) => OFF_PLAYS.find(p => p.id === id);

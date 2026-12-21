@@ -60,6 +60,7 @@ const JobsScreen = L(() => import('./screens/Inbox'), 'JobsScreen');
 const StandingsScreen = L(() => import('./screens/Standings'), 'StandingsScreen');
 const WeekLeagueScreen = L(() => import('./screens/WeekLeague'), 'WeekLeagueScreen');
 const ProBowlScreen = L(() => import('./screens/ProBowl'), 'ProBowlScreen');
+const PremiosScreen = L(() => import('./screens/Premios'), 'PremiosScreen');
 const HallOfFameScreen = L(() => import('./screens/HallOfFame'), 'HallOfFameScreen');
 const RecordsScreen = L(() => import('./screens/Records'), 'RecordsScreen');
 const AchievementsScreen = L(() => import('./screens/Achievements'), 'AchievementsScreen');
@@ -91,6 +92,7 @@ const NAV: { s: Screen; label: string; glyph: ReactNode; grupo: string }[] = [
   { s: 'graficos', label: 'Gráficos', glyph: Icons.standings, grupo: 'Temporada' },
   { s: 'stats-teams', label: 'Rankings', glyph: Icons.standings, grupo: 'Temporada' },
   { s: 'probowl', label: 'Pro Bowl', glyph: Icons.trophy, grupo: 'Liga' },
+  { s: 'premios', label: 'Premiação', glyph: Icons.trophy, grupo: 'Liga' },
   { s: 'draft', label: 'Draft', glyph: Icons.draft, grupo: 'Liga' },
   { s: 'scouting', label: 'Scouting', glyph: Icons.scout, grupo: 'Liga' },
   { s: 'rivalidades', label: 'Rivalidades', glyph: Icons.trophy, grupo: 'Liga' },
@@ -117,7 +119,7 @@ const FAMILIAS: Familia[] = [
   { id: 'calendario', label: 'Calendário', glyph: Icons.calendar, grupo: 'Temporada', telas: ['calendario', 'calendario-liga'] },
   { id: 'classificacao', label: 'Classificação', glyph: Icons.standings, grupo: 'Temporada', telas: ['classificacao', 'stats-teams', 'graficos'], extra: ['previsoes', 'power-rankings', 'stats-off', 'stats-def', 'stats-st'] },
   { id: 'draft', label: 'Draft & Scouting', glyph: Icons.draft, grupo: 'Liga', telas: ['draft', 'scouting'] },
-  { id: 'liga', label: 'Liga & história', glyph: Icons.trophy, grupo: 'Liga', telas: ['elencos-liga', 'comparador', 'rivalidades', 'probowl', 'history', 'recordes', 'hall-of-fame'] },
+  { id: 'liga', label: 'Liga & história', glyph: Icons.trophy, grupo: 'Liga', telas: ['elencos-liga', 'comparador', 'rivalidades', 'probowl', 'premios', 'history', 'recordes', 'hall-of-fame'] },
 ];
 const TAB_LABEL: Partial<Record<Screen, string>> = {
   elenco: 'Elenco', depth: 'Depth chart', dm: 'Depto. médico',
@@ -126,7 +128,7 @@ const TAB_LABEL: Partial<Record<Screen, string>> = {
   calendario: 'Meu calendário', 'calendario-liga': 'Semana da liga',
   classificacao: 'Classificação', previsoes: 'Previsões', 'power-rankings': 'Power rankings', 'stats-teams': 'Estatísticas',
   draft: 'Draft', scouting: 'Scouting',
-  'elencos-liga': 'Elencos', comparador: 'Comparador', rivalidades: 'Rivalidades', storylines: 'Narrativas', probowl: 'Pro Bowl',
+  'elencos-liga': 'Elencos', comparador: 'Comparador', rivalidades: 'Rivalidades', storylines: 'Narrativas', probowl: 'Pro Bowl', premios: 'Premiação',
   history: 'Franquia', recordes: 'Recordes', 'hall-of-fame': 'Hall of Fame', conquistas: 'Conquistas',
 };
 const TAB_ORDER = FAMILIAS.flatMap(f => f.telas.map(s => ({ s, grupo: f.id })));
@@ -371,6 +373,7 @@ function ScreenView() {
     case 'calendario': return <ScheduleScreen />;
     case 'calendario-liga': return <WeekLeagueScreen />;
     case 'probowl': return <ProBowlScreen />;
+    case 'premios': return <PremiosScreen />;
     case 'hall-of-fame': return <HallOfFameScreen />;
     case 'recordes': return <RecordsScreen />;
     case 'conquistas': return <AchievementsScreen />;

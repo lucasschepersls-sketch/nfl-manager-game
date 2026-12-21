@@ -15,7 +15,7 @@ export type Screen =
   | 'home' | 'elenco' | 'depth' | 'planejamento' | 'taticas' | 'calendario' | 'classificacao' | 'previsoes'
   | 'mercado' | 'draft' | 'financas' | 'dm' | 'partida' | 'scouting'
   | 'offseason' | 'staff' | 'negociacoes' | 'trades' | 'calendario-liga'
-  | 'mercado-trocas' | 'graficos' | 'stats-teams' | 'stats-off' | 'stats-def' | 'stats-st' | 'probowl' | 'hall-of-fame' | 'recordes' | 'conquistas' | 'jornal' | 'history' | 'rivalidades' | 'elencos-liga' | 'comparador' | 'power-rankings' | 'storylines' | 'inbox' | 'jobs';
+  | 'mercado-trocas' | 'graficos' | 'stats-teams' | 'stats-off' | 'stats-def' | 'stats-st' | 'probowl' | 'premios' | 'hall-of-fame' | 'recordes' | 'conquistas' | 'jornal' | 'history' | 'rivalidades' | 'elencos-liga' | 'comparador' | 'power-rankings' | 'storylines' | 'inbox' | 'jobs';
 
 export type StatsTab = 'teams' | 'off' | 'def' | 'st';
 
@@ -148,6 +148,8 @@ export interface Player {
   tagRisco?: 'baixo' | 'medio' | 'alto';
   stats: PlayerStats;
   careerStats?: PlayerStats;
+  /** patches de prêmios, All-Pro e liderança estatística (cartão do jogador) */
+  patches?: { ano: number; id: import('./premios').PatchId }[];
   scout?: ProspectInfo;
   /** Incentivo por desempenho vigente (vale enquanto durar o contrato). */
   incentivo?: { tipo: IncentivoTipo; valor: number; anos: number };
@@ -208,6 +210,8 @@ export interface Team {
   hostilidade: number;
   histCampanha: number[];
   tactics: Tactics;
+  /** jogadas ensaiadas na semana (controle completo): até 3, rendem mais quando chamadas */
+  ensaiadas?: import('./playbook').OffPlayId[];
   quimica: number;    // entrosamento do vestiário (0-100) — cresce com estabilidade
   /** Semana em que o técnico já falou com o vestiário (temporada-fase-semana). */
   vestiario?: string;
@@ -394,6 +398,8 @@ export interface GameResult {
   lesoes: InjuryReport[];
   statDeltas: Record<string, Partial<PlayerStats>>;
   participantes: string[];
+  /** snaps chamados no controle completo (relatório do playbook) */
+  playbook?: import('./engine').PlaybookLance[];
 }
 
 export interface Match {
@@ -760,7 +766,9 @@ export interface GameState {
   tradeLog: TradeLogItem[];
   teamSeasonStats: TeamSeasonStats[];  // acumuladas a cada partida (Fase: Estatísticas)
   powerRankings: PowerRankingSnapshot[];
-  probowl: ProBowlState;               // votação semanal do Pro Bowl
+  probowl: ProBowlState;
+  /** NFL Honors de cada temporada (prêmios, All-Pro e líderes) */
+  premios?: import('./premios').PremiosTemporada[];               // votação semanal do Pro Bowl
   trainingState: TrainingCenterState;  // estado do centro de treinamento
   messages: Message[];                 // caixa de entrada centralizada
   coachHistory: CoachPerformance[];    // avaliações semanais do técnico

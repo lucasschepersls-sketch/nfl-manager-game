@@ -1,3 +1,4 @@
+import { OFF_PLAYS } from '../game/playbook';
 import { VestiarioChip } from '../components/VestiarioChip';
 import { useState } from 'react';
 import { usePersistentState } from '../state/persist';
@@ -311,6 +312,19 @@ function PlanoDeJogo({ g, oppId }: { g: GameState; oppId: string }) {
             {FOCOS[f].lado === 'def' ? '🛡' : '🏈'} {FOCOS[f].label}{f === sug ? ' ★' : ''}
           </button>
         ))}
+      </div>
+      <div className="mb-1.5 mt-3 flex flex-wrap items-center justify-between gap-2 text-[13px]">
+        <span className="text-faint">Jogadas ensaiadas <span className="text-[12px]">(até 3 · valem no controle completo)</span></span>
+        <span className="text-[12px] text-dim">Chamadas no jogo, rendem mais; o resto do playbook segue igual.</span>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {OFF_PLAYS.map(p => {
+          const on = !!g.teams.find(t => t.id === g.userTeam)?.ensaiadas?.includes(p.id);
+          return (
+            <button key={p.id} title={p.desc} aria-pressed={on} onClick={() => dispatch({ type: 'ENSAIAR', id: p.id })}
+              className={`btn btn-sm ${on ? 'btn-gold' : 'btn-ghost'}`}>{on ? '⭐ ' : ''}{p.nome}</button>
+          );
+        })}
       </div>
     </div>
   );

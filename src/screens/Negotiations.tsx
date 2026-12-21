@@ -302,18 +302,24 @@ export function NegotiationsScreen() {
               </Panel>
 
               <div className="space-y-5">
-                <Panel title="Chance de aceitação">
-                  <div className="mb-2 text-center">
-                    <span className="font-disp text-[54px] font-extrabold leading-none tabular-nums" style={{ color: probColor(hap.total) }}>
-                      {hap.total}%
-                    </span>
-                    <span className={`mt-1 block font-disp text-[15px] font-bold ${verdict.tone === 'good' ? 'text-grass' : verdict.tone === 'mid' ? 'text-gold' : 'text-blood'}`}>
-                      {verdict.label}
-                    </span>
+                <Panel title="Resumo da oferta">
+                  <div className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-1">
+                    <span className="row-span-2 font-disp text-[46px] font-extrabold leading-none tabular-nums" style={{ color: probColor(hap.total) }}>{hap.total}%</span>
+                    <span className={`font-disp text-[15px] font-bold ${verdict.tone === 'good' ? 'text-grass' : verdict.tone === 'mid' ? 'text-gold' : 'text-blood'}`}>{verdict.label}</span>
+                    <span className="text-[12.5px] text-dim">chance de ele aceitar</span>
                   </div>
-                  <div className="rbar mb-4" style={{ height: 14 }}>
+                  <div className="rbar my-3" style={{ height: 10 }}>
                     <i style={{ width: `${hap.total}%`, ['--rbar' as string]: probColor(hap.total) }} />
                   </div>
+                  <div className="grid grid-cols-3 gap-2 text-[12px]">
+                    <div><div className="text-faint">{adiada ? `Cap ${g.settings.temporada + anoInicio}` : 'Cap após assinar'}</div><b style={{ color: passaTeto ? 'var(--color-blood)' : 'var(--color-grass)' }}>{fmtM(capDepois)}</b><span className="text-faint"> / {fmtM(tetoInicio)}</span></div>
+                    <div><div className="text-faint">Total</div><b>{fmtM(contrato.total)}</b></div>
+                    <div><div className="text-faint">Garantido</div><b className="text-ice">{fmtM(contrato.guaranteed)}</b></div>
+                  </div>
+                  {estoura && <div className="mt-2 border border-blood/50 bg-[rgba(210,31,60,0.1)] px-2.5 py-1.5 font-mono text-[11px] text-blood">⚠ Estoura o teto em {fmtM(Math.round((capDepois - g.settings.cap) * 10) / 10)}: a oferta será bloqueada.</div>}
+                  <details className="mt-3 border-t border-line2 pt-2">
+                    <summary className="cursor-pointer text-[12.5px] text-dim">Por que {hap.total}%</summary>
+                    <div className="mt-2">
 
                   {(renovMkt ? [
                     { k: 'Salário', v: renovMkt.partes.salario, w: '40%' },
@@ -343,10 +349,11 @@ export function NegotiationsScreen() {
                   <p className="mt-2 font-mono text-[11.5px] leading-relaxed text-faint">
                     A decisão final tem ±10 de personalidade — uma oferta na corda bamba pode surpreender.
                   </p>
-                </Panel>
-
-                <Panel title="Impacto no cap" pad={false}>
-                  <div className="px-3.5 py-2.5">
+                    </div>
+                  </details>
+                  <details className="border-t border-line2 pt-2" open={passaTeto}>
+                    <summary className="cursor-pointer text-[12.5px] text-dim">Impacto no cap, ano a ano</summary>
+                  <div className="pt-2">
                     <div className="flex flex-wrap gap-1.5">
                       {contrato.capHits.map((h, i) => (
                         <span key={i} className={`tag ${i === 0 ? 'border-gold/70 text-goldhi' : 'border-line text-dim'}`}>
@@ -370,11 +377,6 @@ export function NegotiationsScreen() {
                         Passa a projeção de {g.settings.temporada + anoInicio} em {fmtM(Math.round((capDepois - tetoInicio) * 10) / 10)}: dá para assinar, mas será preciso abrir espaço até lá.
                       </div>
                     )}
-                    {estoura && (
-                      <div className="mt-2 border border-blood/50 bg-[rgba(210,31,60,0.1)] px-2.5 py-1.5 font-mono text-[11px] text-blood">
-                        ⚠ Estoura o teto em {fmtM(Math.round((capDepois - g.settings.cap) * 10) / 10)} — a oferta será bloqueada.
-                      </div>
-                    )}
                     {sel.contract && sel.contract.capHits.length >= 2 && (
                       <div className="mt-3 border-t border-line2 pt-2 font-mono text-[11px]">
                         {sel.contract.restructured
@@ -383,6 +385,7 @@ export function NegotiationsScreen() {
                       </div>
                     )}
                   </div>
+                  </details>
                 </Panel>
                 <ComparaContratos p={sel} base={base} />
               </div>

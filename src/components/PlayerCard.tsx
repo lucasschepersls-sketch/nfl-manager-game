@@ -1,3 +1,4 @@
+import { PatchesDoJogador } from './Patches';
 import { textoIncentivo } from '../game/incentivos';
 import { useEffect, useRef } from 'react';
 import { useGame } from '../state/store';
@@ -128,6 +129,7 @@ export function PlayerCard() {
           <button ref={close} className="btn btn-ghost btn-sm absolute right-3 top-3" aria-label="Fechar cartão" onClick={() => dispatch({ type: 'CLOSE_CARD' })}>✕</button>
         </div>
 
+        <PatchesDoJogador p={p} />
         <div className="grid gap-5 p-5 md:grid-cols-[1fr_1.1fr]">
           <section aria-label="Qualidades">
             <h3 className="mb-2 text-[13px] font-semibold text-dim">Qualidades</h3>

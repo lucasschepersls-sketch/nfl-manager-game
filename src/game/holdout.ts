@@ -82,11 +82,17 @@ export function multarHoldout(s: GameState, p: Player) {
 
 /* ---------- moral do vestiário ---------- */
 
-/** Moral média dos 22 jogadores de maior OVR do time (fora quem está em impasse). */
+/** Líderes do vestiário: veteranos (29+), 3+ anos no clube, bons e de moral alta. Até 3. */
+export function lideresVestiario(s: GameState, teamId: string): Player[] {
+  return s.players.filter(x => x.teamId === teamId && x.status !== 'PS' && !emImpasse(x) && x.idade >= 29 && (x.anosNoTime ?? 0) >= 3 && x.moral >= 70 && x.ovr >= 76)
+    .sort((a, b) => b.ovr - a.ovr).slice(0, 3);
+}
+
+/** Moral média dos 22 jogadores de maior OVR do time (fora quem está em impasse), +2 por líder. */
 export function vestiario(s: GameState, teamId: string): number {
   const ps = s.players.filter(x => x.teamId === teamId && x.status !== 'PS' && !emImpasse(x)).sort((a, b) => b.ovr - a.ovr).slice(0, 22);
   if (!ps.length) return 60;
-  return Math.round(ps.reduce((t, x) => t + x.moral, 0) / ps.length);
+  return Math.min(99, Math.round(ps.reduce((t, x) => t + x.moral, 0) / ps.length) + lideresVestiario(s, teamId).length * 2);
 }
 
 export type NivelVestiario = 'unido' | 'estavel' | 'dividido';
@@ -94,7 +100,7 @@ export const nivelVestiario = (v: number): NivelVestiario => (v >= 70 ? 'unido' 
 export const VESTIARIO_TXT: Record<NivelVestiario, { label: string; cor: string; desc: string }> = {
   unido: { label: 'Unido', cor: 'var(--color-grass)', desc: 'Elenco compra o discurso do clube: defender a estrutura salarial rende o dobro e impasses não contagiam.' },
   estavel: { label: 'Estável', cor: 'var(--color-gold)', desc: 'Sem crises. As respostas à imprensa têm o efeito normal.' },
-  dividido: { label: 'Dividido', cor: 'var(--color-blood)', desc: 'Tratamento especial pesa em dobro, e cada semana de holdout tira moral de outros titulares.' },
+  dividido: { label: 'Dividido', cor: 'var(--color-blood)', desc: 'Tratamento especial pesa em dobro, e cada semana de holdout tira moral de outros titulares (2 líderes ou mais seguram esse contágio).' },
 };
 
 /** Pontos de felicidade que o atrito com o agente tira da negociação. */
@@ -135,7 +141,7 @@ export function semanaDeHoldout(s: GameState, rng: Rng) {
     }
     if (user) declaracaoNaImprensa(s, p);
     // vestiário dividido: o impasse contagia os titulares mal pagos
-    if (user && !hin && vestiario(s, s.userTeam) < 50) {
+    if (user && !hin && vestiario(s, s.userTeam) < 50 && lideresVestiario(s, s.userTeam).length < 2) {
       for (const x of s.players.filter(y => y.teamId === s.userTeam && y.id !== p.id && y.ovr >= 72 && !emImpasse(y)).slice(0, 6)) x.moral = clamp(x.moral - 1, 15, 99);
     }
     if (user && (p.holdoutSemanas === 1 || p.holdoutSemanas % 3 === 0)) notify(s, {

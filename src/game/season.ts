@@ -35,6 +35,7 @@ import { autoStarters as autoStartersF } from './formations';
 import type { Side } from './engine';
 import { NFLMatchEngine, NeedDecision, type DecisionPoint, type ModoPartida, type PlayCall } from './engine';
 import { applyDraftSurprise, resetScouting, scoutBudgetMaxFor } from './scouting';
+import { anunciarPremios, registrarPremios } from './premios';
 import { emptyProBowl, runWeeklyProBowlVoting, selectProBowlRoster, type WeekBox } from './probowl';
 import {
   recordCoachEvaluation, sendBoardUpdate, sendTrainingReport,
@@ -395,7 +396,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
       opponentScouted,
       postseason: fase === 'PO',
       clima: climaDaPartida(teamById(s, m.casa).sigla, mesDaRodada(fase, semana), m.id, fase === 'PO' && semana === 4),
-      ...(lance ? { control: { teamId: s.userTeam, decisions: plan.decisions, fillAuto: true, modo: plan.modo } } : {}),
+      ...(lance ? { control: { teamId: s.userTeam, decisions: plan.decisions, fillAuto: true, modo: plan.modo, ensaiadas: teamById(s, s.userTeam).ensaiadas } } : {}),
     });
     const faseLabel = fase === 'PRE' ? `Pré-temporada, semana ${semana}` : fase === 'REG' ? `Semana ${semana}` : `Playoffs — ${s.bracket?.[semana - 1]?.nome ?? ''}`;
     const r = engine.simulate(m.id, faseLabel);
@@ -487,11 +488,13 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
 
     if (semana >= 18) {
       selectProBowlRoster(s);   // 🏆 anuncia o roster do Pro Bowl
+      registrarPremios(s);      // 🏅 votação dos prêmios fecha com a temporada regular
       sendProBowlResults(s);
       startPlayoffs(s);
     }
     else s.settings.semana++;
   } else if (fase === 'PO') {
+    if (semana >= 3) anunciarPremios(s);   // NFL Honors: semana do Super Bowl
     // Se não há jogos do usuário nesta semana, simula os jogos dos outros times
     if (weekMatches.length === 0 && s.bracket && semana <= s.bracket.length) {
       const round = s.bracket[semana - 1];
@@ -824,6 +827,7 @@ function payExpenses(s: GameState): void {
 export const PICO_POS: Record<Pos, number> = { RB: 26, WR: 29, TE: 29, OL: 31, DL: 29, LB: 28, CB: 28, S: 29, QB: 33, K: 36, P: 36 };
 
 function endSeason(s: GameState, rng: Rng) {
+  anunciarPremios(s);
   s.settings.fase = 'OFF'; s.settings.semana = 0;
   payExpenses(s);
   // Dead cap da temporada encerrada já foi contabilizado; novos cortes agora contam para o próximo ano.
@@ -2191,7 +2195,7 @@ export function previewUserMatch(s0: GameState, plan: LivePlan): LivePreview {
   const engine = new NFLMatchEngine(sideOf(s, m.casa), sideOf(s, m.fora), new Rng(plan.seed), {
     neutro: fase === 'PO' && semana === 4, rivalry, attendanceBoost, opponentScouted, postseason: fase === 'PO',
     clima: climaDaPartida(teamById(s, m.casa).sigla, mesDaRodada(fase, semana), m.id, fase === 'PO' && semana === 4),
-    control: { teamId: s.userTeam, decisions: plan.decisions, fillAuto: plan.auto || plan.modo === 'assistir', modo: plan.modo },
+    control: { teamId: s.userTeam, decisions: plan.decisions, fillAuto: plan.auto || plan.modo === 'assistir', modo: plan.modo, ensaiadas: teamById(s, s.userTeam).ensaiadas },
   });
   const faseLabel = fase === 'PRE' ? `Pré-temporada, semana ${semana}` : fase === 'REG' ? `Semana ${semana}` : `Playoffs — ${s.bracket?.[semana - 1]?.nome ?? ''}`;
   try {

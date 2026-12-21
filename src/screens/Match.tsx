@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useGame } from '../state/store';
 import { teamById, crowdPressure, previewUserMatch, userMatchThisWeek } from '../game/season';
-import type { DecisionPoint, PlayCall } from '../game/engine';
-import { DEF_PLAYS, OFF_PLAYS, type DefPlay, type OffPlay } from '../game/playbook';
+import type { DecisionPoint, PlayCall, PlaybookLance } from '../game/engine';
+import { DEF_PLAYS, OFF_PLAYS, defPlay, offPlay, type DefPlay, type OffPlay } from '../game/playbook';
 import { Panel, TeamCrest, PosBadge } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import { HeatStrip } from '../components/charts';
@@ -214,7 +214,7 @@ export default function MatchScreen() {
     return Number.isInteger(v) && v >= 0 && v < SPEEDS.length ? v : 1;
   });
   const setSpeedIdx = (i: number) => { setSpeedIdxRaw(i); try { localStorage.setItem('tagm-speed2', String(i)); } catch { /* sem storage */ } };
-  const [tab, setTab] = useState<'narracao' | 'stats' | 'box'>('narracao');
+  const [tab, setTab] = useState<'narracao' | 'stats' | 'box' | 'playbook'>('narracao');
   const feedRef = useRef<HTMLDivElement>(null);
   const atEnd = pos >= ticks.length;
   const done = atEnd && !pending;
@@ -386,7 +386,7 @@ export default function MatchScreen() {
 
       <div className="panel">
         <div className="flex border-b border-line">
-          {([['narracao', 'Narração'], ['stats', 'Estatísticas'], ['box', 'Box Score']] as const).map(([k, l]) => (
+          {([['narracao', 'Narração'], ['stats', 'Estatísticas'], ['box', 'Box Score'], ...(r?.playbook?.length ? [['playbook', 'Playbook']] : [])] as [typeof tab, string][]).map(([k, l]) => (
             <button key={k}
               className={`border-b-2 px-5 py-2.5 font-disp text-[15px] font-bold transition-colors ${tab === k ? 'border-gold text-goldhi' : 'border-transparent text-dim hover:text-ink'}`}
               onClick={() => setTab(k)}>{l}</button>
@@ -411,6 +411,7 @@ export default function MatchScreen() {
         {tab === 'box' && r && (
           <BoxScoreView r={r} casa={casa} fora={fora} done={done} />
         )}
+        {tab === 'playbook' && r?.playbook && <RelatorioPlaybook lances={r.playbook} />}
       </div>
     </div>
   );
@@ -761,6 +762,9 @@ const CALL_LABEL: Partial<Record<PlayCall, { t: string; d: string }>> = {
   go_pass: { t: 'Passe para converter', d: 'Melhor quando faltam várias jardas.' },
   fg: { t: 'Field goal', d: '' },
   punt: { t: 'Punt', d: 'Devolve a bola longe da sua end zone.' },
+  fake_punt: { t: 'Fake punt', d: 'Finge o chute e corre. Surpresa rara: se falhar, a bola fica com eles ali.' },
+  onside: { t: 'Onside kick', d: 'Chute curto para tentar recuperar a bola. Dá certo cerca de 1 vez em 7.' },
+  kick: { t: 'Kickoff normal', d: 'Chuta longe e confia na defesa para recuperar a bola.' },
   run: { t: 'Corrida', d: 'Gasta relógio, ganho curto e seguro.' },
   short: { t: 'Passe curto', d: 'Alto aproveitamento, poucas jardas.' },
   deep: { t: 'Passe longo', d: 'Busca a jogada grande; mais risco de interceptação.' },
@@ -777,10 +781,10 @@ function DecisionPanel({ point, team, onPick, onAuto }: { point: DecisionPoint; 
   return (
     <section className="panel border-gold p-4" aria-live="polite" aria-label="Decisão de jogada">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-hand text-[26px] leading-none">{point.tipo === '4th' ? '4ª descida: sua chamada' : 'Dois minutos finais: sua chamada'}</h2>
+        <h2 className="font-hand text-[26px] leading-none">{point.tipo === '4th' ? '4ª descida: sua chamada' : point.tipo === 'onside' ? 'Kickoff: tentar o onside?' : 'Dois minutos finais: sua chamada'}</h2>
         <span className="text-[13px] text-dim">{q} {relogio} · {team.sigla} {point.meu}–{point.deles}, {placar}</span>
       </div>
-      <p className="mt-1 text-[14px] text-ink">{point.down}ª descida e {goal ? 'goal' : point.toGo} {spot}.</p>
+      <p className="mt-1 text-[14px] text-ink">{point.tipo === 'onside' ? `Você marcou e segue ${placar}. Recuperar o chute curto dá mais uma posse; falhar entrega a bola no seu campo.` : `${point.down}ª descida e ${goal ? 'goal' : point.toGo} ${spot}.`}</p>
       <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {point.options.map(c => (
           <button key={c} className={`btn flex-col items-start text-left ${c === 'auto' ? 'btn-ghost' : ''}`} onClick={() => onPick(c)}>
@@ -795,6 +799,59 @@ function DecisionPanel({ point, team, onPick, onAuto }: { point: DecisionPoint; 
 }
 
 /* ---------- controle completo: playbook de ataque e defesa ---------- */
+
+/** Pós-jogo: como se saiu cada jogada chamada e cada cobertura escolhida. */
+function RelatorioPlaybook({ lances }: { lances: PlaybookLance[] }) {
+  const tabela = (lado: 'atq' | 'def') => {
+    const m = new Map<string, { n: number; yds: number; sucesso: number; td: number; to: number; ens: boolean }>();
+    for (const l of lances.filter(x => x.lado === lado)) {
+      const k = lado === 'atq' ? l.off : l.def;
+      const e = m.get(k) ?? { n: 0, yds: 0, sucesso: 0, td: 0, to: 0, ens: false };
+      e.n++; e.yds += l.yds; e.td += l.td ? 1 : 0; e.to += l.to ? 1 : 0; e.ens ||= !!l.ensaiada;
+      // sucesso: 4+ jardas ou TD sem turnover (para a defesa, o contrário)
+      const bom = !l.to && (l.td || l.yds >= 4);
+      e.sucesso += (lado === 'atq' ? bom : !bom) ? 1 : 0;
+      m.set(k, e);
+    }
+    return [...m.entries()].sort((a, b) => b[1].n - a[1].n);
+  };
+  const nome = (id: string) => offPlay(id)?.nome ?? defPlay(id)?.nome ?? id;
+  const bloco = (lado: 'atq' | 'def') => {
+    const rows = tabela(lado);
+    if (!rows.length) return null;
+    return (
+      <div>
+        <h4 className="mb-1 text-[13px] font-semibold text-dim">{lado === 'atq' ? 'Suas jogadas de ataque' : 'Suas coberturas na defesa'}</h4>
+        <table className="tbl">
+          <thead><tr><th>{lado === 'atq' ? 'Jogada' : 'Cobertura'}</th><th className="num">Vezes</th><th className="num">Jardas/lance</th><th className="num">{lado === 'atq' ? 'Sucesso' : 'Paradas'}</th><th className="num">TD</th><th className="num">{lado === 'atq' ? 'Perdas' : 'Roubos'}</th></tr></thead>
+          <tbody>{rows.map(([k, e]) => {
+            const pct = Math.round((e.sucesso / e.n) * 100);
+            return (
+              <tr key={k}>
+                <td>{e.ens ? '⭐ ' : ''}{nome(k)}</td>
+                <td className="num">{e.n}</td>
+                <td className="num">{(e.yds / e.n).toFixed(1)}</td>
+                <td className="num" style={{ color: pct >= 55 ? 'var(--color-grass)' : pct < 40 ? 'var(--color-blood)' : undefined }}>{pct}%</td>
+                <td className="num">{e.td}</td><td className="num">{e.to}</td>
+              </tr>
+            );
+          })}</tbody>
+        </table>
+      </div>
+    );
+  };
+  // o que a IA mais usou contra o seu ataque
+  const contra = new Map<string, number>();
+  for (const l of lances.filter(x => x.lado === 'atq')) contra.set(l.def, (contra.get(l.def) ?? 0) + 1);
+  const topContra = [...contra.entries()].sort((a, b) => b[1] - a[1])[0];
+  return (
+    <div className="space-y-4 px-4 py-3">
+      {topContra && <p className="text-[13px] text-dim">A defesa deles respondeu ao seu ataque principalmente com <b className="text-ink">{nome(topContra[0])}</b> ({topContra[1]} vezes). Sucesso = 4+ jardas ou TD sem perder a bola.</p>}
+      {bloco('atq')}
+      {bloco('def')}
+    </div>
+  );
+}
 
 const DEF_X: [number, number][] = [[38, 36], [46, 36], [54, 36], [62, 36], [34, 30], [50, 28], [66, 30], [12, 32], [88, 32], [36, 14], [64, 14]];
 
@@ -833,6 +890,7 @@ function sugestao(point: DecisionPoint): string {
     if (toGo >= 8) return 'cover2';
     return 'cover3';
   }
+  if (toGo <= 1) return 'qb_sneak';
   if (toGo <= 2 || ball <= 5) return 'hb_dive';
   if (ball >= 90) return 'slants';
   if (point.down === 1) return ball <= 20 ? 'hb_toss' : 'pa_boot';
@@ -841,6 +899,7 @@ function sugestao(point: DecisionPoint): string {
 }
 
 function PlaybookPanel({ point, team, onPick, onAuto, ultimo }: { point: DecisionPoint; team: Team; onPick: (c: PlayCall) => void; onAuto: () => void; ultimo?: string }) {
+  const ensaiadas = team.ensaiadas ?? [];
   const ataque = point.tipo === 'play';
   const q = point.clock >= 3600 ? 'Prorrogação' : `${Math.floor(point.clock / 900) + 1}º quarto`;
   const rest = point.clock >= 3600 ? null : 900 - (point.clock % 900);
@@ -872,13 +931,14 @@ function PlaybookPanel({ point, team, onPick, onAuto, ultimo }: { point: Decisio
       {ultimo && <div className="mt-2 rounded border-l-2 border-line bg-panel2 px-3 py-1.5 font-mono text-[11.5px] leading-relaxed text-dim">
         <span className="text-faint">Último lance · </span>{ultimo.split('\n').slice(-2).join(' · ')}
       </div>}
-      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
+      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-8">
         {ataque
           ? OFF_PLAYS.map((p, i) => (
             <button key={p.id} className={`group flex flex-col gap-1 rounded-md border p-1.5 text-left transition-colors hover:border-gold ${p.id === sug ? 'border-gold/70' : 'border-line2'}`} onClick={() => onPick(p.id)} title={p.desc}>
               <DiagramaAtaque p={p} />
               <span className="flex items-baseline justify-between gap-1"><b className="text-[13px] leading-tight">{p.nome}</b><span className="text-[10.5px] text-faint">{i + 1}</span></span>
               <span className="text-[11px] leading-tight text-dim">{p.formacao} · {p.tipo === 'run' ? 'corrida' : p.passe === 'deep' ? 'passe longo' : p.passe === 'short' ? 'passe curto' : 'passe médio'}</span>
+              {ensaiadas.includes(p.id) && <span className="text-[10.5px] font-semibold text-ink">⭐ ensaiada na semana</span>}
               {p.id === sug && <span className="text-[10.5px] font-semibold text-goldhi">sugestão do coordenador</span>}
             </button>
           ))
