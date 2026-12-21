@@ -8,7 +8,7 @@ import { zeroStats } from './types';
 import { Rng, clamp } from './rng';
 import {
   CAP_BASE, HOSTILITY, PS_MAX, ROSTER_COUNTS, STARTER_SLOTS, TEAMS_DEF,
-  genName, rookieSalary, salaryFor, computeOvr,
+  genName, genNameUnico, rookieSalary, salaryFor, computeOvr,
 } from './data';
 import {
   generateNFLSchedule, initialRanks, type RankMap, type SchedTeam,
@@ -91,10 +91,11 @@ function buildRoster(team: Team, forca: number, rng: Rng): Player[] {
 }
 
 const STAFF_FUNCS: StaffRole[] = ['Técnico Principal', 'Coordenador Ofensivo', 'Coordenador Defensivo', 'Médico', 'Preparador Físico', 'Olheiro'];
+const NOMES_STAFF = new Set<string>();
 function buildStaff(team: Team, rng: Rng): Staff[] {
   return STAFF_FUNCS.map(f => ({
     id: nid('st'), teamId: team.id,
-    nome: genName(rng), funcao: f,
+    nome: genNameUnico(rng, NOMES_STAFF), funcao: f,
     nivel: Math.min(5, Math.max(1, rng.int(2, 3) + (team.estadio >= 4 ? 1 : 0))),
     experiencia: rng.int(4, 25),
     salario: Math.round(rng.f(0.8, 2.6) * 10) / 10,
@@ -192,6 +193,7 @@ export function newGame(userTeamId: string, seed: number): GameState {
   const players: Player[] = [];
   const staff: Staff[] = [];
   const real = hasRealRosters();
+  NOMES_STAFF.clear();
   TEAMS_DEF.forEach((d, i) => {
     players.push(...((real && buildRealRoster(d.sigla, teams[i].id, rng)) || buildRoster(teams[i], d.forca, rng)));
     const st = buildStaff(teams[i], rng);

@@ -59,3 +59,14 @@ export function rankingTecnicos(s: GameState): LinhaTecnico[] {
   }
   return [...linhas.values()].filter(l => l.total.t > 0 || l.atual);
 }
+
+export interface TemporadaTecnico { ano: number; teamId: string; v: number; d: number; e: number; pf: number; pc: number; fase: string; titulo: boolean }
+/** Temporadas jogadas aqui por um técnico, em ordem. */
+export function temporadasDoTecnico(s: GameState, nome: string): TemporadaTecnico[] {
+  const out: TemporadaTecnico[] = [];
+  for (const [teamId, h] of Object.entries(s.historico ?? {}))
+    for (const r of h.seasons) if (r.coach === nome)
+      out.push({ ano: r.temporada, teamId, v: r.vitorias, d: r.derrotas, e: r.empates ?? 0, pf: r.pf, pc: r.pc,
+        fase: r.superBowl ? 'Campeão' : r.playoffFinish ?? (r.playoffs ? 'Playoffs' : r.divisionTitle ? 'Título da divisão' : '–'), titulo: r.superBowl });
+  return out.sort((a, b) => a.ano - b.ano);
+}

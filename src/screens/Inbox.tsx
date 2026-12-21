@@ -72,23 +72,18 @@ function ProBowlPayload({ msg }: { msg: Message }) {
 
 /* ---------- payload: relatório de treino ---------- */
 function TrainingPayload({ msg }: { msg: Message }) {
-  const results = (msg.dataPayload?.results ?? []) as { nome: string; improvements: Record<string, number>; total?: number }[];
-  if (!results.length) return null;
+  const results = (msg.dataPayload?.results ?? []) as { nome: string; attrs?: string; ovrDe?: number; ovrPara?: number }[];
+  if (!results.length || results[0].attrs === undefined) return null;
   return (
-    <div className="mt-3 border border-line2 bg-pitcho/60 p-3">
-      <div className="mb-1.5 font-disp text-[12.5px] font-bold text-grass">Destaques da sessão</div>
-      {results.map((r, i) => {
-        const total = r.total ?? Object.values(r.improvements).reduce((a, b) => a + b, 0);
-        return (
-          <div key={i} className="flex items-baseline gap-2 py-[3px] font-mono text-[11.5px]">
-            <span className="text-ink">{r.nome}</span>
-            <span className="truncate text-[11.5px] text-dim">
-              {Object.entries(r.improvements).map(([k, v]) => `${k} +${v}`).join(' · ')}
-            </span>
-            <span className="ml-auto shrink-0 font-bold text-grass">+{total}</span>
-          </div>
-        );
-      })}
+    <div className="mt-3 border border-line2 p-3">
+      <div className="mb-1.5 text-[12.5px] font-semibold text-dim">Quem evoluiu na semana</div>
+      {results.map((r, i) => (
+        <div key={i} className="flex items-baseline gap-2 py-[3px] text-[12.5px]">
+          <span className="shrink-0">{r.nome}</span>
+          <span className="truncate text-dim">{r.attrs}</span>
+          <span className={`ml-auto shrink-0 tabular-nums ${r.ovrPara! > r.ovrDe! ? 'font-bold text-grass' : 'text-faint'}`}>{r.ovrPara! > r.ovrDe! ? `${r.ovrDe} → ${r.ovrPara}` : `OVR ${r.ovrPara}`}</span>
+        </div>
+      ))}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 /* Ferramentas da offseason: renovação em lote, minicamp, mercado de técnicos,
    corte pós-1º de junho e boletim da offseason. */
 import { Rng, clamp, newSeed } from './rng';
-import { computeOvr, genName } from './data';
+import { computeOvr, genNameUnico } from './data';
 import { calcExpectations, deadCapIfCut, makeContract, riscoHoldout } from './contracts';
 import { notify } from './messaging';
 import { encerrarImpasse } from './holdout';
@@ -147,6 +147,7 @@ export function ensureStaffMarket(s: GameState) {
   if (s.settings.fase !== 'OFF' || s.staffMercado?.length) return;
   const rng = new Rng(s.settings.temporada * 7919 + s.userTeam.length * 31 + 17);
   const out: Staff[] = [];
+  const usados = nomesStaff(s);
   for (const funcao of ROLES_MERCADO) {
     const n = funcao.startsWith('Coordenador') ? 2 : 1;
     for (let i = 0; i < n; i++) {
@@ -154,7 +155,7 @@ export function ensureStaffMarket(s: GameState) {
       const experiencia = rng.int(3, 22);
       const estilo = funcao === 'Coordenador Ofensivo' ? rng.pick(Object.keys(OC_STYLES)) : funcao === 'Coordenador Defensivo' ? rng.pick(Object.keys(DC_STYLES)) : undefined;
       out.push({
-        id: `sm${s.settings.temporada}-${out.length}`, teamId: '', nome: genName(rng), funcao, nivel, experiencia,
+        id: `sm${s.settings.temporada}-${out.length}`, teamId: '', nome: genNameUnico(rng, usados), funcao, nivel, experiencia,
         salario: staffMarketValue(nivel, experiencia), bonus: 0, contrato: nivel >= 4 ? 3 : 2, moral: 75,
         ...(estilo ? { estilo: estilo as Staff['estilo'] } : {}),
       });
@@ -527,4 +528,11 @@ export function aiOpcao5(s: GameState): number {
     for (const p of opcao5Elegiveis(s, t.id)) if (p.ovr >= 74 && exerceOpcao5(s, p.id).ok) n++;
   }
   return n;
+}
+
+/** Nomes já usados por membros de comissão técnica, atuais ou que já treinaram algum time. */
+export function nomesStaff(s: GameState): Set<string> {
+  const u = new Set(s.staff.map(m => m.nome));
+  for (const h of Object.values(s.historico ?? {})) for (const r of h.seasons) if (r.coach) u.add(r.coach);
+  return u;
 }

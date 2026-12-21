@@ -1,6 +1,7 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { LineChart, SERIES } from '../components/charts';
 import { usePersistentState } from '../state/persist';
-import { rankingTecnicos } from '../game/tecnicos';
+import { rankingTecnicos, temporadasDoTecnico, type LinhaTecnico } from '../game/tecnicos';
 import { useGame } from '../state/store';
 import { Panel, TeamCrest } from '../components/ui';
 import { GAME_STATS, SEASON_STATS, type RecordMark } from '../game/records';
@@ -17,8 +18,9 @@ function RankingTecnicos() {
   const ordenadas = [...linhas].filter(l => ord !== 'pct' || l.total.v + l.total.d + l.total.e >= 34).sort((a, b) =>
     ord === 'pct' ? b.total.pct - a.total.pct : ord === 'pv' ? b.total.pv - a.total.pv || b.total.v - a.total.v
       : ord === 'tit' ? b.jogo.titulos - a.jogo.titulos || b.total.v - a.total.v : b.total.v - a.total.v).slice(0, 25);
-  const rec = (x: { v: number; d: number; e: number }) => `${x.v}-${x.d}${x.e ? `-${x.e}` : ''}`;
+  const [aberto, setAberto] = useState<LinhaTecnico | null>(null);
   return (
+    <>{aberto && <CartaoTecnico l={aberto} onClose={() => setAberto(null)} />}
     <Panel title="Ranking histórico de técnicos" pad={false} right={
       <select className="sel" aria-label="Ordenar técnicos" value={ord} onChange={e => setOrd(e.target.value as typeof ord)}>
         <option value="v">Vitórias</option><option value="pct">Aproveitamento (34+ jogos)</option><option value="pv">Vitórias em playoffs</option><option value="tit">Títulos no jogo</option>
@@ -28,7 +30,7 @@ function RankingTecnicos() {
           <tbody>{ordenadas.map((l, i) => (
             <tr key={l.nome} className={l.humano ? 'font-semibold' : ''}>
               <td className="num text-faint">{i + 1}</td>
-              <td>{l.nome}{l.atual && <span className="ml-1.5 text-[10.5px] text-gold">{l.atual}</span>}</td>
+              <td><button type="button" className="text-left hover:text-gold hover:underline" onClick={() => setAberto(l)}>{l.nome}</button>{l.atual && <span className="ml-1.5 text-[10.5px] text-gold">{l.atual}</span>}</td>
               <td className="text-[12px] text-dim">{l.times.join(', ') || '–'}</td>
               <td className="num">{l.total.t}</td>
               <td className="num text-dim">{l.real && l.real.t ? rec(l.real) : '–'}</td>
@@ -39,8 +41,83 @@ function RankingTecnicos() {
               <td className="num">{l.jogo.titulos || '–'}</td>
             </tr>))}</tbody></table>
       </div>
-      <p className="px-4 py-2 text-[11.5px] text-faint">Retrospecto real desde 1999 (fonte: nflverse) somado às temporadas jogadas aqui. Vitórias em playoffs no jogo são contadas pela fase alcançada.</p>
-    </Panel>
+      <p className="px-4 py-2 text-[11.5px] text-faint">Retrospecto real desde 1999 (fonte: nflverse) somado às temporadas jogadas aqui. Vitórias em playoffs no jogo são contadas pela fase alcançada. Clique no nome para ver a carreira.</p>
+    </Panel></>
+  );
+}
+
+const rec = (x: { v: number; d: number; e: number }) => `${x.v}-${x.d}${x.e ? `-${x.e}` : ''}`;
+
+function CartaoTecnico({ l, onClose }: { l: LinhaTecnico; onClose: () => void }) {
+  const { st } = useGame();
+  const g = st.game!;
+  const close = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    close.current?.focus();
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  const temps = temporadasDoTecnico(g, l.nome);
+  const team = (id: string) => g.teams.find(t => t.id === id);
+  const atual = g.teams.find(t => t.sigla === l.atual);
+  const melhor = [...temps].sort((a, b) => b.v - a.v || (b.pf - b.pc) - (a.pf - a.pc))[0];
+  const staff = g.staff.find(m => m.funcao === 'Técnico Principal' && m.nome === l.nome);
+  return (
+    <div className="card-backdrop fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto p-3 sm:items-center sm:p-6" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-labelledby="ct-name" className="player-card relative w-full max-w-[680px] overflow-hidden rounded-xl border border-line bg-panel" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center gap-4 border-b border-line2 py-4 pl-5 pr-14" style={{ borderTop: `5px solid ${atual?.cor ?? 'var(--color-line)'}` }}>
+          {atual ? <TeamCrest cor={atual.cor} cor2={atual.cor2} sigla={atual.sigla} conf={atual.conf} size={48} />
+            : <div className="grid h-12 w-12 place-items-center rounded-lg border border-line2 text-[12px] text-faint">sem time</div>}
+          <div className="min-w-0">
+            <div id="ct-name" className="font-disp text-[24px] font-extrabold leading-tight">{l.nome}</div>
+            <div className="text-[12.5px] text-dim">
+              {atual ? `Head coach de ${atual.cidade} ${atual.nome}` : 'Sem time no momento'}
+              {staff && l.times.length > 1 ? `, passou por ${l.times.join(', ')}` : ''}{l.humano ? ' (você)' : ''}
+            </div>
+          </div>
+          <button ref={close} type="button" aria-label="Fechar cartão" className="absolute right-3 top-3 btn btn-sm btn-ghost" onClick={onClose}>✕</button>
+        </div>
+        <div className="grid grid-cols-2 gap-px border-b border-line2 bg-line2 sm:grid-cols-4">
+          {[
+            ['Total', rec(l.total), `${(l.total.pct * 100).toFixed(1)}%`],
+            ['Real (até 2025)', l.real?.t ? rec(l.real) : '–', l.real?.t ? `${l.real.t} temporadas` : 'sem passagem na NFL real'],
+            ['No jogo', l.jogo.t ? rec(l.jogo) : '–', `${l.jogo.t} temporada(s), ${l.jogo.playoffs} nos playoffs`],
+            ['Playoffs', `${l.total.pv} V`, l.jogo.titulos ? `${l.jogo.titulos} título(s) aqui` : 'nenhum título aqui'],
+          ].map(([k, v, s]) => (
+            <div key={k} className="bg-panel px-4 py-3">
+              <div className="text-[11.5px] text-faint">{k}</div>
+              <div className="font-disp text-[20px] font-bold">{v}</div>
+              <div className="text-[11.5px] text-dim">{s}</div>
+            </div>
+          ))}
+        </div>
+        <div className="space-y-4 px-5 py-4">
+          {temps.length === 0 ? <p className="text-[13px] text-faint">Ainda não completou uma temporada neste jogo.</p> : <>
+            <div>
+              <div className="mb-1 text-[12.5px] font-semibold text-dim">Vitórias por temporada</div>
+              <LineChart x={temps.map(t => t.ano)} height={170} yMin={0} yMax={17} refY={8.5} refLabel="campanha .500"
+                series={[{ name: 'Vitórias', color: SERIES[0], values: temps.map(t => t.v) }]}
+                xTitle={i => `${temps[i].ano}, ${team(temps[i].teamId)?.sigla ?? ''}: ${rec(temps[i])}, ${temps[i].fase}`} />
+            </div>
+            {melhor && <p className="text-[12.5px] text-dim">Melhor campanha: <b className="text-ink">{rec(melhor)}</b> em {melhor.ano} com {team(melhor.teamId)?.sigla} ({melhor.fase.toLowerCase()}).</p>}
+            <div className="max-h-[260px] overflow-y-auto">
+              <table className="tbl"><thead><tr><th>Ano</th><th>Time</th><th className="num">Campanha</th><th className="num">PF</th><th className="num">PC</th><th>Fim</th></tr></thead>
+                <tbody>{[...temps].reverse().map(t => {
+                  const tm = team(t.teamId);
+                  return (
+                    <tr key={`${t.ano}-${t.teamId}`} className={t.titulo ? 'font-semibold' : ''}>
+                      <td>{t.ano}</td>
+                      <td>{tm && <span className="inline-flex items-center gap-1.5"><TeamCrest cor={tm.cor} cor2={tm.cor2} sigla={tm.sigla} conf={tm.conf} size={16} />{tm.sigla}</span>}</td>
+                      <td className="num">{rec(t)}</td><td className="num">{t.pf}</td><td className="num">{t.pc}</td>
+                      <td className={t.titulo ? 'text-gold' : 'text-dim'}>{t.titulo ? '🏆 ' : ''}{t.fase}</td>
+                    </tr>);
+                })}</tbody></table>
+            </div>
+          </>}
+        </div>
+      </div>
+    </div>
   );
 }
 

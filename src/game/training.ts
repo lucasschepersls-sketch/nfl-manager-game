@@ -1,231 +1,196 @@
 /* ============================================================
- * Sistema de Treino e Desenvolvimento de Jogadores
- * Inspirado na NFL real: jogadores jovens melhoram com prática e playing time
+ * Treino semanal: foco, intensidade e programa individual.
+ *
+ * Cada semana (pré-temporada e temporada regular) os jovens (até 26 anos, abaixo do potencial)
+ * ganham pontos de atributo conforme idade, espaço até o potencial, snaps, centro de treino,
+ * intensidade e se estão no programa individual. O foco direciona os pontos: treinar um foco
+ * que não serve à posição do jogador rende menos.
+ * A intensidade também tem custo: INTENSO pode machucar no treino e cansa veteranos;
+ * LEVE acelera a recuperação de lesões e rende menos evolução.
+ * Todos os times treinam (a IA no NORMAL), para a liga evoluir no mesmo ritmo; só o seu time recebe relatório.
  * ============================================================ */
 
-import type { Player, Pos, AttrKey, Focus } from './types';
+import type { AttrKey, Focus, GameState, Player } from './types';
+import { ATTR_FULL, computeOvr, OVR_WEIGHTS } from './data';
+import { clamp, type Rng } from './rng';
 
-/** Mapeamento de posições para atributos primários */
-const POSITION_ATTRS: Record<Pos, AttrKey[]> = {
-  QB: ['passe', 'corrida'],
-  RB: ['corrida', 'recepcao', 'bloqueio'],
-  WR: ['recepcao', 'velocidade'],
-  TE: ['recepcao', 'bloqueio'],
-  OL: ['bloqueio', 'resistencia'],
-  DL: ['tackle', 'resistencia'],
-  LB: ['tackle', 'resistencia'],
-  CB: ['tackle', 'velocidade'],
-  S: ['tackle', 'velocidade'],
-  K: ['chute'],
-  P: ['chute'],
-};
+export type Intensidade = 'LEVE' | 'NORMAL' | 'INTENSO';
 
-/** Foco de treino define quais atributos são priorizados */
-const FOCUS_ATTRS: Record<Focus, AttrKey[]> = {
-  CORRIDA: ['corrida', 'velocidade', 'resistencia'],
-  PASSE: ['passe', 'recepcao', 'bloqueio'],
-  DEFESA: ['tackle', 'resistencia', 'velocidade'],
+export interface TreinoLog {
+  semana: number; fase: string; playerId: string; nome: string; pos: Player['pos'];
+  attrs: Partial<Record<AttrKey, number>>; ovrDe: number; ovrPara: number; individual?: boolean;
+}
+
+/** Estado do centro de treinamento do seu time. */
+export interface TrainingCenterState {
+  focus: Focus;
+  intensity: Intensidade;
+  /** programa individual: até 3 jovens com treino dedicado (rendem 60% a mais) */
+  playersTraining: string[];
+  /** evolução no treino nesta temporada (zera na pré-temporada) */
+  log?: TreinoLog[];
+  /** lesões sofridas no treino nesta temporada */
+  lesoesTreino?: { semana: number; nome: string; semanas: number }[];
+}
+
+export const MAX_INDIVIDUAL = 3;
+
+/** Atributos que cada foco trabalha. */
+export const FOCUS_ATTRS: Record<Focus, AttrKey[]> = {
+  CORRIDA: ['corrida', 'bloqueio'],
+  PASSE: ['passe', 'recepcao'],
+  DEFESA: ['tackle', 'velocidade'],
   FISICO: ['resistencia', 'velocidade'],
 };
 
-/**
- * Calcula o potencial de crescimento de um jogador baseado em:
- * - Idade (jogadores mais jovens crescem mais)
- * - OVR atual vs POT (quanto menor OVR em relação ao POT, mais pode crescer)
- * - Tempo de jogo (snaps jogados)
- */
-export function calculateGrowthPotential(player: Player, snapsJogados: number): number {
-  const ageFactor = Math.max(0, 28 - player.idade) / 10; // Até 28 anos cresce mais
-  const potentialRoom = Math.max(0, player.pot - player.ovr) / 30;
-  const playingTime = Math.min(1, snapsJogados / 60); // 60 snaps = temporada completa como titular
-  
-  return ageFactor * 0.4 + potentialRoom * 0.4 + playingTime * 0.2;
+export const INTENSIDADE_INFO: Record<Intensidade, { label: string; ganho: number; lesao: number; desc: string }> = {
+  LEVE: { label: 'Leve', ganho: 0.75, lesao: 0.01, desc: 'Evolução menor; lesionados se recuperam mais rápido e o elenco descansa.' },
+  NORMAL: { label: 'Normal', ganho: 1, lesao: 0.04, desc: 'Equilíbrio entre evolução e desgaste.' },
+  INTENSO: { label: 'Intenso', ganho: 1.25, lesao: 0.12, desc: 'Evolução maior, mas risco de lesão no treino e veteranos cansados.' },
+};
+
+/** Quanto o foco serve à posição (0 a 1): soma dos pesos dos atributos do foco no OVR da posição. */
+export function encaixeFoco(pos: Player['pos'], focus: Focus): number {
+  const pesos = new Map(OVR_WEIGHTS[pos]);
+  const soma = FOCUS_ATTRS[focus].reduce((a, k) => a + (pesos.get(k) ?? 0), 0);
+  return clamp(soma / 45, 0, 1);
 }
 
+/** Pontos de atributo esperados por semana para um jogador. */
+export function ganhoSemanal(p: Player, snaps: number, ct: number, intensidade: Intensidade, individual: boolean, focus: Focus): number {
+  if (p.idade > 26 || p.ovr >= p.pot || p.lesao > 0) return 0;
+  const idade = p.idade <= 22 ? 0.36 : p.idade <= 24 ? 0.27 : 0.14;
+  const espaco = clamp((p.pot - p.ovr) / 12, 0.15, 1);
+  const tempo = 0.55 + 0.45 * clamp(snaps / 50, 0, 1);
+  const centro = 0.8 + 0.1 * ct;
+  const foco = 0.75 + 0.35 * encaixeFoco(p.pos, focus);
+  return idade * espaco * tempo * centro * INTENSIDADE_INFO[intensidade].ganho * (individual ? 1.6 : 1) * foco;
+}
+
+/** Sorteia em qual atributo cai cada ponto: pesos da posição, com o foco valendo o dobro. */
+function sortearAttr(p: Player, focus: Focus, rng: Rng): AttrKey {
+  const focoKeys = FOCUS_ATTRS[focus];
+  const opcoes = OVR_WEIGHTS[p.pos].map(([k, w]) => [k, w * (focoKeys.includes(k) ? 2 : 1)] as [AttrKey, number]);
+  const total = opcoes.reduce((a, [, w]) => a + w, 0);
+  let r = rng.f(0, total);
+  for (const [k, w] of opcoes) { r -= w; if (r <= 0) return k; }
+  return opcoes[0][0];
+}
+
+/** Plano de treino da IA: foco no lado mais fraco, intensidade normal, os 2 jovens de maior potencial no individual. */
+function planoIA(s: GameState, teamId: string): TrainingCenterState {
+  const elenco = s.players.filter(p => p.teamId === teamId && p.status === 'TIT');
+  const media = (pos: string[]) => { const l = elenco.filter(p => pos.includes(p.pos)); return l.length ? l.reduce((a, p) => a + p.ovr, 0) / l.length : 70; };
+  const ataque = media(['QB', 'RB', 'WR', 'TE', 'OL']), defesa = media(['DL', 'LB', 'CB', 'S']);
+  const jovens = s.players.filter(p => p.teamId === teamId && p.idade <= 24 && p.pot > p.ovr).sort((a, b) => (b.pot - b.ovr) - (a.pot - a.ovr)).slice(0, 2);
+  return { focus: defesa < ataque - 2 ? 'DEFESA' : ataque < defesa - 2 ? 'PASSE' : 'FISICO', intensity: 'NORMAL', playersTraining: jovens.map(p => p.id) };
+}
+
+export interface ResultadoTreino { playerId: string; nome: string; improvements: Partial<Record<AttrKey, number>>; ovrDe: number; ovrPara: number }
+
 /**
- * Aplica o desenvolvimento semanal do jogador baseado em:
- * - Foco de treino definido pelo usuário
- * - Tempo de jogo (snaps)
- * - Idade e potencial
- * - Moral do jogador
+ * Semana de treino da liga. Devolve só o que aconteceu no seu time (para o relatório).
+ * `snaps`: snaps de cada jogador na semana; `excluir`: quem não treina (holdout, hold-in).
  */
-export function applyPlayerDevelopment(
-  player: Player,
-  focus: Focus,
-  snapsJogados: number,
-  weekNumber: number,
-  intensity: TrainingCenterState['intensity'] = 'NORMAL',
-): { improved: boolean; attrs: Partial<Record<AttrKey, number>> } {
-  if (player.idade > 30) {
-    if (Math.random() < 0.15) {
-      player.ovr = Math.max(20, player.ovr - 1);
-      return { improved: false, attrs: {} };
+export function semanaDeTreino(s: GameState, rng: Rng, snaps: Record<string, number>, excluir: (p: Player) => boolean): { meus: ResultadoTreino[]; lesao?: { nome: string; semanas: number }; recuperados: string[]; cansados: number } {
+  const meus: ResultadoTreino[] = [];
+  const out: ReturnType<typeof semanaDeTreino> = { meus, recuperados: [], cansados: 0 };
+  const userState = s.trainingState;
+  userState.playersTraining = (userState.playersTraining ?? []).filter(id => s.players.some(p => p.id === id && p.teamId === s.userTeam)).slice(0, MAX_INDIVIDUAL);
+  for (const t of s.teams) {
+    const meu = t.id === s.userTeam;
+    const plano = meu ? userState : planoIA(s, t.id);
+    const elenco = s.players.filter(p => p.teamId === t.id && !excluir(p));
+    for (const p of elenco) {
+      const individual = plano.playersTraining.includes(p.id);
+      const esperado = ganhoSemanal(p, snaps[p.id] ?? 0, t.centroTreino, plano.intensity, individual, plano.focus);
+      if (esperado <= 0) continue;
+      // pontos inteiros + chance pela fração
+      let pontos = Math.floor(esperado) + (rng.chance(esperado - Math.floor(esperado)) ? 1 : 0);
+      if (!pontos) continue;
+      const ganhos: Partial<Record<AttrKey, number>> = {};
+      const ovrDe = p.ovr;
+      while (pontos-- > 0) {
+        const k = sortearAttr(p, plano.focus, rng);
+        if (p.attrs[k] >= 95) continue;
+        p.attrs[k] += 1; ganhos[k] = (ganhos[k] ?? 0) + 1;
+      }
+      if (!Object.keys(ganhos).length) continue;
+      p.ovr = Math.min(p.pot, computeOvr(p.pos, p.attrs));
+      if (meu) meus.push({ playerId: p.id, nome: p.nome, improvements: ganhos, ovrDe, ovrPara: p.ovr });
     }
-    return { improved: false, attrs: {} };
-  }
-  if (player.idade >= 25 || player.stats.jogos < 8) return { improved: false, attrs: {} };
-
-  const growthPot = calculateGrowthPotential(player, snapsJogados);
-
-  const attrsToImprove: Partial<Record<AttrKey, number>> = {};
-  const positionAttrs = POSITION_ATTRS[player.pos] || [];
-  const focusAttrs = FOCUS_ATTRS[focus] || [];
-  
-  // Combina atributos da posição com foco de treino
-  const allAttrs = [...new Set([...positionAttrs, ...focusAttrs])];
-  
-  // Chance base de melhoria
-  let baseChance = 0.3;
-  if (snapsJogados >= 48) baseChance += 0.2;
-  if (focus === 'FISICO') baseChance += 0.1;
-  if (intensity === 'INTENSO') baseChance += 0.05;
-  if (intensity === 'LEVE') baseChance -= 0.05;
-  baseChance += growthPot * 0.1;
-  
-  // Bônus por moral alta
-  if (player.moral >= 75) {
-    baseChance += 0.1;
-  } else if (player.moral <= 40) {
-    baseChance -= 0.1;
-  }
-
-  // Bônus por ser rookie em seu primeiro ano
-  if (player.rookie && player.jogosCarreira <= 5) {
-    baseChance += 0.15;
-  }
-
-  for (const attr of allAttrs) {
-    const currentAttr = player.attrs[attr as keyof typeof player.attrs];
-    
-    // Atributos baixos crescem mais facilmente
-    const roomForGrowth = (100 - currentAttr) / 100;
-    const improvementChance = Math.min(0.95, baseChance * roomForGrowth);
-    
-    // RNG simples para determinar se houve melhoria
-    const roll = Math.random();
-    if (roll < improvementChance) {
-      const improvement = Math.random() < 0.7 ? 1 : 2; // 70% chance de +1, 30% de +2
-      attrsToImprove[attr as keyof typeof attrsToImprove] = improvement;
+    // custo e benefício da intensidade
+    const info = INTENSIDADE_INFO[plano.intensity];
+    if (rng.chance(info.lesao)) {
+      const sadios = elenco.filter(p => p.lesao === 0 && p.status !== 'IR');
+      const vitima = sadios.length ? rng.pick(sadios) : null;
+      if (vitima) {
+        const semanas = rng.int(1, plano.intensity === 'INTENSO' ? 3 : 2);
+        vitima.lesao = semanas; vitima.lesaoTotal = semanas; vitima.lesaoTipo = rng.pick(['Distensão no treino', 'Torção no treino', 'Contusão no treino']);
+        if (meu) out.lesao = { nome: vitima.nome, semanas };
+      }
     }
-  }
-
-  // Aplica melhorias aos atributos
-  let totalImprovement = 0;
-  for (const [attr, value] of Object.entries(attrsToImprove)) {
-    const key = attr as AttrKey;
-    player.attrs[key] = Math.min(99, player.attrs[key] + value);
-    totalImprovement += value;
-  }
-
-  // Recalcula OVR se houve melhoria
-  if (totalImprovement > 0) {
-    player.ovr = recalculateOVR(player);
-  }
-
-  return { 
-    improved: totalImprovement > 0, 
-    attrs: attrsToImprove 
-  };
-}
-
-/**
- * Recalcula o OVR (overall) baseado nos atributos atuais
- */
-export function recalculateOVR(player: Player): number {
-  const attrs = player.attrs;
-  const pos = player.pos;
-
-  // Pesos diferentes por posição
-  switch (pos) {
-    case 'QB':
-      return Math.round(
-        attrs.passe * 0.5 +
-        attrs.corrida * 0.2 +
-        attrs.velocidade * 0.15 +
-        attrs.resistencia * 0.15
-      );
-    case 'RB':
-      return Math.round(
-        attrs.corrida * 0.4 +
-        attrs.recepcao * 0.25 +
-        attrs.velocidade * 0.2 +
-        attrs.bloqueio * 0.15
-      );
-    case 'WR':
-    case 'TE':
-      return Math.round(
-        attrs.recepcao * 0.45 +
-        attrs.velocidade * 0.3 +
-        attrs.bloqueio * 0.15 +
-        attrs.resistencia * 0.1
-      );
-    case 'OL':
-      return Math.round(
-        attrs.bloqueio * 0.6 +
-        attrs.resistencia * 0.2 +
-        attrs.velocidade * 0.2
-      );
-    case 'DL':
-    case 'LB':
-      return Math.round(
-        attrs.tackle * 0.5 +
-        attrs.resistencia * 0.3 +
-        attrs.velocidade * 0.2
-      );
-    case 'CB':
-    case 'S':
-      return Math.round(
-        attrs.tackle * 0.35 +
-        attrs.velocidade * 0.35 +
-        attrs.resistencia * 0.2 +
-        attrs.recepcao * 0.1
-      );
-    case 'K':
-    case 'P':
-      return Math.round(
-        attrs.chute * 0.7 +
-        attrs.resistencia * 0.2 +
-        attrs.velocidade * 0.1
-      );
-    default:
-      return Math.round(
-        (attrs.passe + attrs.corrida + attrs.recepcao + attrs.bloqueio +
-         attrs.tackle + attrs.chute + attrs.velocidade + attrs.resistencia) / 8
-      );
-  }
-}
-
-/**
- * Interface para o estado do centro de treinamento
- */
-export interface TrainingCenterState {
-  focus: Focus;
-  intensity: 'LEVE' | 'NORMAL' | 'INTENSO';
-  playersTraining: string[]; // IDs dos jogadores em foco
-}
-
-/**
- * Simula uma semana de treino no centro de treinamento
- */
-export function simulateTrainingWeek(
-  players: Player[],
-  state: TrainingCenterState,
-  snapsPorJogador: Record<string, number>
-): { playerId: string; nome: string; improvements: Record<string, number> }[] {
-  const results: { playerId: string; nome: string; improvements: Record<string, number> }[] = [];
-
-  for (const player of players) {
-    const snaps = snapsPorJogador[player.id] || 0;
-    const result = applyPlayerDevelopment(player, state.focus, snaps, 0, state.intensity);
-    
-    if (result.improved) {
-      results.push({
-        playerId: player.id,
-        nome: player.nome,
-        improvements: result.attrs as Record<string, number>,
-      });
+    if (plano.intensity === 'LEVE') {
+      for (const p of elenco) if (p.lesao > 1 && rng.chance(0.25)) { p.lesao -= 1; if (meu) out.recuperados.push(p.nome); }
+    }
+    if (plano.intensity === 'INTENSO') {
+      for (const p of elenco) if (p.idade >= 29 && rng.chance(0.3)) { p.moral = clamp(p.moral - 1, 25, 95); if (meu) out.cansados++; }
     }
   }
-
-  return results;
+  // histórico da temporada no seu time
+  const log = (userState.log ??= []);
+  for (const r of meus) {
+    const p = s.players.find(x => x.id === r.playerId)!;
+    log.push({ semana: s.settings.semana, fase: s.settings.fase, playerId: r.playerId, nome: r.nome, pos: p.pos, attrs: r.improvements, ovrDe: r.ovrDe, ovrPara: r.ovrPara, individual: userState.playersTraining.includes(r.playerId) });
+  }
+  if (out.lesao) (userState.lesoesTreino ??= []).push({ semana: s.settings.semana, ...out.lesao });
+  if (log.length > 400) userState.log = log.slice(-400);
+  return out;
 }
+
+/** Zera o histórico da temporada (pré-temporada nova). */
+export function novaTemporadaDeTreino(s: GameState) {
+  s.trainingState.log = [];
+  s.trainingState.lesoesTreino = [];
+}
+
+/** Resumo por jogador do treino na temporada (seu time). */
+export function resumoTreino(s: GameState): { playerId: string; nome: string; pos: Player['pos']; pontos: number; ovr: number; attrs: Partial<Record<AttrKey, number>>; individual: boolean }[] {
+  const m = new Map<string, ReturnType<typeof resumoTreino>[number]>();
+  for (const l of s.trainingState.log ?? []) {
+    const e = m.get(l.playerId) ?? { playerId: l.playerId, nome: l.nome, pos: l.pos, pontos: 0, ovr: 0, attrs: {}, individual: false };
+    for (const [k, v] of Object.entries(l.attrs) as [AttrKey, number][]) { e.attrs[k] = (e.attrs[k] ?? 0) + v; e.pontos += v; }
+    e.ovr += l.ovrPara - l.ovrDe; e.individual ||= !!l.individual;
+    m.set(l.playerId, e);
+  }
+  return [...m.values()].sort((a, b) => b.pontos - a.pontos);
+}
+
+/** Texto curto de atributos: "Precisão de passe +1, Velocidade +2". */
+export const textoAttrs = (a: Partial<Record<AttrKey, number>>) =>
+  (Object.entries(a) as [AttrKey, number][]).map(([k, v]) => `${ATTR_FULL[k]} +${v}`).join(', ');
+
+/** Recomendações do preparador para o plano atual. */
+export function recomendacoesTreino(s: GameState): string[] {
+  const st = s.trainingState;
+  const elenco = s.players.filter(p => p.teamId === s.userTeam);
+  const jovens = elenco.filter(p => p.idade <= 26 && p.pot > p.ovr);
+  const out: string[] = [];
+  if (jovens.length) {
+    const enc = jovens.reduce((a, p) => a + encaixeFoco(p.pos, st.focus), 0) / jovens.length;
+    if (enc < 0.35) {
+      const melhor = (Object.keys(FOCUS_ATTRS) as Focus[]).map(f => ({ f, e: jovens.reduce((a, p) => a + encaixeFoco(p.pos, f), 0) / jovens.length })).sort((a, b) => b.e - a.e)[0];
+      out.push(`O foco atual serve pouco aos seus ${jovens.length} jovens; ${FOCUS_LABEL[melhor.f]} renderia mais para eles.`);
+    }
+  }
+  const lesionados = elenco.filter(p => p.lesao > 0).length;
+  if (st.intensity === 'INTENSO' && lesionados >= 4) out.push(`${lesionados} jogadores lesionados: treino intenso aumenta o risco. Considere a intensidade normal ou leve.`);
+  if (st.intensity === 'LEVE' && jovens.length >= 8 && lesionados <= 1) out.push(`Elenco saudável e ${jovens.length} jovens para desenvolver: a intensidade leve está segurando a evolução.`);
+  const vagas = MAX_INDIVIDUAL - st.playersTraining.length;
+  if (vagas > 0 && jovens.length) out.push(`${vagas} vaga(s) livre(s) no programa individual. Jovens com mais espaço até o potencial rendem mais.`);
+  const vets = elenco.filter(p => p.idade >= 29 && p.status === 'TIT').length;
+  if (st.intensity === 'INTENSO' && vets >= 8) out.push(`${vets} titulares com 29 anos ou mais sentem o treino intenso (moral cai aos poucos).`);
+  return out;
+}
+
+export const FOCUS_LABEL: Record<Focus, string> = { CORRIDA: 'Jogo terrestre', PASSE: 'Jogo aéreo', DEFESA: 'Defesa', FISICO: 'Condicionamento' };

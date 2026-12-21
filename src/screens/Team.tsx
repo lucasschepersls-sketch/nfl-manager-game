@@ -5,7 +5,9 @@ import { usePersistentState } from '../state/persist';
 import { IR_MIN_SEMANAS, IR_RETORNOS, RECAIDA_SEMANAS, podeIr, podeVoltarIr } from '../game/injuries';
 import { useGame } from '../state/store';
 import { teamById, playersOf, staffOf, capUsed, capHitOf, standings, fmtM } from '../game/season';
-import { contratosRuins } from '../game/valor';
+import { cotacaoDespejo } from '../game/aitrades';
+import { contratosRuins, gastoPorPosicao, idadeTitulares, titularesEnvelhecendo } from '../game/valor';
+import { encaixeFoco, ganhoSemanal, INTENSIDADE_INFO, MAX_INDIVIDUAL, recomendacoesTreino, resumoTreino, textoAttrs } from '../game/training';
 import { ATTR_KEYS, ATTR_FULL, UNIT_OF, POS_LABEL } from '../game/data';
 import { Panel, PosBadge, Ovr, Bar, AttrCell } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
@@ -301,21 +303,7 @@ function ValorDaFolha() {
   // contrato ruim: cap hit muito acima do esperado pela nota (e, com 4+ jogos, pela produção)
   const ruins = useMemo(() => contratosRuins(g, g.userTeam).slice(0, 6), [g]);
 
-  // gasto × rendimento por posição: cap total e OVR médio dos titulares, seu time contra a média da liga
-  const porPos = useMemo(() => {
-    const POS: Pos[] = ['QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'CB', 'S', 'K', 'P'];
-    const TIT: Record<Pos, number> = { QB: 1, RB: 1, WR: 3, TE: 1, OL: 5, DL: 4, LB: 3, CB: 3, S: 2, K: 1, P: 1 };
-    const dados = (id: string, pos: Pos) => { const ps = playersOf(g, id).filter(p => p.pos === pos);
-      const cap = ps.reduce((a, p) => a + capHitOf(p), 0); const tit = [...ps].sort((a, b) => b.ovr - a.ovr).slice(0, TIT[pos]);
-      return { cap, ovr: tit.length ? tit.reduce((a, p) => a + p.ovr, 0) / tit.length : 0 }; };
-    return POS.map(pos => {
-      const liga = g.teams.map(t => dados(t.id, pos)); const eu = dados(g.userTeam, pos);
-      const capL = liga.reduce((a, x) => a + x.cap, 0) / liga.length, ovrL = liga.reduce((a, x) => a + x.ovr, 0) / liga.length;
-      // custo de cada ponto de OVR acima de 60 (a linha de reposição): quanto menor, melhor
-      const cpp = (x: { cap: number; ovr: number }) => x.cap / Math.max(1, x.ovr - 60);
-      return { pos, cap: eu.cap, capL, ovr: eu.ovr, ovrL, cpp: cpp(eu), cppL: liga.reduce((a, x) => a + cpp(x), 0) / liga.length };
-    });
-  }, [g]);
+  const porPos = useMemo(() => gastoPorPosicao(g, g.userTeam), [g]);
 
   return (
     <Panel title="Valor da folha">
@@ -338,6 +326,14 @@ function ValorDaFolha() {
                   <PosBadge pos={p.pos} /><PlayerLink p={p} />
                   <span className="tabular-nums text-blood">{fmtM(cap)}</span>
                   <span className="text-faint">{motivo} · {p.contrato} ano(s), corte custa {fmtM(deadCapIfCut(p))}</span>
+                  {(() => {
+                    const c = cotacaoDespejo(g, p.id);
+                    if (!c.ok) return <span className="ml-auto text-[11.5px] text-faint" title={c.motivo}>sem saída por troca</span>;
+                    const comp = g.teams.find(t => t.id === c.compradorId);
+                    return <button className="btn btn-sm btn-ghost ml-auto" title={`${comp?.sigla} absorve ${fmtM(c.cap!)} por ano e fica com sua escolha de ${c.rodada}ª rodada`}
+                      onClick={() => { if (confirm(`Mandar ${p.nome} e uma escolha de ${c.rodada}ª rodada para ${comp?.sigla}? Você libera ${fmtM(c.cap!)} no cap, sem dead cap.`)) dispatch({ type: 'DESPEJAR_CONTRATO', playerId: p.id }); }}>
+                      Repassar por pick de {c.rodada}ª ({comp?.sigla})</button>;
+                  })()}
                 </li>
               ))}
             </ul>)}
@@ -357,6 +353,42 @@ function ValorDaFolha() {
           })}
         </tbody></table>
         <p className="mt-1 text-[11.5px] text-faint">$ por ponto: cap da posição dividido pelos pontos de OVR dos titulares acima de 60 (nível de reposição). Vermelho: 25% mais caro que a média.</p>
+      </div>
+    </Panel>
+  );
+}
+
+/** Envelhecimento do elenco: idade dos titulares × liga e quem está perto da idade de queda da posição. */
+function EnvelhecimentoElenco() {
+  const { st } = useGame();
+  const g = st.game!;
+  const lista = useMemo(() => titularesEnvelhecendo(g, g.userTeam), [g]);
+  const minha = idadeTitulares(g, g.userTeam);
+  const liga = g.teams.map(t => idadeTitulares(g, t.id));
+  const media = liga.reduce((a, v) => a + v, 0) / liga.length;
+  const rank = [...liga].sort((a, b) => b - a).indexOf(minha) + 1;
+  const passou = lista.filter(x => x.p.idade >= x.queda).length;
+  return (
+    <Panel title="Envelhecimento do elenco">
+      <div className="grid gap-5 lg:grid-cols-[260px_1fr]">
+        <div>
+          <div className="text-[12px] text-dim">Idade média dos titulares</div>
+          <div className="font-disp text-[30px] font-extrabold tabular-nums">{minha.toFixed(1)}</div>
+          <div className="text-[12.5px] text-dim">Liga: <b className="text-ink">{media.toFixed(1)}</b> · {rank}º mais velho de {liga.length}</div>
+          <p className="mt-2 text-[12.5px]">{passou ? <span className="text-blood">{passou} titular(es) já passaram da idade de queda da posição.</span> : <span className="text-dim">Nenhum titular passou da idade de queda.</span>}{lista.length - passou > 0 && <span className="text-dim"> {lista.length - passou} chegam lá no próximo ano.</span>}</p>
+          <p className="mt-2 text-[11.5px] text-faint">Idade de queda: quando a curva da posição na liga fica 3 pontos abaixo do pico (veja Gráficos › Idade × produção).</p>
+        </div>
+        <div className="overflow-x-auto">
+          {!lista.length ? <p className="text-[13px] text-faint">Nenhum titular perto da idade de queda.</p> : (
+            <table className="tbl"><thead><tr><th>POS</th><th>Jogador</th><th className="num">Idade</th><th className="num">Queda aos</th><th className="num">OVR</th><th className="num">Projeção</th><th className="num">Contrato</th><th>Conselho</th></tr></thead><tbody>
+              {lista.map(({ p, queda, prox, conselho }) => (
+                <tr key={p.id}><td><PosBadge pos={p.pos} /></td><td><PlayerLink p={p} /></td>
+                  <td className={`num ${p.idade >= queda ? 'text-blood' : ''}`}>{p.idade}</td><td className="num text-dim">{queda}</td>
+                  <td className="num"><Ovr v={p.ovr} /></td><td className={`num ${prox < p.ovr ? 'text-blood' : 'text-dim'}`}>{prox}</td>
+                  <td className="num">{p.contrato} ano(s)</td><td className="text-[12px] text-dim">{conselho}</td></tr>
+              ))}
+            </tbody></table>)}
+        </div>
       </div>
     </Panel>
   );
@@ -395,6 +427,8 @@ export function PlanningScreen() {
 
     <ValorDaFolha />
 
+    <EnvelhecimentoElenco />
+
 
     <Panel title={`Contratos e projeção · ${rows.length} jogadores`} pad={false} right={<div className="flex items-center gap-2"><select aria-label="Ordenar contratos" className="sel" value={sort} onChange={e => setSort(e.target.value as typeof sort)}><option value="cap">Maior cap hit</option><option value="expiring">Contrato mais curto</option><option value="position">Posição</option></select></div>}>
       <div className="flex flex-wrap gap-1.5 border-b border-line2 px-3 py-2.5" role="group" aria-label="Contratos por posição">
@@ -420,10 +454,10 @@ export function PlanningScreen() {
 }
 
 const FOCUS_INFO: Record<Focus, { label: string; desc: string }> = {
-  CORRIDA: { label: 'Jogo terrestre', desc: '+Corrida e +Bloqueio dos jovens' },
-  PASSE: { label: 'Jogo aéreo', desc: '+Passe e +Recepção dos jovens' },
-  DEFESA: { label: 'Defesa', desc: '+Tackle e +Velocidade dos jovens' },
-  FISICO: { label: 'Condicionamento', desc: '+Resistência e +Velocidade' },
+  CORRIDA: { label: 'Jogo terrestre', desc: 'corrida e bloqueio' },
+  PASSE: { label: 'Jogo aéreo', desc: 'passe e recepção' },
+  DEFESA: { label: 'Defesa', desc: 'tackle e velocidade' },
+  FISICO: { label: 'Condicionamento', desc: 'resistência e velocidade' },
 };
 
 const PLAYBOOK_INFO: Record<PlaybookStyle, { label: string; desc: string }> = {
@@ -432,6 +466,75 @@ const PLAYBOOK_INFO: Record<PlaybookStyle, { label: string; desc: string }> = {
   balanced: { label: 'Balanced', desc: 'Equilíbrio entre passe e jogo terrestre' },
   west_coast: { label: 'West Coast', desc: 'Passe curto · eficiência e controle' },
 };
+
+/** Centro de treinamento: foco, intensidade (com custo), programa individual e o que o treino rendeu na temporada. */
+function CentroTreino() {
+  const { st, dispatch } = useGame();
+  const g = st.game!;
+  const ts = g.trainingState;
+  const t = teamById(g, g.userTeam);
+  const elenco = playersOf(g, g.userTeam);
+  const jovens = elenco.filter(p => p.idade <= 26 && p.pot > p.ovr)
+    .map(p => ({ p, ganho: ganhoSemanal(p, p.status === 'TIT' ? 50 : 15, t.centroTreino, ts.intensity, ts.playersTraining.includes(p.id), ts.focus) }))
+    .sort((a, b) => b.ganho - a.ganho);
+  const resumo = resumoTreino(g);
+  const recs = recomendacoesTreino(g);
+  const lesoes = ts.lesoesTreino ?? [];
+  return (
+    <Panel title="Centro de treinamento" right={<span className="text-[12px] text-faint">CT nível {t.centroTreino} · {jovens.length} jovens em evolução</span>}>
+      <div className="mb-1.5 text-[12px] text-dim">Foco da semana</div>
+      <div className="grid grid-cols-2 gap-2">
+        {(Object.keys(FOCUS_INFO) as Focus[]).map(f => {
+          const enc = jovens.length ? Math.round(jovens.reduce((a, x) => a + encaixeFoco(x.p.pos, f), 0) / jovens.length * 100) : 0;
+          return (
+            <button key={f} className={`btn flex-col items-start ${ts.focus === f ? 'btn-gold' : 'btn-ghost'}`} style={{ textTransform: 'none', letterSpacing: 0 }}
+              onClick={() => dispatch({ type: 'FOCUS', focus: f })}>
+              <b className="text-[13.5px]">{FOCUS_INFO[f].label}</b>
+              <span className="text-[11px] opacity-80">{FOCUS_INFO[f].desc} · serve {enc}% aos seus jovens</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="mt-4 mb-1.5 text-[12px] text-dim">Intensidade</div>
+      <div className="grid grid-cols-3 gap-2">
+        {(['LEVE', 'NORMAL', 'INTENSO'] as const).map(i => (
+          <button key={i} className={`btn btn-sm ${ts.intensity === i ? 'btn-gold' : 'btn-ghost'}`} onClick={() => dispatch({ type: 'TRAINING_INTENSITY', intensity: i })}>{INTENSIDADE_INFO[i].label}</button>
+        ))}
+      </div>
+      <p className="mt-1.5 text-[12px] text-faint">{INTENSIDADE_INFO[ts.intensity].desc} Evolução ×{INTENSIDADE_INFO[ts.intensity].ganho}, risco de lesão no treino {Math.round(INTENSIDADE_INFO[ts.intensity].lesao * 100)}% por semana.</p>
+
+      <div className="mt-4 mb-1 flex items-baseline justify-between"><span className="text-[12px] text-dim">Programa individual ({ts.playersTraining.length}/{MAX_INDIVIDUAL})</span><span className="text-[11px] text-faint">rende 60% a mais · pontos de atributo por semana</span></div>
+      <div className="max-h-[220px] overflow-y-auto">
+        <table className="tbl"><tbody>
+          {jovens.slice(0, 12).map(({ p, ganho }) => {
+            const no = ts.playersTraining.includes(p.id);
+            return <tr key={p.id}>
+              <td><PosBadge pos={p.pos} /></td><td><PlayerLink p={p} /> <span className="text-[11px] text-faint">{p.idade} anos</span></td>
+              <td className="num"><Ovr v={p.ovr} /> <span className="text-faint">/ {p.pot}</span></td>
+              <td className="num tabular-nums text-dim">{ganho.toFixed(2)}</td>
+              <td className="text-right"><button className={`btn btn-sm ${no ? 'btn-gold' : 'btn-ghost'}`} disabled={!no && ts.playersTraining.length >= MAX_INDIVIDUAL}
+                onClick={() => dispatch({ type: 'TRAINING_INDIVIDUAL', playerId: p.id })}>{no ? 'No programa' : 'Incluir'}</button></td>
+            </tr>;
+          })}
+          {!jovens.length && <tr><td className="py-3 text-faint">Nenhum jogador de até 26 anos abaixo do potencial.</td></tr>}
+        </tbody></table>
+      </div>
+
+      {recs.length > 0 && <ul className="mt-3 space-y-1 border-l-2 border-gold pl-3 text-[12.5px]">{recs.map(r => <li key={r}>{r}</li>)}</ul>}
+
+      <div className="mt-4 mb-1 text-[12px] text-dim">O que o treino rendeu nesta temporada</div>
+      {!resumo.length ? <p className="text-[12.5px] text-faint">Ainda nada. O relatório chega nas mensagens quando alguém sobe de nota.</p> : (
+        <table className="tbl"><tbody>
+          {resumo.slice(0, 8).map(r => <tr key={r.playerId}>
+            <td><PosBadge pos={r.pos} /></td><td>{r.nome}{r.individual && <span className="ml-1 text-[10.5px] text-gold">individual</span>}</td>
+            <td className="text-[11.5px] text-dim">{textoAttrs(r.attrs)}</td>
+            <td className="num font-semibold text-grass">{r.ovr > 0 ? `+${r.ovr} OVR` : ''}</td>
+          </tr>)}
+        </tbody></table>)}
+      {lesoes.length > 0 && <p className="mt-2 text-[12px] text-blood">Lesões no treino: {lesoes.map(l => `${l.nome} (${l.semanas} sem.)`).join(', ')}.</p>}
+    </Panel>
+  );
+}
 
 export function TacticsScreen() {
   const { st, dispatch } = useGame();
@@ -482,32 +585,7 @@ export function TacticsScreen() {
           </div>
         </Panel>
 
-        <Panel title="Centro de treinamento">
-          <div className="grid grid-cols-2 gap-2">
-            {(Object.keys(FOCUS_INFO) as Focus[]).map(f => (
-              <button key={f}
-                className={`btn flex-col items-start ${g.focus === f ? 'btn-gold' : 'btn-ghost'}`}
-                style={{ textTransform: 'none', fontFamily: 'var(--font-mono)', fontSize: 12, letterSpacing: 0 }}
-                onClick={() => dispatch({ type: 'FOCUS', focus: f })}>
-                <b className="font-disp text-[14px] ">{FOCUS_INFO[f].label}</b>
-                <span className="text-[11px] opacity-80">{FOCUS_INFO[f].desc}</span>
-              </button>
-            ))}
-          </div>
-          <div className="mt-4 border-t border-line2 pt-3">
-            <div className="mb-2 font-disp text-[13px] font-semibold text-faint">Intensidade semanal</div>
-            <div className="grid grid-cols-3 gap-2">
-              {(['LEVE', 'NORMAL', 'INTENSO'] as const).map(intensity => (
-                <button key={intensity}
-                  className={`btn ${g.trainingState.intensity === intensity ? 'btn-gold' : 'btn-ghost'}`}
-                  onClick={() => dispatch({ type: 'TRAINING_INTENSITY', intensity })}>
-                  {intensity}
-                </button>
-              ))}
-            </div>
-            <div className="mt-2 font-mono text-[11px] text-faint">Jovens precisam de 8 jogos para desbloquear evolução; intensidade alta acelera o desenvolvimento.</div>
-          </div>
-        </Panel>
+        <CentroTreino />
       </div>
 
       <div className="space-y-5">

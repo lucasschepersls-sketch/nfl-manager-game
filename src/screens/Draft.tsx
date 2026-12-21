@@ -9,6 +9,7 @@ import type { Player } from '../game/types';
 import { onClock, overallPick, projectedPicks, reacaoTexto, tradeDownOffers, tradeUpOffer } from '../game/livedraft';
 import { ProjBadge } from '../components/ProjBadge';
 import { TeamCrest } from '../components/ui';
+import { carenciasElenco } from '../game/valor';
 
 export function DraftScreen() {
   const { st, dispatch } = useGame();
@@ -59,6 +60,8 @@ export function DraftScreen() {
   const done = overallPick(d) - 1;
   const mine = playersOf(g, g.userTeam).filter(p => p.rookie && p.contrato === 4);
   const userPosInRound = d.order.indexOf(g.userTeam) + 1;
+  const carencias = carenciasElenco(g, g.userTeam).slice(0, 5);
+  const carPos = new Map(carencias.map((c, i) => [c.pos, i]));
 
   return (
     <div className="space-y-5">
@@ -190,6 +193,7 @@ export function DraftScreen() {
                       <td>
                         <PlayerLink p={p} face />
                         {isElite && <span className="tag ml-2 border-goldhi/70 text-goldhi">★ A+</span>}
+                        {carPos.has(p.pos) && carPos.get(p.pos)! < 3 && <span className="tag ml-1.5 border-blood/60 text-blood" title={carencias[carPos.get(p.pos)!].motivos.join('; ')}>carência</span>}
                         {p.scout?.onBoard && <span className="ml-1.5 text-grass" title="No seu board">📌</span>}
                         {(p.scout?.aiHeat ?? 0) > 0 && <span className="ml-1.5 text-goldhi" title={`${p.scout?.aiHeat} GM(s) da IA investigaram`}>🔥{p.scout?.aiHeat}</span>}
                       </td>
@@ -225,6 +229,22 @@ export function DraftScreen() {
         </Panel>
 
         <div className="space-y-5">
+          <Panel title="Carências do elenco" pad={false}>
+            {carencias.length === 0 ? <p className="px-4 py-4 text-[12.5px] text-faint">Nenhuma posição abaixo da liga: escolha o melhor disponível.</p> : (
+              <ul>
+                {carencias.map((c, i) => (
+                  <li key={c.pos} className="border-b border-line2 px-3.5 py-2 text-[12.5px]">
+                    <div className="flex items-center gap-2">
+                      <PosBadge pos={c.pos} />
+                      <span className={`font-semibold ${i < 3 ? 'text-ink' : 'text-dim'}`}>{i < 3 ? 'Prioridade' : 'Atenção'}</span>
+                      <span className="ml-auto h-[6px] w-16 overflow-hidden rounded-full bg-line2"><span className="block h-full bg-blood" style={{ width: `${Math.min(100, c.nota * 10)}%` }} /></span>
+                    </div>
+                    <div className="mt-0.5 text-[11.5px] text-faint">{c.motivos.join('; ')}</div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
           <Panel title="Últimas escolhas" pad={false}>
             {(d.log ?? []).length === 0 ? <p className="px-4 py-4 text-[12.5px] text-faint">O ticker mostra cada escolha e a reação da torcida.</p> : (
               <ul aria-live="polite">

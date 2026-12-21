@@ -1,3 +1,4 @@
+import { FOCUS_LABEL, MAX_INDIVIDUAL } from '../game/training';
 import { aposentarCamisa, chamarMentor, entrarRing, marcarDiaDaLenda, nomearEmbaixador } from '../game/legado';
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode, type Dispatch } from 'react';
 import type { ModoPartida } from '../game/engine';
@@ -24,7 +25,7 @@ import { newSlotId, writeSlot } from './saves';
 import { runCombine } from '../game/combine';
 import { aiAjustarEstilos, setCoordStyle } from '../game/coordinators';
 import { acceptTradeDown, acceptTradeUp, onClock, pedirMaisDraft } from '../game/livedraft';
-import { responderOferta } from '../game/aitrades';
+import { cotacaoDespejo, despejarContrato, responderOferta } from '../game/aitrades';
 import { ensureStaffMarket, hireStaff, releaseJune, renewAllPending, resolveOfferSheet, exerceOpcao5, runMinicamp, tenderRfa, type Intensidade } from '../game/offseason';
 import { checkAchievements } from '../game/achievements';
 import { simTargetReached, type SimTarget } from '../game/checks';
@@ -254,6 +255,8 @@ export type Action =
   | { type: 'UPGRADE'; kind: 'estadio' | 'centroTreino' }
   | { type: 'FOCUS'; focus: Focus }
   | { type: 'TRAINING_INTENSITY'; intensity: 'LEVE' | 'NORMAL' | 'INTENSO' }
+  | { type: 'TRAINING_INDIVIDUAL'; playerId: string }
+  | { type: 'DESPEJAR_CONTRATO'; playerId: string }
   | { type: 'DRAFT_PICK'; playerId: string; live?: boolean }
   | { type: 'DRAFT_STEP' }
   | { type: 'DRAFT_TIMEOUT' }
@@ -336,13 +339,8 @@ function runAdvance(st: StoreState, plan?: LivePlan): StoreState {
   const screen: Screen = state.lastResult ? 'partida' : st.screen;
   // feedback visual dos jogadores que evoluíram
   let toastMsg: string | null = null;
-  if (trainingResults && trainingResults.length > 0) {
-    const destaques = trainingResults.slice(0, 3).map(t => {
-      const attrsMelhoradas = Object.entries(t.improvements).map(([attr, val]) => `${attr}+${val}`).join(', ');
-      return `${t.nome} (${attrsMelhoradas})`;
-    });
-    toastMsg = `📈 Treino: ${destaques.join(', ')}${trainingResults.length > 3 ? ` e +${trainingResults.length - 3}` : ''}`;
-  }
+  const subiram = (trainingResults ?? []).filter(t => t.ovrPara > t.ovrDe);
+  if (subiram.length) toastMsg = `📈 Treino: ${subiram.slice(0, 3).map(t => `${t.nome} ${t.ovrDe}→${t.ovrPara}`).join(', ')}${subiram.length > 3 ? ` e +${subiram.length - 3}` : ''}`;
   // sem lance a lance, o pós-jogo abre direto no placar final (dá para rever pelo botão)
   // partida simulada direto (sem assistir): o pós-jogo abre no placar final
   return { ...st, game: state, screen, toast: toastMsg, watched: true, semanaAnterior: st.game };
@@ -562,13 +560,31 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       const g = structuredClone(st.game);
       g.focus = a.focus;
       g.trainingState.focus = a.focus;
-      return { ...st, game: g, toast: `Foco de treinamento: ${a.focus}.` };
+      return { ...st, game: g, toast: `Foco do treino: ${FOCUS_LABEL[a.focus].toLowerCase()}.` };
     }
     case 'TRAINING_INTENSITY': {
       if (!st.game) return st;
       const g = structuredClone(st.game);
       g.trainingState.intensity = a.intensity;
       return { ...st, game: g, toast: `Intensidade de treino: ${a.intensity.toLowerCase()}.` };
+    }
+    case 'TRAINING_INDIVIDUAL': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game);
+      const l = g.trainingState.playersTraining ?? [];
+      const p = g.players.find(x => x.id === a.playerId);
+      if (l.includes(a.playerId)) { g.trainingState.playersTraining = l.filter(x => x !== a.playerId); return { ...st, game: g, toast: `${p?.nome ?? 'Jogador'} saiu do programa individual.` }; }
+      if (l.length >= MAX_INDIVIDUAL) return { ...st, toast: `O programa individual comporta ${MAX_INDIVIDUAL} jogadores. Tire alguém antes.` };
+      g.trainingState.playersTraining = [...l, a.playerId];
+      return { ...st, game: g, toast: `${p?.nome ?? 'Jogador'} entrou no programa individual.` };
+    }
+    case 'DESPEJAR_CONTRATO': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game);
+      const c = cotacaoDespejo(g, a.playerId);
+      if (!c.ok) return { ...st, toast: c.motivo ?? 'Não foi possível repassar o contrato.' };
+      const txt = despejarContrato(g, a.playerId);
+      return txt ? { ...st, game: g, toast: txt } : st;
     }
     case 'DRAFT_PICK': {
       if (!st.game) return st;

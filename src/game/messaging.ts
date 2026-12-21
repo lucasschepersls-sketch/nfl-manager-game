@@ -1,3 +1,4 @@
+import { FOCUS_LABEL, INTENSIDADE_INFO, recomendacoesTreino, resumoTreino, textoAttrs, type ResultadoTreino } from './training';
 /* ============================================================
  * 📧 Sistema de Mensagens / Inbox centralizado.
  * Substitui os toasts por mensagens persistentes + avaliação da
@@ -11,7 +12,8 @@ import type {
 } from './types';
 import { Rng, clamp } from './rng';
 import { computeStandings } from './tiebreakers';
-import { genName } from './data';
+import { genName, genNameUnico } from './data';
+import { nomesStaff } from './offseason';
 import { pacienciaReuniao } from './donoreuniao';
 import { activeOwnerGoal, ownerGoalScore } from './ownership';
 import { applyPressTone, buildPressQuestions, pressActions, resolvePressPromise, TONE_LABEL, type PressQuestion } from './press';
@@ -146,7 +148,7 @@ export function ownerFiresCoordinator(s: GameState, rng: Rng): string | null {
   if (!c) return null;
   c.teamId = '';
   s.staff.push({
-    id: `st${nextId(s)}`, teamId: s.userTeam, nome: genName(rng), funcao,
+    id: `st${nextId(s)}`, teamId: s.userTeam, nome: genNameUnico(rng, nomesStaff(s)), funcao,
     nivel: Math.max(1, c.nivel - 1), experiencia: rng.int(1, 6), salario: 0.8, bonus: 0, contrato: 1, moral: 60, estilo: c.estilo,
   });
   const unidade = funcao === 'Coordenador Ofensivo' ? `o ataque foi o ${rankPf + 1}º em pontos` : `a defesa foi a ${rankPc + 1}ª em pontos sofridos`;
@@ -484,7 +486,7 @@ function promoteStaffToCoach(s: GameState, jobId: number, staffId: string, rng: 
   teamOf(s, job.teamId).moral = Math.max(teamOf(s, job.teamId).moral, 55);
 
   s.staff.push({
-    id: `st${nextId(s)}`, teamId: sourceTeamId, nome: genName(rng), funcao: formerRole,
+    id: `st${nextId(s)}`, teamId: sourceTeamId, nome: genNameUnico(rng, nomesStaff(s)), funcao: formerRole,
     nivel: Math.max(1, candidate.nivel - 1), experiencia: rng.int(1, 8),
     salario: Math.round(Math.max(0.7, candidate.salario * 0.7) * 10) / 10,
     bonus: 0, contrato: 2, moral: 65,
@@ -888,27 +890,45 @@ export function sendInjuryMessage(s: GameState, playerName: string, pos: string,
   });
 }
 
-/* ================= 1) RELATÓRIO DE TREINO (substitui o toast) ================= */
-export interface TrainingDelta { playerId: string; nome: string; improvements: Record<string, number>; }
-export function sendTrainingReport(s: GameState, results: TrainingDelta[]): void {
-  if (!results.length) return;
-  const top = [...results]
-    .map(r => ({ ...r, total: Object.values(r.improvements).reduce((a, b) => a + b, 0) }))
-    .sort((a, b) => b.total - a.total)
-    .slice(0, 6);
-  const lines = top.map(r =>
-    `${r.nome}: ${Object.entries(r.improvements).map(([k, v]) => `${k} +${v}`).join(', ')} (total +${r.total})`);
-  const intensity = s.trainingState.intensity;
+/* ================= 1) RELATÓRIO DE TREINO ================= */
+/**
+ * Sai só quando há o que contar: alguém subiu de OVR, houve lesão no treino ou, a cada 4 semanas,
+ * um balanço do que o treino rendeu. Fala do SEU elenco, em português, com o efeito no OVR.
+ */
+export function sendTrainingReport(s: GameState, sem: { meus: ResultadoTreino[]; lesao?: { nome: string; semanas: number }; recuperados: string[]; cansados: number }): void {
+  const st = s.trainingState;
+  const subiram = sem.meus.filter(r => r.ovrPara > r.ovrDe);
+  // só vira mensagem o que importa: titular, programa individual ou jogador de nível (65+) subindo de nota
+  const relevantes = subiram.filter(r => st.playersTraining.includes(r.playerId) || r.ovrPara >= 65 || s.players.find(p => p.id === r.playerId)?.status === 'TIT');
+  const balanco = s.settings.fase === 'REG' && s.settings.semana % 4 === 0;
+  if (relevantes.length < 2 && !relevantes.some(r => st.playersTraining.includes(r.playerId)) && !sem.lesao && !balanco) return;
+  const nomeSem = s.settings.fase === 'PRE' ? `pré-temporada, semana ${s.settings.semana}` : `semana ${s.settings.semana}`;
+  const linhas: string[] = [];
+  if (relevantes.length) {
+    linhas.push(`Subiram de nota: ${relevantes.map(r => `${r.nome} ${r.ovrDe} → ${r.ovrPara} (${textoAttrs(r.improvements)})`).join('; ')}.`);
+  }
+  const outros = sem.meus.filter(r => !relevantes.includes(r));
+  if (outros.length) linhas.push(`Também evoluíram no treino: ${outros.slice(0, 5).map(r => r.nome).join(', ')}${outros.length > 5 ? ` e mais ${outros.length - 5}` : ''}.`);
+  if (sem.lesao) linhas.push(`Lesão no treino: ${sem.lesao.nome} fica fora por ${sem.lesao.semanas} semana(s).`);
+  if (sem.recuperados.length) linhas.push(`O treino leve adiantou a volta de ${sem.recuperados.join(', ')}.`);
+  if (sem.cansados >= 3) linhas.push(`${sem.cansados} veteranos sentiram o ritmo intenso (moral −1).`);
+  if (balanco) {
+    const res = resumoTreino(s);
+    const ganhos = res.reduce((a, r) => a + r.ovr, 0);
+    const prog = st.playersTraining.map(id => res.find(r => r.playerId === id) ?? { nome: s.players.find(p => p.id === id)?.nome ?? '?', pontos: 0, ovr: 0 });
+    linhas.push(`Balanço da temporada: ${res.length} jogador(es) evoluíram no treino, ${ganhos} ponto(s) de OVR somados.${prog.length ? ` Programa individual: ${prog.map(r => `${r.nome} (+${r.pontos} atributos, +${r.ovr} OVR)`).join(', ')}.` : ''}`);
+    for (const r of recomendacoesTreino(s).slice(0, 2)) linhas.push(`Sugestão: ${r}`);
+  }
+  const titulo = sem.lesao && !relevantes.length ? `Treino: ${sem.lesao.nome} se machucou`
+    : relevantes.length ? `Treino: ${relevantes.length === 1 ? `${relevantes[0].nome} subiu para ${relevantes[0].ovrPara}` : `${relevantes.length} jogadores subiram de nota`}`
+    : 'Treino: balanço do mês';
   notify(s, {
     category: 'training',
-    sender: 'Coordenação de Treino', senderIcon: '🏋️',
-    subject: `Relatório de treino — ${results.length} jogador(es) evoluíram`,
-    body:
-      `Sessão de treino (${intensity.toLowerCase()}) concluída. Destaques da semana:\n\n${lines.join('\n')}\n\n` +
-      `Jogadores com mais snaps em campo evoluem mais rápido. Ajuste a intensidade e o foco ` +
-      `na tela de Táticas & Treino para direcionar o desenvolvimento do elenco.`,
-    priority: 'low',
-    dataPayload: { results: top, intensity },
+    sender: 'Preparador físico', senderIcon: '🏋️',
+    subject: titulo,
+    body: `${FOCUS_LABEL[st.focus]}, intensidade ${INTENSIDADE_INFO[st.intensity].label.toLowerCase()} (${nomeSem}).\n\n${linhas.join('\n\n')}`,
+    priority: sem.lesao ? 'normal' : 'low',
+    dataPayload: { results: sem.meus.slice(0, 8).map(r => ({ nome: r.nome, attrs: textoAttrs(r.improvements), ovrDe: r.ovrDe, ovrPara: r.ovrPara })) },
     availableActions: [{ id: 'goto_taticas', label: 'Ajustar treino', kind: 'goto', screen: 'taticas' }],
   });
 }
@@ -960,11 +980,10 @@ export function sendPostgameInterview(s: GameState, result: GameResult, rivalry:
     publishNews(s, 'ENTREVISTA', promessa, { teamIds: [s.userTeam] });
   }
   const { questions, won, my, against, opp } = buildPressQuestions(s, result, rivalry, rng);
-  const reporter = rng.pick(['Ana Ribeiro, ESPN', 'Marcos Tavares, NFL Network', 'Júlia Campos, The Athletic', 'Pedro Lima, rádio local', 'Carla Souza, jornal da cidade', 'Rafael Nunes, podcast da torcida']);
   notify(s, {
     category: 'media', sender: 'Sala de imprensa', senderIcon: '🎙️',
-    subject: `Coletiva ${won ? 'após a vitória' : 'após a derrota'} sobre ${opp.sigla} · ${my}–${against}`,
-    body: `Três perguntas na sala de imprensa depois do jogo contra ${opp.cidade} ${opp.nome}. Cada resposta mexe com o vestiário e com a sua imagem.\n\n1. ${reporter}:\n“${questions[0].q}”`,
+    subject: `Coletiva ${won ? `após a vitória sobre ${opp.sigla}` : `após a derrota para ${opp.sigla}`} · ${my}–${against}`,
+    body: `Três perguntas na sala de imprensa depois do jogo contra ${opp.cidade} ${opp.nome}. Cada resposta mexe com o vestiário e com a sua imagem, e a imprensa guarda o que você disser.\n\n1. ${questions[0].reporter ?? 'Repórter'}:\n“${questions[0].q}”`,
     priority: (!won && Math.abs(my - against) >= 20) || rivalry ? 'normal' : 'low',
     dataPayload: { pressConference: true, matchId: result.matchId, teamId: s.userTeam, outcome: won ? 'win' : 'loss', questions, step: 0 },
     availableActions: pressActions(questions[0], 0),
@@ -984,9 +1003,8 @@ export function answerPressResponse(s: GameState, messageId: number, response: P
   const efeito = applyPressTone(s, q, response, won);
   message.body += `\n\nVocê: “${answer.label}”\n→ ${efeito}`;
   const proxima = qs[step + 1];
-  const reporters = ['Outra repórter', 'Na sequência, um colunista', 'Da última fila', 'Um repórter da TV local'];
   if (proxima) {
-    message.body += `\n\n${step + 2}. ${reporters[(step + messageId) % reporters.length]}:\n“${proxima.q}”`;
+    message.body += `\n\n${step + 2}. ${proxima.reporter ?? 'Outro repórter'}:\n“${proxima.q}”`;
     message.availableActions = pressActions(proxima, step + 1);
     message.dataPayload = { ...message.dataPayload, step: step + 1 };
   } else {

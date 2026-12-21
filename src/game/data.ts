@@ -68,6 +68,14 @@ export const LAST_NAMES = [
 export function genName(rng: Rng): string {
   return `${rng.pick(FIRST_NAMES)} ${rng.pick(LAST_NAMES)}`;
 }
+/** Nome que ainda não está em uso (comissões técnicas: o ranking e a ficha do técnico agrupam pelo nome). */
+export function genNameUnico(rng: Rng, usados: Set<string>): string {
+  let n = genName(rng);
+  for (let i = 0; i < 40 && usados.has(n); i++) n = genName(rng);
+  if (usados.has(n)) n = `${n} Jr.`;
+  usados.add(n);
+  return n;
+}
 
 export interface TeamDef {
   cidade: string; nome: string; sigla: string;

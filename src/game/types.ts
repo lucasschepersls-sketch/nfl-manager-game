@@ -712,6 +712,8 @@ export interface GameState {
   faReal2?: boolean;
   /** o técnico garantiu vitória sobre este time na coletiva */
   pressPromise?: { teamId: string; season: number };
+  /** memória da imprensa: temas e frases recentes e o que você declarou */
+  imprensa?: import('./press').MemoriaImprensa;
   settings: LeagueSettings;
   teams: Team[];
   staff: Staff[];

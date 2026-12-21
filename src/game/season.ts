@@ -36,6 +36,7 @@ import type { Side } from './engine';
 import { NFLMatchEngine, NeedDecision, type DecisionPoint, type ModoPartida, type PlayCall } from './engine';
 import { applyDraftSurprise, resetScouting, scoutBudgetMaxFor } from './scouting';
 import { registrarAposentado, registrarLideres } from './lideresFranquia';
+import { alertaEnvelhecimento } from './valor';
 import { aplicarDiaDaLenda, bonusMentor, homenagensIA, inducaoHof, registrarLenda } from './legado';
 import { anunciarPremios, bonusPremio, checarMarcos, registrarGaleria, registrarPremios } from './premios';
 import { emptyProBowl, runWeeklyProBowlVoting, selectProBowlRoster, type WeekBox } from './probowl';
@@ -52,7 +53,7 @@ import {
 } from './contracts';
 import { playerExpectations, playerHappiness, staffExpectations, staffHappiness } from './negotiations';
 import { activeOwnerGoal, finalizeOwnerGoals, rollOwnerGoalsForNextSeason, updateOwnerGoalProgress } from './ownership';
-import { simulateTrainingWeek, type TrainingCenterState } from './training';
+import { novaTemporadaDeTreino, semanaDeTreino, type ResultadoTreino } from './training';
 import { computeStandings, rankDivision, conferenceOrder, generatePlayoffBracket, type TeamStanding } from './tiebreakers';
 
 /* ================= helpers ================= */
@@ -350,7 +351,7 @@ function gameRevenue(s: GameState, m: Match, attendance: number): { total: numbe
 /** Partida do usuário jogada lance a lance: semente e escolhas feitas na tela de partida. */
 export interface LivePlan { matchId: string; seed: number; decisions: PlayCall[]; /** o resto da partida fica com o coordenador */ auto?: boolean; modo?: ModoPartida }
 
-export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out: AdvanceOutcome; trainingResults?: { playerId: string; nome: string; improvements: Record<string, number> }[] } {
+export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out: AdvanceOutcome; trainingResults?: ResultadoTreino[] } {
   const s = structuredClone(s0);
   const out: AdvanceOutcome = {};
   const { fase, semana } = s.settings;
@@ -452,20 +453,13 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
   // 🏆 Pro Bowl: votação após cada semana da temporada regular
   if (fase === 'REG') runWeeklyProBowlVoting(s, semana, weekBoxes);
   
-  // 💪 Sistema de Treino: aplica desenvolvimento semanal apenas na temporada regular e pré-temporada
-  let trainingResults: { playerId: string; nome: string; improvements: Record<string, number> }[] = [];
+  // 💪 Treino semanal: todos os times treinam; o seu recebe relatório quando algo muda
+  let trainingResults: ResultadoTreino[] = [];
   if (fase === 'REG' || fase === 'PRE') {
     const snapsObj = Object.fromEntries(snapsPorJogadorSemana);
-    trainingResults = simulateTrainingWeek(s.players.filter(p => !emImpasse(p)), s.trainingState, snapsObj);   // em holdout ou hold-in não treina
-    
-    // Notícia se houver evoluções relevantes
-    if (trainingResults.length > 0) {
-      // 📧 relatório de treino como mensagem persistente (substitui o toast)
-      sendTrainingReport(s, trainingResults);
-      const destaques = trainingResults.slice(0, 3);
-      const nomes = destaques.map(d => d.nome).join(', ');
-      pushNews(s, 'TREINAMENTO', `Jogadores evoluíram: ${nomes}${trainingResults.length > 3 ? ' e mais ' + (trainingResults.length - 3) : ''}.`);
-    }
+    const semanaTreino = semanaDeTreino(s, rng, snapsObj, emImpasse);   // em holdout ou hold-in não treina
+    trainingResults = semanaTreino.meus;
+    sendTrainingReport(s, semanaTreino);
   }
 
   if (fase === 'PRE' || fase === 'REG') { resolverWaivers(s); semanaDeHoldout(s, rng); ofertasPorHoldout(s, rng); ofertasPorUltimoAno(s, rng); }
@@ -960,6 +954,7 @@ function endSeason(s: GameState, rng: Rng) {
     }
   }
   homenagensIA(s);
+  alertaEnvelhecimento(s);
   // agentes livres: a temporada entra na carreira junto com a dos jogadores com time
   for (const p of s.faPool) {
     if (!p.stats.jogos) continue;
@@ -1732,6 +1727,7 @@ export function newSeason(prev: GameState, buildWorld: (s: GameState, rng: Rng, 
 
   s.settings.temporada++;
   s.settings.fase = 'PRE';
+  novaTemporadaDeTreino(s);
   s.settings.semana = 1;
 
   // FAs também: senão quem assina na temporada seguinte chega com os números do ano anterior

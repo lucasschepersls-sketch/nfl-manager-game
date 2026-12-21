@@ -188,30 +188,73 @@ export function aiDespejoContratos(s: GameState, rng: Rng, tab = computeStanding
       for (; rr <= 7 && !cell; rr++) cell = s.pickOwners[rr - 1]?.find(c => c.owner === v.id && !c.consumed) ?? null;
       if (!cell) continue;
       rr--;
-      cell.from ??= cell.owner; cell.owner = comprador.id;
-      mover(s, p, comprador.id);
-      addChurn(s, comprador.id, 3);
-      // elenco cheio: o comprador dispensa o reserva mais fraco para abrir a vaga
-      if (ativos(s, comprador.id).length > 53) {
-        const corte = ativos(s, comprador.id).filter(x => x.id !== p.id && x.status === 'RES' && !x.tag && x.pos !== 'K' && x.pos !== 'P').sort((a, b) => a.ovr - b.ovr)[0];
-        if (corte) {
-          const tc = teamById(s, comprador.id);
-          tc.deadCap = Math.round(((tc.deadCap ?? 0) + deadCapIfCut(corte)) * 10) / 10;
-          s.players = s.players.filter(x => x.id !== corte.id);
-          addEvento(corte, s.settings.temporada, `Dispensado por ${tc.sigla}`);
-          corte.teamId = null; corte.status = 'RES'; corte.origem = comprador.id;
-          s.faPool.push(corte); aoDispensar(s, corte, comprador.id);
-        }
-      }
-      const txt = `${v.sigla} se livra do contrato de ${p.nome} (${p.pos}, OVR ${p.ovr}, ${fmtM(ruim.cap)} por ano) e manda uma escolha de ${rr}ª rodada para ${comprador.sigla}, que tinha espaço no cap.`;
-      s.tradeLog.unshift({ id: Date.now() + 500 + out.length, temporada: s.settings.temporada, semana: sem, fase: s.settings.fase, a: v.id, b: comprador.id, aGives: `${p.nome} (${p.pos}) + R${rr}`, bGives: 'espaço no cap', aceita: true });
-      publishNews(s, sem === TRADE_DEADLINE_WEEK ? 'TRADE DEADLINE' : 'TRADE', txt, { teamIds: [v.id, comprador.id] });
+      const txt = executarDespejo(s, p, v.id, comprador.id, cell, rr, ruim.cap, out.length);
       out.push(txt);
       break;
     }
     if (out.length) break;
   }
   return out;
+}
+
+
+/** Move o contrato e a escolha; o comprador dispensa o reserva mais fraco se passar de 53. Devolve o texto da notícia. */
+function executarDespejo(s: GameState, p: Player, vendedorId: string, compradorId: string,
+  cell: { owner: string; from: string | null; consumed?: boolean }, rr: number, cap: number, seq = 0): string {
+  const sem = s.settings.semana;
+  const v = teamById(s, vendedorId), comprador = teamById(s, compradorId);
+  cell.from ??= cell.owner; cell.owner = comprador.id;
+  mover(s, p, comprador.id);
+  addChurn(s, comprador.id, 3);
+  if (ativos(s, comprador.id).length > 53) {
+    const corte = ativos(s, comprador.id).filter(x => x.id !== p.id && x.status === 'RES' && !x.tag && x.pos !== 'K' && x.pos !== 'P').sort((a, b) => a.ovr - b.ovr)[0];
+    if (corte) {
+      comprador.deadCap = Math.round(((comprador.deadCap ?? 0) + deadCapIfCut(corte)) * 10) / 10;
+      s.players = s.players.filter(x => x.id !== corte.id);
+      addEvento(corte, s.settings.temporada, `Dispensado por ${comprador.sigla}`);
+      corte.teamId = null; corte.status = 'RES'; corte.origem = comprador.id;
+      s.faPool.push(corte); aoDispensar(s, corte, comprador.id);
+    }
+  }
+  const txt = `${v.sigla} se livra do contrato de ${p.nome} (${p.pos}, OVR ${p.ovr}, ${fmtM(cap)} por ano) e manda uma escolha de ${rr}ª rodada para ${comprador.sigla}, que tinha espaço no cap.`;
+  s.tradeLog.unshift({ id: Date.now() + 500 + seq, temporada: s.settings.temporada, semana: sem, fase: s.settings.fase, a: v.id, b: comprador.id, aGives: `${p.nome} (${p.pos}) + R${rr}`, bGives: 'espaço no cap', aceita: true });
+  publishNews(s, sem === TRADE_DEADLINE_WEEK && s.settings.fase === 'REG' ? 'TRADE DEADLINE' : 'TRADE', txt, { teamIds: [v.id, comprador.id] });
+  return txt;
+}
+
+export interface CotacaoDespejo { ok: boolean; motivo?: string; rodada?: number; compradorId?: string; cap?: number }
+/** Quanto custa (em escolha de draft) para outro time absorver um contrato ruim do usuário. */
+export function cotacaoDespejo(s: GameState, playerId: string): CotacaoDespejo {
+  const fase = s.settings.fase;
+  if (fase === 'PO' || (fase === 'REG' && s.settings.semana > TRADE_DEADLINE_WEEK)) return { ok: false, motivo: 'Janela de trocas fechada até o fim da temporada.' };
+  const p = s.players.find(x => x.id === playerId && x.teamId === s.userTeam);
+  if (!p) return { ok: false, motivo: 'Jogador não está no seu elenco.' };
+  if (p.pos === 'K' || p.pos === 'P') return { ok: false, motivo: 'Ninguém absorve contrato de especialista.' };
+  if (p.lesao > 0) return { ok: false, motivo: 'Lesionado: ninguém aceita agora.' };
+  if (p.tag) return { ok: false, motivo: 'Jogador com tag não pode ser repassado assim.' };
+  if (p.contrato < 2) return { ok: false, motivo: 'Último ano de contrato: é mais barato esperar acabar.' };
+  const ruim = contratosRuins(s, s.userTeam).find(r => r.p.id === playerId);
+  const excesso = ruim?.excesso ?? 0;
+  if (excesso < 2) return { ok: false, motivo: 'O contrato não é ruim o suficiente para alguém cobrar por ele.' };
+  const rodada = excesso >= 10 ? 2 : excesso >= 6 ? 3 : 4;
+  const tab = computeStandings(s);
+  const cap = capHitOf(p);
+  const comprador = s.teams.filter(t => t.id !== s.userTeam && capUsed(s, t.id) + cap + 1 <= s.settings.cap && modoDoTime(s, t.id, tab) !== 'all_in')
+    .sort((a, b) => capUsed(s, a.id) - capUsed(s, b.id))[0];
+  if (!comprador) return { ok: false, motivo: 'Nenhum time tem espaço no cap para absorver esse salário.' };
+  let rr = rodada;
+  for (; rr <= 7; rr++) if (s.pickOwners[rr - 1]?.some(c => c.owner === s.userTeam && !c.consumed)) break;
+  if (rr > 7) return { ok: false, motivo: 'Você não tem escolhas de draft para oferecer.' };
+  return { ok: true, rodada: rr, compradorId: comprador.id, cap };
+}
+
+/** O usuário paga a escolha cotada e o outro time absorve o contrato. */
+export function despejarContrato(s: GameState, playerId: string): string | null {
+  const c = cotacaoDespejo(s, playerId);
+  if (!c.ok || !c.rodada || !c.compradorId) return null;
+  const p = s.players.find(x => x.id === playerId)!;
+  const cell = s.pickOwners[c.rodada - 1].find(x => x.owner === s.userTeam && !x.consumed)!;
+  return executarDespejo(s, p, s.userTeam, c.compradorId, cell, c.rodada, c.cap!);
 }
 
 /* ---------- ofertas da IA para o usuário no deadline ---------- */
