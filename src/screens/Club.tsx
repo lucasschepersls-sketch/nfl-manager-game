@@ -1,7 +1,7 @@
 import { OFF_PLAYS } from '../game/playbook';
 import { VestiarioChip } from '../components/VestiarioChip';
 import { useMemo, useState } from 'react';
-import { corridaMvp } from '../game/premios';
+import { corrida, type CorridaId } from '../game/premios';
 import { weeksPlayed } from '../game/seasonStats';
 import { usePersistentState } from '../state/persist';
 import { chancesReuniao, META_TXT, ORCAMENTO_TXT, PEDIDO_TXT, reuniaoPendente, type MetaPosicao, type Orcamento, type Pedido } from '../game/donoreuniao';
@@ -580,11 +580,14 @@ function PlayoffTracker({ g, className }: { g: GameState; className?: string }) 
   );
 }
 
+const CORRIDAS: [CorridaId, string][] = [['mvp', 'MVP'], ['dpoy', 'DPOY'], ['oroy', 'Calouro ataque'], ['droy', 'Calouro defesa']];
+
 function CorridaMvp({ g }: { g: GameState }) {
   const { dispatch } = useGame();
+  const [aba, setAba] = usePersistentState<CorridaId>('home.corrida', 'mvp');
   const sem = weeksPlayed(g);
-  const lista = useMemo(() => corridaMvp(g, Math.max(1, Math.floor(sem * 0.55))), [g, sem]);
-  if (sem < 3 || !lista.length) return null;
+  const lista = useMemo(() => corrida(g, aba, Math.max(1, Math.floor(sem * 0.55))), [g, sem, aba]);
+  if (sem < 3) return null;
   const meuIdx = lista.findIndex(x => x.teamId === g.userTeam);
   const sig = (id: string) => teamById(g, id).sigla;
   const linha = (x: typeof lista[number], i: number, meu: boolean) => (
@@ -595,10 +598,16 @@ function CorridaMvp({ g }: { g: GameState }) {
     </div>
   );
   return (
-    <Panel title="Corrida ao MVP" pad={false} right={<button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'SCREEN', screen: 'premios' })}>Ver prêmios</button>}>
+    <Panel title="Corrida aos prêmios" pad={false} right={<button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'SCREEN', screen: 'premios' })}>Ver prêmios</button>}>
+      <div role="tablist" aria-label="Prêmio" className="flex flex-wrap gap-1 border-b border-line2 px-4 py-2">
+        {CORRIDAS.map(([id, nome]) => (
+          <button key={id} role="tab" aria-selected={aba === id} className={`btn btn-sm ${aba === id ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setAba(id)}>{nome}</button>
+        ))}
+      </div>
+      {!lista.length && <p className="px-4 py-3 text-[12px] text-dim">Ninguém com jogos suficientes ainda.</p>}
       {lista.slice(0, 3).map((x, i) => linha(x, i, x.teamId === g.userTeam))}
       {meuIdx >= 3 && linha(lista[meuIdx], meuIdx, true)}
-      {meuIdx < 0 && <p className="px-4 py-2 text-[12px] text-dim">Nenhum jogador seu na corrida ainda.</p>}
+      {lista.length > 0 && meuIdx < 0 && <p className="px-4 py-2 text-[12px] text-dim">Nenhum jogador seu nesta corrida.</p>}
     </Panel>
   );
 }

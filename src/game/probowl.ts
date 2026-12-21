@@ -1,3 +1,4 @@
+import { registrarGaleria } from './premios';
 /* ============================================================
  * Sistema de Votação do Pro Bowl
  * Votos semanais (fãs, jogadores e técnicos com 1/3 cada),
@@ -313,7 +314,7 @@ export function selectProBowlRoster(s: GameState): void {
   const selecionados = new Set(s.probowl.votes.filter(v => v.isStarter || v.isReserve).map(v => v.playerId));
   for (const p of s.players) {
     if (!p.teamId || !PROBOWL_POSITIONS.includes(p.pos)) continue;
-    if (selecionados.has(p.id)) { p.moral = clamp(p.moral + 10, 25, 95); p.careerProBowls = (p.careerProBowls ?? 0) + 1; addEvento(p, s.settings.temporada, 'Selecionado ao Pro Bowl'); }
+    if (selecionados.has(p.id)) { p.moral = clamp(p.moral + 10, 25, 95); p.careerProBowls = (p.careerProBowls ?? 0) + 1; addEvento(p, s.settings.temporada, 'Selecionado ao Pro Bowl'); registrarGaleria(s, p, 'probowl'); }
     else if (p.ovr >= 82) p.moral = clamp(p.moral - 7, 25, 95);
   }
   s.probowl.announced = true;

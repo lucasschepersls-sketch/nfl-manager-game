@@ -771,7 +771,11 @@ export interface GameState {
   powerRankings: PowerRankingSnapshot[];
   probowl: ProBowlState;
   /** NFL Honors de cada temporada (prêmios, All-Pro e líderes) */
-  premios?: import('./premios').PremiosTemporada[];               // votação semanal do Pro Bowl
+  premios?: import('./premios').PremiosTemporada[];
+  /** conquistas individuais com o time da época (galeria da franquia) */
+  galeria?: import('./premios').ItemGaleria[];
+  /** temporadas em que você foi Técnico do Ano */
+  tecnicoDoAno?: number[];               // votação semanal do Pro Bowl
   trainingState: TrainingCenterState;  // estado do centro de treinamento
   messages: Message[];                 // caixa de entrada centralizada
   coachHistory: CoachPerformance[];    // avaliações semanais do técnico

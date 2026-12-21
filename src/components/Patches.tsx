@@ -53,6 +53,21 @@ const ICONE: Record<string, ReactNode> = {
 ICONE.probowl = <g><g transform="translate(-8 2)">{estrela(5.5)}</g><g transform="translate(0 -4)">{estrela(7)}</g><g transform="translate(8 2)">{estrela(5.5)}</g></g>;
 ICONE.campeao = <g><circle cy="3" r="8" fill="none" stroke={W} strokeWidth="3.2" /><path d="M-5 -6 L-2 -11 H2 L5 -6 L0 -2 Z" fill={W} /><path d="M-2 -11 L0 -6 L2 -11" stroke="rgba(0,0,0,.3)" strokeWidth=".8" fill="none" /></g>;
 
+// Marcos de carreira: coroa de louros em volta do desenho da estatística
+const folhas = (lado: 1 | -1) => (
+  <g transform={`scale(${lado} 1)`}>
+    <path d="M-7 10 C-13 5 -14 -3 -10 -10" fill="none" stroke={W} strokeWidth="1.4" />
+    {[[-12.6, 4], [-13.4, -1.5], [-12, -6.5]].map(([x, y], i) => <ellipse key={i} cx={x} cy={y} rx="2.6" ry="1.3" transform={`rotate(${-60 + i * 25} ${x} ${y})`} fill={W} />)}
+  </g>
+);
+const louros = (miolo: ReactNode) => <g>{folhas(1)}{folhas(-1)}<g transform="scale(.55)">{miolo}</g></g>;
+ICONE.marco_passe = louros(ICONE.lider_py);
+ICONE.marco_tdpasse = louros(ICONE.lider_ptd);
+ICONE.marco_corrida = louros(ICONE.lider_ry);
+ICONE.marco_recepcao = louros(ICONE.lider_recYds);
+ICONE.marco_sacks = louros(ICONE.lider_sacks);
+ICONE.marco_int = louros(ICONE.lider_intDef);
+
 const SIGLA_CURTA: Partial<Record<PatchId, string>> = { allpro1: 'ALL-PRO', allpro2: 'ALL-PRO 2', probowl: 'PRO BOWL', campeao: 'CAMPEÃO' };
 
 export function tituloPatch(id: PatchId, anos: number[]): string {
@@ -92,7 +107,7 @@ export function Patch({ id, anos, size = 56, legenda = true }: { id: PatchId; an
       {n > 1 && (
         <span className="absolute -right-1 -top-1 rounded-full border border-panel bg-ink px-1.5 text-[10px] font-bold leading-[16px] text-panel" aria-hidden>{n}×</span>
       )}
-      {legenda && <figcaption className="text-center text-[10.5px] leading-tight text-dim">{info.titulo.replace('Líder da NFL em ', 'Líder: ').replace(' (anel)', '')}</figcaption>}
+      {legenda && <figcaption className="text-center text-[10.5px] leading-tight text-dim">{info.titulo.replace('Líder da NFL em ', 'Líder: ').replace(' (anel)', '').replace('Marco: ', '').replace(' na carreira', '')}</figcaption>}
     </figure>
   );
 }

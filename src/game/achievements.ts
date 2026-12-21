@@ -20,6 +20,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'recorde', icon: '📜', nome: 'Para os livros', desc: 'Um jogador seu supera um recorde real da NFL.' },
   { id: 'roubo', icon: '💎', nome: 'Faro de olheiro', desc: 'Faça uma escolha de draft que a torcida chame de roubo.' },
   { id: 'trocabaixo', icon: '📞', nome: 'Negociador', desc: 'Desça no draft em troca de mais escolhas.' },
+  { id: 'coy', icon: '📋', nome: 'Técnico do Ano', desc: 'Seja eleito o Técnico do Ano no NFL Honors.' },
   { id: 'probowl_draft', icon: '⭐', nome: 'Formador de estrelas', desc: 'Um jogador que você draftou é eleito para o Pro Bowl.' },
 ];
 
@@ -76,6 +77,8 @@ export function checkAchievements(s: GameState, ctx: AchievementCtx = {}): Achie
   if (log.some(e => e.teamId === me && e.via)) ganhou.push('trocabaixo');
   if (s.probowl?.announced && s.probowl.votes.some(v2 => (v2.isStarter || v2.isReserve)
     && s.players.find(p => p.id === v2.playerId)?.draftedBy === me)) ganhou.push('probowl_draft');
+
+  if (s.tecnicoDoAno?.length) ganhou.push('coy');
 
   const novas: typeof ACHIEVEMENTS = [];
   for (const id of new Set(ganhou)) {

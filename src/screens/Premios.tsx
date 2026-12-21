@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { usePersistentState } from '../state/persist';
 import { useGame } from '../state/store';
 import { calcularPremios, LIDER_INFO, PREMIO_INFO, type PremiosTemporada, type PremioTemporada } from '../game/premios';
 import { weeksPlayed } from '../game/seasonStats';
@@ -50,6 +51,58 @@ function CartaoPremio({ g, x, ano, aoVivo }: { g: GameState; x: PremioTemporada;
   );
 }
 
+/** NFL Honors: um prêmio por vez, finalistas primeiro e o envelope depois. */
+const ORDEM_CERIMONIA = ['cpoy', 'droy', 'oroy', 'dpoy', 'opoy', 'coy', 'mvp'] as const;
+function Cerimonia({ g, pr, onFim }: { g: GameState; pr: PremiosTemporada; onFim: () => void }) {
+  const lista = ORDEM_CERIMONIA.map(id => pr.premios.find(x => x.id === id)).filter((x): x is PremioTemporada => !!x && (!!x.vencedor || !!x.tecnico));
+  const [i, setI] = useState(0);
+  const [aberto, setAberto] = useState(false);
+  const x = lista[i];
+  if (!x) return null;
+  const info = PREMIO_INFO[x.id];
+  const finalistas = x.id === 'coy' ? [] : [...x.finalistas.slice(0, 3)].sort((a, b) => a.nome.localeCompare(b.nome));
+  const ultimo = i === lista.length - 1;
+  const meu = x.vencedor?.teamId === g.userTeam || x.tecnico?.usuario;
+  return (
+    <section className="panel overflow-hidden" aria-live="polite">
+      <div className="flex items-center justify-between border-b border-line2 px-4 py-2 text-[12px] text-dim">
+        <span>Cerimônia NFL Honors {pr.temporada} · prêmio {i + 1} de {lista.length}</span>
+        <button className="btn btn-sm btn-ghost" onClick={onFim}>Pular cerimônia</button>
+      </div>
+      <div className="flex flex-col items-center gap-3 px-4 py-8 text-center">
+        <div className="text-[13px] text-faint">E o {info.nome} vai para…</div>
+        <h3 className="font-disp text-[28px] font-extrabold">{info.sigla}</h3>
+        {!aberto ? <>
+          {finalistas.length > 0 && (
+            <div className="flex flex-wrap justify-center gap-2">
+              {finalistas.map(f => (
+                <div key={f.playerId} className={`rounded border px-3 py-2 text-left text-[13px] ${f.teamId === g.userTeam ? 'border-gold/70' : 'border-line2'}`}>
+                  <div className="flex items-center gap-1.5"><PosBadge pos={f.pos} /><b>{f.nome}</b></div>
+                  <div className="mt-0.5 flex items-center gap-2"><Time g={g} id={f.teamId} /><span className="text-[12px] text-dim">{f.linha}</span></div>
+                </div>
+              ))}
+            </div>
+          )}
+          <button className="btn btn-gold mt-2" onClick={() => setAberto(true)} autoFocus>Abrir o envelope</button>
+        </> : <>
+          {x.id !== 'coy' && <Patch id={x.id} anos={[pr.temporada]} size={84} legenda={false} />}
+          <div className="font-hand text-[30px] leading-tight text-ink">
+            {x.id === 'coy' ? (x.tecnico!.usuario ? 'Você!' : x.tecnico!.nome) : x.vencedor!.nome}
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <Time g={g} id={x.id === 'coy' ? x.tecnico!.teamId : x.vencedor!.teamId} />
+            <span className="text-[13px] text-dim">{x.id === 'coy' ? x.tecnico!.linha : x.vencedor!.linha}</span>
+          </div>
+          {meu && <div className="tag border-gold/60 text-goldhi">{x.id === 'coy' ? 'Reputação da franquia +4 · paciência da diretoria +3' : 'Do seu time!'}</div>}
+          <button className="btn btn-gold mt-2" autoFocus onClick={() => { if (ultimo) onFim(); else { setI(i + 1); setAberto(false); } }}>
+            {ultimo ? 'Ver toda a premiação' : 'Próximo prêmio'}
+          </button>
+        </>}
+      </div>
+    </section>
+  );
+}
+
 export function PremiosScreen() {
   const { st } = useGame();
   const g = st.game!;
@@ -60,6 +113,11 @@ export function PremiosScreen() {
   const aoVivo = useMemo<PremiosTemporada | null>(() => emAndamento && semanas > 0 ? calcularPremios(g, Math.max(1, Math.floor(semanas * 0.55))) : null, [g, emAndamento, semanas]);
   const pr = ano === 'atual' ? aoVivo : (g.premios ?? []).find(p => p.temporada === ano) ?? null;
   const oculto = !!pr && ano !== 'atual' && !pr.anunciado;
+  const [vistas, setVistas] = usePersistentState<string[]>('premios.cerimonias', []);
+  const chaveCerimonia = pr ? `${g.userTeam}-${pr.temporada}` : '';
+  const ultimaAnunciada = (g.premios ?? []).filter(p => p.anunciado).map(p => p.temporada).sort((a, b) => b - a)[0];
+  const cerimonia = !!pr && ano !== 'atual' && pr.anunciado && pr.temporada === ultimaAnunciada && !vistas.includes(chaveCerimonia) && pr.premios.some(v => v.vencedor || v.tecnico);
+  const fimCerimonia = () => setVistas(v => [...v.slice(-20), chaveCerimonia]);
 
   const allPro = useMemo(() => {
     const m = new Map<Pos, { t1: PremiosTemporada['allPro']; t2: PremiosTemporada['allPro'] }>();
@@ -89,6 +147,8 @@ export function PremiosScreen() {
 
       {!pr ? (
         <Panel title="Premiação"><p className="text-[13px] text-dim">Os prêmios começam a ser disputados com a temporada regular. Volte depois das primeiras semanas.</p></Panel>
+      ) : cerimonia ? (
+        <Cerimonia g={g} pr={pr} onFim={fimCerimonia} />
       ) : oculto ? (
         <Panel title="Aguardando o anúncio"><p className="text-[13px] text-dim">Os votos foram computados. MVP, prêmios do ano, All-Pro e líderes saem juntos no NFL Honors.</p></Panel>
       ) : <>

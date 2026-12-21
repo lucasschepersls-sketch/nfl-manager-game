@@ -1,7 +1,37 @@
 import { useGame } from '../state/store';
 import { teamById, playersOf } from '../game/season';
 import { Panel, TeamCrest } from '../components/ui';
-import type { FranchiseHistory, SeasonRecord } from '../game/types';
+import type { FranchiseHistory, GameState, SeasonRecord } from '../game/types';
+import { galeriaDoTime, ordemPatch, type ItemGaleria, type PatchId } from '../game/premios';
+import { Patch } from '../components/Patches';
+import { PlayerLink } from '../components/PlayerCard';
+
+/** Galeria de patches da franquia: toda conquista individual de quem vestia a camisa naquele ano. */
+function GaleriaFranquia({ g }: { g: GameState }) {
+  const itens = galeriaDoTime(g, g.userTeam);
+  const grupos = new Map<PatchId, ItemGaleria[]>();
+  for (const x of itens) grupos.set(x[1], [...(grupos.get(x[1]) ?? []), x]);
+  const ordem = [...grupos.entries()].sort((a, b) => ordemPatch(a[0]) - ordemPatch(b[0]));
+  return (
+    <Panel title="Galeria de patches da franquia" right={<span className="font-mono text-[11.5px] text-faint">{itens.length} conquista(s)</span>}>
+      {!ordem.length ? <p className="text-[13px] text-dim">Nenhum prêmio individual ainda. MVP, All-Pro, Pro Bowl, líderes e marcos de carreira conquistados com a sua camisa aparecem aqui.</p> : (
+        <div className="grid gap-x-6 gap-y-3 md:grid-cols-2">
+          {ordem.map(([id, xs]) => (
+            <div key={id} className="flex items-start gap-3">
+              <Patch id={id} anos={xs.map(x => x[0]).sort((a, b) => a - b)} size={44} legenda={false} />
+              <div className="min-w-0 flex-1 text-[12.5px] leading-snug">
+                {xs.slice(0, 6).map(x => (
+                  <div key={`${x[0]}${x[2]}`} className="truncate"><span className="text-faint tabular-nums">{x[0]}</span> <PlayerLink p={{ id: x[2], nome: x[3] }} /> <span className="text-faint">{x[4]}</span></div>
+                ))}
+                {xs.length > 6 && <div className="text-faint">+{xs.length - 6}</div>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </Panel>
+  );
+}
 
 export default function HistoryScreen() {
   const { st } = useGame();
@@ -127,6 +157,8 @@ export default function HistoryScreen() {
           </table>
         </Panel>
       </div>
+
+      <GaleriaFranquia g={g} />
 
       {/* histórico de temporadas */}
       <Panel title={`Temporadas registradas (${h.seasons.length})`} pad={false}>

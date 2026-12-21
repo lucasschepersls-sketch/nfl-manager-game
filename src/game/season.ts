@@ -35,7 +35,7 @@ import { autoStarters as autoStartersF } from './formations';
 import type { Side } from './engine';
 import { NFLMatchEngine, NeedDecision, type DecisionPoint, type ModoPartida, type PlayCall } from './engine';
 import { applyDraftSurprise, resetScouting, scoutBudgetMaxFor } from './scouting';
-import { anunciarPremios, bonusPremio, registrarPremios } from './premios';
+import { anunciarPremios, bonusPremio, checarMarcos, registrarGaleria, registrarPremios } from './premios';
 import { emptyProBowl, runWeeklyProBowlVoting, selectProBowlRoster, type WeekBox } from './probowl';
 import {
   recordCoachEvaluation, sendBoardUpdate, sendTrainingReport,
@@ -902,7 +902,8 @@ function endSeason(s: GameState, rng: Rng) {
     const career = p.careerStats ?? zeroStats();
     for (const key of Object.keys(p.stats) as (keyof typeof p.stats)[]) career[key] += p.stats[key];
     p.careerStats = career;
-    if (champion && p.teamId === champion) { p.careerChampionships = (p.careerChampionships ?? 0) + 1; addEvento(p, s.settings.temporada, `Campeão do Super Bowl com ${teamById(s, champion).sigla}`); }
+    checarMarcos(s, p);
+    if (champion && p.teamId === champion) { p.careerChampionships = (p.careerChampionships ?? 0) + 1; addEvento(p, s.settings.temporada, `Campeão do Super Bowl com ${teamById(s, champion).sigla}`); registrarGaleria(s, p, 'campeao'); }
     p.idade++;
     const t = p.teamId ? teamById(s, p.teamId) : null;
     const ct = t ? t.centroTreino : 2;
