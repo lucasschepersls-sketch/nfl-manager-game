@@ -9,6 +9,8 @@ import { estimateAspect } from '../game/scouting';
 import { Ovr, PosBadge, TeamCrest } from './ui';
 import { Portrait } from './Portrait';
 import { LineChart, Legend, SERIES } from './charts';
+import { RetiredCard } from './RetiredCard';
+import { projecaoOvr } from '../game/valor';
 import type { AttrKey, GameState, Player, PlayerStats } from '../game/types';
 
 export function findPlayer(g: GameState, id: string): Player | undefined {
@@ -79,6 +81,7 @@ export function PlayerCard() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [p?.id, dispatch]);
+  if (g && !p && st.cardId && g.aposentados?.[st.cardId]) return <RetiredCard g={g} id={st.cardId} a={g.aposentados[st.cardId]} />;
   if (!g || !p) return null;
   const q = st.compareId ? findPlayer(g, st.compareId) : undefined;
   if (q) return <CompareCard g={g} a={p} b={q} onClose={() => dispatch({ type: 'CLOSE_CARD' })} onBack={() => dispatch({ type: 'COMPARE', playerId: null })} />;
@@ -97,6 +100,7 @@ export function PlayerCard() {
   // na offseason o ano encerrado já está no histórico: o ponto atual é o da próxima temporada
   const anoAtual = g.settings.fase === 'OFF' ? g.settings.temporada + 1 : g.settings.temporada;
   const sparkPts = [...hist.map(h => h[2]), p.ovr];
+  const proj = p.teamId || g.faPool.includes(p) ? projecaoOvr(g, p, 3) : [];
   const anos = p.contract?.capHits.length ?? p.contrato;
   const isMine = p.teamId === g.userTeam;
 
@@ -181,16 +185,18 @@ export function PlayerCard() {
           {p.stats.jogos > 0
             ? <StatRow p={p} stats={p.stats} label={`Temporada ${g.settings.temporada}`} />
             : <p className="text-[13px] text-faint">Ainda não entrou em campo na temporada {g.settings.temporada}.</p>}
-          {p.careerStats && p.careerStats.jogos > 0 && <StatRow p={p} stats={carreiraAteAgora(g, p)} label="Carreira (no jogo)" />}
+          {p.careerStats && p.careerStats.jogos > 0 && <StatRow p={p} stats={carreiraAteAgora(g, p)} label="Carreira" />}
           <Trajetoria g={g} p={p} />
           <CarreiraContratual p={p} />
           {hist.length >= 2 && (
             <div>
               <div className="mb-1 flex flex-wrap items-center justify-between gap-2"><span className="text-[12px] text-faint">Evolução da nota por temporada</span>
-                <Legend items={[{ name: 'OVR', color: SERIES[0] }, { name: 'Potencial hoje', color: 'rgb(var(--ink-rgb) / .45)', kind: 'dash' }]} /></div>
-              <LineChart height={150} x={[...hist.map(h => h[0]), anoAtual]} refY={p.pot} refLabel={`Potencial ${p.pot}`}
-                series={[{ name: 'OVR', color: SERIES[0], values: [...hist.map(h => h[2]), p.ovr] }]}
-                xTitle={i => i < hist.length ? `${hist[i][0]} · ${sigla(hist[i][1])} · ${hist[i][3]} jogos` : `${anoAtual} (atual)`} />
+                <Legend items={[{ name: 'OVR', color: SERIES[0] }, { name: 'Projeção pela idade', color: SERIES[0], kind: 'dash' }, { name: 'Potencial hoje', color: 'rgb(var(--ink-rgb) / .45)', kind: 'dash' }]} /></div>
+              <LineChart height={150} x={[...hist.map(h => h[0]), anoAtual, ...proj.map((_, k) => anoAtual + k + 1)]} refY={p.pot} refLabel={`Potencial ${p.pot}`}
+                series={[{ name: 'OVR', color: SERIES[0], values: [...hist.map(h => h[2]), p.ovr, ...proj.map(() => null)] },
+                  { name: 'Projeção', color: SERIES[0], dash: true, values: [...hist.map(() => null), p.ovr, ...proj] }]}
+                xTitle={i => i < hist.length ? `${hist[i][0]} · ${sigla(hist[i][1])} · ${hist[i][3]} jogos` : i === hist.length ? `${anoAtual} (atual)` : `${anoAtual + i - hist.length} (projeção, ${p.idade + i - hist.length} anos)`} />
+              <p className="mt-1 text-[11.5px] text-faint">Projeção pela curva de idade dos {p.pos} da liga: {proj.map((v, k) => `${anoAtual + k + 1}: ${v}`).join(' · ')}.</p>
             </div>
           )}
           {hist.length > 0 && (

@@ -9,7 +9,7 @@ import { runCombine, mockDraft, type MockPick } from './combine';
 import { updateGameRecords, updateSeasonRecords } from './records';
 import { climaDaPartida, mesDaRodada } from './weather';
 import { TRADE_DEADLINE_WEEK } from './trades';
-import { aiAiTrade, aiDeadlineDeals, aiDraftDayTrades, ofertasParaUsuario, ofertasPorHoldout, ofertasPorUltimoAno } from './aitrades';
+import { aiAiTrade, aiDeadlineDeals, aiDespejoContratos, aiDraftDayTrades, ofertasParaUsuario, ofertasPorHoldout, ofertasPorUltimoAno } from './aitrades';
 import { arquivarCurva } from './curvas';
 import { registrarRecusa } from './agente';
 import { resolverIncentivos } from './incentivos';
@@ -35,7 +35,7 @@ import { autoStarters as autoStartersF } from './formations';
 import type { Side } from './engine';
 import { NFLMatchEngine, NeedDecision, type DecisionPoint, type ModoPartida, type PlayCall } from './engine';
 import { applyDraftSurprise, resetScouting, scoutBudgetMaxFor } from './scouting';
-import { registrarLideres } from './lideresFranquia';
+import { registrarAposentado, registrarLideres } from './lideresFranquia';
 import { aplicarDiaDaLenda, bonusMentor, homenagensIA, inducaoHof, registrarLenda } from './legado';
 import { anunciarPremios, bonusPremio, checarMarcos, registrarGaleria, registrarPremios } from './premios';
 import { emptyProBowl, runWeeklyProBowlVoting, selectProBowlRoster, type WeekBox } from './probowl';
@@ -368,7 +368,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
   autoArchiveInfo(s);
   const rng = new Rng(newSeed());
   if (fase === 'REG' && rng.chance(0.3)) aiAiTrade(s, rng);
-  if (fase === 'REG') { aiDeadlineDeals(s, rng); ofertasParaUsuario(s, rng); }
+  if (fase === 'REG') { aiDeadlineDeals(s, rng); aiDespejoContratos(s, rng); ofertasParaUsuario(s, rng); }
   if (fase === 'REG' && semana >= 6 && semana <= TRADE_DEADLINE_WEEK) {
     const faltam = TRADE_DEADLINE_WEEK - semana;
     pushNews(s, 'TRADE DEADLINE', faltam === 0 ? 'Hoje é o trade deadline: depois desta semana, só trocas de jogador por jogador.' : `Faltam ${faltam} semana${faltam > 1 ? 's' : ''} para o trade deadline (semana ${TRADE_DEADLINE_WEEK}).`);
@@ -955,6 +955,7 @@ function endSeason(s: GameState, rng: Rng) {
         s.hallOfFame.push({ playerId: p.id, nome: p.nome, pos: p.pos, yearsRetired: 0, proBowls: p.careerProBowls ?? 0, championships: p.careerChampionships ?? 0, careerStats: { ...(p.careerStats ?? p.stats) },
           patches: p.patches ? [...p.patches] : undefined, times: [...new Set((p.hist ?? []).map(h => h[1]))], eventos: p.eventos?.filter(e => e.txt === 'Selecionado ao Pro Bowl' || e.txt.startsWith('Campeão do Super Bowl')),
           fanVotes: 0, mediaVotes: 0, playerVotes: 0, totalVotes: 0, inducted: false, jerseyRetired: false });
+      registrarAposentado(s, p);
       s.players = s.players.filter(x => x.id !== p.id);
     }
   }

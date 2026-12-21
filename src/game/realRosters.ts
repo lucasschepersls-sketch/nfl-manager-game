@@ -146,3 +146,10 @@ export function realHeadCoach(sigla: string): { nome: string; nivel: number; exp
   const nivel = jogos < 17 ? 3 : clamp(Math.round(0.5 + wp * 5 + Math.min(1, pv / 10)), 1, 5);
   return { nome, nivel, experiencia: Math.max(1, temps), recorde: `${v}-${d}${e ? `-${e}` : ''}${pv ? `, ${pv} vitória(s) em playoffs` : ''}` };
 }
+
+/** Retrospecto real (desde 1999) de cada head coach da base, pelo nome: [temporadas, V, D, E, vitórias em playoffs]. */
+export function realCoachRecords(): Map<string, [number, number, number, number, number]> {
+  const out = new Map<string, [number, number, number, number, number]>();
+  for (const c of Object.values(DATA.coaches ?? {})) out.set(c[0], [c[1], c[2], c[3], c[4], c[5]]);
+  return out;
+}

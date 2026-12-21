@@ -5,7 +5,7 @@ import { usePersistentState } from '../state/persist';
 import { IR_MIN_SEMANAS, IR_RETORNOS, RECAIDA_SEMANAS, podeIr, podeVoltarIr } from '../game/injuries';
 import { useGame } from '../state/store';
 import { teamById, playersOf, staffOf, capUsed, capHitOf, standings, fmtM } from '../game/season';
-import { pontosAtaque, pontosDefesa } from '../game/premios';
+import { contratosRuins } from '../game/valor';
 import { ATTR_KEYS, ATTR_FULL, UNIT_OF, POS_LABEL } from '../game/data';
 import { Panel, PosBadge, Ovr, Bar, AttrCell } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
@@ -283,15 +283,6 @@ function CapTimeline() {
   );
 }
 
-/** Regressão linear simples y = a + b·x. */
-function ajuste(xs: number[], ys: number[]) {
-  const n = xs.length; if (n < 4) return null;
-  const sx = xs.reduce((a, v) => a + v, 0), sy = ys.reduce((a, v) => a + v, 0);
-  const sxx = xs.reduce((a, v) => a + v * v, 0), sxy = xs.reduce((a, v, i) => a + v * ys[i], 0);
-  const b = (n * sxy - sx * sy) / (n * sxx - sx * sx || 1); return { a: (sy - b * sx) / n, b };
-}
-const DEF_POS: Pos[] = ['DL', 'LB', 'CB', 'S'];
-const prodDe = (p: Player) => DEF_POS.includes(p.pos) ? pontosDefesa(p.stats) : pontosAtaque(p.stats);
 
 /** Custo por vitória (seu time × liga) e contratos que pesam mais do que entregam. */
 function ValorDaFolha() {
@@ -308,26 +299,22 @@ function ValorDaFolha() {
   const semBase = !jogou && !ultima(g.userTeam);
 
   // contrato ruim: cap hit muito acima do esperado pela nota (e, com 4+ jogos, pela produção)
-  const ruins = useMemo(() => {
-    const out: { p: Player; cap: number; esperado: number; motivo: string }[] = [];
-    const porPos = new Map<Pos, Player[]>();
-    for (const p of g.players) if (p.teamId && p.ovr >= 55) porPos.set(p.pos, [...(porPos.get(p.pos) ?? []), p]);
-    for (const p of playersOf(g, g.userTeam)) {
-      const cap = capHitOf(p); if (cap < 4) continue;
-      const liga = porPos.get(p.pos) ?? [];
-      const fo = ajuste(liga.map(x => x.ovr), liga.map(capHitOf));
-      const esperado = fo ? Math.max(0.8, fo.a + fo.b * p.ovr) : cap;
-      let motivo = '';
-      if (cap - esperado >= Math.max(3, cap * 0.35)) motivo = `OVR ${p.ovr} costuma valer ${fmtM(esperado)}`;
-      if (!['OL', 'K', 'P'].includes(p.pos) && p.stats.jogos >= 4) {
-        const ativos = liga.filter(x => x.stats.jogos >= 4);
-        const fp = ajuste(ativos.map(capHitOf), ativos.map(prodDe));
-        const prev = fp ? fp.a + fp.b * cap : 0;
-        if (prev > 0 && prodDe(p) < prev * 0.55) motivo = `${motivo ? motivo + '; ' : ''}produz ${Math.round((prodDe(p) / prev) * 100)}% do esperado pelo salário`;
-      }
-      if (motivo) out.push({ p, cap, esperado, motivo });
-    }
-    return out.sort((a, b) => (b.cap - b.esperado) - (a.cap - a.esperado)).slice(0, 6);
+  const ruins = useMemo(() => contratosRuins(g, g.userTeam).slice(0, 6), [g]);
+
+  // gasto × rendimento por posição: cap total e OVR médio dos titulares, seu time contra a média da liga
+  const porPos = useMemo(() => {
+    const POS: Pos[] = ['QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'CB', 'S', 'K', 'P'];
+    const TIT: Record<Pos, number> = { QB: 1, RB: 1, WR: 3, TE: 1, OL: 5, DL: 4, LB: 3, CB: 3, S: 2, K: 1, P: 1 };
+    const dados = (id: string, pos: Pos) => { const ps = playersOf(g, id).filter(p => p.pos === pos);
+      const cap = ps.reduce((a, p) => a + capHitOf(p), 0); const tit = [...ps].sort((a, b) => b.ovr - a.ovr).slice(0, TIT[pos]);
+      return { cap, ovr: tit.length ? tit.reduce((a, p) => a + p.ovr, 0) / tit.length : 0 }; };
+    return POS.map(pos => {
+      const liga = g.teams.map(t => dados(t.id, pos)); const eu = dados(g.userTeam, pos);
+      const capL = liga.reduce((a, x) => a + x.cap, 0) / liga.length, ovrL = liga.reduce((a, x) => a + x.ovr, 0) / liga.length;
+      // custo de cada ponto de OVR acima de 60 (a linha de reposição): quanto menor, melhor
+      const cpp = (x: { cap: number; ovr: number }) => x.cap / Math.max(1, x.ovr - 60);
+      return { pos, cap: eu.cap, capL, ovr: eu.ovr, ovrL, cpp: cpp(eu), cppL: liga.reduce((a, x) => a + cpp(x), 0) / liga.length };
+    });
   }, [g]);
 
   return (
@@ -356,6 +343,20 @@ function ValorDaFolha() {
             </ul>)}
           {ruins.length > 0 && <button className="btn btn-sm btn-ghost mt-2" onClick={() => dispatch({ type: 'SCREEN', screen: 'mercado-trocas' })}>Procurar troca</button>}
         </div>
+      </div>
+      <div className="mt-4 overflow-x-auto">
+        <div className="mb-1 text-[12px] text-dim">Gasto × rendimento por posição</div>
+        <table className="tbl"><thead><tr><th>POS</th><th className="num">Seu cap</th><th className="num">Média da liga</th><th className="num">OVR titulares</th><th className="num">Liga</th><th className="num">$ por ponto acima de 60</th><th>Leitura</th></tr></thead><tbody>
+          {porPos.map(r => {
+            const caro = r.cap > r.capL * 1.2 && r.ovr < r.ovrL + 1, barato = r.cap < r.capL * 0.85 && r.ovr >= r.ovrL;
+            return <tr key={r.pos}><td><PosBadge pos={r.pos} /></td>
+              <td className="num">{fmtM(r.cap)}</td><td className="num text-dim">{fmtM(r.capL)}</td>
+              <td className="num">{r.ovr.toFixed(0)}</td><td className="num text-dim">{r.ovrL.toFixed(0)}</td>
+              <td className={`num ${r.cpp > r.cppL * 1.25 ? 'text-blood' : r.cpp < r.cppL * 0.8 ? 'text-goldhi' : ''}`}>{fmtM(r.cpp)} <span className="text-faint">/ {fmtM(r.cppL)}</span></td>
+              <td className="text-[12px] text-faint">{caro ? <span className="text-blood">gasta mais e não rende mais</span> : r.ovr < r.ovrL - 5 ? <span className="text-blood">carência: titulares abaixo da liga</span> : barato ? <span className="text-goldhi">rende bem pelo custo</span> : '—'}</td></tr>;
+          })}
+        </tbody></table>
+        <p className="mt-1 text-[11.5px] text-faint">$ por ponto: cap da posição dividido pelos pontos de OVR dos titulares acima de 60 (nível de reposição). Vermelho: 25% mais caro que a média.</p>
       </div>
     </Panel>
   );

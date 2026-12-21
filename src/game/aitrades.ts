@@ -7,6 +7,8 @@ import { ALVO_POS } from './offseason';
 import type { Rng } from './rng';
 import { capHitOf, capUsed, fmtM, marketValue, playersOf, teamById } from './season';
 import { deadCapIfCut } from './contracts';
+import { contratosRuins } from './valor';
+import { aoDispensar } from './camp';
 import { aiEncerraHoldout } from './holdout';
 import { playerValue, TRADE_DEADLINE_WEEK } from './trades';
 import type { GameState, Player, Pos } from './types';
@@ -161,6 +163,53 @@ export function aiDeadlineDeals(s: GameState, rng: Rng): string[] {
       out.push(txt);
       break;
     }
+  }
+  return out;
+}
+
+
+/**
+ * Semanas 6 a 9: time em rebuild paga para se livrar de contrato ruim. Ele manda o jogador e uma escolha
+ * (quanto pior o contrato, melhor a escolha) para um time com espaço no cap que aceite absorver o salário.
+ */
+export function aiDespejoContratos(s: GameState, rng: Rng, tab = computeStandings(s)): string[] {
+  const sem = s.settings.semana;
+  if (s.settings.fase !== 'REG' || sem < 6 || sem > TRADE_DEADLINE_WEEK || !rng.chance(0.5)) return [];
+  const ias = s.teams.filter(t => t.id !== s.userTeam);
+  const out: string[] = [];
+  for (const v of rng.shuffle(ias.filter(t => modoDoTime(s, t.id, tab) === 'rebuild'))) {
+    const lista = contratosRuins(s, v.id).filter(r => r.p.contrato >= 2 && r.excesso >= 4 && r.p.pos !== 'K' && r.p.pos !== 'P' && r.p.lesao === 0 && !r.p.holdout && !r.p.tag);
+    for (const ruim of lista.slice(0, 4)) {
+      const p = ruim.p, rodada = ruim.excesso >= 10 ? 2 : ruim.excesso >= 6 ? 3 : 4;
+      const comprador = rng.shuffle(ias.filter(t => t.id !== v.id)).find(c =>
+        capUsed(s, c.id) + ruim.cap + 1 <= s.settings.cap && modoDoTime(s, c.id, tab) !== 'all_in');
+      if (!comprador) continue;
+      let cell = null as null | { owner: string; from: string | null; consumed?: boolean }, rr = rodada;
+      for (; rr <= 7 && !cell; rr++) cell = s.pickOwners[rr - 1]?.find(c => c.owner === v.id && !c.consumed) ?? null;
+      if (!cell) continue;
+      rr--;
+      cell.from ??= cell.owner; cell.owner = comprador.id;
+      mover(s, p, comprador.id);
+      addChurn(s, comprador.id, 3);
+      // elenco cheio: o comprador dispensa o reserva mais fraco para abrir a vaga
+      if (ativos(s, comprador.id).length > 53) {
+        const corte = ativos(s, comprador.id).filter(x => x.id !== p.id && x.status === 'RES' && !x.tag && x.pos !== 'K' && x.pos !== 'P').sort((a, b) => a.ovr - b.ovr)[0];
+        if (corte) {
+          const tc = teamById(s, comprador.id);
+          tc.deadCap = Math.round(((tc.deadCap ?? 0) + deadCapIfCut(corte)) * 10) / 10;
+          s.players = s.players.filter(x => x.id !== corte.id);
+          addEvento(corte, s.settings.temporada, `Dispensado por ${tc.sigla}`);
+          corte.teamId = null; corte.status = 'RES'; corte.origem = comprador.id;
+          s.faPool.push(corte); aoDispensar(s, corte, comprador.id);
+        }
+      }
+      const txt = `${v.sigla} se livra do contrato de ${p.nome} (${p.pos}, OVR ${p.ovr}, ${fmtM(ruim.cap)} por ano) e manda uma escolha de ${rr}ª rodada para ${comprador.sigla}, que tinha espaço no cap.`;
+      s.tradeLog.unshift({ id: Date.now() + 500 + out.length, temporada: s.settings.temporada, semana: sem, fase: s.settings.fase, a: v.id, b: comprador.id, aGives: `${p.nome} (${p.pos}) + R${rr}`, bGives: 'espaço no cap', aceita: true });
+      publishNews(s, sem === TRADE_DEADLINE_WEEK ? 'TRADE DEADLINE' : 'TRADE', txt, { teamIds: [v.id, comprador.id] });
+      out.push(txt);
+      break;
+    }
+    if (out.length) break;
   }
   return out;
 }

@@ -397,13 +397,14 @@ def build_coaches():
             nome = g[f'{lado}_coach']; team = TEAM_FIX.get(g[f'{lado}_team'], g[f'{lado}_team'])
             if not nome: continue
             if int(g['season']) == YEAR: atual[team] = nome
-            if g['result'] in ('', None): continue
+            # a temporada YEAR é a que o jogo simula: o retrospecto real vai até a anterior
+            if g['result'] in ('', None) or int(g['season']) >= YEAR: continue
             a, b = fnum(g[f'{lado}_score']), fnum(g[f'{outro}_score'])
             r = rec[nome]; r['temps'].add(int(g['season']))
             if a > b: r['v'] += 1; r['pv'] += g['game_type'] != 'REG'
             elif a < b: r['d'] += 1
             else: r['e'] += 1
-    # [nome, temporadas como técnico principal, vitórias, derrotas, empates, vitórias em playoffs]
+    # [nome, temporadas como técnico principal (antes de YEAR), vitórias, derrotas, empates, vitórias em playoffs]
     return {t: [n, len(rec[n]['temps']), rec[n]['v'], rec[n]['d'], rec[n]['e'], rec[n]['pv']] for t, n in sorted(atual.items())}
 
 coaches = build_coaches()

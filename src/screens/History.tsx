@@ -133,7 +133,7 @@ function LideresCarreira({ g }: { g: GameState }) {
           {linhas.map((l, i) => (
             <tr key={l[0]}>
               <td className="num text-faint">{i + 1}</td>
-              <td><PlayerLink p={{ id: l[0], nome: l[1] }} />{l.ativo && <span className="ml-1.5 text-[10.5px] text-gold">em atividade</span>}</td>
+              <td>{l.ativo || g.aposentados?.[l[0]] ? <PlayerLink p={{ id: l[0], nome: l[1] }} /> : <span>{l[1]}</span>}{l.ativo && <span className="ml-1.5 text-[10.5px] text-gold">em atividade</span>}</td>
               <td className="text-dim">{l[2]}</td>
               <td className="num">{l[4]}</td>
               <td className="font-mono text-[11.5px] text-dim">{l[5] === l[6] ? l[5] : `${l[5]}–${l[6]}`}</td>

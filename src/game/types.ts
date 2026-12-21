@@ -784,6 +784,8 @@ export interface GameState {
   lendas?: import('./legado').Lenda[];
   /** líderes de carreira por time (aposentados): teamId → estatística → linhas */
   lideresFranquia?: Record<string, Record<string, import('./lideresFranquia').LinhaLider[]>>;
+  /** resumo dos aposentados de carreira relevante (cartão de aposentado) */
+  aposentados?: Record<string, import('./lideresFranquia').Aposentado>;
   /** jogo em casa dedicado a uma lenda (um por temporada) */
   diaDaLenda?: { temporada: number; playerId: string; feito: boolean };               // votação semanal do Pro Bowl
   trainingState: TrainingCenterState;  // estado do centro de treinamento

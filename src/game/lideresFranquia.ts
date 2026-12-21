@@ -65,3 +65,26 @@ export function lideresDaFranquia(s: GameState, teamId: string, k: keyof PlayerS
   }
   return [...linhas.values()].sort((a, b) => b[3] - a[3]).slice(0, n).map(l => Object.assign([...l] as LinhaLider, { ativo: ativos.has(l[0]) }));
 }
+
+/** Resumo de quem se aposentou, para o cartão: lendas, Hall of Fame, top 5 da sua franquia ou 6+ temporadas com pico 84+. */
+export interface Aposentado {
+  nome: string; pos: Pos; idade: number; ano: number; numero?: number;
+  hist: NonNullable<Player['hist']>; pico: number;
+  carreira: [string, number][];
+  patches?: Player['patches'];
+  proBowls?: number; titulos?: number;
+}
+export function registrarAposentado(s: GameState, p: Player) {
+  const hist = p.hist ?? [];
+  const pico = Math.max(p.ovr, ...hist.map(h => h[2]));
+  const notavel = (s.lendas ?? []).some(l => l.playerId === p.id) || s.hallOfFame.some(h => h.playerId === p.id)
+    || (s.lideresFranquia?.[s.userTeam] && Object.values(s.lideresFranquia[s.userTeam]).some(l => l.slice(0, 5).some(x => x[0] === p.id)));
+  if (!notavel && (hist.length < 6 || pico < 84)) return;
+  const cs = p.careerStats;
+  const defs = [{ k: 'jogos' as keyof PlayerStats, label: 'Jogos' }, ...POS_STATS[p.pos].filter((d, i, a) => d.k !== 'jogos' && a.findIndex(x => x.k === d.k) === i)];
+  (s.aposentados ??= {})[p.id] = {
+    nome: p.nome, pos: p.pos, idade: p.idade, ano: s.settings.temporada, numero: p.numero, hist: hist.map(h => [...h] as typeof h), pico,
+    carreira: defs.map(d => [d.label, Math.round(Number(cs?.[d.k] ?? 0))]),
+    patches: p.patches?.length ? [...p.patches] : undefined, proBowls: p.careerProBowls || undefined, titulos: p.careerChampionships || undefined,
+  };
+}
