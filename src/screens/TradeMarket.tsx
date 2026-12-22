@@ -1,5 +1,5 @@
 import { TagCapitao } from '../components/Tracos';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useGame } from '../state/store';
 import { capUsed, fmtM, teamById } from '../game/season';
 import { carenciasDeTroca, modoDoTime, rodadaPorJogador, vendaveis } from '../game/aitrades';
@@ -21,6 +21,14 @@ export function TradeMarketScreen() {
   const [filtro, setFiltro] = useState<'todos' | 'rebuild' | 'all_in'>('todos');
   const [alvo, setAlvo] = useState<{ teamId: string; playerId: string; n: number }>();
   const [aba, setAba] = useState<'propor' | 'postura' | 'tags' | 'trocas'>('propor');
+  // veio do cartão do jogador ("Trocar" ou "Propor troca")
+  useEffect(() => {
+    const p = st.foco && g.players.find(x => x.id === st.foco!.playerId);
+    if (!p?.teamId) return;
+    setAlvo(a => ({ teamId: p.teamId!, playerId: p.id, n: (a?.n ?? 0) + 1 })); setAba('propor');
+    const t = setTimeout(() => document.getElementById('propor-troca')?.scrollIntoView({ behavior: 'smooth' }), 60);
+    return () => clearTimeout(t);
+  }, [st.foco?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   const tags = useMemo(() => g.settings.fase === 'PRE' || g.settings.fase === 'REG' ? provaveisTagsIA(g) : [], [g]);
   const tab = useMemo(() => computeStandings(g), [g]);
   const linhas = useMemo(() => g.teams.map(t => {

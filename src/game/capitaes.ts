@@ -1,5 +1,5 @@
 /**
- * Capitães: até 3 jogadores escolhidos pelo técnico. Com moral boa, seguram o grupo em sequências
+ * Capitães: um por unidade (ataque, defesa, especialistas), escolhidos pelo técnico. Com moral boa, seguram o grupo em sequências
  * de derrotas; com moral baixa, contaminam. Trocar ou dispensar um capitão durante a temporada pesa no vestiário.
  */
 import type { GameState, Player } from './types';
@@ -7,24 +7,32 @@ import { clamp } from './rng';
 import { publishNews } from './messaging';
 import { anotarMoral } from './termometro';
 import { personalidade } from './personalidade';
+import { cabeNaUnidade, MORAL_CAPITAO_AJUDA, MORAL_CAPITAO_ATRAPALHA, porUnidade, UNIDADE_INFO, UNIDADES, type CapitaesUnidade, type Unidade } from './unidades';
 
 export const MAX_CAPITAES = 3;
-export const MORAL_CAPITAO_AJUDA = 60, MORAL_CAPITAO_ATRAPALHA = 45;
+export { MORAL_CAPITAO_AJUDA, MORAL_CAPITAO_ATRAPALHA };
 const PARA_TIRAR = -6, POR_NOMEAR = 4;
 
 export function capitaes(s: GameState): Player[] {
   if (s.capitaes?.teamId !== s.userTeam) return [];
   return s.capitaes.ids.map(id => s.players.find(p => p.id === id && p.teamId === s.userTeam)).filter((p): p is Player => !!p);
 }
+/** Capitães de um time, por unidade. */
+export function capitaesPorUnidade(s: GameState, teamId = s.userTeam): CapitaesUnidade {
+  if (teamId === s.userTeam) return porUnidade(capitaes(s), s.capitaes?.un);
+  return porUnidade((s.capitaesLiga?.[teamId] ?? []).map(id => s.players.find(p => p.id === id && p.teamId === teamId)).filter((p): p is Player => !!p));
+}
+export const unidadeDoCapitao = (s: GameState, p: Player): Unidade | undefined => { const c = p.teamId ? capitaesPorUnidade(s, p.teamId) : {}; return UNIDADES.find(u => c[u]?.id === p.id); };
 export const podeSerCapitao = (s: GameState, p: Player) => p.teamId === s.userTeam && p.status !== 'PS' && !p.holdout;
 
 /** Quem o vestiário escuta: nota, tempo de casa, idade, moral e perfil de líder. */
 const nota = (p: Player) => (personalidade(p) === 'lider' ? 8 : 0) + p.ovr + Math.min(6, p.anosNoTime ?? 0) * 2 + Math.min(8, Math.max(0, p.idade - 24)) + (p.pos === 'QB' ? 5 : 0) + (p.moral - 60) / 5;
-export function sugestaoCapitaes(s: GameState): Player[] {
-  return s.players.filter(p => podeSerCapitao(s, p) && p.status === 'TIT' && p.pos !== 'K' && p.pos !== 'P').sort((a, b) => nota(b) - nota(a));
+const bom = (p: Player, u: Unidade) => cabeNaUnidade(p, u) && (u === 'especialistas' || p.status === 'TIT');
+export function sugestaoCapitaes(s: GameState, u: Unidade): Player[] {
+  return s.players.filter(p => podeSerCapitao(s, p) && !ehCapitao(s, p) && bom(p, u)).sort((a, b) => nota(b) - nota(a));
 }
 
-export function definirCapitao(s: GameState, pid: string, nomear: boolean): { ok: boolean; msg: string } {
+export function definirCapitao(s: GameState, pid: string, nomear: boolean, unidade?: Unidade): { ok: boolean; msg: string } {
   const p = s.players.find(x => x.id === pid);
   if (!p) return { ok: false, msg: 'Jogador não encontrado.' };
   if (s.capitaes?.teamId !== s.userTeam) s.capitaes = { teamId: s.userTeam, ids: [] };
@@ -34,12 +42,19 @@ export function definirCapitao(s: GameState, pid: string, nomear: boolean): { ok
   if (nomear) {
     if (c.ids.includes(pid)) return { ok: false, msg: `${p.nome} já é capitão.` };
     if (!podeSerCapitao(s, p)) return { ok: false, msg: 'Só jogadores do elenco principal, sem holdout.' };
-    if (c.ids.length >= MAX_CAPITAES) return { ok: false, msg: `O time já tem ${MAX_CAPITAES} capitães.` };
-    c.ids.push(pid); mexer(POR_NOMEAR, 'nomeado capitão');
-    return { ok: true, msg: `${p.nome} é capitão do time (moral +${POR_NOMEAR}).` };
+    const atual = capitaesPorUnidade(s);
+    const u = unidade ?? UNIDADES.find(x => !atual[x] && cabeNaUnidade(p, x));
+    if (!u || !cabeNaUnidade(p, u)) return { ok: false, msg: u ? `${p.nome} não joga nessa unidade.` : `A unidade de ${p.nome} já tem capitão.` };
+    if (atual[u]) return { ok: false, msg: `${atual[u]!.nome} já é capitão: ${UNIDADE_INFO[u].label.toLowerCase()}.` };
+    // guarda a unidade de todos: a partir daqui ninguém muda de lugar sozinho
+    c.un = Object.fromEntries(UNIDADES.filter(x => atual[x]).map(x => [x, atual[x]!.id]));
+    c.un[u] = pid; c.ids.push(pid); mexer(POR_NOMEAR, 'nomeado capitão');
+    return { ok: true, msg: `${p.nome} é capitão: ${UNIDADE_INFO[u].label.toLowerCase()} (moral +${POR_NOMEAR}).` };
   }
   if (!c.ids.includes(pid)) return { ok: false, msg: `${p.nome} não é capitão.` };
-  c.ids = c.ids.filter(x => x !== pid); mexer(PARA_TIRAR, 'perdeu a braçadeira de capitão');
+  c.ids = c.ids.filter(x => x !== pid);
+  if (c.un) for (const u of UNIDADES) if (c.un[u] === pid) delete c.un[u];
+  mexer(PARA_TIRAR, 'perdeu a braçadeira de capitão');
   return { ok: true, msg: `${p.nome} não é mais capitão (moral ${PARA_TIRAR}).` };
 }
 
@@ -62,9 +77,15 @@ const pesoAjuda = (l: Player[]) => l.reduce((a, p) => a + (personalidade(p) === 
 /** Times da IA nomeiam no começo da temporada regular (e quem ainda não tem, na primeira semana jogada). */
 export function nomearCapitaesLiga(s: GameState, refazer = false) {
   const l = refazer || !s.capitaesLiga ? (s.capitaesLiga = {}) : s.capitaesLiga;
-  for (const t of s.teams) if (t.id !== s.userTeam && !l[t.id])
-    l[t.id] = s.players.filter(p => p.teamId === t.id && p.status === 'TIT' && !p.holdout && p.pos !== 'K' && p.pos !== 'P')
-      .sort((a, b) => nota(b) - nota(a)).slice(0, MAX_CAPITAES).map(p => p.id);
+  // formato antigo (3 capitães sem olhar a unidade): refaz a lista do time
+  const antigo = (t: string) => { const v = l[t].map(id => s.players.find(p => p.id === id && p.teamId === t)).filter((p): p is Player => !!p); return Object.keys(porUnidade(v)).length < v.length; };
+  for (const t of s.teams) if (t.id !== s.userTeam && (!l[t.id] || antigo(t.id)))
+  {
+    const elenco = s.players.filter(p => p.teamId === t.id && p.status !== 'PS' && p.status !== 'IR' && !p.holdout).sort((a, b) => nota(b) - nota(a));
+    const ids: string[] = [];
+    for (const u of UNIDADES) { const p = elenco.find(x => bom(x, u) && !ids.includes(x.id)); if (p) ids.push(p.id); }
+    l[t.id] = ids;
+  }
 }
 export const ehCapitao = (s: GameState, p: Pick<Player, 'id'> & { teamId?: string | null }) => !!p.teamId && (p.teamId === s.userTeam
   ? s.capitaes?.teamId === s.userTeam && s.capitaes.ids.includes(p.id) : !!s.capitaesLiga?.[p.teamId]?.includes(p.id));

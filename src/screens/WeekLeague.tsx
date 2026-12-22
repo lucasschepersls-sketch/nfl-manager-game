@@ -241,7 +241,7 @@ function MatchCard({ m, g, seedOf, isPO }: {
   const isMine = m.casa === g.userTeam || m.fora === g.userTeam;
   const isDiv = c.conf === f.conf && c.div === f.div;
   const isInter = c.conf !== f.conf;
-  const winCasa = (m.placarCasa ?? 0) >= (m.placarFora ?? 0);
+  const winCasa = (m.placarCasa ?? 0) > (m.placarFora ?? 0), empate = m.jogada && m.placarCasa === m.placarFora;
 
   return (
     <div
@@ -251,7 +251,7 @@ function MatchCard({ m, g, seedOf, isPO }: {
     >
       <div className="mb-2.5 flex items-center justify-between gap-2">
         <span className={`tag ${m.jogada ? 'border-line text-dim' : 'border-grass/50 text-grass'}`}>
-          {m.jogada ? 'FINAL' : `AGENDADO · ${horario(m.id)}`}
+          {m.jogada ? (empate ? 'EMPATE' : 'FINAL') : `AGENDADO · ${horario(m.id)}`}
         </span>
         <span className="flex items-center gap-1.5">
           {isPO && <span className="tag border-blood/50 text-blood" title="Jogo de playoffs">PO</span>}
@@ -262,8 +262,8 @@ function MatchCard({ m, g, seedOf, isPO }: {
       </div>
       <div className="space-y-2">
         {[{ t: c, pts: m.placarCasa, home: true, won: m.jogada && winCasa },
-          { t: f, pts: m.placarFora, home: false, won: m.jogada && !winCasa }].map(({ t, pts, home, won }) => (
-          <div key={t.id} className={`flex items-center gap-2.5 ${m.jogada && !won ? 'opacity-70' : ''}`}>
+          { t: f, pts: m.placarFora, home: false, won: m.jogada && !winCasa && !empate }].map(({ t, pts, home, won }) => (
+          <div key={t.id} className={`flex items-center gap-2.5 ${m.jogada && !won && !empate ? 'opacity-70' : ''}`}>
             {isPO && seedOf.has(t.id) && (
               <span className="grid h-5 w-6 shrink-0 place-items-center border border-line font-mono text-[11.5px] font-bold text-dim">
                 {seedOf.get(t.id)}
@@ -319,7 +319,7 @@ function PlayoffBracket({ g, sel, setSel, seedOf }: {
                 ) : (
                   jogosRodada.map(m => {
                     const c = teamById(g, m.casa); const f = teamById(g, m.fora);
-                    const winC = m.jogada && (m.placarCasa ?? 0) >= (m.placarFora ?? 0);
+                    const winC = m.jogada && (m.placarCasa ?? 0) > (m.placarFora ?? 0);
                     const winF = m.jogada && (m.placarFora ?? 0) > (m.placarCasa ?? 0);
                     return (
                       <div key={m.id} className="font-mono text-[11px]">

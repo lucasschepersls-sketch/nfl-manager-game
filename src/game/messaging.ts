@@ -1064,14 +1064,14 @@ export function sendPostgameInterview(s: GameState, result: GameResult, rivalry:
     m.body += '\n\nA coletiva terminou com perguntas sem resposta.';
     m.dataPayload = { ...m.dataPayload, fase: 'fim', done: true };
   }
-  const { questions, won, my, against, opp } = buildPressQuestions(s, result, rivalry, rng);
+  const { questions, won, empate, my, against, opp } = buildPressQuestions(s, result, rivalry, rng);
   const responder = Math.min(RESPOSTAS_COLETIVA, questions.length);
   notify(s, {
     category: 'media', sender: 'Sala de imprensa', senderIcon: '🎙️',
-    subject: `Coletiva ${won ? `após a vitória sobre ${opp.sigla}` : `após a derrota para ${opp.sigla}`} · ${my}–${against}`,
+    subject: `Coletiva ${empate ? `após o empate com ${opp.sigla}` : won ? `após a vitória sobre ${opp.sigla}` : `após a derrota para ${opp.sigla}`} · ${my}–${against}`,
     body: `Jogo contra ${opp.cidade} ${opp.nome}. ${questions.length} repórteres levantaram a mão e há tempo para ${responder} resposta(s). Escolha a quem responder: o resto sai nas manchetes como pergunta que você evitou.`,
-    priority: (!won && Math.abs(my - against) >= 20) || rivalry ? 'normal' : 'low',
-    dataPayload: { pressConference: true, matchId: result.matchId, teamId: s.userTeam, outcome: won ? 'win' : 'loss', questions, fase: 'escolha', feitas: [], responder },
+    priority: (!won && !empate && Math.abs(my - against) >= 20) || rivalry ? 'normal' : 'low',
+    dataPayload: { pressConference: true, matchId: result.matchId, teamId: s.userTeam, outcome: won ? 'win' : empate ? 'tie' : 'loss', questions, fase: 'escolha', feitas: [], responder },
     availableActions: pressPicks(questions, []),
   });
 }

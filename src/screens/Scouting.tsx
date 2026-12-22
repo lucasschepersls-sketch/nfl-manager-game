@@ -5,14 +5,14 @@ import { useMemo, useState } from 'react';
 import { nomeBate, usePersistentState } from '../state/persist';
 import { carenciasElenco } from '../game/valor';
 import { useGame } from '../state/store';
-import { playersOf, projectFirstRound, teamById, userPickNumbers, SCOUT_HIRE_COST, fmtM } from '../game/season';
+import { playersOf, projectFirstRound, teamById, timesNaFrente, userPickNumbers, SCOUT_HIRE_COST, fmtM } from '../game/season';
 import { accuracyRange, boardOrdenado, eliteConfirmado, entrevistasRestantes, MAX_ENTREVISTAS, estimateAspect, GRADE_MEANING, needGradeFor, REGIOES, regiaoDe } from '../game/scouting';
 import { COLLEGES } from '../game/generate';
 import { Panel, PosBadge, GradeBadge, Bar, Icons, TeamCrest } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import { POS_DRAFT_BONUS, projectedPicks } from '../game/livedraft';
 import { ProjBadge } from '../components/ProjBadge';
-import type { GradeLetter, Player, Pos } from '../game/types';
+import type { GameState, GradeLetter, Player, Pos } from '../game/types';
 
 const GRADE_RANK: Record<GradeLetter, number> = {
   'A+': 11, 'A': 10, 'A-': 9, 'B+': 8, 'B': 7, 'B-': 6,
@@ -263,6 +263,7 @@ export function ScoutingScreen() {
               <li><span className="text-goldhi">◆</span> Um prospecto com <span className="text-ink">3 relatórios</span> tem 10% de chance de surpreender no dia do draft (±5 de rating).</li>
               <li><span className="text-goldhi">◆</span> <span className="text-goldhi">★ A+</span> aparece quando os 3 relatórios confirmam um craque (nota 90 ou mais). São poucos por classe.</li>
               <li><span className="text-goldhi">◆</span> A <span className="text-ink">visita ao CT</span> (até {MAX_VISITAS} por ciclo) mede o encaixe no esquema dos seus coordenadores e no vestiário. Bom encaixe chega com mais moral e evolui até 15% mais rápido nas 2 primeiras temporadas.</li>
+              <li><span className="text-goldhi">◆</span> No <span className="text-ink">dia de visitas</span>, cada rival recebe 5 prospectos e tende a escolhê-los. No seu board, em vermelho, quem escolhe antes de você.</li>
               <li><span className="text-goldhi">◆</span> A <span className="text-ink">entrevista</span> ou os 3 relatórios revelam lesões na faculdade e problemas fora de campo. Os outros times já sabem: quem tem histórico cai na projeção.</li>
               <li><span className="text-goldhi">◆</span> <span className="text-grass">Need</span> reflete a carência do seu elenco naquela posição.</li>
               <li><span className="text-goldhi">◆</span> O budget volta cheio a cada offseason; olheiros extras dão +2.</li>
@@ -326,25 +327,39 @@ export function BoardPanel() {
   const { st, dispatch } = useGame();
   const g = st.game!;
   const lista = boardOrdenado(g);
+  const naFrente = useMemo(() => timesNaFrente(g), [g]);
   const proj = useMemo(() => projectedPicks(g), [g.draftClass, g.draftState?.projecao]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Panel title="Seu board" pad={false} right={<span className="text-[11px] text-faint">{lista.length} alvos</span>}>
       {!lista.length ? <p className="px-3.5 py-3 text-[12.5px] text-faint">Marque prospectos com “Board” para montar sua ordem. Se o relógio zerar na sua escolha, o scout segue essa ordem.</p> : (
         <ol className="max-h-[320px] overflow-y-auto px-2 py-1.5">
           {lista.map((p, i) => (
-            <li key={p.id} className="flex items-center gap-1.5 border-b border-line2 py-1 text-[12.5px] last:border-0">
+            <li key={p.id} className="border-b border-line2 py-1 text-[12.5px] last:border-0">
+              <div className="flex items-center gap-1.5">
               <span className="w-5 text-right font-mono text-[11px] text-faint">{i + 1}</span>
               <PosBadge pos={p.pos} />
               <PlayerLink p={p} className="min-w-0 flex-1 truncate" />
               <span className="font-mono text-[10.5px] text-faint" title="Projeção do consenso">#{proj.get(p.id) ?? '–'}</span>
               <button className="btn btn-sm btn-ghost px-1.5" disabled={i === 0} aria-label={`Subir ${p.nome}`} onClick={() => dispatch({ type: 'BOARD_MOVE', playerId: p.id, dir: -1 })}>↑</button>
               <button className="btn btn-sm btn-ghost px-1.5" disabled={i === lista.length - 1} aria-label={`Descer ${p.nome}`} onClick={() => dispatch({ type: 'BOARD_MOVE', playerId: p.id, dir: 1 })}>↓</button>
+              </div>
+              {p.scout?.visitasIA && <RivaisQueReceberam g={g} p={p} naFrente={naFrente} />}
             </li>
           ))}
         </ol>
       )}
     </Panel>
   );
+}
+
+/** Quem recebeu o prospecto no dia de visitas; em destaque, quem escolhe antes de você. */
+function RivaisQueReceberam({ g, p, naFrente }: { g: GameState; p: Player; naFrente: Set<string> }) {
+  const l = p.scout!.visitasIA!, antes = l.filter(id => naFrente.has(id)).length;
+  return (
+    <div className="ml-6 mt-0.5 flex flex-wrap items-center gap-1.5 text-[11.5px] text-faint" data-rivais>
+      <span>Visitou</span>{l.map(id => { const t = teamById(g, id); return <span key={id} className={`inline-flex items-center gap-1 ${naFrente.has(id) ? 'font-semibold text-blood' : ''}`} title={naFrente.has(id) ? 'Escolhe antes de você' : undefined}><TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={14} />{t.sigla}</span>; })}
+      {antes > 0 && <span className="text-blood">{antes === 1 ? '1 escolhe' : `${antes} escolhem`} antes de você</span>}
+    </div>);
 }
 
 /** Projeção dos analistas para a 1ª rodada, com a ordem do draft atual ou a projetada pela campanha. */

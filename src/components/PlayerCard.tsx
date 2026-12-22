@@ -1,11 +1,11 @@
 import { marcosProximos } from '../game/premios';
-import { TagCapitao, TagFicha, TagPersonalidade } from './Tracos';
+import { TagCapitao, TagFicha, TagPersonalidade, TagVisitasIA } from './Tracos';
 import { Insignias, PatchesDoJogador } from './Patches';
 import { carreiraAteAgora } from '../game/seasonStats';
 import { textoIncentivo } from '../game/incentivos';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { usePersistentState } from '../state/persist';
-import { capitaes, ehCapitao, MAX_CAPITAES, podeSerCapitao } from '../game/capitaes';
+import { AcoesCartao } from './AcoesCartao';
 import { useGame } from '../state/store';
 import { ATTR_FULL, ATTR_KEYS, OVR_WEIGHTS, POS_LABEL, POS_STATS } from '../game/data';
 import { deadCapIfCut } from '../game/contracts';
@@ -21,12 +21,19 @@ export function findPlayer(g: GameState, id: string): Player | undefined {
   return g.players.find(p => p.id === id) ?? g.faPool.find(p => p.id === id) ?? g.draftClass.find(p => p.id === id);
 }
 
+/** Jogadores da mesma tabela, lista ou painel, na ordem da tela: é por onde as setas do cartão passam. */
+function listaDe(el: HTMLElement): string[] | undefined {
+  const ids = (r: Element | null) => r ? [...new Set([...r.querySelectorAll<HTMLElement>('.player-link[data-pid]')].map(x => x.dataset.pid!))] : [];
+  const perto = ids(el.closest('table, ol, ul')), l = perto.length > 1 ? perto : ids(el.closest('.panel'));
+  return l.length > 1 ? l : undefined;
+}
+
 /** Nome clicável que abre o cartão do jogador. */
 export function PlayerLink({ p, className = '', face = false }: { p: Pick<Player, 'id' | 'nome'> & Partial<Pick<Player, 'teamId'>>; className?: string; face?: boolean }) {
   const { dispatch } = useGame();
   return (
-    <button type="button" className={`player-link ${face ? 'inline-flex items-center gap-2' : ''} ${className}`}
-      onClick={e => { e.stopPropagation(); dispatch({ type: 'OPEN_CARD', playerId: p.id }); }}>
+    <button type="button" data-pid={p.id} className={`player-link ${face ? 'inline-flex items-center gap-2' : ''} ${className}`}
+      onClick={e => { e.stopPropagation(); dispatch({ type: 'OPEN_CARD', playerId: p.id, lista: listaDe(e.currentTarget) }); }}>
       {face && <Portrait p={{ id: p.id, nome: p.nome, teamId: p.teamId ?? null }} size={26} />}
       {p.nome}
     </button>
@@ -65,13 +72,22 @@ export function PlayerCard() {
   const close = useRef<HTMLButtonElement>(null);
   const g = st.game;
   const p = g && st.cardId ? findPlayer(g, st.cardId) : undefined;
+  // quem saiu do jogo com o cartão aberto (corte, troca de fase) some da lista
+  const lista = g ? (st.cardLista ?? []).filter(id => id === st.cardId || findPlayer(g, id)) : [];
+  const pos = p ? lista.indexOf(p.id) : -1;
+  const irPara = (d: number) => { const id = pos >= 0 ? lista[pos + d] : undefined; if (id) dispatch({ type: 'OPEN_CARD', playerId: id, lista: st.cardLista }); };
   useEffect(() => {
     if (!p) return;
-    close.current?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') dispatch({ type: 'CLOSE_CARD' }); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { dispatch({ type: 'CLOSE_CARD' }); return; }
+      if (st.compareId || st.search || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest?.('input, select, textarea')) return;
+      if (e.key === 'ArrowLeft') { e.preventDefault(); irPara(-1); } else if (e.key === 'ArrowRight') { e.preventDefault(); irPara(1); }
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [p?.id, dispatch]);
+  });
+  const aberto = !!p;
+  useEffect(() => { if (aberto) close.current?.focus(); }, [aberto]);
   if (g && !p && st.cardId && g.aposentados?.[st.cardId]) return <RetiredCard g={g} id={st.cardId} a={g.aposentados[st.cardId]} />;
   if (!g || !p) return null;
   const q = st.compareId ? findPlayer(g, st.compareId) : undefined;
@@ -93,7 +109,6 @@ export function PlayerCard() {
   const proj = p.teamId || g.faPool.includes(p) ? projecaoOvr(g, p, 3) : [];
   const anos = p.contract?.capHits.length ?? p.contrato;
   const isMine = p.teamId === g.userTeam;
-  const nCaps = capitaes(g).length, capitao = isMine && ehCapitao(g, p);
   const nTraj = (p.eventos?.length ?? 0) + (p.draft && !p.eventos?.some(e => e.txt.startsWith('Draftado')) ? 1 : 0);
 
   return (
@@ -117,6 +132,7 @@ export function PlayerCard() {
               <TagCapitao p={p} />
               {(!prospecto || p.scout?.entrevista) && <TagPersonalidade p={p} sempre />}
               <TagFicha p={p} />
+              {prospecto && <TagVisitasIA p={p} />}
               {p.lesao > 0 && <span className="tag border-blood/60 text-blood">{p.lesaoTipo ?? 'Lesão'}: {p.lesao} sem.</span>}
             </div>
           </div>
@@ -128,12 +144,14 @@ export function PlayerCard() {
           <button ref={close} className="btn btn-ghost btn-sm absolute right-3 top-3" aria-label="Fechar cartão" onClick={() => dispatch({ type: 'CLOSE_CARD' })}>✕</button>
         </div>
 
+        {pos >= 0 && lista.length > 1 && (
+          <nav className="flex shrink-0 items-center justify-between gap-2 border-b border-line2 px-3 py-1 text-[12px] text-faint" aria-label="Jogadores da lista">
+            <button type="button" className="btn btn-sm btn-ghost" disabled={pos === 0} title="Seta para a esquerda" onClick={() => irPara(-1)}>‹ Anterior</button>
+            <span data-posicao>{pos + 1} de {lista.length}</span>
+            <button type="button" className="btn btn-sm btn-ghost" disabled={pos === lista.length - 1} title="Seta para a direita" onClick={() => irPara(1)}>Próximo ›</button>
+          </nav>)}
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" data-corpo-cartao tabIndex={0} aria-label="Dados do jogador">
-        {isMine && (capitao || podeSerCapitao(g, p)) && (
-          <div className="flex flex-wrap items-center gap-2 border-b border-line2 px-5 py-2 text-[13px]">
-            <button className="btn btn-sm btn-ghost" disabled={!capitao && nCaps >= MAX_CAPITAES} onClick={() => dispatch({ type: 'CAPITAO', playerId: p.id, nomear: !capitao })}>{capitao ? 'Tirar a braçadeira' : 'Nomear capitão'}</button>
-            <span className="text-[12px] text-faint">{capitao ? 'Perder a braçadeira custa 6 de moral.' : nCaps >= MAX_CAPITAES ? `O time já tem ${MAX_CAPITAES} capitães: tire um antes.` : `Capitães: ${nCaps} de ${MAX_CAPITAES}. A nomeação rende 4 de moral.`}</span>
-          </div>)}
+        {p.teamId && <AcoesCartao key={p.id} g={g} p={p} />}
         <div className="grid gap-5 p-5 md:grid-cols-[1fr_1.1fr]">
           <section aria-label="Qualidades">
             <h3 className="mb-2 text-[13px] font-semibold text-dim">Qualidades</h3>

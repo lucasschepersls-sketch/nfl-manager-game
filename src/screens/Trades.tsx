@@ -76,7 +76,9 @@ export function TradesScreen({ alvo }: { alvo?: { teamId: string; playerId: stri
   // atalho vindo de outra tela: abre a troca com o time e o jogador já escolhidos
   useEffect(() => {
     if (!alvo) return;
-    setToId(alvo.teamId); setGive([]); setGet([{ kind: 'player', playerId: alvo.playerId }]);
+    const item: TradeAsset = { kind: 'player', playerId: alvo.playerId };
+    if (alvo.teamId === g.userTeam) { setGive([item]); setGet([]); return; }
+    setToId(alvo.teamId); setGive([]); setGet([item]);
   }, [alvo?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   const [conditionalMode, setConditionalMode] = useState(false);
   const [condition, setCondition] = useState<ConditionalPickCondition>('team_makes_playoffs');

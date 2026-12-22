@@ -5,7 +5,11 @@ import { OVR_WEIGHTS } from './data';
 import { styleOf } from './coordinators';
 import { personalidade, PERSONALIDADE_INFO } from './personalidade';
 import { capitaes } from './capitaes';
-import { FICHA_INFO } from './ficha';
+import { FICHA_INFO, pesoFicha } from './ficha';
+import { POS_DRAFT_BONUS } from './livedraft';
+import { publishNews } from './messaging';
+import type { Rng } from './rng';
+import { computeStandings } from './tiebreakers';
 
 export const MAX_VISITAS = 6;
 export interface Encaixe { esquema: number; vestiario: number; nota: number }
@@ -47,3 +51,25 @@ export function aplicarEncaixe(s: GameState, p: Player) {
 }
 /** Evolução nos treinos nas 2 primeiras temporadas: de −15% a +15%. */
 export const bonusEncaixe = (s: GameState, p: Player) => p.encaixe != null && p.draft?.teamId === p.teamId && s.settings.temporada - p.draft!.ano <= 2 ? 1 + clamp((p.encaixe - 55) / 40, -1, 1) * 0.15 : 1;
+
+/* ---------- dia de visita dos rivais ---------- */
+const VISITAS_IA = 5;
+/** Quanto uma visita pesa na escolha do time que recebeu o prospecto. */
+export const PESO_VISITA_IA = 6;
+/** Cada time recebe quem cabe nas suas carências e pode sobrar na sua vez. Uma rodada por classe. */
+export function diaDeVisitas(s: GameState, rng: Rng) {
+  const classe = s.draftClass.filter(p => p.scout);
+  if (!classe.length || classe.some(p => p.scout!.visitasIA)) return;
+  const valor = (p: Player) => p.pot * 0.7 + p.ovr * 0.3 + POS_DRAFT_BONUS[p.pos] - pesoFicha(p);
+  const board = [...classe].sort((a, b) => valor(b) - valor(a)).slice(0, 110);
+  const tab = computeStandings(s), vez = s.draftState?.order ?? [...s.teams].sort((a, b) => (tab.get(a.id)?.winPct ?? 0) - (tab.get(b.id)?.winPct ?? 0)).map(t => t.id);
+  for (const t of s.teams) {
+    if (t.id === s.userTeam) continue;
+    const tem = (pos: Player['pos']) => s.players.filter(p => p.teamId === t.id && p.pos === pos && p.status !== 'PS' && p.ovr >= 72).length;
+    const alvos = board.map((p, i) => ({ p, n: (tem(p.pos) <= 1 ? 10 : tem(p.pos) <= 2 ? 4 : 0) - i * 0.08 - Math.max(0, vez.indexOf(t.id) - i - 8) * 0.6 + rng.f(0, 14) })).sort((a, b) => b.n - a.n).slice(0, VISITAS_IA);
+    for (const { p } of alvos) (p.scout!.visitasIA ??= []).push(t.id);
+  }
+  const top = [...board].sort((a, b) => (b.scout!.visitasIA?.length ?? 0) - (a.scout!.visitasIA?.length ?? 0))[0];
+  const meus = board.filter(p => p.scout!.onBoard && p.scout!.visitasIA?.length);
+  if (top?.scout!.visitasIA?.length) publishNews(s, 'SCOUTING', `Dia de visitas pela liga: ${top.nome} (${top.pos}) passou por ${top.scout!.visitasIA.length} times.${meus.length ? ` Do seu board, ${meus.length} prospecto(s) visitaram rivais.` : ''}`, { teamIds: [s.userTeam] });
+}

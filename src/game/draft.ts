@@ -1,5 +1,5 @@
 /* Draft: contratação de olheiros e escolhas (IA e usuário), extraído de season.ts. */
-import { aplicarEncaixe } from './visitas';
+import { PESO_VISITA_IA, aplicarEncaixe } from './visitas';
 import { pesoFicha } from './ficha';
 import { personalidade, type Personalidade } from './personalidade';
 import { boardOrdenado } from './scouting';
@@ -72,6 +72,7 @@ export function aiPickFor(s: GameState, teamId: string): Player | null {
     // rodadas 1–2: board de consenso (talento + peso da posição nos drafts reais); depois, necessidade pesa mais
     score: (bpa ? draftValue(p) : p.pot * 0.4 + p.ovr * 0.3 + POS_DRAFT_BONUS[p.pos] * 0.5 + need(p.pos) * 22 - pesoFicha(p))
       + GOSTO_IA[personalidade(p)]
+      + (p.scout?.visitasIA?.includes(teamId) ? PESO_VISITA_IA : 0)
       - ((p.pos === 'K' || p.pos === 'P') ? (round <= 3 ? 60 : round <= 5 ? 34 : 8) : 0)
       + Math.min(10, (p.scout?.aiHeat ?? 0) * 0.8) + Math.random() * 6,
   })).sort((a, b) => b.score - a.score);

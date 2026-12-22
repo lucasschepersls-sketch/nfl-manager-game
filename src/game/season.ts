@@ -7,6 +7,7 @@ import { semanaDeConflitos } from './conflitos';
 import { revisarMentorias } from './mentores';
 import { replacementPlayer } from './replacement';
 import { resolvePlayThrough } from './locker';
+import { diaDeVisitas } from './visitas';
 import { runCombine, mockDraft, type MockPick } from './combine';
 import { updateGameRecords, updateSeasonRecords } from './records';
 import { climaDaPartida, mesDaRodada } from './weather';
@@ -40,7 +41,7 @@ import { applyDraftSurprise, resetScouting, scoutBudgetMaxFor } from './scouting
 import { registrarAposentado, registrarLideres } from './lideresFranquia';
 import { alertaEnvelhecimento } from './valor';
 import { anotarMoral, fecharPromessas, novaTemporadaMoral, pedidosDeConversa, registrarMoralSemana } from './termometro';
-import { capitaes, efeitoCapitaes, nomearCapitaesLiga, semanaCapitaesLiga } from './capitaes';
+import { capitaes, capitaesPorUnidade, efeitoCapitaes, nomearCapitaesLiga, semanaCapitaesLiga } from './capitaes';
 import { contextoMoral, moralDeInicio, moralDepoisDoJogo } from './equilibrio';
 import { bonusPalavra } from './palavra';
 import { lealdadeDe, pesosEscolha, procuraIA } from './personalidade';
@@ -105,6 +106,7 @@ export const sideOf = (s: GameState, teamId: string): Side => ({
   staff: staffOf(s, teamId),
   pressao: crowdPressure(teamById(s, teamId)),
   focos: focosAtivos(s, teamId),
+  capitaes: capitaesPorUnidade(s, teamId),
 });
 
 export function teamStrength(s: GameState, teamId: string): number {
@@ -164,6 +166,15 @@ function publishResultCoverage(s: GameState, results: Match[], userResult: GameR
     if (match.placarCasa == null || match.placarFora == null) continue;
     const home = teamById(s, match.casa); const away = teamById(s, match.fora);
     const homeScore = match.placarCasa; const awayScore = match.placarFora;
+    if (homeScore === awayScore) {
+      const meu = match.casa === s.userTeam || match.fora === s.userTeam;
+      stories.push({ match, weight: 95 + (meu ? 25 : 0), text: rng.pick([
+        `Nem a prorrogação resolveu: ${home.sigla} e ${away.sigla} empatam em ${homeScore} a ${awayScore}.`,
+        `Empate raro na NFL: ${home.cidade} ${homeScore}–${awayScore} ${away.cidade}. Na tabela, vale meia vitória para cada lado.`,
+        `Dez minutos a mais e ninguém venceu. ${home.sigla} e ${away.sigla} dividem o resultado em ${homeScore} a ${awayScore}.`,
+      ]) });
+      continue;
+    }
     const winner = homeScore > awayScore ? home : away;
     const loser = winner.id === home.id ? away : home;
     const winnerScore = Math.max(homeScore, awayScore); const loserScore = Math.min(homeScore, awayScore);
@@ -232,7 +243,7 @@ function publishResultCoverage(s: GameState, results: Match[], userResult: GameR
     selected.push({ match, weight: 1, text: rng.pick([
       `A rodada segue redesenhando a tabela: ${home.sigla} ${homeScore}–${awayScore} ${away.sigla}.`,
       `Mais um capítulo na temporada: ${home.cidade} e ${away.cidade} se enfrentaram em uma partida que pesa na corrida por vaga.`,
-      `Resultados da semana começam a separar os candidatos: ${home.sigla} venceu ${away.sigla} por ${homeScore}–${awayScore}.`,
+      `Resultados da semana começam a separar os candidatos: ${home.sigla} ${homeScore}–${awayScore} ${away.sigla}.`,
     ]) });
   }
 
@@ -494,7 +505,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
   // 🗒️ resumo da semana (o cartão da Visão Geral)
   const resumo = montarResumoSemana(s, foto, { fase, semana, jogo: userRes ? (() => { const casa = userRes.casaId === s.userTeam; return { casa, opp: casa ? userRes.foraId : userRes.casaId, meu: casa ? userRes.placarCasa : userRes.placarFora, deles: casa ? userRes.placarFora : userRes.placarCasa }; })() : undefined, treino: semanaTreino, sacrificio: sacrificios, capitaes: txtCapitaes });
   s.resumoSemana = resumo;
-  if (resumo.jogo && fase !== 'PRE') depoisDoReencontro(s, resumo.jogo.opp, resumo.jogo.meu < resumo.jogo.deles);
+  if (resumo.jogo && fase !== 'PRE') depoisDoReencontro(s, resumo.jogo.opp, resumo.jogo.meu, resumo.jogo.deles, userRes?.statDeltas);
   (s.resumos ??= []).push(resumo);
   if (fase === 'PRE') {
     if (semana >= 2) {
@@ -1370,6 +1381,7 @@ export function advanceOffPhase(s: GameState): { ok: boolean; msg: string } {
     s.faMov = [];
     const combine = runCombine(s, rng);
     if (combine) pushNews(s, 'COMBINE', combine);
+    diaDeVisitas(s, rng);
     aiScoutingWave(s, rng);
     s.offPhase = 2;
     for (const job of s.jobOpenings) if (!job.isFilled) job.weeksOpen = (job.weeksOpen ?? 0) + 1;
@@ -1391,6 +1403,7 @@ export function advanceOffPhase(s: GameState): { ok: boolean; msg: string } {
       pushNews(s, 'COMPENSATÓRIAS', `${comps.length} escolhas compensatórias distribuídas por perdas na Free Agency${meus.length ? ` — você recebe ${meus.map(c => `R${c.round} (por ${c.nome})`).join(', ')}` : ''}.`);
     }
     aiScoutingWave(s, rng);
+    diaDeVisitas(s, rng);   // saves de antes das visitas: a liga faz a rodada agora
     s.offPhase = 3;
     pushNews(s, 'OFFSEASON', `Free Agency encerrada${perdidos ? ` — você perdeu ${perdidos} RFA(s) sem exercer o match` : ''}. Fase 3: Draft aberto em 7 rodadas.`);
     return { ok: true, msg: perdidos ? `Fase 3 aberta — você perdeu ${perdidos} RFA(s) sem exercer o match.` : 'Fase 3 — Draft aberto.' };
@@ -1776,7 +1789,7 @@ export function newSeason(prev: GameState, buildWorld: (s: GameState, rng: Rng, 
   s.conflito = undefined; s.conflitosAno = []; s.conflitosFim = []; revisarMentorias(s); virarAnoTreinadores(s); esquecerMagoas(s);
   s.jaMentor = (s.jaMentor ?? []).filter(id => s.players.some(p => p.id === id));
   esfriarReporteres(s);
-  if (s.capitaes) s.capitaes = { teamId: s.userTeam, ids: capitaes(s).map(p => p.id) };
+  if (s.capitaes) s.capitaes = { teamId: s.userTeam, ids: capitaes(s).map(p => p.id), un: s.capitaes.un };
   s.settings.semana = 1;
 
   // FAs também: senão quem assina na temporada seguinte chega com os números do ano anterior
@@ -2287,6 +2300,18 @@ export function previewUserMatch(s0: GameState, plan: LivePlan): LivePreview {
 }
 
 /** Mock draft da 1ª rodada com a ordem atual (ou a projetada pela campanha). */
+/** Times que escolhem antes da sua próxima vez (pela ordem do draft ou, antes dela, pela campanha). */
+export function timesNaFrente(s: GameState): Set<string> {
+  const minha = userPickNumbers(s)[0], out = new Set<string>();
+  if (!minha) return out;
+  let c = s;
+  if (!s.draftState?.order) { c = { ...s, news: [] as GameState['news'] }; setupDraftOrder(c); }
+  const d = c.draftState!, feitos = s.draftState && !d.done ? (d.round - 1) * 32 + d.pick : 0;
+  for (let n = feitos; n < minha - 1; n++) out.add(pickOwnerAt(c, Math.floor(n / 32) + 1, n % 32));
+  out.delete(s.userTeam);
+  return out;
+}
+
 /** Números gerais (#1…#224) das escolhas que ainda são suas, na ordem atual ou projetada. */
 export function userPickNumbers(s: GameState): number[] {
   let order = s.draftState?.order;

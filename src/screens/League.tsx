@@ -5,6 +5,7 @@ import { useGame } from '../state/store';
 import {
   teamById, standings, divisionTable, conferenceSeeds, fmtM, teamStrength,
   playersOf, UPGRADE_COST, conferenceOrder, generatePlayoffBracket, seasonExpenses,
+  fmtRecord,
 } from '../game/season';
 import { fmtPct, DIVISION_CRITERIA_LABELS, CONFERENCE_CRITERIA_LABELS } from '../game/tiebreakers';
 import { CONF_LABEL, DIV_NAMES } from '../game/data';
@@ -344,7 +345,7 @@ export function StandingsScreen() {
                       <thead>
                         <tr>
                           <th>Clube</th>
-                          <th className="num" title="Vitórias-Empates-Derrotas">REC</th>
+                          <th className="num" title="Vitórias-derrotas-empates">REC</th>
                           <th className="num" title="% de vitórias (empate vale 0,5)">PCT</th>
                           <th className="num" title="% de vitórias dentro da divisão">DIV</th>
                           <th className="num" title="% de vitórias na conferência">CONF</th>
@@ -365,7 +366,7 @@ export function StandingsScreen() {
                                 <b>{t.sigla}</b>
                                 {champ && <span className="ml-1.5 font-mono text-[11px] font-bold text-gold" title="Campeão da divisão">★</span>}
                               </td>
-                              <td className="num font-mono text-[12px]">{r.v}-{r.e}-{r.d}</td>
+                              <td className="num font-mono text-[12px]">{fmtRecord(r.v, r.d, r.e)}</td>
                               <td className="num font-mono text-[12px] font-bold text-grass">{fmtPct(r.winPct ?? 0)}</td>
                               <td className="num font-mono text-[12px]">{fmtPct(r.divPct ?? 0)}</td>
                               <td className="num font-mono text-[12px]">{fmtPct(r.confPct ?? 0)}</td>

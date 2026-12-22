@@ -13,7 +13,8 @@ import { IR_MIN_SEMANAS, IR_RETORNOS, RECAIDA_SEMANAS, podeIr, podeVoltarIr } fr
 import { useGame } from '../state/store';
 import { teamById, playersOf, staffOf, capUsed, capHitOf, standings, fmtM } from '../game/season';
 import { cotacaoDespejo } from '../game/aitrades';
-import { capitaes, MAX_CAPITAES, MORAL_CAPITAO_AJUDA, MORAL_CAPITAO_ATRAPALHA, podeSerCapitao, sugestaoCapitaes } from '../game/capitaes';
+import { capitaes, capitaesPorUnidade, MAX_CAPITAES, MORAL_CAPITAO_AJUDA, MORAL_CAPITAO_ATRAPALHA, podeSerCapitao, sugestaoCapitaes } from '../game/capitaes';
+import { cabeNaUnidade, forcaCapitao, UNIDADE_INFO, UNIDADES } from '../game/unidades';
 import { esperaConversa, opcoesConversa, termometro } from '../game/termometro';
 import { VestiarioChip } from '../components/VestiarioChip';
 import { carenciasElenco, contratosRuins, gastoPorPosicao, idadeTitulares, titularesEnvelhecendo } from '../game/valor';
@@ -247,29 +248,39 @@ function Faisca({ v }: { v: number[] }) {
 function PainelCapitaes() {
   const { st, dispatch } = useGame();
   const g = st.game!;
-  const caps = capitaes(g), ids = new Set(caps.map(p => p.id));
-  const sug = sugestaoCapitaes(g).filter(p => !ids.has(p.id));
-  const outros = g.players.filter(p => podeSerCapitao(g, p) && !ids.has(p.id) && !sug.slice(0, 3).includes(p)).sort((a, b) => b.ovr - a.ovr);
-  const nomear = (id: string) => id && dispatch({ type: 'CAPITAO', playerId: id, nomear: true });
+  const caps = capitaes(g), por = capitaesPorUnidade(g);
+  const extras = caps.filter(p => !UNIDADES.some(u => por[u]?.id === p.id));
   const papel = (m: number) => m >= MORAL_CAPITAO_AJUDA ? { t: 'segura o grupo', c: 'text-grass' } : m < MORAL_CAPITAO_ATRAPALHA ? { t: 'contamina o grupo', c: 'text-blood' } : { t: 'sem efeito com essa moral', c: 'text-faint' };
   return (
     <Panel title="Capitães" right={<span className="text-[12px] text-faint">{caps.length} de {MAX_CAPITAES}</span>}>
-      <div className="grid gap-3 sm:grid-cols-3">
-        {caps.map(p => (
-          <div key={p.id} className="flex items-center justify-between gap-2 border border-line2 px-3 py-2 text-[13px]">
-            <div className="min-w-0">
-              <span className="inline-flex items-center gap-1.5"><PosBadge pos={p.pos} /><PlayerLink p={p} /><TagPersonalidade p={p} /></span>
-              <div className="mt-0.5 text-[12px]"><span className="text-dim">Moral {p.moral}:</span> <span className={papel(p.moral).c}>{papel(p.moral).t}</span></div>
-            </div>
-            <button className="btn btn-sm btn-ghost shrink-0" title="Perder a braçadeira custa 6 de moral" onClick={() => dispatch({ type: 'CAPITAO', playerId: p.id, nomear: false })}>Tirar</button>
-          </div>))}
-        {caps.length < MAX_CAPITAES && (
-          <select className="sel" aria-label="Nomear capitão" value="" onChange={e => nomear(e.target.value)}>
-            <option value="">Nomear capitão…</option>
-            <optgroup label="Sugeridos">{sug.slice(0, 3).map(p => <option key={p.id} value={p.id}>{p.nome} ({p.pos}, moral {p.moral}{personalidade(p) === 'lider' ? ', líder' : ''})</option>)}</optgroup>
-            <optgroup label="Outros">{outros.map(p => <option key={p.id} value={p.id}>{p.nome} ({p.pos}, moral {p.moral})</option>)}</optgroup>
-          </select>)}
+      <div className="grid gap-3 md:grid-cols-3">
+        {UNIDADES.map(u => {
+          const p = por[u], sug = p ? [] : sugestaoCapitaes(g, u).slice(0, 3);
+          const f = forcaCapitao(p);
+          return (
+            <div key={u} className="min-w-0 border border-line2 px-3 py-2 text-[13px]" data-unidade={u}>
+              <div className="mb-1 text-[12px] text-dim">{UNIDADE_INFO[u].label}</div>
+              {p ? (
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="inline-flex flex-wrap items-center gap-1.5"><PosBadge pos={p.pos} /><PlayerLink p={p} /><TagPersonalidade p={p} /></span>
+                    <div className="mt-0.5 text-[12px]"><span className="text-dim">Moral {p.moral}:</span> <span className={papel(p.moral).c}>{papel(p.moral).t}</span></div>
+                    <div className={`text-[12px] ${f > 0 ? 'text-grass' : f < 0 ? 'text-blood' : 'text-faint'}`}>{f ? `${f > 0 ? '+' : '−'}${String(Math.abs(f)).replace('.', ',')} em ${UNIDADE_INFO[u].efeito}` : p.lesao > 0 ? 'Machucado: sem efeito em campo' : 'Sem efeito em campo'}</div>
+                  </div>
+                  <button className="btn btn-sm btn-ghost shrink-0" title="Perder a braçadeira custa 6 de moral" onClick={() => dispatch({ type: 'CAPITAO', playerId: p.id, nomear: false })}>Tirar</button>
+                </div>
+              ) : (
+                <select className="sel w-full" aria-label={`Nomear capitão: ${UNIDADE_INFO[u].label}`} value="" onChange={e => e.target.value && dispatch({ type: 'CAPITAO', playerId: e.target.value, nomear: true, unidade: u })}>
+                  <option value="">Nomear capitão…</option>
+                  <optgroup label="Sugeridos">{sug.map(x => <option key={x.id} value={x.id}>{x.nome} ({x.pos}, moral {x.moral}{personalidade(x) === 'lider' ? ', líder' : ''})</option>)}</optgroup>
+                  <optgroup label="Outros">{g.players.filter(x => podeSerCapitao(g, x) && cabeNaUnidade(x, u) && !caps.includes(x) && !sug.includes(x)).sort((a, b) => b.ovr - a.ovr).map(x => <option key={x.id} value={x.id}>{x.nome} ({x.pos}, moral {x.moral})</option>)}</optgroup>
+                </select>)}
+            </div>);
+        })}
       </div>
+      {extras.map(p => (
+        <div key={p.id} className="mt-2 flex items-center gap-2 text-[13px]"><PosBadge pos={p.pos} /><PlayerLink p={p} /><span className="text-[12px] text-faint">capitão sem unidade: ajuda no vestiário, não em campo</span>
+          <button className="btn btn-sm btn-ghost ml-auto shrink-0" onClick={() => dispatch({ type: 'CAPITAO', playerId: p.id, nomear: false })}>Tirar</button></div>))}
       <p className="mt-2 text-[12px] text-faint">A partir da 2ª derrota seguida, cada capitão com moral {MORAL_CAPITAO_AJUDA}+ devolve 1 de moral ao grupo por semana; abaixo de {MORAL_CAPITAO_ATRAPALHA}, tira 1. Quem tem perfil de líder devolve 2. Trocar ou dispensar um capitão durante a temporada custa 2 de moral ao grupo.</p>
     </Panel>
   );

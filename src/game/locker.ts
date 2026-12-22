@@ -7,7 +7,7 @@ export type LockerTalk = 'motivar' | 'cobrar' | 'calma';
 
 export const LOCKER_INFO: Record<LockerTalk, { label: string; desc: string }> = {
   motivar: { label: 'Discurso motivador', desc: 'Sobe a moral; rende mais quando o time está para baixo.' },
-  cobrar: { label: 'Cobrar o elenco', desc: 'Depois de derrota acorda o time; depois de vitória irrita.' },
+  cobrar: { label: 'Cobrar o elenco', desc: 'Depois de derrota acorda o time; depois de vitória irrita; depois de empate pouco muda.' },
   calma: { label: 'Manter a calma', desc: 'Pouca moral, mais entrosamento: bom antes de jogo grande.' },
 };
 
@@ -24,11 +24,12 @@ export function lockerTalk(s: GameState, talk: LockerTalk): { ok: boolean; msg: 
   const t = s.teams.find(x => x.id === s.userTeam)!;
   if (t.vestiario === weekKey(s)) return { ok: false, msg: 'Você já falou com o vestiário nesta semana.' };
   const last = lastUserGame(s);
-  const venceu = last ? ((last.casa === s.userTeam ? last.placarCasa! : last.placarFora!) > (last.casa === s.userTeam ? last.placarFora! : last.placarCasa!)) : null;
+  const saldo = last ? (last.placarCasa! - last.placarFora!) * (last.casa === s.userTeam ? 1 : -1) : null;
   const antes = { moral: t.moral, quimica: t.quimica };
   if (talk === 'motivar') t.moral = clamp(t.moral + (t.moral < 55 ? 5 : t.moral < 70 ? 3 : 1), 25, 95);
   if (talk === 'cobrar') {
-    if (venceu === false) { t.moral = clamp(t.moral + 5, 25, 95); t.quimica = clamp(t.quimica - 1, 0, 100); }
+    if (saldo !== null && saldo < 0) { t.moral = clamp(t.moral + 5, 25, 95); t.quimica = clamp(t.quimica - 1, 0, 100); }
+    else if (saldo === 0) t.moral = clamp(t.moral + 1, 25, 95);   // empate não é derrota nem vitória
     else { t.moral = clamp(t.moral - 3, 25, 95); t.quimica = clamp(t.quimica - 2, 0, 100); }
   }
   if (talk === 'calma') { t.moral = clamp(t.moral + 1, 25, 95); t.quimica = clamp(t.quimica + 2, 0, 100); }

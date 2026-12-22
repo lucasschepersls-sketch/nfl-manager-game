@@ -20,6 +20,14 @@ export function TagEncaixe({ p }: { p: Player }) {
   return <span className={`tag ${r.cor}`} title={`Esquema ${v.esquema} · vestiário ${v.vestiario}. Vale na moral de chegada e em até 15% da evolução nas 2 primeiras temporadas`} data-encaixe>Encaixe {v.nota}</span>;
 }
 
+/** Times que receberam o prospecto no dia de visitas. */
+export function TagVisitasIA({ p }: { p: Player }) {
+  const { st } = useGame();
+  const l = p.scout?.visitasIA;
+  if (!st.game || !l?.length) return null;
+  return <span className="tag" title="Quem recebeu o prospecto tende a escolhê-lo" data-visitas-ia>Visitou {l.map(id => st.game!.teams.find(t => t.id === id)?.sigla).join(', ')}</span>;
+}
+
 /** Ficha de antes da NFL, quando você já a conhece. */
 export function TagFicha({ p }: { p: Player }) {
   if (!p.ficha || !fichaConhecida(p)) return null;

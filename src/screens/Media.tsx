@@ -6,7 +6,7 @@ import { nivelRelacao, reporteres } from '../game/press';
 import { usePersistentState } from '../state/persist';
 import type { NewsItem } from '../game/types';
 
-const MANCHETES = new Set(['ENTREVISTA', 'IMPRENSA', 'MANCHETE', 'PRESSÃO', 'REPUTAÇÃO', 'RIVALIDADE', 'HOLDOUT', 'MARCO', 'RECORDE']);
+const MANCHETES = new Set(['ENTREVISTA', 'IMPRENSA', 'REENCONTRO', 'MANCHETE', 'PRESSÃO', 'REPUTAÇÃO', 'RIVALIDADE', 'HOLDOUT', 'MARCO', 'RECORDE']);
 const quando = (n: { season?: number; week?: number }, ano: number) =>
   `${n.season != null && n.season !== ano ? `${n.season}, ` : ''}${n.week ? `sem. ${n.week}` : 'offseason'}`;
 

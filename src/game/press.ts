@@ -15,6 +15,7 @@ import { clamp, type Rng } from './rng';
 import { computeStandings, type TeamStanding } from './tiebreakers';
 import { corrida } from './premios';
 import { anotarMoral } from './termometro';
+import { reencontros } from './magoas';
 
 export interface PressAnswer { tone: PressResponse; label: string }
 export interface PressQuestion { q: string; answers: PressAnswer[]; playerId?: string; rivalId?: string; tema?: string; reporter?: string; semAbertura?: string }
@@ -110,14 +111,14 @@ function streak(s: GameState): number {
 
 interface Ctx {
   s: GameState; r: GameResult; rng: Rng; mem: MemoriaImprensa;
-  team: Team; opp: Team; won: boolean; margin: number; my: number; against: number;
+  team: Team; opp: Team; won: boolean; empate: boolean; margin: number; my: number; against: number;
   rivalry: boolean; myBox: GameResult['rich']['casa']; oppBox: GameResult['rich']['casa'];
   tab: Map<string, TeamStanding>; playoffs: boolean;
   linhas: { p: Player; d: Partial<Player['stats']> }[];
 }
 
 /** Espera (em coletivas) antes de um tema voltar. */
-const ESPERA: [RegExp, number][] = [[/^jog:contrato/, 8], [/^jog:insat/, 6], [/^jog:/, 5], [/^publico/, 8], [/^clima/, 4], [/^prox/, 2], [/^tabela/, 3], [/^seq/, 3], [/^cobra:/, 6], [/^main:/, 2]];
+const ESPERA: [RegExp, number][] = [[/^jog:contrato/, 8], [/^jog:insat/, 6], [/^jog:/, 5], [/^publico/, 8], [/^clima/, 4], [/^prox/, 2], [/^tabela/, 3], [/^seq/, 3], [/^cobra:/, 6], [/^main:/, 2], [/^reenc:/, 0]];
 const espera = (tema: string) => ESPERA.find(([re]) => re.test(tema))?.[1] ?? 4;
 const livre = (ctx: Ctx, tema: string) => { const u = ctx.mem.temas[tema]; return u === undefined || ctx.mem.n - u >= espera(tema); };
 
@@ -167,6 +168,14 @@ function mainQuestion(ctx: Ctx): PressQuestion {
         A('credit_team', 'Tenho orgulho do caminho. Esse grupo deixou uma base para o ano que vem.'),
         A('challenge', 'Chegar não basta. Vamos ter decisões duras a tomar na offseason.')]);
   }
+  if (ctx.empate) return Q('empate', variante(ctx, 'emp', [
+    `${my} a ${against} depois da prorrogação. O empate tem gosto de quê?`,
+    'Setenta minutos e ninguém venceu. Faltou coragem para decidir na prorrogação?',
+    `Meia vitória na tabela. ${rivalry ? 'Num clássico, isso basta?' : 'Esse resultado pode custar caro em janeiro?'}`]), [
+    A('accountability', 'Tivemos a bola para vencer. As chamadas da prorrogação são minhas.'),
+    A('credit_team', 'O grupo jogou um período a mais e não entregou nada. Isso tem valor.'),
+    A('challenge', 'Ninguém aqui treina para empatar. Vamos trabalhar o fim de jogo.'),
+    A('humble', `${opp.sigla} também mereceu. Seguimos com meia vitória a mais.`)]);
   if (rivalry) return Q(`riv_${won ? 'w' : 'l'}`, variante(ctx, `riv_${won}`, won
     ? [`Vitória no clássico contra ${opp.sigla}. Quanto isso vale no vestiário?`, `O que esse resultado contra os ${opp.nome} representa para a torcida?`, `${opp.sigla} vinha provocando a semana toda. Resposta dada?`]
     : [`Derrota para ${opp.sigla}, o rival. Como o vestiário recebe isso?`, `A torcida não perdoa derrota em clássico. O que você diz a ela?`]), won
@@ -452,6 +461,19 @@ function contextQuestions(ctx: Ctx): PressQuestion[] {
     A('call_out', 'Quem não estiver feliz sabe onde fica a minha sala. Ninguém é maior que o time.'),
     A('deflect', 'Não comento rumor.')] });
 
+  // noite do reencontro: um ex seu do outro lado
+  const ree = reencontros(s, opp.id), rival = ree.jogadores[0] ?? ree.staff[0];
+  if (rival) {
+    const linhaEx = 'pos' in rival ? r.statDeltas[rival.id] : undefined, fez = linhaEx && Object.keys(linhaEx).length ? ` (${statLine(rival as Player, linhaEx)})` : '';
+    add({ tema: `reenc:${rival.id}`, q: ctx.empate ? `${rival.nome}${fez} reencontrou vocês e ninguém venceu. Vocês se falaram depois do jogo?`
+      : won ? `Vocês venceram ${rival.nome}${fez}, ${rival.magoa!.motivo} em ${rival.magoa!.ano}. O resultado prova que a decisão estava certa?`
+      : `${rival.nome}${fez}, ${rival.magoa!.motivo} em ${rival.magoa!.ano}, venceu o ex-time. Vocês erraram ao deixar a saída acontecer?`, answers: [
+      won || ctx.empate ? A('humble', 'Um jogo não julga uma decisão. Desejo sorte, menos contra a gente.') : A('accountability', 'A decisão foi minha, e hoje ela doeu. Assumo.'),
+      A('credit_team', 'Prefiro falar de quem está no meu vestiário. Confio nesse grupo.'),
+      won ? A('confident', 'Fizemos a escolha certa na época, e hoje deu para ver.') : A('challenge', 'Sabíamos da motivação do outro lado e não igualamos. Isso eu cobro.'),
+      A('deflect', 'Isso é passado. Próxima.')] });
+  }
+
   // ambiente
   if (r.casaId === team.id && r.publico && won && ctx.margin <= 7) add({ tema: 'publico', q: `${r.publico.toLocaleString('pt-BR')} torcedores e um jogo decidido no detalhe. A torcida empurrou?`, answers: [
     A('credit_team', 'Empurrou demais. Essa vitória é deles também.'),
@@ -460,12 +482,12 @@ function contextQuestions(ctx: Ctx): PressQuestion[] {
   if (/chuva|neve|vento/i.test(r.clima) && (my + against) <= 30) add({ tema: 'clima', q: `O clima (${r.clima.toLowerCase()}) mudou o plano de jogo?`, answers: [
     A('challenge', 'Sem desculpas. Os dois times jogaram no mesmo campo.'),
     A('accountability', 'Mudou, e eu demorei a ajustar.'),
-    A('humble', `${won ? 'Nos adaptamos melhor' : `${opp.sigla} se adaptou melhor`}. Simples assim.`)] });
+    A('humble', ctx.empate ? 'Atrapalhou os dois lados igual. O placar mostra isso.' : `${won ? 'Nos adaptamos melhor' : `${opp.sigla} se adaptou melhor`}. Simples assim.`)] });
 
   return out;
 }
 
-export function buildPressQuestions(s: GameState, r: GameResult, rivalry: boolean, rng: Rng): { questions: PressQuestion[]; won: boolean; my: number; against: number; opp: Team } {
+export function buildPressQuestions(s: GameState, r: GameResult, rivalry: boolean, rng: Rng): { questions: PressQuestion[]; won: boolean; empate: boolean; my: number; against: number; opp: Team } {
   const home = r.casaId === s.userTeam;
   const my = home ? r.placarCasa : r.placarFora;
   const against = home ? r.placarFora : r.placarCasa;
@@ -475,7 +497,7 @@ export function buildPressQuestions(s: GameState, r: GameResult, rivalry: boolea
   mem.n++;
   const meus = s.players.filter(p => p.teamId === team.id);
   const ctx: Ctx = {
-    s, r, rng, mem, team, opp, won: my > against, margin: Math.abs(my - against), my, against, rivalry,
+    s, r, rng, mem, team, opp, won: my > against, empate: my === against, margin: Math.abs(my - against), my, against, rivalry,
     myBox: home ? r.rich.casa : r.rich.fora, oppBox: home ? r.rich.fora : r.rich.casa,
     tab: computeStandings(s), playoffs: s.settings.fase === 'PO',
     linhas: meus.map(p => ({ p, d: r.statDeltas[p.id] ?? {} })).filter(x => Object.keys(x.d).length),
@@ -483,7 +505,7 @@ export function buildPressQuestions(s: GameState, r: GameResult, rivalry: boolea
   const main = mainQuestion(ctx);
   const extra = rng.shuffle(contextQuestions(ctx));
   // prioridade: cobranças > perguntas sobre um jogador > o resto; sem dois temas do mesmo jogador
-  const peso = (q: PressQuestion) => (q.tema?.startsWith('cobra:') ? 2 : 0) + (q.playerId ? 1 : 0);
+  const peso = (q: PressQuestion) => (q.tema?.startsWith('reenc:') ? 4 : q.tema?.startsWith('cobra:') ? 2 : 0) + (q.playerId ? 1 : 0);
   extra.sort((a, b) => peso(b) - peso(a));
   const escolhidas: PressQuestion[] = [];
   for (const q of [extra[0], ...rng.shuffle(extra.slice(1))]) {
@@ -502,7 +524,7 @@ export function buildPressQuestions(s: GameState, r: GameResult, rivalry: boolea
   for (const k of Object.keys(mem.frases)) if (mem.n - mem.frases[k] > 20) delete mem.frases[k];
   for (const k of Object.keys(mem.temas)) if (mem.n - mem.temas[k] > 20) delete mem.temas[k];
   mem.decl = mem.decl.filter(d => mem.n - d.n <= 8);
-  return { questions, won: ctx.won, my, against, opp };
+  return { questions, won: ctx.won, empate: ctx.empate, my, against, opp };
 }
 
 /** Na escolha, cada pergunta ainda não respondida vira um botão. */
@@ -645,6 +667,10 @@ export function resolvePressPromise(s: GameState, r: GameResult): string | null 
   if (my > against) {
     team.reputacao = clamp(team.reputacao + 2, 0, 100); team.moral = clamp(team.moral + 2, 25, 95);
     return `Promessa cumprida: você garantiu a vitória sobre ${sigla} e entregou. Reputação +2, moral +2.`;
+  }
+  if (my === against) {
+    team.reputacao = clamp(team.reputacao - 1, 0, 100);
+    return `Promessa pela metade: você garantiu a vitória sobre ${sigla} e empatou. Reputação −1.`;
   }
   team.reputacao = clamp(team.reputacao - 3, 0, 100); team.moral = clamp(team.moral - 3, 25, 95);
   return `Promessa quebrada: você garantiu a vitória sobre ${sigla} e perdeu. Reputação −3, moral −3.`;

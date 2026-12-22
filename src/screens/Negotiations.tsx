@@ -61,6 +61,9 @@ export function NegotiationsScreen() {
   const visibleRows = rows.filter(r => position === 'ALL' || r.p.pos === position);
   const sel = visibleRows.find(r => r.p.id === selId)?.p ?? visibleRows[0]?.p ?? null;
 
+  // veio do cartão do jogador ("Renovar")
+  useEffect(() => { if (st.foco) { setPosition('ALL'); setSelId(st.foco.playerId); } }, [st.foco?.n]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const [years, setYears] = useState(3);
   const [base, setBase] = useState(5);
   const [bonus, setBonus] = useState(0);

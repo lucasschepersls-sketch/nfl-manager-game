@@ -57,6 +57,8 @@ export interface ProspectInfo {
   combine?: { quarenta: number; supino: number; salto: number; cone: number };
   /** entrevistado no combine: você conhece a personalidade */
   entrevista?: boolean;
+  /** times da IA que receberam o prospecto no CT deles */
+  visitasIA?: string[];
   /** visita ao CT: encaixe medido */
   visita?: import('./visitas').Encaixe;
 }
@@ -750,7 +752,7 @@ export interface GameState {
   statusSemana?: Record<string, PStatus>;
   /** promessas feitas em conversas individuais */
   promessas?: import('./termometro').Promessa[];
-  capitaes?: { teamId: string; ids: string[] };
+  capitaes?: { teamId: string; ids: string[]; un?: Partial<Record<import('./unidades').Unidade, string>> };
   /** jogador insatisfeito que pediu uma conversa */
   pedidoConversa?: { pid: string; ano: number; prazo: number };
   /** time que quer levar seu coordenador como técnico principal */
