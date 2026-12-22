@@ -6,6 +6,7 @@ import type { GameState, Player } from './types';
 import { clamp } from './rng';
 import { publishNews } from './messaging';
 import { anotarMoral } from './termometro';
+import { personalidade } from './personalidade';
 
 export const MAX_CAPITAES = 3;
 export const MORAL_CAPITAO_AJUDA = 60, MORAL_CAPITAO_ATRAPALHA = 45;
@@ -17,9 +18,9 @@ export function capitaes(s: GameState): Player[] {
 }
 export const podeSerCapitao = (s: GameState, p: Player) => p.teamId === s.userTeam && p.status !== 'PS' && !p.holdout;
 
-/** Quem o vestiário escuta: nota, tempo de casa, idade e moral. */
+/** Quem o vestiário escuta: nota, tempo de casa, idade, moral e perfil de líder. */
+const nota = (p: Player) => (personalidade(p) === 'lider' ? 8 : 0) + p.ovr + Math.min(6, p.anosNoTime ?? 0) * 2 + Math.min(8, Math.max(0, p.idade - 24)) + (p.pos === 'QB' ? 5 : 0) + (p.moral - 60) / 5;
 export function sugestaoCapitaes(s: GameState): Player[] {
-  const nota = (p: Player) => p.ovr + Math.min(6, p.anosNoTime ?? 0) * 2 + Math.min(8, Math.max(0, p.idade - 24)) + (p.pos === 'QB' ? 5 : 0) + (p.moral - 60) / 5;
   return s.players.filter(p => podeSerCapitao(s, p) && p.status === 'TIT' && p.pos !== 'K' && p.pos !== 'P').sort((a, b) => nota(b) - nota(a));
 }
 
@@ -43,15 +44,52 @@ export function definirCapitao(s: GameState, pid: string, nomear: boolean): { ok
 }
 
 /** Derrotas seguidas na temporada regular. */
-export function derrotasSeguidas(s: GameState): number {
-  const js = s.matches.filter(m => m.jogada && m.fase === 'REG' && (m.casa === s.userTeam || m.fora === s.userTeam)).sort((a, b) => b.rodada - a.rodada);
+export function derrotasSeguidas(s: GameState, teamId = s.userTeam): number {
+  const js = s.matches.filter(m => m.jogada && m.fase === 'REG' && (m.casa === teamId || m.fora === teamId)).sort((a, b) => b.rodada - a.rodada);
   let n = 0;
   for (const m of js) {
-    const pro = m.casa === s.userTeam ? m.placarCasa! : m.placarFora!, con = m.casa === s.userTeam ? m.placarFora! : m.placarCasa!;
+    const pro = m.casa === teamId ? m.placarCasa! : m.placarFora!, con = m.casa === teamId ? m.placarFora! : m.placarCasa!;
     if (pro >= con) break;
     n++;
   }
   return n;
+}
+
+/** Capitão com perfil de líder conta em dobro. */
+const pesoAjuda = (l: Player[]) => l.reduce((a, p) => a + (personalidade(p) === 'lider' ? 2 : 1), 0);
+
+/* ---------- capitães dos outros times ---------- */
+/** Times da IA nomeiam no começo da temporada regular (e quem ainda não tem, na primeira semana jogada). */
+export function nomearCapitaesLiga(s: GameState, refazer = false) {
+  const l = refazer || !s.capitaesLiga ? (s.capitaesLiga = {}) : s.capitaesLiga;
+  for (const t of s.teams) if (t.id !== s.userTeam && !l[t.id])
+    l[t.id] = s.players.filter(p => p.teamId === t.id && p.status === 'TIT' && !p.holdout && p.pos !== 'K' && p.pos !== 'P')
+      .sort((a, b) => nota(b) - nota(a)).slice(0, MAX_CAPITAES).map(p => p.id);
+}
+export const ehCapitao = (s: GameState, p: Pick<Player, 'id'> & { teamId?: string | null }) => !!p.teamId && (p.teamId === s.userTeam
+  ? s.capitaes?.teamId === s.userTeam && s.capitaes.ids.includes(p.id) : !!s.capitaesLiga?.[p.teamId]?.includes(p.id));
+
+/** Mesma regra do usuário: perder um capitão pesa no grupo, e os que ficam seguram as sequências de derrotas. */
+export function semanaCapitaesLiga(s: GameState) {
+  nomearCapitaesLiga(s);
+  for (const t of s.teams) {
+    if (t.id === s.userTeam) continue;
+    const ids = s.capitaesLiga![t.id];
+    const ficou = ids.map(id => s.players.find(p => p.id === id && p.teamId === t.id)).filter((p): p is Player => !!p);
+    const grupo = () => s.players.filter(p => p.teamId === t.id && p.status !== 'PS');
+    const saiu = ids.length - ficou.length;
+    if (saiu) {
+      for (const p of grupo()) p.moral = clamp(p.moral - 2 * saiu, 25, 95);
+      t.moral = clamp(t.moral - 2 * saiu, 25, 95);
+      const nomes = ids.map(id => [...s.players, ...s.faPool].find(p => p.id === id)).filter(p => p && p.teamId !== t.id).map(p => p!.nome);
+      s.capitaesLiga![t.id] = ficou.map(p => p.id);
+      if (nomes.length) publishNews(s, 'IMPRENSA', `O vestiário do ${t.sigla} sentiu a saída de ${nomes.join(' e ')}, capitão do time.`, { teamIds: [t.id] });
+      continue;
+    }
+    if (!s.matches.some(m => m.jogada && m.fase === 'REG' && m.rodada === s.settings.semana && (m.casa === t.id || m.fora === t.id)) || derrotasSeguidas(s, t.id) < 2) continue;
+    const d = pesoAjuda(ficou.filter(p => p.moral >= MORAL_CAPITAO_AJUDA)) - ficou.filter(p => p.moral < MORAL_CAPITAO_ATRAPALHA).length;
+    if (d) for (const p of grupo()) p.moral = clamp(p.moral + d, 25, 95);
+  }
 }
 
 /** Depois do jogo. Devolve o que aconteceu, para o resumo da semana. */
@@ -71,7 +109,7 @@ export function efeitoCapitaes(s: GameState, jogou: boolean): string | null {
   if (!jogou || seq < 2) return null;
   const caps = capitaes(s);
   const ajuda = caps.filter(p => p.moral >= MORAL_CAPITAO_AJUDA), atrapalha = caps.filter(p => p.moral < MORAL_CAPITAO_ATRAPALHA);
-  const d = ajuda.length - atrapalha.length;
+  const d = pesoAjuda(ajuda) - atrapalha.length;
   if (!d) return null;
   for (const p of grupo) p.moral = clamp(p.moral + d, 25, 95);
   return d > 0

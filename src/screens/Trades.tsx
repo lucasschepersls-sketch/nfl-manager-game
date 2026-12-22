@@ -9,6 +9,7 @@
  * A IA dos outros GMs avalia valor + necessidade posicional.
  * ============================================================ */
 
+import { TagCapitao } from '../components/Tracos';
 import { useEffect, useMemo, useState } from 'react';
 import { useGame } from '../state/store';
 import { teamById, playersOf, fmtM } from '../game/season';
@@ -34,7 +35,7 @@ function PlayerChip({ p, sel, accent, onClick }: { p: Player; sel: boolean; acce
       }}
     >
       <PosBadge pos={p.pos} />
-      <span className="max-w-[130px] truncate font-mono text-[12px] text-ink">{p.nome}</span>
+      <span className="max-w-[130px] truncate font-mono text-[12px] text-ink">{p.nome}</span><TagCapitao p={p} />
       <span className="font-mono text-[11.5px] text-faint">{p.idade}a</span>
       <Ovr v={p.ovr} />
       <span className="font-disp text-[12px] font-bold transition-opacity" style={{ color: accent, opacity: sel ? 1 : 0 }}>✓</span>

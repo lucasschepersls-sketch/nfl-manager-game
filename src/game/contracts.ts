@@ -8,6 +8,7 @@ import { bonusPremio } from './premios';
  * ============================================================ */
 
 import { valorPercebido } from './incentivos';
+import { ajusteSalario, lealdadeDe } from './personalidade';
 import type { ContractOffer, ContractStructure, Player, PlayerContract, Pos } from './types';
 import { Rng, clamp } from './rng';
 
@@ -203,7 +204,7 @@ export interface Happiness {
   total: number;       // 0..100
 }
 export function negotiationHappiness(
-  p: Player, o: ContractOffer, inflacao: number, opts?: { lealdade?: boolean },
+  p: Player, o: ContractOffer, inflacao: number, opts?: { lealdade?: boolean; palavra?: number },
 ): Happiness {
   const exp = calcExpectations(p, inflacao);
   const mv = exp.aav;
@@ -224,10 +225,10 @@ export function negotiationHappiness(
   // situação: último ano = 90 (alavancagem) · estrela = 60 · normal = 75
   const situation = p.contrato <= 1 ? 90 : p.ovr >= 85 ? 60 : 75;
 
-  const lealdade = opts?.lealdade ? 10 : 0;
+  const lealdade = opts?.lealdade ? lealdadeDe(p) : 0;
   const atrito = Math.round((p.atrito ?? 0) / 4);   // multas de holdout azedam a relação com o agente
   const total = clamp(Math.round(
-    salary * 0.40 + years * 0.20 + structure * 0.20 + situation * 0.20 + lealdade - atrito,
+    salary * 0.40 + years * 0.20 + structure * 0.20 + situation * 0.20 + lealdade + ajusteSalario(p, salary) + (opts?.palavra ?? 0) - atrito,
   ), 0, 100);
 
   return { salary, years, structure, situation, lealdade, total };

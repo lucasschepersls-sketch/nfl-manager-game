@@ -1,3 +1,6 @@
+import { TagPersonalidade } from '../components/Tracos';
+import { bonusPalavra } from '../game/palavra';
+import { ajusteSalario, lealdadeDe, PERSONALIDADE_INFO } from '../game/personalidade';
 import { bonusPremio } from '../game/premios';
 import { VestiarioChip } from '../components/VestiarioChip';
 import { IncentivoEditor } from '../components/IncentivoEditor';
@@ -88,10 +91,11 @@ export function NegotiationsScreen() {
   const exp = sel ? calcExpectations(sel, infl) : null;
   const offer: ContractOffer = { years, base, bonus, structure, incentivo, saidaApos: saidaApos && saidaApos < years ? saidaApos : undefined };
   const renovando = !!sel && rows.some(r => r.p.id === sel.id && r.kind === 'renovacao');
-  const hap0 = sel ? negotiationHappiness(sel, offer, infl, { lealdade: true }) : null;
+  const palavra = sel ? bonusPalavra(g, sel.id) : 0;
+  const hap0 = sel ? negotiationHappiness(sel, offer, infl, { lealdade: true, palavra }) : null;
   // renovação de contrato encerrado segue a regra do mercado (com bônus de lealdade), como no motor
   const renovMkt = sel && renovando ? playerHappiness(sel, offer, infl, t.reputacao, false) : null;
-  const hap = hap0 && renovMkt ? { ...hap0, total: Math.min(100, renovMkt.value + 10) } : hap0;
+  const hap = hap0 && renovMkt ? { ...hap0, total: Math.max(0, Math.min(100, renovMkt.value + lealdadeDe(sel!) + palavra)) } : hap0;
   const verdict = hap ? happinessVerdict(hap.total) : null;
   const contrato = sel ? makeContract(offer) : null;
 
@@ -222,7 +226,7 @@ export function NegotiationsScreen() {
                     {sel.holdin && <span className="tag whitespace-nowrap border-gold/70 text-gold" title="Vai ao CT e joga, mas não treina até ter contrato novo">HOLD-IN{sel.holdoutSemanas ? ` · ${sel.holdoutSemanas} sem.` : ''}</span>}
                   </div>
                   <div className="mt-1 font-mono text-[12px] text-dim">
-                    {sel.idade} anos · OVR <Ovr v={sel.ovr} /> · moral {sel.moral} · {sel.jogosCarreira} jogos na carreira
+                    {sel.idade} anos · OVR <Ovr v={sel.ovr} /> · moral {sel.moral} · {sel.jogosCarreira} jogos na carreira <TagPersonalidade p={sel} />
                   </div>
                 </div>
                 <div className="ml-auto text-right">
@@ -344,8 +348,10 @@ export function NegotiationsScreen() {
                   ))}
                   <div className="mt-3 flex items-center justify-between border-t border-line2 pt-2.5 font-mono text-[11px]">
                     <span className="text-grass">♥ Bônus de lealdade</span>
-                    <b className="text-grass">+{renovMkt ? 10 : hap.lealdade}</b>
+                    <b className="text-grass">+{lealdadeDe(sel)}</b>
                   </div>
+                  {palavra !== 0 && <div className="flex justify-between font-mono text-[11px]" title="Promessas que você cumpriu ou quebrou nos últimos anos"><span className="text-dim">Sua palavra</span><b className={palavra > 0 ? 'text-grass' : 'text-blood'}>{palavra > 0 ? '+' : ''}{palavra}</b></div>}
+                  {ajusteSalario(sel, renovMkt ? renovMkt.partes.salario : hap.salary) !== 0 && <div className="flex justify-between font-mono text-[11px]" title={PERSONALIDADE_INFO.mercenario.desc}><span className="text-dim">Mercenário: peso do salário</span><b>{ajusteSalario(sel, renovMkt ? renovMkt.partes.salario : hap.salary)}</b></div>}
                   {(sel.atrito ?? 0) >= 4 && <div className="flex justify-between font-mono text-[11px]" title="Multas de holdout azedam a relação com o agente"><span className="text-blood">Atrito com o agente</span><b className="text-blood">−{Math.round((sel.atrito ?? 0) / 4)}</b></div>}
                   {renovMkt && renovMkt.partes.reputacao ? <div className="flex justify-between font-mono text-[11px]"><span className="text-dim">Reputação do clube</span><b className={renovMkt.partes.reputacao > 0 ? 'text-grass' : 'text-blood'}>{renovMkt.partes.reputacao > 0 ? '+' : ''}{renovMkt.partes.reputacao}</b></div> : null}
                   <p className="mt-2 font-mono text-[11.5px] leading-relaxed text-faint">

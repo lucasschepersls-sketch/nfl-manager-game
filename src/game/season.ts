@@ -38,7 +38,10 @@ import { applyDraftSurprise, resetScouting, scoutBudgetMaxFor } from './scouting
 import { registrarAposentado, registrarLideres } from './lideresFranquia';
 import { alertaEnvelhecimento } from './valor';
 import { anotarMoral, fecharPromessas, novaTemporadaMoral, pedidosDeConversa, registrarMoralSemana } from './termometro';
-import { capitaes, efeitoCapitaes } from './capitaes';
+import { capitaes, efeitoCapitaes, nomearCapitaesLiga, semanaCapitaesLiga } from './capitaes';
+import { contextoMoral, moralDeInicio, moralDepoisDoJogo } from './equilibrio';
+import { bonusPalavra } from './palavra';
+import { lealdadeDe } from './personalidade';
 import { fotoSemana, montarResumoSemana } from './resumoSemana';
 import { esfriarReporteres } from './press';
 import { aplicarDiaDaLenda, bonusMentor, homenagensIA, inducaoHof, registrarLenda } from './legado';
@@ -315,12 +318,12 @@ function mergeStats(s: GameState, r: GameResult, importantGame: boolean, rivalry
       return emCasa ? m.placarCasa! < m.placarFora! : m.placarFora! < m.placarCasa!;
     });
     const criticaMidia = derrotasSeguidas ? -2 : 0;
+    const ctxMoral = contextoMoral(s, id);
     for (const p of playersOf(s, id)) {
-      let playerDelta = delta + criticaMidia + (rivalry ? 5 : 0);
-      if (t.quimica >= 75) playerDelta += 3;
+      let playerDelta = delta + criticaMidia + (rivalry ? (venceu ? 3 : perdeu ? -2 : 0) : 0);
       const line = r.rich.lines.find(l => l.id === p.id);
       if (p.pos === 'QB' && p.status === 'RES' && (line?.snaps ?? 0) > 0) playerDelta -= 10;
-      p.moral = clamp(p.moral + playerDelta, 25, 95);
+      p.moral = moralDepoisDoJogo(s, p, playerDelta, ctxMoral);
     }
   }
   if (rivalry) {
@@ -464,6 +467,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
   let trainingResults: ResultadoTreino[] = [];
   let semanaTreino: ReturnType<typeof semanaDeTreino> | undefined;
   const txtCapitaes = fase === 'REG' ? efeitoCapitaes(s, !!userRes) : null;
+  if (fase === 'REG') semanaCapitaesLiga(s);
   if (fase === 'REG' || fase === 'PRE') {
     const snapsObj = Object.fromEntries(snapsPorJogadorSemana);
     semanaTreino = semanaDeTreino(s, rng, snapsObj, emImpasse);   // em holdout ou hold-in não treina
@@ -481,12 +485,14 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
   if (fase === 'REG' && (semana === 6 || semana === 13)) aiExtensoes(s, rng);
   if (fase === 'REG' && semana === 10) avisoHoldout(s);
   // 🗒️ resumo da semana (o cartão da Visão Geral)
-  const resumo = montarResumoSemana(s, foto, { fase, semana, treino: semanaTreino, sacrificio: sacrificios, capitaes: txtCapitaes });
+  const resumo = montarResumoSemana(s, foto, { fase, semana, jogo: userRes ? (() => { const casa = userRes.casaId === s.userTeam; return { casa, opp: casa ? userRes.foraId : userRes.casaId, meu: casa ? userRes.placarCasa : userRes.placarFora, deles: casa ? userRes.placarFora : userRes.placarCasa }; })() : undefined, treino: semanaTreino, sacrificio: sacrificios, capitaes: txtCapitaes });
   s.resumoSemana = resumo;
+  (s.resumos ??= []).push(resumo);
   if (fase === 'PRE') {
     if (semana >= 2) {
       resetPreseasonStats(s);   // 🧹 zera classificação e stats antes da temporada regular
       s.settings.fase = 'REG'; s.settings.semana = 1;
+      nomearCapitaesLiga(s, true);
       pushNews(s, 'TEMPORADA REGULAR', 'A pré-temporada acabou! 18 semanas valem a vaga nos playoffs. Semana 18 é 100% divisão.');
     } else s.settings.semana++;
   } else if (fase === 'REG') {
@@ -1764,7 +1770,7 @@ export function newSeason(prev: GameState, buildWorld: (s: GameState, rng: Rng, 
     p.stats = zeroStats(); p.lesao = 0; p.lesaoTipo = null; p.lesaoTotal = 0; p.tag = false;
     if (p.status === 'IR') p.status = 'RES';
     p.irAte = undefined; p.recaida = undefined;
-    p.moral = 75;   // reset de moral e fadiga na virada de temporada
+    p.moral = moralDeInicio(p);
     if (p.teamId) p.anosNoTime = Math.min(10, p.anosNoTime + 1);  // +1 temporada de casa
   }
   for (const t of s.teams) {
@@ -1990,14 +1996,15 @@ export function signFAWithOffer(s: GameState, p: Player, offer: ContractOffer, f
 
   const team = teamById(s, s.userTeam);
   const hap0 = playerHappiness(p, offer, s.settings.inflacao, team.reputacao, emTemporada);
-  const hap = renovacao ? { ...hap0, value: Math.min(100, hap0.value + 10) } : hap0;  // lealdade ao clube
+  const extraRenov = lealdadeDe(p) + bonusPalavra(s, p.id);   // lealdade ao clube e o peso da sua palavra
+  const hap = renovacao ? { ...hap0, value: clamp(hap0.value + extraRenov, 0, 100) } : hap0;
   const aceita = forcar || acceptanceRoll(hap.value, new Rng(newSeed()));
   const exp = emTemporada ? { ...playerExpectations(p, s.settings.inflacao, true), structure: 'BALANCED' as const } : calcExpectations(p, s.settings.inflacao);
 
   if (!aceita && !(!renovacao && !emTemporada && s.offPhase === 2 && p.ovr >= FA_LEILAO_OVR && !p.rfa && hap.value >= 35)) {
-    const sug = suggestBase(p, offer, s.settings.inflacao, team.reputacao, emTemporada, renovacao ? 10 : 0);
+    const sug = suggestBase(p, offer, s.settings.inflacao, team.reputacao, emTemporada, renovacao ? extraRenov : 0);
     if (renovacao) {
-      const contra = suggestBase(p, offer, s.settings.inflacao, team.reputacao, false, 10, 88) ?? exp.aav * 1.15;
+      const contra = suggestBase(p, offer, s.settings.inflacao, team.reputacao, false, extraRenov, 88) ?? exp.aav * 1.15;
       return registrarRecusa(s, p, { years: exp.anos, base: Math.round(contra * 10) / 10, bonus: offer.bonus, structure: exp.structure }, hap.value);
     }
     return { ok: false, msg: `${p.nome} recusou (${hap.value}% de felicidade). O agente quer ${fmtM(exp.aav)}/ano por ${exp.anos} ano(s), ${STRUCT_LABEL[exp.structure].toLowerCase()}.${sug ? ` Sugestão: ${fmtM(sug)}/ano por ${emTemporada ? offer.years : exp.anos} ano(s) dá cerca de 75% de chance.` : ''}` };
@@ -2098,7 +2105,7 @@ export function negotiateContract(
     };
   }
 
-  const hap = negotiationHappiness(p, o, s.settings.inflacao, { lealdade: true });
+  const hap = negotiationHappiness(p, o, s.settings.inflacao, { lealdade: true, palavra: bonusPalavra(s, p.id) });
   if (!forcar && p.semExtensao === s.settings.temporada) return { ok: false, msg: `${p.nome} encerrou as conversas até o fim da temporada.` };
   const aceita = forcar || acceptanceRoll(hap.total, new Rng(newSeed()));
   const veredicto = happinessVerdict(hap.total);
@@ -2115,7 +2122,7 @@ export function negotiateContract(
       const e = calcExpectations(p, s.settings.inflacao);
       let b = Math.max(0.5, o.base);
       for (; b <= o.base * 3 + 5; b = Math.round((b * 1.04 + 0.1) * 10) / 10)
-        if (negotiationHappiness(p, { ...o, years: e.anos, structure: e.structure, base: b }, s.settings.inflacao, { lealdade: true }).total >= 88) break;
+        if (negotiationHappiness(p, { ...o, years: e.anos, structure: e.structure, base: b }, s.settings.inflacao, { lealdade: true, palavra: bonusPalavra(s, p.id) }).total >= 88) break;
       return registrarRecusa(s, p, { years: e.anos, base: Math.round(b * 10) / 10, bonus: o.bonus, structure: e.structure }, hap.total);
     }
   }

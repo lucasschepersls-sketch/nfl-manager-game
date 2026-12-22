@@ -129,7 +129,9 @@ export function semanaDeHoldout(s: GameState, rng: Rng) {
     if (fase === 'REG' && s.settings.semana >= HOLDOUT_LIMITE) {
       const semanas = p.holdoutSemanas;
       encerrarImpasse(s, p, 'voltou sem acordo');
+      const antesMoral = p.moral;
       p.moral = Math.min(p.moral, hin ? 40 : 30);
+      if (p.moral < antesMoral) anotarMoral(s, p, p.moral - antesMoral, `${hin ? 'hold-in' : 'holdout'} acabou sem acordo`);
       addEvento(p, s.settings.temporada, `Encerra o ${nome} sem acordo (${semanas} semanas)`);
       if (!hin) voltaram.push(`${p.nome} (${teamById(s, p.teamId).sigla})`);
       if (user) notify(s, {

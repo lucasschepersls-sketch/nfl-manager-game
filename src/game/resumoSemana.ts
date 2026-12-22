@@ -4,6 +4,7 @@ import type { ResultadoTreino } from './training';
 
 export interface ResumoSemana {
   ano: number; fase: string; semana: number;
+  jogo?: { opp: string; meu: number; deles: number; casa: boolean };
   moral: { de: number; para: number; subiu?: { pid: string; nome: string; d: number }; caiu?: { pid: string; nome: string; d: number } };
   lesoes: { pid: string; nome: string; pos: string; semanas: number; tipo?: string }[];
   voltaram: string[];
@@ -21,7 +22,7 @@ export const fotoSemana = (s: GameState): FotoSemana => ({
 });
 
 export function montarResumoSemana(s: GameState, foto: FotoSemana, x: {
-  fase: string; semana: number; treino?: { meus: ResultadoTreino[]; recuperados: string[]; cansados: number };
+  fase: string; semana: number; jogo?: ResumoSemana['jogo']; treino?: { meus: ResultadoTreino[]; recuperados: string[]; cansados: number };
   sacrificio: string[]; capitaes: string | null; diretoria?: { nota: number; d: number };
 }): ResumoSemana {
   const ps = meus(s).filter(p => foto.moral.has(p.id));
@@ -30,7 +31,7 @@ export function montarResumoSemana(s: GameState, foto: FotoSemana, x: {
   const topo = difs[0], fundo = difs[difs.length - 1];
   const t = x.treino;
   return {
-    ano: s.settings.temporada, fase: x.fase, semana: x.semana,
+    ano: s.settings.temporada, fase: x.fase, semana: x.semana, jogo: x.jogo,
     moral: { de: media(id => foto.moral.get(id)!), para: media((_, m) => m), subiu: topo && topo.d >= 4 ? topo : undefined, caiu: fundo && fundo.d <= -4 ? fundo : undefined },
     lesoes: ps.filter(p => p.lesao > 0 && !foto.lesao.has(p.id)).sort((a, b) => b.ovr - a.ovr).map(p => ({ pid: p.id, nome: p.nome, pos: p.pos, semanas: p.lesao, tipo: p.lesaoTipo ?? undefined })),
     voltaram: ps.filter(p => p.lesao === 0 && foto.lesao.has(p.id)).map(p => p.nome),

@@ -441,15 +441,41 @@ function ResumoSemana({ g, erros, podeDesfazer }: { g: GameState; erros: string[
         )}
       </div>
     </div>
-    {rs && <DetalheSemana g={g} rs={rs} />}
+    {rs && <SemanasAnteriores g={g} atual={rs} />}
     </div>
   );
 }
 
-function DetalheSemana({ g, rs }: { g: GameState; rs: NonNullable<GameState['resumoSemana']> }) {
+/** Navega pelos resumos desta temporada; ao jogar outra semana, volta para o mais novo. */
+function SemanasAnteriores({ g, atual }: { g: GameState; atual: NonNullable<GameState['resumoSemana']> }) {
+  const chave = `${atual.ano}-${atual.fase}-${atual.semana}`;
+  const l = g.resumos?.length ? g.resumos : [atual];
+  const [pos, setPos] = useState<{ chave: string; volta: number }>({ chave, volta: 0 });
+  const volta = pos.chave === chave ? Math.min(pos.volta, l.length - 1) : 0;
+  const rs = volta === 0 ? atual : l[l.length - 1 - volta];
+  const ir = (n: number) => setPos({ chave, volta: n });
+  const nome = `${rs.fase === 'PRE' ? 'Pré-temporada, semana' : rs.fase === 'PO' ? 'Playoffs, rodada' : 'Semana'} ${rs.semana}`;
+  const j = rs.jogo;
+  return (<>
+    {l.length > 1 && (
+      <div className="flex flex-wrap items-center gap-2 border-t border-line2 px-5 pt-2.5 text-[12.5px]" data-semanas>
+        <button className="btn btn-sm btn-ghost" aria-label="Semana anterior" disabled={volta >= l.length - 1} onClick={() => ir(volta + 1)}>‹</button>
+        <b className="text-ink">{nome}</b>
+        <button className="btn btn-sm btn-ghost" aria-label="Semana seguinte" disabled={volta === 0} onClick={() => ir(volta - 1)}>›</button>
+        {volta > 0 && <>
+          <span className={j ? j.meu > j.deles ? 'text-grass' : j.meu < j.deles ? 'text-blood' : 'text-dim' : 'text-faint'}>{j ? `${j.meu > j.deles ? 'Vitória' : j.meu < j.deles ? 'Derrota' : 'Empate'} por ${j.meu} a ${j.deles} ${j.casa ? 'contra' : 'fora, contra'} o ${teamById(g, j.opp).sigla}` : 'Folga'}</span>
+          <button className="text-gold hover:underline" onClick={() => ir(0)}>Voltar à última</button>
+        </>}
+      </div>
+    )}
+    <DetalheSemana g={g} rs={rs} antiga={volta > 0} />
+  </>);
+}
+
+function DetalheSemana({ g, rs, antiga }: { g: GameState; rs: NonNullable<GameState['resumoSemana']>; antiga: boolean }) {
   const { dispatch } = useGame();
   const go = (screen: import('../game/types').Screen) => () => dispatch({ type: 'SCREEN', screen });
-  const prazos = prazosPerto(g);
+  const prazos = antiga ? [] : prazosPerto(g);
   const d = rs.moral.para - rs.moral.de;
   const sinal = (v: number) => (v > 0 ? `+${v}` : String(v));
   const cor = (v: number) => v > 0 ? 'text-grass' : v < 0 ? 'text-blood' : 'text-faint';
@@ -460,7 +486,7 @@ function DetalheSemana({ g, rs }: { g: GameState; rs: NonNullable<GameState['res
     </div>
   );
   return (
-    <div className="grid gap-x-6 gap-y-3 border-t border-line2 px-5 py-3 sm:grid-cols-2 lg:grid-cols-4" data-resumo-semana>
+    <div className="grid gap-x-6 gap-y-3 px-5 py-3 sm:grid-cols-2 lg:grid-cols-4" data-resumo-semana>
       <Bloco titulo="Moral" tela="elenco">
         <div>Média do elenco {rs.moral.para} <span className={cor(d)}>({d === 0 ? 'igual' : sinal(d)})</span></div>
         {rs.moral.subiu && <div className="text-dim">{rs.moral.subiu.nome} <span className="text-grass">{sinal(rs.moral.subiu.d)}</span></div>}
@@ -483,7 +509,7 @@ function DetalheSemana({ g, rs }: { g: GameState; rs: NonNullable<GameState['res
       <Bloco titulo="Diretoria e prazos" tela="inbox">
         {rs.diretoria && <div>Avaliação {rs.diretoria.nota}/100{rs.diretoria.d !== 0 && <span className={cor(rs.diretoria.d)}> ({sinal(rs.diretoria.d)})</span>}</div>}
         {prazos.map(x => <button key={x.txt} className="block text-left text-gold hover:underline" onClick={go('elenco')}>{x.txt}</button>)}
-        {prazos.length === 0 && <div className="text-dim">Nenhuma promessa perto de vencer.</div>}
+        {!antiga && prazos.length === 0 && <div className="text-dim">Nenhuma promessa perto de vencer.</div>}
       </Bloco>
     </div>
   );

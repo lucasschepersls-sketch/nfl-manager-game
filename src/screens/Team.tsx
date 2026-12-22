@@ -1,3 +1,6 @@
+import { TagCapitao, TagPersonalidade } from '../components/Tracos';
+import { personalidade } from '../game/personalidade';
+import { bonusPalavra, reputacaoPalavra } from '../game/palavra';
 import { sobrenome } from '../game/nome';
 import { Fragment, useMemo, useState } from 'react';
 import { DC_STYLES, OC_STYLES, encaixeEstilo, rotuloEncaixe, styleOf, type CoordStyle } from '../game/coordinators';
@@ -165,7 +168,7 @@ export function RosterScreen() {
                 <tr key={p.id} className={p.lesao > 0 ? 'opacity-60' : ''}>
                   <td><PosBadge pos={p.pos} /></td>
                   <td className="max-w-[190px] truncate">
-                    <PlayerLink p={p} face />
+                    <PlayerLink p={p} face /><TagCapitao p={p} />
                     {p.rookie && <span className="tag ml-2 border-gold/50 text-gold" title="Novato">R</span>}
                     {p.tag && <span className="tag ml-2 border-ice/60 text-ice" title="Franchise tag">TAG</span>}
                   </td>
@@ -251,7 +254,7 @@ function PainelCapitaes() {
         {caps.map(p => (
           <div key={p.id} className="flex items-center justify-between gap-2 border border-line2 px-3 py-2 text-[13px]">
             <div className="min-w-0">
-              <span className="inline-flex items-center gap-1.5"><PosBadge pos={p.pos} /><PlayerLink p={p} /></span>
+              <span className="inline-flex items-center gap-1.5"><PosBadge pos={p.pos} /><PlayerLink p={p} /><TagPersonalidade p={p} /></span>
               <div className="mt-0.5 text-[12px]"><span className="text-dim">Moral {p.moral}:</span> <span className={papel(p.moral).c}>{papel(p.moral).t}</span></div>
             </div>
             <button className="btn btn-sm btn-ghost shrink-0" title="Perder a braçadeira custa 6 de moral" onClick={() => dispatch({ type: 'CAPITAO', playerId: p.id, nomear: false })}>Tirar</button>
@@ -259,11 +262,11 @@ function PainelCapitaes() {
         {caps.length < MAX_CAPITAES && (
           <select className="sel" aria-label="Nomear capitão" value="" onChange={e => nomear(e.target.value)}>
             <option value="">Nomear capitão…</option>
-            <optgroup label="Sugeridos">{sug.slice(0, 3).map(p => <option key={p.id} value={p.id}>{p.nome} ({p.pos}, moral {p.moral})</option>)}</optgroup>
+            <optgroup label="Sugeridos">{sug.slice(0, 3).map(p => <option key={p.id} value={p.id}>{p.nome} ({p.pos}, moral {p.moral}{personalidade(p) === 'lider' ? ', líder' : ''})</option>)}</optgroup>
             <optgroup label="Outros">{outros.map(p => <option key={p.id} value={p.id}>{p.nome} ({p.pos}, moral {p.moral})</option>)}</optgroup>
           </select>)}
       </div>
-      <p className="mt-2 text-[12px] text-faint">A partir da 2ª derrota seguida, cada capitão com moral {MORAL_CAPITAO_AJUDA}+ devolve 1 de moral ao grupo por semana; abaixo de {MORAL_CAPITAO_ATRAPALHA}, tira 1. Trocar ou dispensar um capitão durante a temporada custa 2 de moral ao grupo.</p>
+      <p className="mt-2 text-[12px] text-faint">A partir da 2ª derrota seguida, cada capitão com moral {MORAL_CAPITAO_AJUDA}+ devolve 1 de moral ao grupo por semana; abaixo de {MORAL_CAPITAO_ATRAPALHA}, tira 1. Quem tem perfil de líder devolve 2. Trocar ou dispensar um capitão durante a temporada custa 2 de moral ao grupo.</p>
     </Panel>
   );
 }
@@ -282,10 +285,11 @@ function TermometroVestiario() {
       <div className="overflow-x-auto">
         <table className="tbl">
           <thead><tr><th>Jogador</th><th className="num">Moral</th><th>Últimas semanas</th><th>O que mexeu</th><th>Nas redes</th><th /></tr></thead>
-          <tbody>{vis.map(({ p, hist, tendencia, eventos, post, fatores, promessa }) => (<Fragment key={p.id}>
+          <tbody>{vis.map(({ p, hist, tendencia, eventos, post, fatores, promessa, tende }) => (<Fragment key={p.id}>
             <tr>
-              <td><span className="inline-flex items-center gap-1.5"><PosBadge pos={p.pos} /><PlayerLink p={p} /></span></td>
-              <td className={`num font-semibold ${cor(p.moral)}`}>{p.moral}{tendencia !== 0 && <span className="ml-1 text-[11px] font-normal text-faint">{tendencia > 0 ? '+' : ''}{tendencia}</span>}</td>
+              <td><span className="inline-flex items-center gap-1.5"><PosBadge pos={p.pos} /><PlayerLink p={p} /><TagCapitao p={p} /><TagPersonalidade p={p} /></span></td>
+              <td className={`num font-semibold ${cor(p.moral)}`}>{p.moral}{tendencia !== 0 && <span className="ml-1 text-[11px] font-normal text-faint">{tendencia > 0 ? '+' : ''}{tendencia}</span>}
+                {Math.abs(tende - p.moral) >= 4 && <div className="text-[11px] font-normal text-faint">tende a {tende}</div>}</td>
               <td><Faisca v={hist} /></td>
               <td style={{ whiteSpace: "normal" }} className="max-w-[320px] text-[12px] text-dim">{[...eventos.map(e => `${e.txt} (${e.d > 0 ? '+' : ''}${e.d}, ${e.ano === g.settings.temporada ? (e.semana ? `sem. ${e.semana}` : "offseason") : e.ano})`), ...fatores].join(' · ') || '–'}</td>
               <td style={{ whiteSpace: "normal" }} className="max-w-[300px] text-[12px] italic text-faint">{post ?? '–'}</td>
@@ -309,8 +313,27 @@ function TermometroVestiario() {
           </Fragment>))}</tbody>
         </table>
       </div>
-      <p className="px-4 py-2 text-[11.5px] text-faint">Ordenado por risco: moral baixa ou em queda primeiro. A moral mexe com o rendimento, os impasses de contrato e as respostas à imprensa.</p>
+      <p className="px-4 py-2 text-[11.5px] text-faint">Ordenado por risco: moral baixa ou em queda primeiro. Cada jogador tende a um ponto próprio, que depende da campanha, da química, do papel dele, do contrato e da personalidade. A moral mexe com o rendimento, os impasses de contrato e as respostas à imprensa.</p>
+      <Palavra />
     </Panel>
+  );
+}
+
+/** Promessas já encerradas e o que elas valem nas renovações. */
+function Palavra() {
+  const { st } = useGame();
+  const g = st.game!;
+  const l = g.palavra ?? [];
+  if (!l.length) return null;
+  const v = bonusPalavra(g), ok = l.filter(x => x.ok).length;
+  return (
+    <details className="border-t border-line2 px-4 py-2.5 text-[12.5px]" data-palavra>
+      <summary className="cursor-pointer text-dim">Sua palavra: <b className={v >= 4 ? 'text-grass' : v <= -5 ? 'text-blood' : 'text-ink'}>{reputacaoPalavra(v)}</b>. {ok} cumprida(s), {l.length - ok} quebrada(s), {v >= 0 ? '+' : ''}{v} na chance de renovar</summary>
+      <ul className="mt-2 space-y-1">
+        {[...l].reverse().slice(0, 10).map((x, i) => <li key={i}><span className={x.ok ? 'text-grass' : 'text-blood'}>{x.ok ? 'Cumprida' : 'Quebrada'}</span> <span className="text-dim">{x.ano}: {x.tipo === 'snaps' ? 'titularidade' : 'renovação'} para {x.nome}</span></li>)}
+      </ul>
+      <p className="mt-2 text-[11.5px] text-faint">Cada promessa cumprida vale +2, e cada quebrada, −5. O efeito cai em até 3 temporadas e dobra com o próprio jogador. Com fama ruim, prometer rende metade da moral.</p>
+    </details>
   );
 }
 
@@ -879,7 +902,7 @@ export function LeagueRostersScreen() {
             <thead><tr><th>POS</th><th>Jogador</th><th className="num">Idade</th><th className="num">OVR</th><th>Contrato</th><th>Stats da temporada</th><th>Status</th></tr></thead>
             <tbody>{roster.map(player => <tr key={player.id} className={player.lesao > 0 ? 'opacity-65' : undefined}>
               <td><PosBadge pos={player.pos} /></td>
-              <td><b><PlayerLink p={player} /></b>{player.status === 'TIT' && <span className="tag ml-2 border-grass/60 text-grass">TIT</span>}</td>
+              <td><b><PlayerLink p={player} /></b><TagCapitao p={player} />{player.status === 'TIT' && <span className="tag ml-2 border-grass/60 text-grass">TIT</span>}</td>
               <td className="num">{player.idade}</td>
               <td className="num"><OvrEdit p={player} /></td>
               <td><span className="font-mono text-ink">{player.contrato} ano{player.contrato === 1 ? '' : 's'}</span><span className="ml-2 font-mono text-[11px] text-goldhi">{fmtM(player.salario)}</span></td>

@@ -742,6 +742,12 @@ export interface GameState {
   /** time que quer levar seu coordenador como técnico principal */
   assedio?: { staffId: string; jobId: number; teamId: string; bonus: number; salario: number };
   resumoSemana?: import('./resumoSemana').ResumoSemana;
+  /** resumos das semanas desta temporada, do mais antigo ao mais novo */
+  resumos?: import('./resumoSemana').ResumoSemana[];
+  /** capitães dos times da IA (3 ids por time, escolhidos no começo da temporada regular) */
+  capitaesLiga?: Record<string, string[]>;
+  /** promessas já encerradas: cumpridas e quebradas */
+  palavra?: import('./palavra').PromessaFechada[];
   /** última conversa individual com cada jogador */
   conversas?: Record<string, { ano: number; semana: number }>;
   settings: LeagueSettings;

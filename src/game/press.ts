@@ -8,6 +8,7 @@
  * e o time despencou), a cobrança vem na coletiva seguinte.
  * Cada resposta tem um tom com efeito no vestiário, na reputação e, quando cita alguém, na moral dele.
  */
+import { personalidade } from './personalidade';
 import { sobrenome } from './nome';
 import type { GameResult, GameState, Message, MessageAction, Player, PressResponse, Team } from './types';
 import { clamp, type Rng } from './rng';
@@ -552,9 +553,12 @@ export function postRedes(s: GameState, q: PressQuestion, gatilho: 'ignorada' | 
   const h = [...p.id].reduce((a, c) => a + c.charCodeAt(0), s.imprensa?.n ?? 0);
   const um = <T,>(l: T[]) => l[h % l.length];
   let post: string | null = null;
+  const tipo = personalidade(p);
+  if (tipo === 'reservado' && h % 3) return null;          // quase não posta
+  const lim = tipo === 'explosivo' ? 70 : 55;              // o explosivo reclama antes
   if (gatilho === 'ignorada') {
-    if (!q.tema?.startsWith('jog:insat') && !q.tema?.startsWith('jog:contrato') && p.moral >= 55) return null;
-    post = p.moral < 55
+    if (!q.tema?.startsWith('jog:insat') && !q.tema?.startsWith('jog:contrato') && p.moral >= lim) return null;
+    post = p.moral < lim
       ? um(['Engraçado como ninguém quer falar de mim quando a pergunta é sobre mim.', 'Silêncio também é resposta. Entendido.', 'Cada um sabe onde aperta o sapato. 🤐'])
       : um(['Foco no próximo jogo. O resto é barulho.', 'Meu agente cuida disso. Eu cuido do campo.']);
     if (p.moral < 50) team.quimica = clamp(team.quimica - 1, 0, 100);

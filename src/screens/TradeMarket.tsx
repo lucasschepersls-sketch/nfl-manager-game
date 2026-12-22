@@ -1,3 +1,4 @@
+import { TagCapitao } from '../components/Tracos';
 import { useMemo, useState } from 'react';
 import { useGame } from '../state/store';
 import { capUsed, fmtM, teamById } from '../game/season';
@@ -55,7 +56,7 @@ export function TradeMarketScreen() {
               <div key={o.id} className="flex flex-wrap items-center gap-2 border-b border-line2 px-4 py-2.5 text-[13px] last:border-0">
                 <TeamCrest {...t} size={18} /><b>{t.sigla}</b>
                 <span className="text-dim">{o.tipo === 'vender' ? 'quer' : 'oferece'}</span>
-                <PosBadge pos={p.pos} /><PlayerLink p={p} /><Ovr v={p.ovr} />
+                <PosBadge pos={p.pos} /><PlayerLink p={p} /><TagCapitao p={p} /><Ovr v={p.ovr} />
                 <span className="text-dim">{o.tipo === 'vender' ? `e paga com uma ${o.round}ª rodada` : `por uma ${o.round}ª rodada sua · ${fmtM(p.salario)}`}</span>
                 {o.holdout && <span className="tag whitespace-nowrap border-blood/60 text-blood" title="Uma rodada a menos pelo impasse; o novo time estende o contrato e encerra o holdout">HOLDOUT · −1 rodada</span>}
                 {o.ultimoAno && <span className="tag whitespace-nowrap border-gold/60 text-gold" title="Contrato acaba nesta temporada e não foi renovado: o comprador leva só o resto do ano">ÚLTIMO ANO · aluguel</span>}
@@ -89,7 +90,7 @@ export function TradeMarketScreen() {
               <tbody>{tags.slice(0, 10).map(({ p, teamId, valor }) => { const t = teamById(g, teamId); return (
                 <tr key={p.id}>
                   <td><span className="flex items-center gap-1.5"><TeamCrest {...t} size={18} />{t.sigla}</span></td>
-                  <td><PosBadge pos={p.pos} /></td><td><PlayerLink p={p} /></td>
+                  <td><PosBadge pos={p.pos} /></td><td><PlayerLink p={p} /><TagCapitao p={p} /></td>
                   <td className="num"><Ovr v={p.ovr} /></td><td className="num">{p.idade}</td>
                   <td className="num font-mono text-[12px]">{fmtM(p.salario)}</td>
                   <td className="num font-mono text-[12px] text-goldhi">{fmtM(valor)}</td>
