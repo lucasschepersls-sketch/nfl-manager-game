@@ -1,4 +1,6 @@
 /* Draft: contratação de olheiros e escolhas (IA e usuário), extraído de season.ts. */
+import { pesoFicha } from './ficha';
+import { personalidade, type Personalidade } from './personalidade';
 import { boardOrdenado } from './scouting';
 import type { GameState, Player } from './types';
 import { Rng, newSeed } from './rng';
@@ -51,6 +53,8 @@ function commitPick(s: GameState, p: Player, teamId: string, rng: Rng): string |
   return applyDraftSurprise(p, rng);
 }
 
+/** GMs evitam explosivos e gostam de líderes: pesa menos que o talento, mas desempata. */
+const GOSTO_IA: Record<Personalidade, number> = { lider: 3, explosivo: -4, mercenario: -1, reservado: 0, equilibrado: 0 };
 export function aiPickFor(s: GameState, teamId: string): Player | null {
   if (!s.draftClass.length) return null;
   const roster = playersOf(s, teamId);
@@ -64,7 +68,8 @@ export function aiPickFor(s: GameState, teamId: string): Player | null {
     p,
     // Kickers e punters quase sempre saem no fim do draft; exceções seguem possíveis para talentos raríssimos.
     // rodadas 1–2: board de consenso (talento + peso da posição nos drafts reais); depois, necessidade pesa mais
-    score: (bpa ? draftValue(p) : p.pot * 0.4 + p.ovr * 0.3 + POS_DRAFT_BONUS[p.pos] * 0.5 + need(p.pos) * 22)
+    score: (bpa ? draftValue(p) : p.pot * 0.4 + p.ovr * 0.3 + POS_DRAFT_BONUS[p.pos] * 0.5 + need(p.pos) * 22 - pesoFicha(p))
+      + GOSTO_IA[personalidade(p)]
       - ((p.pos === 'K' || p.pos === 'P') ? (round <= 3 ? 60 : round <= 5 ? 34 : 8) : 0)
       + Math.min(10, (p.scout?.aiHeat ?? 0) * 0.8) + Math.random() * 6,
   })).sort((a, b) => b.score - a.score);

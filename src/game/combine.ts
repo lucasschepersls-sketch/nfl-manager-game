@@ -1,4 +1,5 @@
 /** Combine (testes físicos dos prospectos) e mock draft dos analistas. */
+import { sortearFicha } from './ficha';
 import type { GameState, Player } from './types';
 import { clamp, Rng } from './rng';
 
@@ -18,7 +19,7 @@ export function combineOf(p: Player, rng: Rng): NonNullable<NonNullable<Player['
 export function runCombine(s: GameState, rng: Rng): string | null {
   const classe = s.draftClass.filter(p => p.scout && !p.scout.combine);
   if (!classe.length) return null;
-  for (const p of classe) p.scout!.combine = combineOf(p, rng);
+  for (const p of classe) { p.scout!.combine = combineOf(p, rng); p.ficha = sortearFicha(p, rng); }   // exames e entrevistas: a liga descobre as fichas
   const fast = [...classe].sort((a, b) => a.scout!.combine!.quarenta - b.scout!.combine!.quarenta)[0];
   const forte = [...classe].sort((a, b) => b.scout!.combine!.supino - a.scout!.combine!.supino)[0];
   for (const p of [fast, forte]) p.scout!.aiHeat = (p.scout!.aiHeat ?? 0) + 2;

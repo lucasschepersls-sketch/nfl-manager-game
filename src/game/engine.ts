@@ -1218,7 +1218,7 @@ export class NFLMatchEngine {
     const p = this.rng.pick(pool);
     if (p.lesao > 0) return;
     const fadiga = 1 + Math.min(0.9, (this.snaps.get(p.id) ?? 0) / 45);
-    const prob = clamp(baseP * INJ_POS_MULT[p.pos] * fadiga * this.injFactor * (p.recaida ? 1.6 : 1), 0.001, 0.09);
+    const prob = clamp(baseP * INJ_POS_MULT[p.pos] * fadiga * this.injFactor * (p.recaida ? 1.6 : 1) * (p.ficha === 'lesao' ? 1.35 : 1), 0.001, 0.09);
     if (!this.rng.chance(prob)) return;
     const inj = this.rng.pick(INJ_TYPES);
     const semanas = this.rng.int(inj.min, inj.max);

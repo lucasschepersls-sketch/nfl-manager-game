@@ -37,6 +37,11 @@ export const reacao = (p: Quem, d: number) => {
 
 /** Bônus de lealdade ao renovar com o próprio clube. */
 export const lealdadeDe = (p: Quem) => { const t = personalidade(p); return t === 'mercenario' ? 2 : t === 'lider' ? 14 : 10; };
+/** O que pesa ao escolher entre propostas: dinheiro, duração e time competitivo. */
+export const pesosEscolha = (p: Quem) => { const t = personalidade(p); return t === 'mercenario' ? { sal: 0.78, dur: 0.14, comp: 0.08 } : t === 'lider' ? { sal: 0.45, dur: 0.2, comp: 0.35 } : { sal: 0.6, dur: 0.2, comp: 0.2 }; };
+/** Procura da IA na free agency, em pontos de nota: líderes são disputados, explosivos afastam. */
+export const procuraIA = (p: Quem) => { const t = personalidade(p); return t === 'lider' ? 5 : t === 'explosivo' ? -5 : 0; };
+
 /** O mercenário dá peso extra à nota do salário (70 = valor de mercado). */
 export const ajusteSalario = (p: Quem, notaSalario: number) =>
   personalidade(p) === 'mercenario' ? Math.max(-15, Math.round((notaSalario - 70) * 0.3)) : 0;

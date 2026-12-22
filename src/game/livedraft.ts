@@ -1,4 +1,5 @@
 /** Draft ao vivo: dono real de cada escolha, ticker com reação da torcida e trocas para baixo. */
+import { pesoFicha } from './ficha';
 import type { GameState, Player } from './types';
 
 export type Reacao = 'roubo' | 'justo' | 'reach';
@@ -63,7 +64,7 @@ export function onClock(s: GameState): string | null {
  */
 export const POS_DRAFT_BONUS: Record<Player['pos'], number> = { QB: 5.5, DL: 2.5, CB: 3.5, WR: 2.5, OL: 2.5, S: -3.5, LB: -4.5, TE: -3.5, RB: -2, K: -18, P: -20 };
 /** Valor de consenso do prospecto: talento + peso da posição + interesse dos GMs. */
-export const draftValue = (x: Player) => x.pot * 0.7 + x.ovr * 0.3 + POS_DRAFT_BONUS[x.pos] + Math.min(5, (x.scout?.aiHeat ?? 0) * 0.15);
+export const draftValue = (x: Player) => x.pot * 0.7 + x.ovr * 0.3 + POS_DRAFT_BONUS[x.pos] + Math.min(5, (x.scout?.aiHeat ?? 0) * 0.15) - pesoFicha(x);
 const valor = draftValue;
 
 /** Escolha geral projetada (#1…#224) de cada prospecto pelo board de consenso. */

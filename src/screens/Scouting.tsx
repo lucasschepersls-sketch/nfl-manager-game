@@ -1,10 +1,11 @@
-import { TagPersonalidade } from '../components/Tracos';
+import { fichaConhecida, pesoFicha } from '../game/ficha';
+import { TagFicha, TagPersonalidade } from '../components/Tracos';
 import { useMemo, useState } from 'react';
 import { nomeBate, usePersistentState } from '../state/persist';
 import { carenciasElenco } from '../game/valor';
 import { useGame } from '../state/store';
 import { playersOf, projectFirstRound, teamById, userPickNumbers, SCOUT_HIRE_COST, fmtM } from '../game/season';
-import { accuracyRange, boardOrdenado, entrevistasRestantes, MAX_ENTREVISTAS, estimateAspect, GRADE_MEANING, needGradeFor, REGIOES, regiaoDe } from '../game/scouting';
+import { accuracyRange, boardOrdenado, eliteConfirmado, entrevistasRestantes, MAX_ENTREVISTAS, estimateAspect, GRADE_MEANING, needGradeFor, REGIOES, regiaoDe } from '../game/scouting';
 import { COLLEGES } from '../game/generate';
 import { Panel, PosBadge, GradeBadge, Bar, Icons, TeamCrest } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
@@ -37,7 +38,7 @@ export function ScoutingScreen() {
   // seu board: o mesmo cálculo do consenso, mas com as SUAS estimativas de scouting
   const meuRank = useMemo(() => {
     const feitos = g.draftState && !g.draftState.done ? (g.draftState.round - 1) * 32 + g.draftState.pick : 0;
-    const val = (p: (typeof g.draftClass)[number]) => estimateAspect(p, 'pot').center * 0.7 + estimateAspect(p, 'ovr').center * 0.3 + POS_DRAFT_BONUS[p.pos];
+    const val = (p: (typeof g.draftClass)[number]) => estimateAspect(p, 'pot').center * 0.7 + estimateAspect(p, 'ovr').center * 0.3 + POS_DRAFT_BONUS[p.pos] - (fichaConhecida(p) ? pesoFicha(p) : 0);
     const ranked = [...g.draftClass].sort((a, b) => val(b) - val(a));
     return new Map(ranked.map((p, i) => [p.id, feitos + i + 1]));
   }, [g.draftClass, g.draftState]);
@@ -70,7 +71,7 @@ export function ScoutingScreen() {
   }, [g.draftClass, myRoster, posF, gradeF, needF, collegeF, boardF, sleeperF, ord, proj, meuRank, busca]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const eliteCount = useMemo(
-    () => g.draftClass.filter(p => p.ovr >= 90).length,
+    () => g.draftClass.filter(p => eliteConfirmado(p)).length,
     [g.draftClass],
   );
   const budgetPct = g.scoutBudgetMax > 0 ? (g.scoutBudget / g.scoutBudgetMax) * 100 : 0;
@@ -98,7 +99,7 @@ export function ScoutingScreen() {
           <button className="btn btn-sm" disabled={!temCombine || !restam || !onBoardCount} data-entrevistar-board
             title={!temCombine ? 'As entrevistas acontecem no combine, quando a free agency abre' : 'Entrevista os do seu board, na ordem, e revela a personalidade de cada um'}
             onClick={() => dispatch({ type: 'ENTREVISTAR' })}>Entrevistar o board ({restam} de {MAX_ENTREVISTAS})</button>
-          <span className="tag border-gold/50 text-gold">{eliteCount} A+ na classe</span>
+          <span className="tag border-gold/50 text-gold">{eliteCount} A+ confirmado(s)</span>
           <span className="tag border-grass/50 text-grass">{onBoardCount} no board</span>
         </div>
       </div>
@@ -166,7 +167,7 @@ export function ScoutingScreen() {
               <tbody>
                 {rows.map(({ p, ovr, pot, need }) => {
                   const sc = p.scout!;
-                  const isElite = p.ovr >= 90;
+                  const isElite = eliteConfirmado(p);
                   const maxed = sc.reports >= sc.maxReports;
                   return (
                     <tr
@@ -187,7 +188,7 @@ export function ScoutingScreen() {
                         {sc.onBoard && <span className="ml-1.5 text-grass" title="No board">📌</span>}
                       </td>
                       <td className="text-dim">{sc.college}{sc.regional && <span className="ml-1 text-grass" title="Região de foco dos olheiros">●</span>}
-                        {sc.entrevista ? <div><TagPersonalidade p={p} sempre /></div>
+                        {sc.entrevista ? <div className="flex flex-wrap gap-1"><TagPersonalidade p={p} sempre /><TagFicha p={p} /></div>
                           : sc.combine && <button className="block text-[12px] text-gold hover:underline disabled:text-faint disabled:no-underline" disabled={!restam}
                             title={restam ? `Revela a personalidade. Restam ${restam} entrevistas.` : 'Sem entrevistas neste ciclo'}
                             onClick={() => dispatch({ type: 'ENTREVISTAR', playerId: p.id })}>Entrevistar</button>}</td>
@@ -200,7 +201,7 @@ export function ScoutingScreen() {
                         <span className="ml-1.5 font-mono text-[11.5px] text-faint">{pot.label}</span>
                       </td>
                       <td className="num"><GradeBadge grade={need} title={`Necessidade: ${GRADE_MEANING[need]}`} /></td>
-                      <td className="num font-mono text-[12px]">{p.attrs.velocidade}{sc.combine && <div className="text-[11px] text-faint">{sc.combine.quarenta.toFixed(2)}s</div>}</td>
+                      <td className="num font-mono text-[12px]">{sc.combine || ovr.exact ? p.attrs.velocidade : <span className="text-faint">–</span>}{sc.combine && <div className="text-[11px] text-faint">{sc.combine.quarenta.toFixed(2)}s</div>}</td>
                       <td className="num">
                         <span className="inline-flex gap-[3px]" title={`${sc.reports}/${sc.maxReports} relatórios`}>
                           {[...Array(sc.maxReports)].map((_, i) => (
@@ -257,7 +258,8 @@ export function ScoutingScreen() {
               <li><span className="text-goldhi">◆</span> Sem relatório, a nota é uma faixa larga (±15). Investigar reduz a incerteza: ±10, ±5 e então <span className="text-ink">exata</span>.</li>
               <li><span className="text-goldhi">◆</span> O <span className="text-ink">combine</span> acontece quando a Free Agency abre: 40 jardas, supino, salto e 3-cone revelam o físico de cada prospecto.</li>
               <li><span className="text-goldhi">◆</span> Um prospecto com <span className="text-ink">3 relatórios</span> tem 10% de chance de surpreender no dia do draft (±5 de rating).</li>
-              <li><span className="text-goldhi">◆</span> <span className="text-goldhi">★ A+</span> marca os franchise players — apenas alguns por classe.</li>
+              <li><span className="text-goldhi">◆</span> <span className="text-goldhi">★ A+</span> aparece quando os 3 relatórios confirmam um craque (nota 90 ou mais). São poucos por classe.</li>
+              <li><span className="text-goldhi">◆</span> A <span className="text-ink">entrevista</span> ou os 3 relatórios revelam lesões na faculdade e problemas fora de campo. Os outros times já sabem: quem tem histórico cai na projeção.</li>
               <li><span className="text-goldhi">◆</span> <span className="text-grass">Need</span> reflete a carência do seu elenco naquela posição.</li>
               <li><span className="text-goldhi">◆</span> O budget volta cheio a cada offseason; olheiros extras dão +2.</li>
             </ul>

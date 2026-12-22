@@ -1,5 +1,6 @@
 import { chanceReuniao, reuniaoFeita } from '../game/reuniaoElenco';
-import { Legend, LineChart, SERIES } from '../components/charts';
+import { GraficoTemporada } from '../components/GraficoTemporada';
+import { paraRetro } from '../game/retrospectiva';
 import { OFF_PLAYS } from '../game/playbook';
 import { VestiarioChip } from '../components/VestiarioChip';
 import { useMemo, useState } from 'react';
@@ -474,28 +475,8 @@ function SemanasAnteriores({ g, atual }: { g: GameState; atual: NonNullable<Game
       </div>
     )}
     <DetalheSemana g={g} rs={rs} antiga={volta > 0} />
-    {grafico && l.length > 1 && <GraficoTemporada g={g} l={l} />}
+    {grafico && l.length > 1 && <div className="border-t border-line2 px-5 py-3"><GraficoTemporada g={g} l={paraRetro(l)} /></div>}
   </>);
-}
-
-/** Moral, avaliação da diretoria e resultados da temporada, semana a semana. */
-function GraficoTemporada({ g, l }: { g: GameState; l: NonNullable<GameState['resumos']> }) {
-  const rot = (r: (typeof l)[number]) => `${r.fase === 'PRE' ? 'P' : r.fase === 'PO' ? 'PO' : 'S'}${r.semana}`;
-  const res = (r: (typeof l)[number]) => !r.jogo ? null : r.jogo.meu > r.jogo.deles ? 'V' : r.jogo.meu < r.jogo.deles ? 'D' : 'E';
-  const temNota = l.some(r => r.diretoria);
-  const series = [{ name: 'Moral', color: SERIES[0], values: l.map(r => r.moral.para as number | null) },
-    ...(temNota ? [{ name: 'Diretoria', color: SERIES[1], values: l.map(r => r.diretoria?.nota ?? null) }] : [])];
-  return (
-    <div className="border-t border-line2 px-5 py-3" data-grafico-temporada>
-      <Legend items={series.map(x => ({ name: x.name === 'Moral' ? 'Moral média do elenco' : 'Avaliação da diretoria', color: x.color }))} />
-      <LineChart x={l.map(rot)} series={series} yMin={20} yMax={100} height={190}
-        note={i => { const j = l[i].jogo; return <div>{j ? `${{ V: 'Vitória', D: 'Derrota', E: 'Empate' }[res(l[i])!]} por ${j.meu} a ${j.deles} ${j.casa ? 'contra' : 'fora, contra'} o ${teamById(g, j.opp).sigla}` : 'Folga'}</div>; }} />
-      <div className="mt-1 flex flex-wrap gap-1" aria-label="Resultados">
-        {l.map((r, i) => { const x = res(r); return <span key={i} className={`inline-flex min-w-[34px] flex-col items-center border border-line2 px-1 py-0.5 text-[11px] ${x === 'V' ? 'text-grass' : x === 'D' ? 'text-blood' : 'text-faint'}`}>
-          <b>{x ?? '–'}</b><span className="text-[10px] text-faint">{r.jogo ? teamById(g, r.jogo.opp).sigla : 'folga'}</span></span>; })}
-      </div>
-    </div>
-  );
 }
 
 function ReuniaoElenco({ g }: { g: GameState }) {

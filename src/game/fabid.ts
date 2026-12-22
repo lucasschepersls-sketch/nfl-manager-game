@@ -2,6 +2,7 @@
  * Leilão da free agency: na abertura do mercado (fase 2 da offseason), os melhores free agents
  * recebem propostas de vários times e decidem em até 3 dias. Quem está atrás pode melhorar a oferta.
  */
+import { pesosEscolha, procuraIA } from './personalidade';
 import { valorPercebido } from './incentivos';
 import type { ContractOffer, GameState, IncentivoTipo, Player } from './types';
 import { Rng, clamp } from './rng';
@@ -29,7 +30,8 @@ export function notaProposta(s: GameState, f: Player, teamId: string, aav: numbe
   const sal = clamp(aav / mv, 0.4, 1.4);
   const dur = clamp(years / expAnos, 0.4, 1.3);
   const comp = 0.5 + teamStrength(s, teamId) / 200 + (teamById(s, teamId).reputacao - 50) / 200;
-  return sal * 0.6 + dur * 0.2 + comp * 0.2 + ruido(f.id, teamId);
+  const w = pesosEscolha(f);
+  return sal * w.sal + dur * w.dur + comp * w.comp + ruido(f.id, teamId);
 }
 
 const aavDe = (o: ContractOffer) => o.base + o.bonus / Math.max(1, o.years);
@@ -41,7 +43,8 @@ export function leilaoAtual(s: GameState): LeilaoFA | null {
 function gerarRivais(s: GameState, f: Player, rng: Rng): PropostaRival[] {
   const mv = marketValue(f, s.settings.inflacao);
   const anos = calcExpectations(f, s.settings.inflacao).anos;
-  const n = f.ovr >= 85 ? 3 : f.ovr >= 80 ? 2 : 1;
+  const quer = procuraIA(f);
+  const n = Math.max(1, (f.ovr >= 85 ? 3 : f.ovr >= 80 ? 2 : 1) + Math.sign(quer));   // líderes atraem mais um time, explosivos afastam um
   return s.teams
     .filter(t => t.id !== s.userTeam && s.settings.cap - capUsed(s, t.id) > mv * 1.1)
     .map(t => {
@@ -51,7 +54,7 @@ function gerarRivais(s: GameState, f: Player, rng: Rng): PropostaRival[] {
     .sort((a, b) => b.k - a.k)
     .slice(0, n + (rng.chance(0.4) ? 1 : 0))
     .map(({ t }) => {
-      const base = Math.round(mv * rng.f(0.9, 1.12) * 10) / 10;
+      const base = Math.round(mv * rng.f(0.9, 1.12) * (1 + quer / 100) * 10) / 10;
       // ~40% dos rivais colocam um incentivo por desempenho na mesa
       const inc = rng.chance(0.4) ? { tipo: (f.ovr >= 85 ? 'probowl' : f.pos === 'P' || f.pos === 'OL' ? 'jogos' : 'meta') as IncentivoTipo, valor: Math.round(base * rng.f(0.1, 0.25) * 2) / 2 } : undefined;
       return { teamId: t.id, base, years: clamp(anos + (rng.chance(0.3) ? 1 : 0), 1, 5), inc };

@@ -1,3 +1,4 @@
+import { dispensarTreinador, responderTreinador } from '../game/treinadores';
 import { resolverConflito, type LadoConflito } from '../game/conflitos';
 import { definirMentoria } from '../game/mentores';
 import { reunirElenco } from '../game/reuniaoElenco';
@@ -274,6 +275,7 @@ export type Action =
   | { type: 'CONFLITO'; lado: LadoConflito }
   | { type: 'MENTORIA'; mentor: string; pupilo: string; criar: boolean }
   | { type: 'REUNIAO_ELENCO' }
+  | { type: 'TREINADOR'; playerId: string; acao: 'contratar' | 'recusar' | 'dispensar' }
   | { type: 'ENTREVISTAR'; playerId?: string }
   | { type: 'CONVERSAR'; playerId: string; opcao: OpcaoConversa }
   | { type: 'DRAFT_TRADE_DOWN'; teamId: string }
@@ -631,6 +633,7 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       const r = userDraftPick(g, p.id, true);
       return { ...st, game: r.ok ? g : st.game, toast: r.ok ? `⏱ O relógio zerou: ${doBoard ? `o scout seguiu seu board e escolheu ${p.nome}` : `a sala de guerra escolheu ${p.nome}`}.` : r.msg };
     }
+    case 'TREINADOR':
     case 'CONFLITO':
     case 'MENTORIA':
     case 'REUNIAO_ELENCO':
@@ -638,7 +641,7 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       if (!st.game) return st;
       if (st.live) return { ...st, toast: 'Termine a partida em andamento antes.' };
       const g = structuredClone(st.game), rng = new Rng(newSeed());
-      const r = a.type === 'CONFLITO' ? resolverConflito(g, a.lado, rng) : a.type === 'MENTORIA' ? definirMentoria(g, a.mentor, a.pupilo, a.criar)
+      const r = a.type === 'TREINADOR' ? (a.acao === 'dispensar' ? dispensarTreinador(g, a.playerId) : responderTreinador(g, a.playerId, a.acao === 'contratar')) : a.type === 'CONFLITO' ? resolverConflito(g, a.lado, rng) : a.type === 'MENTORIA' ? definirMentoria(g, a.mentor, a.pupilo, a.criar)
         : a.type === 'REUNIAO_ELENCO' ? reunirElenco(g, rng) : a.playerId ? entrevistarProspecto(g, a.playerId) : entrevistarBoard(g);
       return { ...st, game: r.ok ? g : st.game, toast: r.msg };
     }

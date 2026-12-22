@@ -51,6 +51,7 @@ export function definirMentoria(s: GameState, mentorId: string, pupiloId: string
   if (s.mentorias.length >= MAX_MENTORIAS) return { ok: false, msg: `O limite é de ${MAX_MENTORIAS} mentorias.` };
   if (s.mentorias.some(x => [x.mentor, x.pupilo].some(id => id === m.id || id === p.id))) return { ok: false, msg: 'Um dos dois já está em outra mentoria.' };
   s.mentorias.push({ mentor: m.id, pupilo: p.id });
+  if (!s.jaMentor?.includes(m.id)) (s.jaMentor ??= []).push(m.id);
   // o ganho de moral vale uma vez por temporada para cada um: refazer a dupla não rende de novo
   const txt = 'começou uma mentoria';
   const ja = (id: string) => (s.moralEventos ?? []).some(e => e.pid === id && e.ano === s.settings.temporada && e.txt === txt);

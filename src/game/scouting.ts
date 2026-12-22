@@ -7,6 +7,7 @@
  * - Apenas 3-5 prospectos A+ por classe
  * ============================================================ */
 
+import { FICHA_INFO } from './ficha';
 import { personalidade, PERSONALIDADE_INFO } from './personalidade';
 import type { Attrs, GameState, GradeLetter, OpponentScoutingReport, Player, Pos, Staff } from './types';
 import { Rng, clamp } from './rng';
@@ -126,6 +127,9 @@ export function definirRegiao(s: GameState, regiao: string): { ok: boolean; msg:
   return { ok: true, msg: `Olheiros focados em ${regiao}: ${n} prospecto(s) ganharam um relatório.` };
 }
 
+/** Craque confirmado: só com os relatórios completos. */
+export const eliteConfirmado = (p: Player) => p.ovr >= 90 && estimateAspect(p, 'ovr').exact;
+
 /* ---------- entrevistas no combine ---------- */
 export const MAX_ENTREVISTAS = 12;
 export const entrevistasRestantes = (s: GameState) => Math.max(0, MAX_ENTREVISTAS - (s.entrevistasDraft ?? 0));
@@ -139,7 +143,7 @@ export function entrevistarProspecto(s: GameState, playerId: string): { ok: bool
   s.entrevistasDraft = (s.entrevistasDraft ?? 0) + 1;
   p.scout.entrevista = true;
   const i = PERSONALIDADE_INFO[personalidade(p)];
-  return { ok: true, msg: `${p.nome}: ${i.label.toLowerCase()}. ${i.desc} Restam ${entrevistasRestantes(s)} entrevista(s).` };
+  return { ok: true, msg: `${p.nome}: ${i.label.toLowerCase()}. ${i.desc}${p.ficha ? ` Histórico: ${FICHA_INFO[p.ficha].label.toLowerCase()}.` : ' Nada no histórico.'} Restam ${entrevistasRestantes(s)} entrevista(s).` };
 }
 /** Entrevista, na ordem do board, quem ainda falta. */
 export function entrevistarBoard(s: GameState): { ok: boolean; msg: string } {

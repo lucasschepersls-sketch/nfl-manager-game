@@ -1,5 +1,6 @@
+import { CUSTO_TREINADOR, treinadores } from '../game/treinadores';
 import { useGame } from '../state/store';
-import { Panel } from '../components/ui';
+import { Panel, PosBadge } from '../components/ui';
 import { fmtM } from '../game/season';
 import { rankTalento } from '../game/coordinators';
 import type { Staff } from '../game/types';
@@ -44,6 +45,12 @@ export function StaffScreen() {
           })}</tbody>
         </table></div>
       </Panel>
+      {treinadores(g).length > 0 && (
+        <Panel title="Treinadores de posição" pad={false} right={<span className="text-[12px] text-faint">{fmtM(CUSTO_TREINADOR)} por temporada cada</span>}>
+          <div className="overflow-x-auto"><table className="tbl"><tbody>{treinadores(g).map(x => (
+            <tr key={x.playerId}><td><PosBadge pos={x.pos} /></td><td>{x.nome}</td><td className="text-dim">desde {x.desde}</td><td className="text-grass">+{Math.round(x.bonus * 100)}% de evolução até 24 anos</td>
+              <td className="text-right"><button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'TREINADOR', playerId: x.playerId, acao: 'dispensar' })}>Dispensar</button></td></tr>))}</tbody></table></div>
+        </Panel>)}
       <div className="grid gap-5 lg:grid-cols-2">{coords.map(c => <FichaCoordenador key={c.id} c={c} />)}</div>
     </div>
   );

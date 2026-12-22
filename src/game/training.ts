@@ -10,6 +10,7 @@
  * Todos os times treinam (a IA no NORMAL), para a liga evoluir no mesmo ritmo; só o seu time recebe relatório.
  * ============================================================ */
 
+import { bonusTreinador } from './treinadores';
 import { bonusMentoria } from './mentores';
 import { semTreino } from './reuniaoElenco';
 import type { AttrKey, Focus, GameState, Player } from './types';
@@ -117,7 +118,7 @@ export function semanaDeTreino(s: GameState, rng: Rng, snaps: Record<string, num
     const elenco = s.players.filter(p => p.teamId === t.id && !excluir(p));
     for (const p of elenco) {
       const individual = plano.playersTraining.includes(p.id);
-      const esperado = ganhoSemanal(p, snaps[p.id] ?? 0, t.centroTreino, plano.intensity, individual, plano.focus) * (meu ? mentor.get(p.id) ?? 1 : 1);
+      const esperado = ganhoSemanal(p, snaps[p.id] ?? 0, t.centroTreino, plano.intensity, individual, plano.focus) * (meu ? (mentor.get(p.id) ?? 1) * bonusTreinador(s, p) : 1);
       if (esperado <= 0) continue;
       // pontos inteiros + chance pela fração
       let pontos = Math.floor(esperado) + (rng.chance(esperado - Math.floor(esperado)) ? 1 : 0);

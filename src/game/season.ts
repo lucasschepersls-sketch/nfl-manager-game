@@ -43,7 +43,10 @@ import { anotarMoral, fecharPromessas, novaTemporadaMoral, pedidosDeConversa, re
 import { capitaes, efeitoCapitaes, nomearCapitaesLiga, semanaCapitaesLiga } from './capitaes';
 import { contextoMoral, moralDeInicio, moralDepoisDoJogo } from './equilibrio';
 import { bonusPalavra } from './palavra';
-import { lealdadeDe } from './personalidade';
+import { lealdadeDe, pesosEscolha, procuraIA } from './personalidade';
+import { incidentesForaDeCampo } from './ficha';
+import { oferecerTreinador, virarAnoTreinadores } from './treinadores';
+import { arquivarRetrospectiva } from './retrospectiva';
 import { fotoSemana, montarResumoSemana } from './resumoSemana';
 import { esfriarReporteres } from './press';
 import { aplicarDiaDaLenda, bonusMentor, homenagensIA, inducaoHof, registrarLenda } from './legado';
@@ -478,7 +481,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
     if (pLes && pLes.ovr >= 78) sendInjuryMessage(s, pLes.nome, pLes.pos, les!.semanas, `${pLes.lesaoTipo ?? 'lesão'} no treino`);
     registrarMoralSemana(s);
     pedidosDeConversa(s, rng);
-    if (fase === 'REG') semanaDeConflitos(s, rng);
+    if (fase === 'REG') { semanaDeConflitos(s, rng); incidentesForaDeCampo(s, rng); }
   }
 
   if (fase === 'PRE' || fase === 'REG') { resolverWaivers(s); semanaDeHoldout(s, rng); ofertasPorHoldout(s, rng); ofertasPorUltimoAno(s, rng); }
@@ -970,6 +973,7 @@ function endSeason(s: GameState, rng: Rng) {
         const team = teamById(s, p.teamId);
         team.deadCap = Math.round(((team.deadCap ?? 0) + deadCapIfCut(p, 1)) * 10) / 10;
       }
+      oferecerTreinador(s, p);
       registrarLenda(s, p);
       registrarLideres(s, p);
       // entra na cédula quem tem currículo: Pro Bowls, títulos e prêmios (MVP e All-Pro pesam mais)
@@ -984,6 +988,7 @@ function endSeason(s: GameState, rng: Rng) {
   homenagensIA(s);
   alertaEnvelhecimento(s);
   fecharPromessas(s);
+  arquivarRetrospectiva(s);
   avaliacaoCoordenadores(s);
   registrarBalancoTreino(s);
   // agentes livres: a temporada entra na carreira junto com a dos jogadores com time
@@ -1261,8 +1266,9 @@ function biddingPass(s: GameState, rng: Rng): string[] {
     const ranked = [...s.faPool].map(f => {
       const n = playersOf(s, t.id).filter(p => p.pos === f.pos && (p.status !== 'PS' && p.status !== 'IR')).length;
       const need = n <= 1 ? 22 : n <= 2 ? 12 : 0;
+      const perfil = procuraIA(f);
       const juventude = reconstruindo ? Math.max(0, 27 - f.idade) * 1.6 : f.idade >= 28 ? 5 : 0;
-      return { f, score: f.ovr + need + juventude + rng.f(0, 10) };
+      return { f, score: f.ovr + need + juventude + perfil + rng.f(0, 10) };
     }).sort((a, b) => b.score - a.score);
 
     let feitos = 0; let projetado = space;
@@ -1290,7 +1296,8 @@ function biddingPass(s: GameState, rng: Rng): string[] {
       const sal = clamp(o.base / mv, 0.4, 1.4);
       const dur = clamp(o.years / expAnos, 0.4, 1.3);
       const comp = 0.5 + teamStrength(s, o.teamId) / 200 + ((s.teams.find(x => x.id === o.teamId)?.reputacao ?? 50) - 50) / 200;
-      const score = sal * 0.6 + dur * 0.2 + comp * 0.2 + rng.f(0, 0.05);
+      const w = pesosEscolha(f);
+      const score = sal * w.sal + dur * w.dur + comp * w.comp + rng.f(0, 0.05);
       if (score > bestScore) { bestScore = score; best = o; }
     }
     if (!best) continue;
@@ -1762,7 +1769,8 @@ export function newSeason(prev: GameState, buildWorld: (s: GameState, rng: Rng, 
   novaTemporadaDeTreino(s);
   agruparColetivas(s);
   novaTemporadaMoral(s);
-  s.conflito = undefined; s.conflitosAno = []; revisarMentorias(s);
+  s.conflito = undefined; s.conflitosAno = []; s.conflitosFim = []; revisarMentorias(s); virarAnoTreinadores(s);
+  s.jaMentor = (s.jaMentor ?? []).filter(id => s.players.some(p => p.id === id));
   esfriarReporteres(s);
   if (s.capitaes) s.capitaes = { teamId: s.userTeam, ids: capitaes(s).map(p => p.id) };
   s.settings.semana = 1;

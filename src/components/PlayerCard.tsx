@@ -1,4 +1,4 @@
-import { TagCapitao, TagPersonalidade } from './Tracos';
+import { TagCapitao, TagFicha, TagPersonalidade } from './Tracos';
 import { Insignias, PatchesDoJogador } from './Patches';
 import { carreiraAteAgora } from '../game/seasonStats';
 import { textoIncentivo } from '../game/incentivos';
@@ -125,6 +125,7 @@ export function PlayerCard() {
               {p.teamId && <span className="tag">{STATUS_LABEL[p.status]}</span>}
               <TagCapitao p={p} />
               {(!prospecto || p.scout?.entrevista) && <TagPersonalidade p={p} sempre />}
+              <TagFicha p={p} />
               {p.lesao > 0 && <span className="tag border-blood/60 text-blood">{p.lesaoTipo ?? 'Lesão'}: {p.lesao} sem.</span>}
             </div>
           </div>

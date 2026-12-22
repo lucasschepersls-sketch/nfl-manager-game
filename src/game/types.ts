@@ -15,7 +15,7 @@ export type Screen =
   | 'home' | 'elenco' | 'depth' | 'planejamento' | 'taticas' | 'calendario' | 'classificacao' | 'previsoes'
   | 'mercado' | 'draft' | 'financas' | 'dm' | 'partida' | 'scouting'
   | 'offseason' | 'staff' | 'negociacoes' | 'trades' | 'calendario-liga'
-  | 'mercado-trocas' | 'graficos' | 'stats-teams' | 'stats-off' | 'stats-def' | 'stats-st' | 'probowl' | 'premios' | 'hall-of-fame' | 'recordes' | 'conquistas' | 'jornal' | 'history' | 'rivalidades' | 'elencos-liga' | 'comparador' | 'power-rankings' | 'storylines' | 'inbox' | 'jobs' | 'midia';
+  | 'mercado-trocas' | 'graficos' | 'stats-teams' | 'stats-off' | 'stats-def' | 'stats-st' | 'probowl' | 'premios' | 'hall-of-fame' | 'recordes' | 'conquistas' | 'jornal' | 'history' | 'rivalidades' | 'elencos-liga' | 'comparador' | 'power-rankings' | 'storylines' | 'inbox' | 'jobs' | 'midia' | 'retrospectiva';
 
 export type StatsTab = 'teams' | 'off' | 'def' | 'st';
 
@@ -155,6 +155,8 @@ export interface Player {
   /** número da camisa (elencos reais) */
   numero?: number;
   scout?: ProspectInfo;
+  /** problema de antes da NFL, descoberto no combine */
+  ficha?: import('./ficha').Ficha;
   /** Incentivo por desempenho vigente (vale enquanto durar o contrato). */
   incentivo?: { tipo: IncentivoTipo; valor: number; anos: number };
   waiver?: { de: string; semanas: number };
@@ -459,7 +461,7 @@ export type MessagePriority = 'urgent' | 'normal' | 'low';
 export interface MessageAction {
   id: string;
   label: string;
-  kind: 'goto' | 'apply_job' | 'dismiss' | 'press_response' | 'press_pick' | 'job_interview' | 'conversar' | 'assedio' | 'conflito';
+  kind: 'goto' | 'apply_job' | 'dismiss' | 'press_response' | 'press_pick' | 'job_interview' | 'conversar' | 'assedio' | 'conflito' | 'treinador';
   /** conflito: de que lado você fica */
   lado?: import('./conflitos').LadoConflito;
   /** conversar: jogador e opção */
@@ -753,6 +755,14 @@ export interface GameState {
   /** promessas já encerradas: cumpridas e quebradas */
   palavra?: import('./palavra').PromessaFechada[];
   mentorias?: import('./mentores').Mentoria[];
+  /** quem já foi mentor no seu time: pode virar treinador ao se aposentar */
+  jaMentor?: string[];
+  treinadores?: import('./treinadores').TreinadorPosicao[];
+  propostasTreinador?: import('./treinadores').TreinadorPosicao[];
+  /** conflitos encerrados nesta temporada */
+  conflitosFim?: { a: string; b: string; fim: string }[];
+  /** retrospectivas das últimas temporadas */
+  retros?: import('./retrospectiva').Retrospectiva[];
   /** conflito aberto no vestiário, à espera da sua decisão */
   conflito?: import('./conflitos').Conflito;
   /** pares que já brigaram nesta temporada */

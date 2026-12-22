@@ -1,3 +1,4 @@
+import { bonusTreinador } from '../game/treinadores';
 import { bonusMentoria, MAX_MENTORIAS, mentorias, MORAL_MENTOR, paresPossiveis } from '../game/mentores';
 import { TagCapitao, TagPersonalidade } from '../components/Tracos';
 import { personalidade } from '../game/personalidade';
@@ -620,7 +621,7 @@ function CentroTreino() {
   const elenco = playersOf(g, g.userTeam);
   const mentor = bonusMentoria(g);
   const jovens = elenco.filter(p => p.idade <= 26 && p.pot > p.ovr)
-    .map(p => ({ p, ganho: ganhoSemanal(p, p.status === 'TIT' ? 50 : 15, t.centroTreino, ts.intensity, ts.playersTraining.includes(p.id), ts.focus) * (mentor.get(p.id) ?? 1) }))
+    .map(p => ({ p, ganho: ganhoSemanal(p, p.status === 'TIT' ? 50 : 15, t.centroTreino, ts.intensity, ts.playersTraining.includes(p.id), ts.focus) * (mentor.get(p.id) ?? 1) * bonusTreinador(g, p) }))
     .sort((a, b) => b.ganho - a.ganho);
   const resumo = resumoTreino(g);
   const recs = recomendacoesTreino(g);

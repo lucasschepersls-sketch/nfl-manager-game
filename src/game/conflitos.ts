@@ -43,6 +43,9 @@ function encerrar(s: GameState, fim: string) {
   const c = s.conflito; if (!c) return;
   const m = s.messages.find(x => x.dataPayload?.conflito === `${c.a}|${c.b}` && x.availableActions?.length);
   if (m) { m.availableActions = undefined; m.isRead = true; m.body += `\n\n${fim}`; }
+  const nome = (id: string) => s.players.find(p => p.id === id)?.nome;
+  const na = nome(c.a), nb = nome(c.b);
+  if (na && nb && c.ano === s.settings.temporada) (s.conflitosFim ??= []).push({ a: na, b: nb, fim });
   s.conflito = undefined;
 }
 
