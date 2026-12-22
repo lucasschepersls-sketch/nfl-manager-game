@@ -196,6 +196,41 @@ export function registrarCarreiraCoordenadores(s: GameState) {
   }
 }
 
+/** Fim da temporada: avaliação dos seus coordenadores, com o rendimento da unidade contra o talento do elenco. */
+export function avaliacaoCoordenadores(s: GameState) {
+  const ano = s.settings.temporada;
+  const OF: Pos[] = ['QB', 'RB', 'WR', 'TE', 'OL'], DF: Pos[] = ['DL', 'LB', 'CB', 'S'];
+  const talento = (pos: Pos[]) => s.teams.map(t => {
+    const tit = s.players.filter(p => p.teamId === t.id && p.status === 'TIT' && pos.includes(p.pos));
+    return { id: t.id, v: tit.length ? tit.reduce((a, p) => a + p.ovr, 0) / tit.length : 0 };
+  }).sort((a, b) => b.v - a.v).map(x => x.id);
+  const linhas: string[] = [];
+  let pior = 0;
+  for (const funcao of ['Coordenador Ofensivo', 'Coordenador Defensivo'] as const) {
+    const c = s.staff.find(m => m.teamId === s.userTeam && m.funcao === funcao);
+    const atual = c?.carreira?.find(x => x[0] === ano);
+    if (!c || !atual) continue;
+    const r = atual[2];
+    const un = funcao === 'Coordenador Ofensivo' ? 'ataque' : 'defesa';
+    const tal = talento(funcao === 'Coordenador Ofensivo' ? OF : DF).indexOf(s.userTeam) + 1;
+    const ult = c.carreira!.slice(-3), media = ult.reduce((a, x) => a + x[2], 0) / ult.length;
+    const saldo = tal - r; // positivo: rendeu acima do talento
+    let rec: string;
+    if (r <= 8 || saldo >= 6) { rec = 'manter'; }
+    else if (r <= 16 || saldo >= 0) { rec = 'manter, mas cobrar evolução'; pior = Math.max(pior, 1); }
+    else if (media > 20 && saldo <= -6) { rec = `trocar no mercado de técnicos (rescisão de ${fmtM(staffBuyout(c))} do caixa)`; pior = 2; }
+    else { rec = 'atenção: abaixo do elenco que tem'; pior = Math.max(pior, 1); }
+    linhas.push(`${c.nome} (${funcao}, ${'★'.repeat(c.nivel)}): ${un} ${r}º da liga em pontos${funcao === 'Coordenador Defensivo' ? ' sofridos' : ''}, com o ${tal}º elenco ${funcao === 'Coordenador Ofensivo' ? 'ofensivo' : 'defensivo'} pelo OVR dos titulares. ${saldo >= 4 ? 'Tirou mais do que o elenco prometia.' : saldo <= -4 ? 'Rendeu menos do que o elenco permitia.' : 'Rendeu o esperado para o elenco.'}${ult.length > 1 ? ` Média nas últimas ${ult.length} temporadas: ${media.toFixed(0)}º.` : ''}\nRecomendação: ${rec}.`);
+  }
+  if (!linhas.length) return;
+  notify(s, {
+    category: 'front_office', sender: 'Departamento de análise', senderIcon: '📋',
+    subject: pior === 2 ? 'Avaliação dos coordenadores: mudança recomendada' : `Avaliação dos coordenadores de ${ano}`,
+    body: `Balanço da temporada das duas coordenações:\n\n${linhas.join('\n\n')}\n\nO mercado de técnicos abre na offseason; trocar alguém paga metade do contrato restante.`,
+    priority: pior === 2 ? 'normal' : 'low',
+  });
+}
+
 export function staffBuyout(st: Staff | undefined) {
   return st ? Math.round(st.salario * Math.max(0, st.contrato) * 0.5 * 10) / 10 : 0;
 }

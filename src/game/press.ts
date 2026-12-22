@@ -492,6 +492,34 @@ export function perguntaIgnorada(s: GameState, q: PressQuestion): string {
   return `${tec} deixou uma pergunta sem resposta: “${q.q.length > 90 ? q.q.slice(0, 88) + '…' : q.q}”`;
 }
 
+/** O jogador citado responde nas redes: depende do que você fez com a pergunta e da moral dele. */
+export function postRedes(s: GameState, q: PressQuestion, gatilho: 'ignorada' | PressResponse): string | null {
+  const p = q.playerId ? s.players.find(x => x.id === q.playerId && x.teamId === s.userTeam) : undefined;
+  if (!p) return null;
+  const team = s.teams.find(t => t.id === s.userTeam)!;
+  const handle = `@${short(p.nome).toLowerCase().replace(/[^a-z]/g, '')}${p.numero ?? ''}`;
+  const h = [...p.id].reduce((a, c) => a + c.charCodeAt(0), s.imprensa?.n ?? 0);
+  const um = <T,>(l: T[]) => l[h % l.length];
+  let post: string | null = null;
+  if (gatilho === 'ignorada') {
+    if (!q.tema?.startsWith('jog:insat') && !q.tema?.startsWith('jog:contrato') && p.moral >= 55) return null;
+    post = p.moral < 55
+      ? um(['Engraçado como ninguém quer falar de mim quando a pergunta é sobre mim.', 'Silêncio também é resposta. Entendido.', 'Cada um sabe onde aperta o sapato. 🤐'])
+      : um(['Foco no próximo jogo. O resto é barulho.', 'Meu agente cuida disso. Eu cuido do campo.']);
+    if (p.moral < 50) team.quimica = clamp(team.quimica - 1, 0, 100);
+  } else if (gatilho === 'call_out') {
+    post = p.moral < 50
+      ? um(['Eu sei o que eu entrego. Tem gente que precisa se olhar no espelho também.', 'Crítica em público, elogio em particular. Anotado.', 'Domingo a gente vê quem fala e quem faz.'])
+      : um(['Ouvi o recado. Domingo eu respondo em campo.', 'Justo. Posso mais e vou entregar mais.']);
+    if (p.moral < 45) team.quimica = clamp(team.quimica - 1, 0, 100);
+  } else if (gatilho === 'praise_player' && p.moral >= 60) {
+    post = um(['Grato pela confiança, coach. Isso é de todo mundo. 💪', 'Ainda tem muito mais vindo. Obrigado, coach.', 'É o trabalho da semana inteira aparecendo.']);
+  } else if (gatilho === 'protect_player') {
+    post = um(['Obrigado por segurar a barra, coach. Não vou decepcionar.', 'Quem está dentro sabe. Seguimos.']);
+  }
+  return post ? `${p.nome} (${handle}) nas redes: “${post}”` : null;
+}
+
 export const pressActions = (q: PressQuestion, step: number): MessageAction[] =>
   q.answers.map((a, i) => ({ id: `press_${step}_${i}`, label: a.label, kind: 'press_response', response: a.tone }));
 

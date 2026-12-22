@@ -22,7 +22,7 @@ import { computeCompPicks, draftValue, freezeProjection, logPick, overallPick, p
 import { buildDigest } from './weekly';
 import { tickInjuries } from './injuries';
 import { focosAtivos } from './gameplan';
-import { addEvento, assinouAgora, aiCortesJunho, aiCorteParaEspaco, aiExtensoes, aiOpcao5, avisoHoldout, autoResolveOfferSheets, ensureStaffMarket, logOff, registrarCarreiraCoordenadores, offseasonGrades, rollOfferSheets, suggestBase } from './offseason';
+import { addEvento, assinouAgora, aiCortesJunho, aiCorteParaEspaco, aiExtensoes, aiOpcao5, avisoHoldout, autoResolveOfferSheets, ensureStaffMarket, logOff, registrarCarreiraCoordenadores, avaliacaoCoordenadores, offseasonGrades, rollOfferSheets, suggestBase } from './offseason';
 import type {
   Conf, ContractOffer, ContractStructure, Focus, FranchiseHistory, GameResult, GameState, LiveEvent, Match, Player, Pos, PowerRankingEntry, Rivalry, Screen, SeasonRecord, Staff, Team, TeamBox, TeamSeasonStats,
 } from './types';
@@ -41,7 +41,7 @@ import { aplicarDiaDaLenda, bonusMentor, homenagensIA, inducaoHof, registrarLend
 import { anunciarPremios, bonusPremio, checarMarcos, registrarGaleria, registrarPremios } from './premios';
 import { emptyProBowl, runWeeklyProBowlVoting, selectProBowlRoster, type WeekBox } from './probowl';
 import {
-  recordCoachEvaluation, sendBoardUpdate, sendTrainingReport,
+  recordCoachEvaluation, sendBoardUpdate, agruparColetivas, sendResumoTreinoTemporada, sendTrainingReport,
   checkUserFiring, checkEndSeasonFiring, generateAiCoachFirings, sendProBowlResults, sendSuperBowlMessage,
   sendInjuryMessage, sendDraftMessage, sendFreeAgentMessage, sendContractMessage, sendPostgameInterview, notify, resolveCoachVacancies, blackMonday, publishNews, autoArchiveInfo, ownerFiresCoordinator,
 } from './messaging';
@@ -956,6 +956,8 @@ function endSeason(s: GameState, rng: Rng) {
   homenagensIA(s);
   alertaEnvelhecimento(s);
   registrarCarreiraCoordenadores(s);
+  avaliacaoCoordenadores(s);
+  sendResumoTreinoTemporada(s);
   // agentes livres: a temporada entra na carreira junto com a dos jogadores com time
   for (const p of s.faPool) {
     if (!p.stats.jogos) continue;
@@ -1729,6 +1731,7 @@ export function newSeason(prev: GameState, buildWorld: (s: GameState, rng: Rng, 
   s.settings.temporada++;
   s.settings.fase = 'PRE';
   novaTemporadaDeTreino(s);
+  agruparColetivas(s);
   s.settings.semana = 1;
 
   // FAs também: senão quem assina na temporada seguinte chega com os números do ano anterior

@@ -12,11 +12,11 @@ import type {
 } from './types';
 import { Rng, clamp } from './rng';
 import { computeStandings } from './tiebreakers';
-import { genName, genNameUnico } from './data';
+import { ATTR_FULL, genName, genNameUnico } from './data';
 import { nomesStaff } from './offseason';
 import { pacienciaReuniao } from './donoreuniao';
 import { activeOwnerGoal, ownerGoalScore } from './ownership';
-import { applyPressTone, buildPressQuestions, perguntaIgnorada, pressActions, pressPicks, resolvePressPromise, TONE_LABEL, type PressQuestion } from './press';
+import { applyPressTone, buildPressQuestions, perguntaIgnorada, postRedes, pressActions, pressPicks, resolvePressPromise, TONE_LABEL, type PressQuestion } from './press';
 
 /* ---------- metadados de categoria (ícone, rótulo, cor) ---------- */
 export const CATEGORY_META: Record<MessageCategory, { label: string; icon: string; color: string }> = {
@@ -895,6 +895,70 @@ export function sendInjuryMessage(s: GameState, playerName: string, pos: string,
  * Sai só quando há o que contar: alguém subiu de OVR, houve lesão no treino ou, a cada 4 semanas,
  * um balanço do que o treino rendeu. Fala do SEU elenco, em português, com o efeito no OVR.
  */
+/** Fim da temporada: o que o treino rendeu no ano, se o programa individual valeu e o que fazer no próximo. */
+export function sendResumoTreinoTemporada(s: GameState): void {
+  const st = s.trainingState;
+  const res = resumoTreino(s);
+  if (!res.length) return;
+  const meus = new Map(s.players.filter(p => p.teamId === s.userTeam).map(p => [p.id, p]));
+  const top = [...res].filter(r => meus.has(r.playerId)).sort((a, b) => b.ovr - a.ovr || b.pontos - a.pontos).slice(0, 5);
+  const totalPts = res.reduce((a, r) => a + r.pontos, 0), totalOvr = res.reduce((a, r) => a + Math.max(0, r.ovr), 0);
+  const ind = res.filter(r => r.individual);
+  const outros = res.filter(r => !r.individual && r.pontos > 0);
+  const mediaInd = ind.length ? ind.reduce((a, r) => a + r.pontos, 0) / ind.length : 0;
+  const mediaOut = outros.length ? outros.reduce((a, r) => a + r.pontos, 0) / outros.length : 0;
+  const linhasInd = ind.map(r => {
+    const alvo = st.planos?.[r.playerId];
+    const noAlvo = alvo ? r.attrs[alvo] ?? 0 : 0;
+    return `• ${r.nome} (${r.pos}): +${r.ovr} de OVR, ${r.pontos} pontos${alvo ? `, ${noAlvo} em ${ATTR_FULL[alvo]}` : ''}`;
+  });
+  const proximos = [...meus.values()].filter(p => p.idade <= 24 && p.pot - p.ovr >= 6 && !st.playersTraining.includes(p.id))
+    .sort((a, b) => (b.pot - b.ovr) - (a.pot - a.ovr)).slice(0, 3);
+  const lesoes = st.lesoesTreino?.length ?? 0;
+  const conselhos: string[] = [];
+  if (ind.length && mediaInd < mediaOut * 1.3) conselhos.push('O programa individual rendeu pouco acima dos outros: troque por jovens com mais espaço até o potencial.');
+  if (proximos.length) conselhos.push(`Candidatos ao programa individual no próximo ano: ${proximos.map(p => `${p.nome} (${p.pos}, ${p.ovr}/${p.pot})`).join(', ')}.`);
+  if (lesoes >= 3) conselhos.push(`${lesoes} lesões no treino: considere a intensidade normal ou leve na reta final.`);
+  if (st.intensity === 'LEVE' && !lesoes) conselhos.push('Treino leve o ano todo poupou o elenco, mas custou evolução: experimente o normal.');
+  conselhos.push(...recomendacoesTreino(s).slice(0, 1));
+  notify(s, {
+    category: 'training', sender: 'Preparador físico', senderIcon: '🏋️',
+    subject: `Treino em ${s.settings.temporada}: balanço do ano`,
+    body: [
+      `O treino rendeu ${totalPts} pontos de atributo e +${totalOvr} de OVR somados no elenco (sem contar o envelhecimento da offseason).`,
+      top.length ? `Quem mais evoluiu:\n${top.map(r => `• ${r.nome} (${r.pos}): +${r.ovr} OVR, ${textoAttrs(r.attrs)}`).join('\n')}` : '',
+      ind.length ? `Programa individual (média ${mediaInd.toFixed(1)} pontos por jogador, contra ${mediaOut.toFixed(1)} dos demais):\n${linhasInd.join('\n')}` : '',
+      conselhos.length ? `Para o próximo ano:\n${conselhos.map(c => `• ${c}`).join('\n')}` : '',
+    ].filter(Boolean).join('\n\n'),
+    priority: 'low',
+    availableActions: [{ id: 'goto_treino', label: 'Abrir centro de treinamento', kind: 'goto', screen: 'taticas' }],
+  });
+}
+
+/** Coletivas de temporadas passadas viram um único resumo por temporada (as favoritadas ficam como estão). */
+export function agruparColetivas(s: GameState): void {
+  const atual = s.settings.temporada;
+  const velhas = s.messages.filter(m => m.dataPayload?.pressConference && m.season < atual && !m.isStarred);
+  if (!velhas.length) return;
+  const porAno = new Map<number, Message[]>();
+  for (const m of velhas) porAno.set(m.season, [...(porAno.get(m.season) ?? []), m]);
+  const ids = new Set(velhas.map(m => m.id));
+  s.messages = s.messages.filter(m => !ids.has(m.id));
+  for (const [ano, lista] of [...porAno.entries()].sort((a, b) => a[0] - b[0])) {
+    lista.sort((a, b) => a.week - b.week);
+    const comFala = lista.map(m => ({ m, falas: [...m.body.matchAll(/Você: “([^”]*)”/g)].map(x => x[1]) })).filter(x => x.falas.length);
+    const linhas = comFala.map(({ m, falas }) => `Semana ${m.week}, ${m.subject.replace(/^Coletiva /, '')}\n${falas.map(f => `  “${f}”`).join('\n')}`);
+    const semFala = lista.length - comFala.length;
+    const msg = notify(s, {
+      category: 'media', sender: 'Sala de imprensa', senderIcon: '🗂️',
+      subject: `Coletivas de ${ano}: ${lista.length} entrevistas`,
+      body: `Resumo das coletivas da temporada ${ano}: você falou em ${comFala.length} de ${lista.length}.${semFala ? ` ${semFala} ficaram sem nenhuma resposta.` : ''}${linhas.length ? `\n\n${linhas.join('\n\n')}` : ''}`,
+      priority: 'low',
+    });
+    msg.season = ano; msg.week = lista[lista.length - 1].week; msg.isRead = true;
+  }
+}
+
 export function sendTrainingReport(s: GameState, sem: { meus: ResultadoTreino[]; lesao?: { nome: string; semanas: number }; recuperados: string[]; cansados: number }): void {
   const st = s.trainingState;
   const subiram = sem.meus.filter(r => r.ovrPara > r.ovrDe);
@@ -1021,6 +1085,8 @@ export function answerPressResponse(s: GameState, messageId: number, response: P
   const won = message.dataPayload.outcome === 'win';
   const efeito = applyPressTone(s, q, response, won);
   message.body += `\n\nVocê: “${answer.label}”\n→ ${efeito}`;
+  const redes = postRedes(s, q, response);
+  if (redes) { publishNews(s, 'REDES', redes, { teamIds: [s.userTeam] }); message.body += `\n📱 ${redes}`; }
   const feitas = [...((message.dataPayload.feitas as number[]) ?? []), idx];
   const responder = (message.dataPayload.responder as number) ?? RESPOSTAS_COLETIVA;
   const team = teamOf(s, s.userTeam);
@@ -1032,10 +1098,15 @@ export function answerPressResponse(s: GameState, messageId: number, response: P
   }
   message.availableActions = undefined;
   message.dataPayload = { ...message.dataPayload, fase: 'fim', feitas, done: true };
-  const ignoradas = qs.filter((_, i) => !feitas.includes(i)).map(x => perguntaIgnorada(s, x));
+  const semResposta = qs.filter((_, i) => !feitas.includes(i));
+  const ignoradas = semResposta.map(x => perguntaIgnorada(s, x));
+  for (const q2 of semResposta) {
+    const r = postRedes(s, q2, 'ignorada');
+    if (r) { ignoradas.push(`📱 ${r}`); }
+  }
   if (ignoradas.length) {
-    message.body += `\n\nSem resposta, nas manchetes:\n${ignoradas.map(x => `• ${x}`).join('\n')}`;
-    for (const txt of ignoradas) publishNews(s, 'ENTREVISTA', txt, { teamIds: [team.id] });
+    message.body += `\n\nSem resposta, nas manchetes:\n${ignoradas.map(x => x.startsWith('📱') ? x : `• ${x}`).join('\n')}`;
+    for (const txt of ignoradas) publishNews(s, txt.startsWith('📱') ? 'REDES' : 'ENTREVISTA', txt.replace(/^📱 /, ''), { teamIds: [team.id] });
   }
   message.body += `\n\nFim da coletiva. Moral do time ${team.moral}/100 · química ${team.quimica} · reputação ${team.reputacao}.`;
   return { ok: true, msg: `${TONE_LABEL[response]}: ${efeito}. Coletiva encerrada.` };

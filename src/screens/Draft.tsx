@@ -18,6 +18,8 @@ export function DraftScreen() {
   const [ord, setOrd] = usePersistentState<'proj' | 'pot' | 'ovr'>('draft.ord', 'proj');
   const [aoVivo, setAoVivo] = usePersistentState('draft.live', true);
   const [relogio, setRelogio] = useState(90);
+  const [cmp, setCmp] = useState<string[]>([]);
+  const alternarCmp = (id: string) => setCmp(c => c.includes(id) ? c.filter(x => x !== id) : [...c.slice(-1), id]);
   const clockTeam = g.draftState && !g.draftState.done ? onClock(g) : null;
   const pickKey = g.draftState ? `${g.draftState.round}-${g.draftState.pick}` : '';
   const minhaVez = clockTeam === g.userTeam;
@@ -167,6 +169,8 @@ export function DraftScreen() {
         </div>
       )}
 
+      {cmp.length > 0 && <CompararProspectos ids={cmp} proj={proj} carPos={carPos} carencias={carencias} onClear={() => setCmp([])} onRemove={alternarCmp} />}
+
       <div className="grid gap-5 lg:grid-cols-[1fr_290px]">
         <Panel title={`Prospectos universitários — ${g.draftClass.length} disponíveis`} pad={false}
           right={
@@ -195,6 +199,8 @@ export function DraftScreen() {
                         {isElite && <span className="tag ml-2 border-goldhi/70 text-goldhi">★ A+</span>}
                         {carPos.has(p.pos) && carPos.get(p.pos)! < 3 && <span className="tag ml-1.5 border-blood/60 text-blood" title={carencias[carPos.get(p.pos)!].motivos.join('; ')}>carência</span>}
                         {p.scout?.onBoard && <span className="ml-1.5 text-grass" title="No seu board">📌</span>}
+                        <button type="button" className={`ml-1.5 text-[11px] ${cmp.includes(p.id) ? 'font-bold text-gold' : 'text-faint hover:text-ink'}`} aria-pressed={cmp.includes(p.id)}
+                          title="Comparar com outro prospecto" onClick={() => alternarCmp(p.id)}>⇄</button>
                         {(p.scout?.aiHeat ?? 0) > 0 && <span className="ml-1.5 text-goldhi" title={`${p.scout?.aiHeat} GM(s) da IA investigaram`}>🔥{p.scout?.aiHeat}</span>}
                       </td>
                       <td className="text-dim">{p.scout?.college ?? '—'}</td>
@@ -285,6 +291,54 @@ export function DraftScreen() {
         </div>
       </div>
     </div>
+  );
+}
+
+function CompararProspectos({ ids, proj, carPos, carencias, onClear, onRemove }: {
+  ids: string[]; proj: Map<string, number>; carPos: Map<Player['pos'], number>; carencias: ReturnType<typeof carenciasElenco>;
+  onClear: () => void; onRemove: (id: string) => void;
+}) {
+  const { st } = useGame();
+  const g = st.game!;
+  const ps = ids.map(id => g.draftClass.find(p => p.id === id)).filter((p): p is Player => !!p);
+  if (!ps.length) return null;
+  if (ps.length === 1) return (
+    <div className="panel px-4 py-2.5 text-[12.5px] text-dim">Comparando <b className="text-ink">{ps[0].nome}</b>: clique em ⇄ em outro prospecto. <button className="btn btn-sm btn-ghost ml-2" onClick={onClear}>Limpar</button></div>
+  );
+  const [a, b] = ps;
+  type Linha = { k: string; v: (p: Player) => number | null; fmt: (n: number, p: Player) => string; menor?: boolean };
+  const est = (p: Player, k: 'ovr' | 'pot') => estimateAspect(p, k);
+  const linhas: Linha[] = [
+    { k: 'Projeção (escolha geral)', v: p => proj.get(p.id) ?? null, fmt: n => `#${n}`, menor: true },
+    { k: 'Overall estimado', v: p => est(p, 'ovr').center, fmt: (_, p) => est(p, 'ovr').label },
+    { k: 'Potencial estimado', v: p => est(p, 'pot').center, fmt: (_, p) => est(p, 'pot').label },
+    { k: 'Idade', v: p => p.idade, fmt: n => `${n}`, menor: true },
+    { k: '40 jardas', v: p => p.scout?.combine?.quarenta ?? null, fmt: n => `${n.toFixed(2)}s`, menor: true },
+    { k: 'Supino (reps)', v: p => p.scout?.combine?.supino ?? null, fmt: n => `${n}` },
+    { k: 'Salto vertical', v: p => p.scout?.combine?.salto ?? null, fmt: n => `${n}` },
+    { k: '3-cone', v: p => p.scout?.combine?.cone ?? null, fmt: n => `${n.toFixed(2)}s`, menor: true },
+    { k: 'Relatórios', v: p => p.scout?.reports ?? 0, fmt: n => `${n}/3` },
+  ];
+  const enc = (p: Player) => carPos.has(p.pos) ? `carência nº ${carPos.get(p.pos)! + 1}: ${carencias[carPos.get(p.pos)!].motivos[0]}` : 'posição sem carência';
+  return (
+    <Panel title="Comparar prospectos" right={<button className="btn btn-sm btn-ghost" onClick={onClear}>Limpar</button>} pad={false}>
+      <div className="overflow-x-auto">
+        <table className="tbl">
+          <thead><tr><th />{[a, b].map(p => (
+            <th key={p.id} className="num"><span className="inline-flex items-center gap-1.5"><PosBadge pos={p.pos} /><PlayerLink p={p} /><button className="text-faint hover:text-blood" aria-label={`Tirar ${p.nome} da comparação`} onClick={() => onRemove(p.id)}>✕</button></span></th>))}</tr></thead>
+          <tbody>
+            <tr><td className="text-dim">College</td>{[a, b].map(p => <td key={p.id} className="num">{p.scout?.college ?? '–'}</td>)}</tr>
+            {linhas.map(l => {
+              const va = l.v(a), vb = l.v(b);
+              const melhor = va == null || vb == null || va === vb ? null : (l.menor ? va < vb : va > vb) ? a.id : b.id;
+              return <tr key={l.k}><td className="text-dim">{l.k}</td>{[a, b].map(p => { const v = l.v(p); return <td key={p.id} className={`num ${melhor === p.id ? 'font-semibold text-grass' : ''}`}>{v == null ? '–' : l.fmt(v, p)}</td>; })}</tr>;
+            })}
+            <tr><td className="text-dim">Encaixe no elenco</td>{[a, b].map(p => <td key={p.id} className={`num text-[12px] ${carPos.has(p.pos) ? 'text-blood' : 'text-faint'}`}>{enc(p)}</td>)}</tr>
+          </tbody>
+        </table>
+      </div>
+      <p className="px-4 py-2 text-[11.5px] text-faint">Notas são estimativas do seu scouting; mais relatórios estreitam a faixa. Verde marca o melhor dos dois em cada linha.</p>
+    </Panel>
   );
 }
 
