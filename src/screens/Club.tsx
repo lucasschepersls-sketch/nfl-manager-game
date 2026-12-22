@@ -27,6 +27,8 @@ import { DeadlineChip } from '../components/DeadlineChip';
 import { isInformativa } from '../game/messaging';
 import { prazosPerto } from '../game/resumoSemana';
 import { capitaes } from '../game/capitaes';
+import { discursoDaSemana, discursosRestantes, jogoGrande, opcoesDiscurso } from '../game/discurso';
+import { UNIDADE_INFO } from '../game/unidades';
 import { FOCOS, MAX_FOCOS, focosAtivos, focoSugerido, type FocoPlano } from '../game/gameplan';
 import type { GameState, Team } from '../game/types';
 
@@ -163,6 +165,7 @@ export function ClubHomeScreen() {
                           </button>
                         ))}
                       </div>}
+                  <DiscursoCapitao g={g} />
                   {fase === 'REG' && <ReuniaoElenco g={g} />}
                 </div>
               </>
@@ -306,6 +309,27 @@ export function FranchiseMomentPanel({ g, teamId }: { g: GameState; teamId: stri
 }
 
 /* ============ Mini classificação da conferência ============ */
+/** Antes de um jogo grande, um capitão pode falar ao grupo. */
+function DiscursoCapitao({ g }: { g: GameState }) {
+  const { dispatch } = useGame();
+  const motivo = jogoGrande(g), feito = discursoDaSemana(g), ops = opcoesDiscurso(g), restam = discursosRestantes(g);
+  if (!motivo) return null;
+  const nome = feito && g.players.find(p => p.id === feito.pid)?.nome;
+  return (
+    <div className="mt-3 border-t border-line2 pt-3 text-[13px]" data-discurso>
+      <div className="text-dim">Jogo grande: {motivo}</div>
+      {feito ? <p className={`mt-1 ${feito.ok ? 'text-grass' : 'text-blood'}`}>{nome} {feito.ok ? 'incendiou o grupo' : 'falou, mas a fala não pegou'}: {UNIDADE_INFO[feito.unidade].artigo} {feito.ok ? 'entra mais forte' : 'entra abaixo do normal'}.</p>
+        : restam <= 0 ? <p className="mt-1 text-faint">Os capitães já fizeram todos os discursos desta temporada.</p>
+        : !ops.length ? <p className="mt-1 text-faint">Sem capitão em condições de falar. Nomeie um em Elenco.</p>
+        : <>
+          <div className="mt-1.5 flex flex-wrap gap-2">{ops.map(o => (
+            <button key={o.unidade} className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'DISCURSO', unidade: o.unidade })}>{o.p.nome} fala, {UNIDADE_INFO[o.unidade].label.toLowerCase()} ({o.chance}%)</button>))}</div>
+          <p className="mt-1.5 text-[12px] text-faint">Se pegar, a unidade joga melhor e a moral sobe 2. Se não, acontece o contrário. Restam {restam} nesta temporada.</p>
+        </>}
+    </div>
+  );
+}
+
 /** Até 2 focos para a semana; o motor aplica e a narração do jogo mostra o plano. */
 function PlanoDeJogo({ g, oppId }: { g: GameState; oppId: string }) {
   const { dispatch } = useGame();

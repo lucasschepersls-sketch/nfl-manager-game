@@ -59,6 +59,8 @@ export interface ProspectInfo {
   entrevista?: boolean;
   /** times da IA que receberam o prospecto no CT deles */
   visitasIA?: string[];
+  /** você vazou interesse e os rivais acreditaram */
+  vazado?: boolean;
   /** visita ao CT: encaixe medido */
   visita?: import('./visitas').Encaixe;
 }
@@ -288,7 +290,7 @@ export interface LiveEvent {
   driveData?: {
     startYard: number; endYard: number; plays: number; firstDowns: number;
     runYards: number; passYards: number; points: number; turnovers: number;
-    seconds: number; result: 'TD' | 'FG' | 'FG perdido' | 'Safety' | 'Turnover' | 'Punt';
+    seconds: number; result: 'TD' | 'FG' | 'FG perdido' | 'Safety' | 'Turnover' | 'Punt' | 'Fim do tempo';
     thirdDownAtt: number; thirdDownConv: number; fourthDownAtt: number; fourthDownConv: number;
     redZoneAtt: number; redZoneTd: number;
   };
@@ -769,6 +771,11 @@ export interface GameState {
   jaMentor?: string[];
   treinadores?: import('./treinadores').TreinadorPosicao[];
   visitasDraft?: number;
+  /** discurso do capitão: o último e quantos nesta temporada */
+  discurso?: import('./discurso').Discurso;
+  /** interesses vazados neste ciclo e quanto a liga acredita em você (0 a 100) */
+  blefes?: string[];
+  credibilidade?: number;
   conviteTreinador?: { playerId: string; teamId: string };
   arvore?: import('./treinadores').RamoArvore[];
   propostasTreinador?: import('./treinadores').TreinadorPosicao[];

@@ -151,7 +151,7 @@ export function PlayerCard() {
             <button type="button" className="btn btn-sm btn-ghost" disabled={pos === lista.length - 1} title="Seta para a direita" onClick={() => irPara(1)}>Próximo ›</button>
           </nav>)}
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" data-corpo-cartao tabIndex={0} aria-label="Dados do jogador">
-        {p.teamId && <AcoesCartao key={p.id} g={g} p={p} />}
+        <AcoesCartao key={p.id} g={g} p={p} />
         <div className="grid gap-5 p-5 md:grid-cols-[1fr_1.1fr]">
           <section aria-label="Qualidades">
             <h3 className="mb-2 text-[13px] font-semibold text-dim">Qualidades</h3>

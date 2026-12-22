@@ -7,6 +7,7 @@
  * - Apenas 3-5 prospectos A+ por classe
  * ============================================================ */
 
+import { acertarBlefes } from './blefe';
 import { FICHA_INFO } from './ficha';
 import { personalidade, PERSONALIDADE_INFO } from './personalidade';
 import type { Attrs, GameState, GradeLetter, OpponentScoutingReport, Player, Pos, Staff } from './types';
@@ -96,7 +97,7 @@ export function resetScouting(s: GameState): void {
   for (const p of s.draftClass) {
     if (p.scout) { p.scout.reports = 0; p.scout.onBoard = false; p.scout.regional = false; p.scout.entrevista = undefined; p.scout.visita = undefined; }
   }
-  s.entrevistasDraft = 0; s.visitasDraft = 0;
+  s.entrevistasDraft = 0; s.visitasDraft = 0; acertarBlefes(s);
   s.scoutRegiao = undefined;   // novo ciclo: escolha a região de novo
 }
 

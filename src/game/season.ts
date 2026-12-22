@@ -8,6 +8,7 @@ import { revisarMentorias } from './mentores';
 import { replacementPlayer } from './replacement';
 import { resolvePlayThrough } from './locker';
 import { diaDeVisitas } from './visitas';
+import { efeitoDiscurso } from './discurso';
 import { runCombine, mockDraft, type MockPick } from './combine';
 import { updateGameRecords, updateSeasonRecords } from './records';
 import { climaDaPartida, mesDaRodada } from './weather';
@@ -107,6 +108,7 @@ export const sideOf = (s: GameState, teamId: string): Side => ({
   pressao: crowdPressure(teamById(s, teamId)),
   focos: focosAtivos(s, teamId),
   capitaes: capitaesPorUnidade(s, teamId),
+  discurso: efeitoDiscurso(s, teamId),
 });
 
 export function teamStrength(s: GameState, teamId: string): number {

@@ -765,6 +765,13 @@ const CALL_LABEL: Partial<Record<PlayCall, { t: string; d: string }>> = {
   fake_punt: { t: 'Fake punt', d: 'Finge o chute e corre. Surpresa rara: se falhar, a bola fica com eles ali.' },
   onside: { t: 'Onside kick', d: 'Chute curto para tentar recuperar a bola. Dá certo cerca de 1 vez em 7.' },
   kick: { t: 'Kickoff normal', d: 'Chuta longe e confia na defesa para recuperar a bola.' },
+  receber: { t: 'Receber', d: 'A bola é sua primeiro. Se os dois empatarem nas posses, a terceira também é sua.' },
+  chutar: { t: 'Chutar', d: 'Defende primeiro e ataca sabendo exatamente do que precisa.' },
+  dois: { t: 'Tentar 2 pontos', d: 'Dá certo quase metade das vezes (48%).' },
+  um: { t: 'Extra point', d: 'Um ponto quase garantido.' },
+  timeout: { t: 'Pedir tempo', d: 'O relógio para agora.' },
+  guardar: { t: 'Deixar correr', d: 'Guarda o timeout para depois.' },
+  mais_uma: { t: 'Mais uma jogada', d: 'Tenta chegar mais perto; o relógio pode acabar.' },
   run: { t: 'Corrida', d: 'Gasta relógio, ganho curto e seguro.' },
   short: { t: 'Passe curto', d: 'Alto aproveitamento, poucas jardas.' },
   deep: { t: 'Passe longo', d: 'Busca a jogada grande; mais risco de interceptação.' },
@@ -776,15 +783,25 @@ function DecisionPanel({ point, team, onPick, onAuto }: { point: DecisionPoint; 
   const rest = point.clock >= 3600 ? null : 900 - (point.clock % 900);
   const relogio = rest == null ? '' : `${Math.floor(rest / 60)}:${String(rest % 60).padStart(2, '0')}`;
   const spot = point.ball >= 50 ? `na linha de ${100 - point.ball} do adversário` : `na sua linha de ${point.ball}`;
-  const placar = point.meu > point.deles ? `vencendo por ${point.meu - point.deles}` : point.meu < point.deles ? `perdendo por ${point.deles - point.meu}` : 'empatado';
+  const meu = point.meu + (point.tipo === 'dois' ? 6 : 0);   // o touchdown acabou de sair
+  const placar = meu > point.deles ? `vencendo por ${meu - point.deles}` : meu < point.deles ? `perdendo por ${point.deles - meu}` : 'empatado';
+  const TITULO: Partial<Record<DecisionPoint['tipo'], string>> = { '4th': '4ª descida: sua chamada', onside: 'Kickoff: tentar o onside?', sorteio: 'Você venceu o sorteio da prorrogação', dois: 'Touchdown! 1 ou 2 pontos?', timeout: 'Relógio correndo: pedir tempo?', ultimo: 'Últimos segundos: chutar agora?' };
+  const lance = `${point.down}ª descida e ${point.ball + point.toGo >= 100 ? 'goal' : point.toGo}`;
+  const dif = meu - point.deles;
+  const texto: Partial<Record<DecisionPoint['tipo'], string>> = {
+    sorteio: 'Cada time tem uma posse garantida, mesmo que o primeiro marque. Depois disso, quem pontuar vence.',
+    dois: dif === -1 ? 'O extra point empata. Os 2 pontos passam você à frente; se falhar, continua 1 atrás.' : dif === -2 ? 'Só os 2 pontos empatam.' : `Com o extra point, a diferença fica em ${Math.abs(dif + 1)}; com 2 pontos, em ${Math.abs(dif + 2)}.`,
+    timeout: `${point.comBola ? `Sua bola, ${lance} ${point.ball >= 50 ? `na linha de ${100 - point.ball} do adversário` : `na sua linha de ${point.ball}`}` : `Bola deles, ${lance}`}. Faltam ${point.resta} segundos e você tem ${point.tempos} tempo${point.tempos === 1 ? '' : 's'}.`,
+    ultimo: `${lance}, a ${point.fgDist} jardas do field goal que ${dif === -3 ? 'empata' : 'vence'}. Faltam ${point.resta} segundos e você tem ${point.tempos} tempo${point.tempos === 1 ? '' : 's'}.`,
+  };
   const goal = point.ball + point.toGo >= 100;
   return (
     <section className="panel border-gold p-4" aria-live="polite" aria-label="Decisão de jogada">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-hand text-[26px] leading-none">{point.tipo === '4th' ? '4ª descida: sua chamada' : point.tipo === 'onside' ? 'Kickoff: tentar o onside?' : 'Dois minutos finais: sua chamada'}</h2>
-        <span className="text-[13px] text-dim">{q} {relogio} · {team.sigla} {point.meu}–{point.deles}, {placar}</span>
+        <h2 className="font-hand text-[26px] leading-none">{TITULO[point.tipo] ?? 'Dois minutos finais: sua chamada'}</h2>
+        <span className="text-[13px] text-dim">{q} {relogio} · {team.sigla} {meu}–{point.deles}, {placar}</span>
       </div>
-      <p className="mt-1 text-[14px] text-ink">{point.tipo === 'onside' ? `Você marcou e segue ${placar}. Recuperar o chute curto dá mais uma posse; falhar entrega a bola no seu campo.` : `${point.down}ª descida e ${goal ? 'goal' : point.toGo} ${spot}.`}</p>
+      <p className="mt-1 text-[14px] text-ink">{texto[point.tipo] ?? (point.tipo === 'onside' ? `Você marcou e segue ${placar}. Recuperar o chute curto dá mais uma posse; falhar entrega a bola no seu campo.` : `${point.down}ª descida e ${goal ? 'goal' : point.toGo} ${spot}.`)}</p>
       <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {point.options.map(c => (
           <button key={c} className={`btn flex-col items-start text-left ${c === 'auto' ? 'btn-ghost' : ''}`} onClick={() => onPick(c)}>

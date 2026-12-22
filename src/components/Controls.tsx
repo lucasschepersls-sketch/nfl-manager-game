@@ -76,7 +76,7 @@ export function PlayControl() {
 
 export const MODOS: { k: ModoPartida; label: string; desc: string }[] = [
   { k: 'assistir', label: 'Assistir', desc: 'Você acompanha lance a lance; o coordenador chama tudo.' },
-  { k: 'criticos', label: 'Críticos', desc: 'Você decide as 4ªs descidas e os 2 minutos finais.' },
+  { k: 'criticos', label: 'Críticos', desc: 'Você decide as 4ªs descidas, os 2 minutos finais (com os seus timeouts) e a prorrogação.' },
   { k: 'completo', label: 'Completo', desc: 'Você chama cada jogada de ataque e de defesa pelo playbook.' },
 ];
 

@@ -35,6 +35,8 @@ import { acceptTradeDown, acceptTradeUp, onClock, pedirMaisDraft } from '../game
 import { conversarJogador, type OpcaoConversa } from '../game/termometro';
 import { definirCapitao } from '../game/capitaes';
 import type { Unidade } from '../game/unidades';
+import { vazarInteresse } from '../game/blefe';
+import { discursar } from '../game/discurso';
 import { resolverAssedio } from '../game/messaging';
 import { cotacaoDespejo, despejarContrato, responderOferta } from '../game/aitrades';
 import { ensureStaffMarket, hireStaff, releaseJune, renewAllPending, resolveOfferSheet, exerceOpcao5, runMinicamp, tenderRfa, type Intensidade } from '../game/offseason';
@@ -281,6 +283,8 @@ export type Action =
   | { type: 'REUNIAO_ELENCO' }
   | { type: 'TREINADOR'; playerId: string; acao: 'contratar' | 'recusar' | 'dispensar' | 'promover' | 'liberar' }
   | { type: 'VISITA'; playerId: string }
+  | { type: 'VAZAR'; playerId: string }
+  | { type: 'DISCURSO'; unidade: Unidade }
   | { type: 'FISIO'; playerId: string; entrar: boolean }
   | { type: 'ENTREVISTAR'; playerId?: string }
   | { type: 'CONVERSAR'; playerId: string; opcao: OpcaoConversa }
@@ -645,6 +649,8 @@ function reducerCore(st: StoreState, a: Action): StoreState {
     }
     case 'TREINADOR':
     case 'VISITA':
+    case 'VAZAR':
+    case 'DISCURSO':
     case 'FISIO':
     case 'CONFLITO':
     case 'MENTORIA':
@@ -653,7 +659,7 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       if (!st.game) return st;
       if (st.live) return { ...st, toast: 'Termine a partida em andamento antes.' };
       const g = structuredClone(st.game), rng = new Rng(newSeed());
-      const r = a.type === 'VISITA' ? visitarProspecto(g, a.playerId) : a.type === 'FISIO' ? definirFisio(g, a.playerId, a.entrar)
+      const r = a.type === 'VISITA' ? visitarProspecto(g, a.playerId) : a.type === 'VAZAR' ? vazarInteresse(g, a.playerId, rng) : a.type === 'DISCURSO' ? discursar(g, a.unidade, rng) : a.type === 'FISIO' ? definirFisio(g, a.playerId, a.entrar)
         : a.type === 'TREINADOR' ? (a.acao === 'promover' ? promoverTreinador(g, a.playerId) : a.acao === 'liberar' ? liberarTreinador(g, a.playerId) : a.acao === 'dispensar' ? dispensarTreinador(g, a.playerId) : responderTreinador(g, a.playerId, a.acao === 'contratar')) : a.type === 'CONFLITO' ? resolverConflito(g, a.lado, rng) : a.type === 'MENTORIA' ? definirMentoria(g, a.mentor, a.pupilo, a.criar)
         : a.type === 'REUNIAO_ELENCO' ? reunirElenco(g, rng) : a.playerId ? entrevistarProspecto(g, a.playerId) : entrevistarBoard(g);
       return { ...st, game: r.ok ? g : st.game, toast: r.msg };
@@ -1006,7 +1012,7 @@ function reducer(st: StoreState, a: Action): StoreState {
 
 const MODO_TOAST: Record<ModoPartida, string> = {
   assistir: 'Modo assistir: você acompanha a partida lance a lance e o coordenador chama as jogadas.',
-  criticos: 'Momentos críticos: você decide as 4ªs descidas e os 2 minutos finais.',
+  criticos: 'Momentos críticos: você decide as 4ªs descidas, os 2 minutos finais (com os seus timeouts) e a prorrogação.',
   completo: 'Controle completo: você chama cada jogada de ataque e de defesa pelo playbook.',
 };
 

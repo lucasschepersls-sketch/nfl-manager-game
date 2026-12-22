@@ -1,5 +1,5 @@
 import { sobrenome } from '../game/nome';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { nomeBate, usePersistentState } from '../state/persist';
 import { useGame } from '../state/store';
 import { carencias } from '../game/offseason';
@@ -64,6 +64,14 @@ export function MarketScreen() {
     const exp = playerExpectations(p, g.settings.inflacao, emTemporada);
     setOffer({ years: exp.anos, base: Math.max(1, Math.round(exp.aav)), bonus: emTemporada ? 0 : Math.round(exp.aav * exp.anos * 0.1), structure: 'BALANCED' });
   };
+
+  // veio do cartão do jogador ("Fazer proposta"): limpa os filtros que o esconderiam
+  useEffect(() => {
+    const p = st.foco && g.faPool.find(x => x.id === st.foco!.playerId);
+    if (!p) return;
+    setPosition('ALL'); setSoCarencias(false); setBusca(''); if (p.ovr < 50) setTodos(true);
+    openOffer(p);
+  }, [st.foco?.n]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const hap = sel && offer ? playerHappiness(sel, offer, g.settings.inflacao, teamById(g, g.userTeam).reputacao, emTemporada) : null;
 
