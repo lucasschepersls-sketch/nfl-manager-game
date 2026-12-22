@@ -16,7 +16,7 @@ import { corrida } from './premios';
 import { anotarMoral } from './termometro';
 
 export interface PressAnswer { tone: PressResponse; label: string }
-export interface PressQuestion { q: string; answers: PressAnswer[]; playerId?: string; rivalId?: string; tema?: string; reporter?: string }
+export interface PressQuestion { q: string; answers: PressAnswer[]; playerId?: string; rivalId?: string; tema?: string; reporter?: string; semAbertura?: string }
 
 export const TONE_LABEL: Record<PressResponse, string> = {
   accountability: 'Assumir', credit_team: 'Elogiar o grupo', challenge: 'Cobrar',
@@ -29,6 +29,8 @@ export interface MemoriaImprensa {
   n: number;                              // coletivas já feitas
   temas: Record<string, number>;          // tema → nº da coletiva em que foi usado
   frases: Record<string, number>;         // variante → nº da coletiva em que foi usada
+  /** relação com cada repórter, de −5 (hostil) a +5 (próxima) */
+  rel?: Record<string, number>;
   decl: { n: number; temporada: number; tema: string; tone: PressResponse; playerId?: string }[];
 }
 
@@ -38,6 +40,38 @@ const REPORTERES = [
   'Carla Souza, jornal da cidade', 'Rafael Nunes, podcast da torcida', 'Beatriz Alves, agência de notícias', 'Diego Martins, coluna de análise',
   'Lúcia Prado, TV local', 'Henrique Bastos, setorista do time',
 ];
+
+/* ---------- relação com os repórteres ---------- */
+export type Relacao = 'hostil' | 'neutra' | 'proxima';
+export const relacaoDe = (s: GameState, rep?: string): number => (rep && s.imprensa?.rel?.[rep]) || 0;
+export const nivelRelacao = (v: number): Relacao => (v <= -3 ? 'hostil' : v >= 3 ? 'proxima' : 'neutra');
+export const reporteres = (s: GameState) => REPORTERES.map(nome => ({ nome, v: relacaoDe(s, nome) })).sort((a, b) => a.v - b.v);
+const TOM_REL: Record<PressResponse, number> = {
+  accountability: 2, credit_team: 1, challenge: 1, praise_player: 1, call_out: 2, protect_player: 1, confident: 2, humble: 1, deflect: -2,
+};
+/** Como o repórter lembra desta coletiva. */
+export function lembrarReporter(s: GameState, rep: string | undefined, gesto: PressResponse | 'ignorada') {
+  if (!rep || !s.imprensa) return;
+  const rel = (s.imprensa.rel ??= {});
+  rel[rep] = clamp((rel[rep] ?? 0) + (gesto === 'ignorada' ? -1 : TOM_REL[gesto]), -5, 5);
+}
+/** Virada de temporada: a memória esfria. */
+export function esfriarReporteres(s: GameState) {
+  const rel = s.imprensa?.rel; if (!rel) return;
+  for (const k of Object.keys(rel)) rel[k] = Math.trunc(rel[k] / 2);
+}
+/** Manchete da sua fala, com o olhar de quem perguntou. */
+export function mancheteResposta(s: GameState, q: PressQuestion, fala: string): string {
+  const sigla = s.teams.find(t => t.id === s.userTeam)!.sigla, autor = (q.reporter ?? '').split(',')[0];
+  const n = nivelRelacao(relacaoDe(s, q.reporter));
+  if (n === 'hostil') return `${autor}: técnico do ${sigla} tenta se explicar e não convence. “${fala}”`;
+  if (n === 'proxima') return `${autor}: técnico do ${sigla} fala com franqueza. “${fala}”`;
+  return `Técnico do ${sigla}: “${fala}”`;
+}
+const ABERTURA: Record<Exclude<Relacao, 'neutra'>, string[]> = {
+  hostil: ['Você tem fugido das minhas perguntas, então vou direto.', 'Vou insistir, já que da última vez não tive resposta.', 'Sem rodeios desta vez, por favor.'],
+  proxima: ['Obrigado por sempre nos atender, coach.', 'Coach, você costuma ser franco com a gente.', 'Bom te ver de novo, coach.'],
+};
 
 function gameScore(d: Partial<Player['stats']>) {
   return (d.py ?? 0) / 25 + (d.ptd ?? 0) * 4 - (d.int ?? 0) * 2.5 + (d.ry ?? 0) / 10 + (d.rtd ?? 0) * 6
@@ -458,6 +492,10 @@ export function buildPressQuestions(s: GameState, r: GameResult, rivalry: boolea
   }
   const questions = [main, ...escolhidas];
   const reps = rng.shuffle([...REPORTERES]);
+  questions.forEach((q, i) => {
+    const n = nivelRelacao(relacaoDe(s, reps[i]));
+    if (n !== 'neutra') { q.semAbertura = q.q; q.q = `${ABERTURA[n][(mem.n + i) % 3]} ${q.q}`; }
+  });
   questions.forEach((q, i) => { q.reporter = reps[i]; if (q.tema) mem.temas[q.tema] = mem.n; });
   // memória enxuta: frases e temas muito antigos saem
   for (const k of Object.keys(mem.frases)) if (mem.n - mem.frases[k] > 20) delete mem.frases[k];
@@ -472,6 +510,18 @@ export const pressPicks = (qs: PressQuestion[], feitas: number[]): MessageAction
 
 /** Pergunta deixada sem resposta: vira manchete e, às vezes, custa alguma coisa. */
 export function perguntaIgnorada(s: GameState, q: PressQuestion): string {
+  const n = nivelRelacao(relacaoDe(s, q.reporter)), autor = (q.reporter ?? '').split(',')[0];
+  const antes = s.teams.find(t => t.id === s.userTeam)!.reputacao;
+  const txt = textoIgnorada(s, q);
+  lembrarReporter(s, q.reporter, 'ignorada');
+  const team = s.teams.find(t => t.id === s.userTeam)!;
+  if (n === 'proxima' && team.reputacao < antes) { team.reputacao = antes; return `${txt.replace(' Reputação −1.', '')} ${autor} preferiu não fazer alarde.`; }
+  if (n === 'hostil' && team.reputacao === antes) { team.reputacao = clamp(team.reputacao - 1, 0, 100); return `${txt} ${autor} bateu na coluna: “sempre foge”. Reputação −1.`; }
+  return txt;
+}
+
+function textoIgnorada(s: GameState, q: PressQuestion): string {
+  const pergunta = q.semAbertura ?? q.q;
   const team = s.teams.find(t => t.id === s.userTeam)!;
   const p = q.playerId ? s.players.find(x => x.id === q.playerId) : undefined;
   const nome = p ? short(p.nome) : '';
@@ -490,7 +540,7 @@ export function perguntaIgnorada(s: GameState, q: PressQuestion): string {
   if (tema === 'seq:v') return `${tec} não quis falar da sequência de vitórias. Superstição?`;
   if (tema === 'publico') return `${tec} não respondeu sobre a relação com a torcida.`;
   if (tema === 'prox') return `${tec} não quis falar do próximo adversário.`;
-  return `${tec} deixou uma pergunta sem resposta: “${q.q.length > 90 ? q.q.slice(0, 88) + '…' : q.q}”`;
+  return `${tec} deixou uma pergunta sem resposta: “${pergunta.length > 90 ? pergunta.slice(0, 88) + '…' : pergunta}”`;
 }
 
 /** O jogador citado responde nas redes: depende do que você fez com a pergunta e da moral dele. */

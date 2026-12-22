@@ -21,6 +21,8 @@ import { activeOwnerGoal, OWNER_STYLE_LABEL } from '../game/ownership';
 import { TeamCrest, Bar, Panel, SeqBadge } from '../components/ui';
 import { DeadlineChip } from '../components/DeadlineChip';
 import { isInformativa } from '../game/messaging';
+import { prazosPerto } from '../game/resumoSemana';
+import { capitaes } from '../game/capitaes';
 import { FOCOS, MAX_FOCOS, focosAtivos, focoSugerido, type FocoPlano } from '../game/gameplan';
 import type { GameState, Team } from '../game/types';
 
@@ -411,16 +413,19 @@ function ResumoSemana({ g, erros, podeDesfazer }: { g: GameState; erros: string[
     const res = meu > deles ? 'Vitória' : meu < deles ? 'Derrota' : 'Empate';
     linhas.push({ k: 'r', txt: `${res} por ${meu} a ${deles} ${casa ? 'contra' : 'fora, contra'} o ${opp.sigla}.`, cor: meu > deles ? 'var(--color-grass)' : meu < deles ? 'var(--color-blood)' : undefined });
   }
-  const les = g.messages.filter(m => m.category === 'injury' && m.season === g.settings.temporada && m.week >= g.settings.semana - 1 && !m.isArchived);
   const lesNovos = playersOf(g, g.userTeam).filter(p => p.lesao > 0 && p.status !== 'IR').sort((a, b) => b.ovr - a.ovr);
-  if (les.length || lesNovos.length) linhas.push({ k: 'l', txt: lesNovos.length ? `${lesNovos.length} lesionado(s): ${lesNovos.slice(0, 2).map(p => `${p.nome} (${p.lesao} sem.)`).join(', ')}${lesNovos.length > 2 ? '…' : ''}` : 'Sem lesões novas.' });
-  else if (r) linhas.push({ k: 'l', txt: 'Ninguém se machucou.' });
+  const rs = g.resumoSemana?.ano === g.settings.temporada ? g.resumoSemana : undefined;
+  if (!rs) {
+    if (lesNovos.length) linhas.push({ k: 'l', txt: `${lesNovos.length} lesionado(s): ${lesNovos.slice(0, 2).map(p => `${p.nome} (${p.lesao} sem.)`).join(', ')}${lesNovos.length > 2 ? '…' : ''}` });
+    else if (r) linhas.push({ k: 'l', txt: 'Ninguém se machucou.' });
+  }
   const ofertas = g.ofertasTroca?.length ?? 0;
-  linhas.push({ k: 'p', txt: erros.length ? `Pendência: ${erros[0]}` : ofertas ? `${ofertas} oferta(s) de troca esperando resposta.` : 'Nenhuma decisão pendente.', cor: erros.length ? 'var(--color-blood)' : undefined });
+  if (erros.length || ofertas) linhas.push({ k: 'p', txt: erros.length ? `Pendência: ${erros[0]}` : `${ofertas} oferta(s) de troca esperando resposta.`, cor: erros.length ? 'var(--color-blood)' : undefined });
   const digest = g.digest && g.digest.temporada === g.settings.temporada ? g.digest : null;
   if (!r && !digest) return null;
   return (
-    <div className="panel flex flex-wrap items-start gap-x-6 gap-y-2 px-5 py-3">
+    <div className="panel">
+    <div className="flex flex-wrap items-start gap-x-6 gap-y-2 px-5 py-3">
       <div className="min-w-0 flex-1 space-y-0.5 text-[13.5px]">
         <div className="text-[12px] text-faint">Sua semana</div>
         {linhas.map(l => <div key={l.k} className="truncate" style={l.cor ? { color: l.cor } : undefined}>{l.txt}</div>)}
@@ -435,6 +440,51 @@ function ResumoSemana({ g, erros, podeDesfazer }: { g: GameState; erros: string[
           <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'UNDO_WEEK' })} title="Volta ao estado antes da última semana jogada (Shift+U)">↩ Desfazer semana</button>
         )}
       </div>
+    </div>
+    {rs && <DetalheSemana g={g} rs={rs} />}
+    </div>
+  );
+}
+
+function DetalheSemana({ g, rs }: { g: GameState; rs: NonNullable<GameState['resumoSemana']> }) {
+  const { dispatch } = useGame();
+  const go = (screen: import('../game/types').Screen) => () => dispatch({ type: 'SCREEN', screen });
+  const prazos = prazosPerto(g);
+  const d = rs.moral.para - rs.moral.de;
+  const sinal = (v: number) => (v > 0 ? `+${v}` : String(v));
+  const cor = (v: number) => v > 0 ? 'text-grass' : v < 0 ? 'text-blood' : 'text-faint';
+  const Bloco = ({ titulo, tela, children }: { titulo: string; tela: import('../game/types').Screen; children: React.ReactNode }) => (
+    <div className="min-w-0 text-[13px] leading-relaxed">
+      <button className="text-[12px] font-semibold text-dim hover:text-gold hover:underline" onClick={go(tela)}>{titulo}</button>
+      {children}
+    </div>
+  );
+  return (
+    <div className="grid gap-x-6 gap-y-3 border-t border-line2 px-5 py-3 sm:grid-cols-2 lg:grid-cols-4" data-resumo-semana>
+      <Bloco titulo="Moral" tela="elenco">
+        <div>Média do elenco {rs.moral.para} <span className={cor(d)}>({d === 0 ? 'igual' : sinal(d)})</span></div>
+        {rs.moral.subiu && <div className="text-dim">{rs.moral.subiu.nome} <span className="text-grass">{sinal(rs.moral.subiu.d)}</span></div>}
+        {rs.moral.caiu && <div className="text-dim">{rs.moral.caiu.nome} <span className="text-blood">{sinal(rs.moral.caiu.d)}</span></div>}
+        {rs.capitaes && <div className="text-dim">{rs.capitaes}</div>}
+      </Bloco>
+      <Bloco titulo="Lesões" tela="dm">
+        {rs.lesoes.length === 0 && <div>Ninguém se machucou.</div>}
+        {rs.lesoes.slice(0, 3).map(l => <div key={l.pid}>{l.nome} ({l.pos}): <span className="text-blood">{l.semanas} sem.</span></div>)}
+        {rs.lesoes.length > 3 && <div className="text-faint">e mais {rs.lesoes.length - 3}</div>}
+        {rs.voltaram.length > 0 && <div className="text-grass">Voltou: {rs.voltaram.slice(0, 3).join(', ')}{rs.voltaram.length > 3 ? ` e mais ${rs.voltaram.length - 3}` : ''}</div>}
+        {rs.sacrificio.map((x, i) => <div key={i} className="text-dim">{x}</div>)}
+      </Bloco>
+      <Bloco titulo="Treino" tela="taticas">
+        {rs.fase === 'PO' ? <div className="text-faint">Sem treino de evolução nos playoffs.</div> : rs.treino.length === 0 && <div>Ninguém subiu de nota.</div>}
+        {rs.treino.slice(0, 3).map(x => <div key={x.nome}>{x.nome} <span className="text-grass">{x.de} → {x.para}</span></div>)}
+        {rs.treino.length > 3 && <div className="text-faint">e mais {rs.treino.length - 3}</div>}
+        {rs.treinoExtra.map(x => <div key={x} className="text-dim">{x}</div>)}
+      </Bloco>
+      <Bloco titulo="Diretoria e prazos" tela="inbox">
+        {rs.diretoria && <div>Avaliação {rs.diretoria.nota}/100{rs.diretoria.d !== 0 && <span className={cor(rs.diretoria.d)}> ({sinal(rs.diretoria.d)})</span>}</div>}
+        {prazos.map(x => <button key={x.txt} className="block text-left text-gold hover:underline" onClick={go('elenco')}>{x.txt}</button>)}
+        {prazos.length === 0 && <div className="text-dim">Nenhuma promessa perto de vencer.</div>}
+      </Bloco>
     </div>
   );
 }
@@ -451,6 +501,7 @@ function PrecisaDeVoce({ g, erros }: { g: GameState; erros: string[] }) {
     ...(erros.length > 3 ? [{ k: 'emais', txt: `+${erros.length - 3} pendência(s) de elenco`, tom: 'blood' as const, acao: () => go('elenco'), botao: 'Ver' }] : []),
     ...ofertas.map(o => ({ k: o.id, txt: `${teamById(g, o.teamId).sigla} ${o.tipo === 'vender' ? 'quer um jogador seu' : 'oferece um jogador'} por uma ${o.round}ª rodada`, tom: 'gold' as const, acao: () => go('trades'), botao: 'Ver oferta' })),
     ...(reuniaoPendente(g) ? [{ k: 'dono', txt: 'O dono quer a reunião da pré-temporada', tom: 'gold' as const, acao: () => document.getElementById('reuniao-dono')?.scrollIntoView({ behavior: 'smooth' }), botao: 'Ver' }] : []),
+    ...(capitaes(g).length === 0 && (g.settings.fase === 'PRE' || (g.settings.fase === 'REG' && g.settings.semana <= 3)) ? [{ k: 'cap', txt: 'O time está sem capitães: escolha até 3', tom: 'gold' as const, acao: () => go('elenco'), botao: 'Escolher' }] : []),
     ...contrapropostasAtivas(g).map(c => ({ k: `c${c.playerId}`, txt: `Contraproposta do agente de ${c.nome}`, tom: 'gold' as const, acao: () => go('negociacoes'), botao: 'Ver' })),
     ...(() => {
       // um holdout por time: avisa o mais valioso em risco

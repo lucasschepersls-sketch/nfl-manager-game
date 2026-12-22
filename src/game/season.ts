@@ -37,12 +37,15 @@ import { NFLMatchEngine, NeedDecision, type DecisionPoint, type ModoPartida, typ
 import { applyDraftSurprise, resetScouting, scoutBudgetMaxFor } from './scouting';
 import { registrarAposentado, registrarLideres } from './lideresFranquia';
 import { alertaEnvelhecimento } from './valor';
-import { anotarMoral, fecharPromessas, novaTemporadaMoral, registrarMoralSemana } from './termometro';
+import { anotarMoral, fecharPromessas, novaTemporadaMoral, pedidosDeConversa, registrarMoralSemana } from './termometro';
+import { capitaes, efeitoCapitaes } from './capitaes';
+import { fotoSemana, montarResumoSemana } from './resumoSemana';
+import { esfriarReporteres } from './press';
 import { aplicarDiaDaLenda, bonusMentor, homenagensIA, inducaoHof, registrarLenda } from './legado';
 import { anunciarPremios, bonusPremio, checarMarcos, registrarGaleria, registrarPremios } from './premios';
 import { emptyProBowl, runWeeklyProBowlVoting, selectProBowlRoster, type WeekBox } from './probowl';
 import {
-  recordCoachEvaluation, sendBoardUpdate, agruparColetivas, registrarBalancoTreino, sendTrainingReport,
+  recordCoachEvaluation, sendBoardUpdate, agruparColetivas, registrarBalancoTreino, assediarCoordenador, resolverAssedio,
   checkUserFiring, checkEndSeasonFiring, generateAiCoachFirings, sendProBowlResults, sendSuperBowlMessage,
   sendInjuryMessage, sendDraftMessage, sendFreeAgentMessage, sendContractMessage, sendPostgameInterview, notify, resolveCoachVacancies, blackMonday, publishNews, autoArchiveInfo, ownerFiresCoordinator,
 } from './messaging';
@@ -293,7 +296,8 @@ function mergeStats(s: GameState, r: GameResult, importantGame: boolean, rivalry
     if (p && p.lesao === 0) {
       p.lesao = inj.semanas; p.lesaoTotal = inj.semanas; p.lesaoTipo = inj.tipo;
       // mensagem para o usuário quando uma estrela do seu time se lesiona
-      if (p.teamId === s.userTeam && p.ovr >= 78) {
+      // lesão curta aparece no resumo da semana
+      if (p.teamId === s.userTeam && p.ovr >= 78 && inj.semanas >= 4) {
         sendInjuryMessage(s, p.nome, p.pos, inj.semanas, inj.tipo);
       }
     }
@@ -365,6 +369,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
 
   const weekMatches = s.matches.filter(m => m.fase === fase && m.rodada === semana && !m.jogada);
 
+  const foto = fotoSemana(s);
   tickInjuries(s);
 
   autoArchiveInfo(s);
@@ -445,10 +450,11 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
   s.lastResult = userRes;
   const sacrificios = resolvePlayThrough(s, rng);
   if (fase === 'REG') aiInSeasonSignings(s, rng);
-  if (sacrificios.length) notify(s, {
+  const agravou = sacrificios.filter(n => n.includes('agravou'));
+  if (agravou.length) notify(s, {
     category: 'injury', sender: 'Departamento médico', senderIcon: '⚕',
-    subject: sacrificios.length === 1 ? 'Jogo no sacrifício' : `${sacrificios.length} jogadores no sacrifício`,
-    body: sacrificios.join(' '), priority: sacrificios.some(n => n.includes('agravou')) ? 'urgent' : 'normal',
+    subject: 'Lesão agravada no sacrifício',
+    body: agravou.join(' '), priority: 'urgent',
   });
 
   // 🏆 Pro Bowl: votação após cada semana da temporada regular
@@ -456,12 +462,16 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
   
   // 💪 Treino semanal: todos os times treinam; o seu recebe relatório quando algo muda
   let trainingResults: ResultadoTreino[] = [];
+  let semanaTreino: ReturnType<typeof semanaDeTreino> | undefined;
+  const txtCapitaes = fase === 'REG' ? efeitoCapitaes(s, !!userRes) : null;
   if (fase === 'REG' || fase === 'PRE') {
     const snapsObj = Object.fromEntries(snapsPorJogadorSemana);
-    const semanaTreino = semanaDeTreino(s, rng, snapsObj, emImpasse);   // em holdout ou hold-in não treina
+    semanaTreino = semanaDeTreino(s, rng, snapsObj, emImpasse);   // em holdout ou hold-in não treina
     trainingResults = semanaTreino.meus;
-    sendTrainingReport(s, semanaTreino);
+    const les = semanaTreino.lesao, pLes = les && les.semanas >= 4 ? s.players.find(p => p.teamId === s.userTeam && p.nome === les.nome) : undefined;
+    if (pLes && pLes.ovr >= 78) sendInjuryMessage(s, pLes.nome, pLes.pos, les!.semanas, `${pLes.lesaoTipo ?? 'lesão'} no treino`);
     registrarMoralSemana(s);
+    pedidosDeConversa(s, rng);
   }
 
   if (fase === 'PRE' || fase === 'REG') { resolverWaivers(s); semanaDeHoldout(s, rng); ofertasPorHoldout(s, rng); ofertasPorUltimoAno(s, rng); }
@@ -470,6 +480,9 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
   if (fase === 'PRE' || (fase === 'REG' && semana === 9)) aiAjustarEstilos(s);   // fim do camp e depois do prazo de trocas
   if (fase === 'REG' && (semana === 6 || semana === 13)) aiExtensoes(s, rng);
   if (fase === 'REG' && semana === 10) avisoHoldout(s);
+  // 🗒️ resumo da semana (o cartão da Visão Geral)
+  const resumo = montarResumoSemana(s, foto, { fase, semana, treino: semanaTreino, sacrificio: sacrificios, capitaes: txtCapitaes });
+  s.resumoSemana = resumo;
   if (fase === 'PRE') {
     if (semana >= 2) {
       resetPreseasonStats(s);   // 🧹 zera classificação e stats antes da temporada regular
@@ -480,6 +493,8 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
     // 📧 um único resumo semanal reúne avaliação e pressão da diretoria.
     const perf = recordCoachEvaluation(s);
     sendBoardUpdate(s, perf);
+    const antesNota = s.coachHistory[s.coachHistory.length - 2]?.overallRating;
+    resumo.diretoria = { nota: perf.overallRating, d: antesNota == null ? 0 : perf.overallRating - antesNota };
     // 📧 demissões de técnicos da IA abrem vagas no mercado
     generateAiCoachFirings(s, rng);
     // 📧 segurança do cargo do usuário (pode ser demitido)
@@ -876,10 +891,11 @@ function endSeason(s: GameState, rng: Rng) {
   }
   if (!checkEndSeasonFiring(s, rng)) ownerFiresCoordinator(s, rng);
   blackMonday(s, rng);
+  assediarCoordenador(s, rng);
   resolveCoachVacancies(s, rng, true);
   
   // outras vagas fecham automaticamente; a vaga que demitiu o humano permanece como opção de retorno.
-  s.jobOpenings = s.jobOpenings.filter(j => j.isFilled || (s.coachFired && j.reason === 'user_fired'));
+  s.jobOpenings = s.jobOpenings.filter(j => j.isFilled || s.assedio?.jobId === j.id || (s.coachFired && j.reason === 'user_fired'));
   if (s.coachFired) {
     notify(s, {
       category: 'job', sender: 'Agente', senderIcon: '🤝',
@@ -1323,6 +1339,7 @@ export function advanceOffPhase(s: GameState): { ok: boolean; msg: string } {
   const ph = s.offPhase ?? 1;
   if (s.settings.fase !== 'OFF') return { ok: false, msg: 'A offseason ainda não começou.' };
   if (ph === 1) {
+    if (s.assedio) resolverAssedio(s, false, rng);
     for (const p of pendentesDoUsuario(s)) logOff(s, 'saidas', p);
     const saem = pendentesDoUsuario(s).map(p => p.nome);
     const renovadosIA = aiReSignOwn(s, rng);
@@ -1736,6 +1753,8 @@ export function newSeason(prev: GameState, buildWorld: (s: GameState, rng: Rng, 
   novaTemporadaDeTreino(s);
   agruparColetivas(s);
   novaTemporadaMoral(s);
+  esfriarReporteres(s);
+  if (s.capitaes) s.capitaes = { teamId: s.userTeam, ids: capitaes(s).map(p => p.id) };
   s.settings.semana = 1;
 
   // FAs também: senão quem assina na temporada seguinte chega com os números do ano anterior

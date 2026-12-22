@@ -16,7 +16,7 @@ import { ATTR_FULL, genName, genNameUnico } from './data';
 import { nomesStaff } from './offseason';
 import { pacienciaReuniao } from './donoreuniao';
 import { activeOwnerGoal, ownerGoalScore } from './ownership';
-import { applyPressTone, buildPressQuestions, perguntaIgnorada, postRedes, pressActions, pressPicks, resolvePressPromise, TONE_LABEL, type PressQuestion } from './press';
+import { applyPressTone, buildPressQuestions, lembrarReporter, mancheteResposta, perguntaIgnorada, postRedes, pressActions, pressPicks, resolvePressPromise, TONE_LABEL, type PressQuestion } from './press';
 
 /* ---------- metadados de categoria (ícone, rótulo, cor) ---------- */
 export const CATEGORY_META: Record<MessageCategory, { label: string; icon: string; color: string }> = {
@@ -518,10 +518,59 @@ function promoteStaffToCoach(s: GameState, jobId: number, staffId: string, rng: 
   return { ok: true, msg: `${candidate.nome} assume o comando do ${destination.sigla}.` };
 }
 
+/** Fim da temporada: time sem técnico tenta levar seu coordenador de 4 ou 5 estrelas. A decisão é sua, até o fim das renovações. */
+export function assediarCoordenador(s: GameState, rng: Rng): void {
+  s.assedio = undefined;
+  if (s.coachFired) return;
+  const vagas = s.jobOpenings.filter(j => !j.isFilled && j.reason === 'fired_coach' && j.teamId !== s.userTeam && s.entrevista?.jobId !== j.id);
+  const c = s.staff.filter(m => m.teamId === s.userTeam && m.funcao.startsWith('Coordenador') && m.nivel >= 4).sort((a, b) => b.nivel - a.nivel)[0];
+  if (!vagas.length || !c || !rng.chance(c.nivel === 5 ? 0.7 : 0.4)) return;
+  const job = rng.pick(vagas), t = teamOf(s, job.teamId);
+  const salario = Math.round(c.salario * 1.5 * 10) / 10, bonus = Math.round(Math.max(3, c.salario * 2) * 10) / 10;
+  s.assedio = { staffId: c.id, jobId: job.id, teamId: job.teamId, bonus, salario };
+  notify(s, {
+    category: 'job', sender: 'Diretoria', senderIcon: '🏢', priority: 'urgent',
+    subject: `${t.sigla} quer ${c.nome} como técnico principal`,
+    body: `O ${t.cidade} ${t.nome} demitiu o técnico e quer levar ${c.nome}, seu ${c.funcao.toLowerCase()} (${'★'.repeat(c.nivel)}).\n\n` +
+      `• Segurar: bônus de $${bonus.toFixed(1)}M do caixa, salário de $${c.salario.toFixed(1)}M para $${salario.toFixed(1)}M por ano e contrato de 3 anos.\n` +
+      `• Liberar: um interino assume, e você ganha uma escolha extra de 3ª rodada no próximo draft.\n\nSem resposta até você encerrar as renovações, ele vai embora.`,
+    dataPayload: { assedio: c.id },
+    availableActions: [
+      { id: 'assedio_fica', label: `Segurar ($${bonus.toFixed(1)}M)`, kind: 'assedio', segurar: true },
+      { id: 'assedio_vai', label: 'Liberar (+ pick de 3ª)', kind: 'assedio', segurar: false },
+    ],
+  });
+}
+
+export function resolverAssedio(s: GameState, segurar: boolean, rng: Rng): { ok: boolean; msg: string } {
+  const a = s.assedio;
+  if (!a) return { ok: false, msg: 'Essa proposta já foi resolvida.' };
+  const c = s.staff.find(m => m.id === a.staffId && m.teamId === s.userTeam);
+  const t = teamOf(s, s.userTeam);
+  if (c && segurar && t.dinheiro < a.bonus) return { ok: false, msg: `Caixa insuficiente: o bônus é de $${a.bonus.toFixed(1)}M.` };
+  s.assedio = undefined;
+  let msg = 'O coordenador já não está na sua comissão; a proposta caiu.';
+  if (c && segurar) {
+    t.dinheiro = Math.round((t.dinheiro - a.bonus) * 100) / 100;
+    c.salario = a.salario; c.contrato = Math.max(3, c.contrato); c.moral = Math.min(95, c.moral + 10);
+    msg = `${c.nome} fica: bônus de $${a.bonus.toFixed(1)}M e contrato de ${c.contrato} anos.`;
+    publishNews(s, 'COMISSÃO', `${c.nome} recusa o ${teamOf(s, a.teamId).sigla} e renova com o ${t.sigla}.`, { teamIds: [s.userTeam, a.teamId] });
+  } else if (c) {
+    msg = promoteStaffToCoach(s, a.jobId, c.id, rng).msg;
+  }
+  const m = s.messages.find(x => x.dataPayload?.assedio === a.staffId && x.availableActions?.length);
+  if (m) { m.availableActions = undefined; m.isRead = true; m.body += `\n\n${msg}`; }
+  // se ele ficou, o outro time contrata outra pessoa
+  resolveCoachVacancies(s, rng, true);
+  s.jobOpenings = s.jobOpenings.filter(j => j.isFilled || (s.coachFired && j.reason === 'user_fired'));
+  return { ok: true, msg };
+}
+
 export function resolveCoachVacancies(s: GameState, rng: Rng, force = false): number {
   let filled = 0;
   for (const job of s.jobOpenings.filter(opening => !opening.isFilled
     && (force || (opening.weeksOpen ?? 0) >= 1)
+    && s.assedio?.jobId !== opening.id
     && !(s.coachFired && opening.reason === 'user_fired')
     && !(s.entrevista && s.entrevista.jobId === opening.id && s.entrevista.resultado !== 'recusado'))) {
     const candidates = staffCoachCandidates(s);
@@ -895,11 +944,7 @@ export function sendInjuryMessage(s: GameState, playerName: string, pos: string,
   });
 }
 
-/* ================= 1) RELATÓRIO DE TREINO ================= */
-/**
- * Sai só quando há o que contar: alguém subiu de OVR, houve lesão no treino ou, a cada 4 semanas,
- * um balanço do que o treino rendeu. Fala do SEU elenco, em português, com o efeito no OVR.
- */
+/* ================= 1) BALANÇO DO TREINO ================= */
 /** Fim da temporada: balanço do treino no ano (fica no centro de treinamento, não na caixa de mensagens). */
 export function registrarBalancoTreino(s: GameState): void {
   const st = s.trainingState;
@@ -961,36 +1006,6 @@ export function agruparColetivas(s: GameState): void {
   }
 }
 
-export function sendTrainingReport(s: GameState, sem: { meus: ResultadoTreino[]; lesao?: { nome: string; semanas: number }; recuperados: string[]; cansados: number }): void {
-  const st = s.trainingState;
-  const subiram = sem.meus.filter(r => r.ovrPara > r.ovrDe);
-  // só vira mensagem o que importa: titular, programa individual ou jogador de nível (65+) subindo de nota
-  const relevantes = subiram.filter(r => st.playersTraining.includes(r.playerId) || r.ovrPara >= 65 || s.players.find(p => p.id === r.playerId)?.status === 'TIT');
-  // balanço do mês e do ano ficam na tela do centro de treinamento, fora da caixa de mensagens
-  if (relevantes.length < 2 && !relevantes.some(r => st.playersTraining.includes(r.playerId)) && !sem.lesao) return;
-  const nomeSem = s.settings.fase === 'PRE' ? `pré-temporada, semana ${s.settings.semana}` : `semana ${s.settings.semana}`;
-  const linhas: string[] = [];
-  if (relevantes.length) {
-    linhas.push(`Subiram de nota: ${relevantes.map(r => `${r.nome} ${r.ovrDe} → ${r.ovrPara} (${textoAttrs(r.improvements)})`).join('; ')}.`);
-  }
-  const outros = sem.meus.filter(r => !relevantes.includes(r));
-  if (outros.length) linhas.push(`Também evoluíram no treino: ${outros.slice(0, 5).map(r => r.nome).join(', ')}${outros.length > 5 ? ` e mais ${outros.length - 5}` : ''}.`);
-  if (sem.lesao) linhas.push(`Lesão no treino: ${sem.lesao.nome} fica fora por ${sem.lesao.semanas} semana(s).`);
-  if (sem.recuperados.length) linhas.push(`O treino leve adiantou a volta de ${sem.recuperados.join(', ')}.`);
-  if (sem.cansados >= 3) linhas.push(`${sem.cansados} veteranos sentiram o ritmo intenso (moral −1).`);
-  const titulo = sem.lesao && !relevantes.length ? `Treino: ${sem.lesao.nome} se machucou`
-    : `Treino: ${relevantes.length === 1 ? `${relevantes[0].nome} subiu para ${relevantes[0].ovrPara}` : `${relevantes.length} jogadores subiram de nota`}`;
-  notify(s, {
-    category: 'training',
-    sender: 'Preparador físico', senderIcon: '🏋️',
-    subject: titulo,
-    body: `${FOCUS_LABEL[st.focus]}, intensidade ${INTENSIDADE_INFO[st.intensity].label.toLowerCase()} (${nomeSem}).\n\n${linhas.join('\n\n')}`,
-    priority: sem.lesao ? 'normal' : 'low',
-    dataPayload: { results: sem.meus.slice(0, 8).map(r => ({ nome: r.nome, attrs: textoAttrs(r.improvements), ovrDe: r.ovrDe, ovrPara: r.ovrPara })) },
-    availableActions: [{ id: 'goto_taticas', label: 'Ajustar treino', kind: 'goto', screen: 'taticas' }],
-  });
-}
-
 /* ========== avaliação e pressão da diretoria (resumo semanal único) ========== */
 export function sendBoardUpdate(s: GameState, perf: CoachPerformance): void {
   const team = teamOf(s, s.userTeam);
@@ -1010,6 +1025,9 @@ export function sendBoardUpdate(s: GameState, perf: CoachPerformance): void {
   else if (perf.overallRating >= 45) pressure = 'A diretoria acompanha de perto e espera evolução nas próximas semanas.';
   else pressure = 'A diretoria está impaciente. Uma sequência ruim pode colocar seu cargo em risco.';
 
+  // a nota da semana sai no resumo da Visão Geral; mensagem só quando o cargo está em risco
+  for (const m of s.messages) if (m.dataPayload?.perf && !m.isStarred) { m.isRead = true; m.isArchived = true; }   // a nota nova substitui a antiga
+  if (perf.overallRating >= 40) return;
   notify(s, {
     category: 'front_office',
     sender: 'Diretoria', senderIcon: '🏢',
@@ -1038,6 +1056,8 @@ export function sendPostgameInterview(s: GameState, result: GameResult, rivalry:
   }
   // coletiva antiga sem resposta se encerra: na caixa fica só a da semana
   for (const m of s.messages) if (coletivaPendente(m)) {
+    const feitas = (m.dataPayload!.feitas as number[]) ?? [];
+    ((m.dataPayload!.questions as PressQuestion[]) ?? []).forEach((q, i) => { if (!feitas.includes(i)) lembrarReporter(s, q.reporter, 'ignorada'); });
     m.availableActions = undefined; m.isRead = true;
     m.body += '\n\nA coletiva terminou com perguntas sem resposta.';
     m.dataPayload = { ...m.dataPayload, fase: 'fim', done: true };
@@ -1083,13 +1103,15 @@ export function answerPressResponse(s: GameState, messageId: number, response: P
   if (!q || !answer) return { ok: false, msg: 'Esta entrevista já foi respondida.' };
   const won = message.dataPayload.outcome === 'win';
   const efeito = applyPressTone(s, q, response, won);
+  const manchete = mancheteResposta(s, q, answer.label);
+  lembrarReporter(s, q.reporter, response);
   message.body += `\n\nVocê: “${answer.label}”\n→ ${efeito}`;
   const redes = postRedes(s, q, response);
   if (redes) { publishNews(s, 'REDES', redes, { teamIds: [s.userTeam] }); message.body += `\n📱 ${redes}`; }
   const feitas = [...((message.dataPayload.feitas as number[]) ?? []), idx];
   const responder = (message.dataPayload.responder as number) ?? RESPOSTAS_COLETIVA;
   const team = teamOf(s, s.userTeam);
-  publishNews(s, 'ENTREVISTA', `Técnico do ${team.sigla}: “${answer.label}”`, { teamIds: [team.id] });
+  publishNews(s, 'ENTREVISTA', manchete, { teamIds: [team.id] });
   if (feitas.length < responder && feitas.length < qs.length) {
     message.availableActions = pressPicks(qs, feitas);
     message.dataPayload = { ...message.dataPayload, fase: 'escolha', feitas, atual: undefined };

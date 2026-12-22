@@ -6,6 +6,7 @@ import { IR_MIN_SEMANAS, IR_RETORNOS, RECAIDA_SEMANAS, podeIr, podeVoltarIr } fr
 import { useGame } from '../state/store';
 import { teamById, playersOf, staffOf, capUsed, capHitOf, standings, fmtM } from '../game/season';
 import { cotacaoDespejo } from '../game/aitrades';
+import { capitaes, MAX_CAPITAES, MORAL_CAPITAO_AJUDA, MORAL_CAPITAO_ATRAPALHA, podeSerCapitao, sugestaoCapitaes } from '../game/capitaes';
 import { esperaConversa, opcoesConversa, termometro } from '../game/termometro';
 import { VestiarioChip } from '../components/VestiarioChip';
 import { carenciasElenco, contratosRuins, gastoPorPosicao, idadeTitulares, titularesEnvelhecendo } from '../game/valor';
@@ -220,6 +221,7 @@ export function RosterScreen() {
           </table>
         </div>
       </Panel>
+      <PainelCapitaes />
       <TermometroVestiario />
     </div>
   );
@@ -235,6 +237,37 @@ function Faisca({ v }: { v: number[] }) {
 }
 
 /** Quem está insatisfeito ou caindo, o que mexeu na moral e o que ele postou. */
+function PainelCapitaes() {
+  const { st, dispatch } = useGame();
+  const g = st.game!;
+  const caps = capitaes(g), ids = new Set(caps.map(p => p.id));
+  const sug = sugestaoCapitaes(g).filter(p => !ids.has(p.id));
+  const outros = g.players.filter(p => podeSerCapitao(g, p) && !ids.has(p.id) && !sug.slice(0, 3).includes(p)).sort((a, b) => b.ovr - a.ovr);
+  const nomear = (id: string) => id && dispatch({ type: 'CAPITAO', playerId: id, nomear: true });
+  const papel = (m: number) => m >= MORAL_CAPITAO_AJUDA ? { t: 'segura o grupo', c: 'text-grass' } : m < MORAL_CAPITAO_ATRAPALHA ? { t: 'contamina o grupo', c: 'text-blood' } : { t: 'sem efeito com essa moral', c: 'text-faint' };
+  return (
+    <Panel title="Capitães" right={<span className="text-[12px] text-faint">{caps.length} de {MAX_CAPITAES}</span>}>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {caps.map(p => (
+          <div key={p.id} className="flex items-center justify-between gap-2 border border-line2 px-3 py-2 text-[13px]">
+            <div className="min-w-0">
+              <span className="inline-flex items-center gap-1.5"><PosBadge pos={p.pos} /><PlayerLink p={p} /></span>
+              <div className="mt-0.5 text-[12px]"><span className="text-dim">Moral {p.moral}:</span> <span className={papel(p.moral).c}>{papel(p.moral).t}</span></div>
+            </div>
+            <button className="btn btn-sm btn-ghost shrink-0" title="Perder a braçadeira custa 6 de moral" onClick={() => dispatch({ type: 'CAPITAO', playerId: p.id, nomear: false })}>Tirar</button>
+          </div>))}
+        {caps.length < MAX_CAPITAES && (
+          <select className="sel" aria-label="Nomear capitão" value="" onChange={e => nomear(e.target.value)}>
+            <option value="">Nomear capitão…</option>
+            <optgroup label="Sugeridos">{sug.slice(0, 3).map(p => <option key={p.id} value={p.id}>{p.nome} ({p.pos}, moral {p.moral})</option>)}</optgroup>
+            <optgroup label="Outros">{outros.map(p => <option key={p.id} value={p.id}>{p.nome} ({p.pos}, moral {p.moral})</option>)}</optgroup>
+          </select>)}
+      </div>
+      <p className="mt-2 text-[12px] text-faint">A partir da 2ª derrota seguida, cada capitão com moral {MORAL_CAPITAO_AJUDA}+ devolve 1 de moral ao grupo por semana; abaixo de {MORAL_CAPITAO_ATRAPALHA}, tira 1. Trocar ou dispensar um capitão durante a temporada custa 2 de moral ao grupo.</p>
+    </Panel>
+  );
+}
+
 function TermometroVestiario() {
   const { st, dispatch } = useGame();
   const g = st.game!;
@@ -616,7 +649,7 @@ function CentroTreino() {
       {recs.length > 0 && <ul className="mt-3 space-y-1 border-l-2 border-gold pl-3 text-[12.5px]">{recs.map(r => <li key={r}>{r}</li>)}</ul>}
 
       <div className="mt-4 mb-1 text-[12px] text-dim">O que o treino rendeu nesta temporada</div>
-      {!resumo.length ? <p className="text-[12.5px] text-faint">Ainda nada. O relatório chega nas mensagens quando alguém sobe de nota.</p> : (
+      {!resumo.length ? <p className="text-[12.5px] text-faint">Ainda nada. O resumo da semana, na Visão Geral, mostra quem sobe de nota.</p> : (
         <table className="tbl"><tbody>
           {resumo.slice(0, 8).map(r => <tr key={r.playerId}>
             <td><PosBadge pos={r.pos} /></td><td>{r.nome}{r.individual && <span className="ml-1 text-[10.5px] text-gold">individual</span>}</td>

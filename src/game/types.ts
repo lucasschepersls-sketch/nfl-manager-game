@@ -457,7 +457,12 @@ export type MessagePriority = 'urgent' | 'normal' | 'low';
 export interface MessageAction {
   id: string;
   label: string;
-  kind: 'goto' | 'apply_job' | 'dismiss' | 'press_response' | 'press_pick' | 'job_interview';
+  kind: 'goto' | 'apply_job' | 'dismiss' | 'press_response' | 'press_pick' | 'job_interview' | 'conversar' | 'assedio';
+  /** conversar: jogador e opção */
+  playerId?: string;
+  opcao?: import('./termometro').OpcaoConversa;
+  /** assedio: pagar para segurar o coordenador ou liberar */
+  segurar?: boolean;
   /** goto: filtro de função já aplicado no mercado de técnicos */
   filtroStaff?: string;
   /** press_pick: índice da pergunta escolhida */
@@ -731,6 +736,12 @@ export interface GameState {
   statusSemana?: Record<string, PStatus>;
   /** promessas feitas em conversas individuais */
   promessas?: import('./termometro').Promessa[];
+  capitaes?: { teamId: string; ids: string[] };
+  /** jogador insatisfeito que pediu uma conversa */
+  pedidoConversa?: { pid: string; ano: number; prazo: number };
+  /** time que quer levar seu coordenador como técnico principal */
+  assedio?: { staffId: string; jobId: number; teamId: string; bonus: number; salario: number };
+  resumoSemana?: import('./resumoSemana').ResumoSemana;
   /** última conversa individual com cada jogador */
   conversas?: Record<string, { ano: number; semana: number }>;
   settings: LeagueSettings;

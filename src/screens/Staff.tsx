@@ -13,8 +13,17 @@ export function StaffScreen() {
   const g = st.game!;
   const staff = g.staff.filter(x => x.teamId === g.userTeam);
   const coords = staff.filter(x => x.funcao === 'Coordenador Ofensivo' || x.funcao === 'Coordenador Defensivo');
+  const as = g.assedio, alvo = as && staff.find(m => m.id === as.staffId), rival = as && g.teams.find(t => t.id === as.teamId);
   return (
     <div className="space-y-5">
+      {as && alvo && rival && (
+        <Panel title={`${rival.sigla} quer ${alvo.nome}`}>
+          <p className="text-[13px] text-dim">O {rival.cidade} {rival.nome} oferece o cargo de técnico principal. Segurar custa {fmtM(as.bonus)} do caixa e salário de {fmtM(as.salario)} por ano; liberar rende uma escolha extra de 3ª rodada. Sem resposta até o fim das renovações, ele sai.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button className="btn btn-gold btn-sm" onClick={() => dispatch({ type: 'ASSEDIO', segurar: true })}>Segurar ({fmtM(as.bonus)})</button>
+            <button className="btn btn-ghost btn-sm" onClick={() => dispatch({ type: 'ASSEDIO', segurar: false })}>Liberar</button>
+          </div>
+        </Panel>)}
       <Panel title="Comissão técnica" pad={false} right={g.settings.fase === 'OFF'
         ? <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'SCREEN', screen: 'offseason' })}>Mercado de técnicos</button>
         : <span className="text-[12px] text-faint">O mercado abre na offseason</span>}>

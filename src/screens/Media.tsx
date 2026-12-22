@@ -2,6 +2,7 @@ import { useGame } from '../state/store';
 import { Panel } from '../components/ui';
 import { PressActions } from '../components/PressActions';
 import { coletivaPendente, soNaMidia } from '../game/messaging';
+import { nivelRelacao, reporteres } from '../game/press';
 import { usePersistentState } from '../state/persist';
 import type { NewsItem } from '../game/types';
 
@@ -25,6 +26,7 @@ export function MediaScreen() {
       <span className="shrink-0 text-[11.5px] text-faint">{quando(n, ano)}</span>
     </article>
   );
+  const reps = reporteres(g);
   return (
     <div className="grid gap-5 lg:grid-cols-[1.2fr_1fr]">
       <div className="space-y-5">
@@ -53,6 +55,17 @@ export function MediaScreen() {
         <Panel title="Manchetes" pad={false} right={
           <button className={`btn btn-sm ${soMeu ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={soMeu} onClick={() => setSoMeu(v => !v)}>Meu clube</button>}>
           {manchetes.length === 0 ? <p className="p-4 text-[13px] text-faint">Nenhuma manchete recente.</p> : <div className="max-h-[420px] overflow-y-auto">{manchetes.map(linha)}</div>}
+        </Panel>
+        <Panel title="Repórteres" pad={false}>
+          <table className="tbl"><tbody>{reps.map(r => {
+            const n = nivelRelacao(r.v), [nome, veiculo] = r.nome.split(', ');
+            return (
+              <tr key={r.nome}>
+                <td>{nome} <span className="text-[12px] text-faint">{veiculo}</span></td>
+                <td className={`num ${n === 'hostil' ? 'text-blood' : n === 'proxima' ? 'text-grass' : 'text-dim'}`}>{n === 'hostil' ? 'Hostil' : n === 'proxima' ? 'Próxima' : 'Neutra'} {r.v > 0 ? `+${r.v}` : r.v}</td>
+              </tr>);
+          })}</tbody></table>
+          <p className="border-t border-line2 px-4 py-2 text-[12px] text-faint">Responder aproxima; desconversar ou deixar sem resposta afasta. Relação hostil endurece perguntas e manchetes e pode custar reputação; relação próxima alivia uma cobrança ignorada. A cada temporada, a memória cai pela metade.</p>
         </Panel>
         <Panel title="Nas redes" pad={false}>
           {redes.length === 0 ? <p className="p-4 text-[13px] text-faint">Os jogadores reagem às suas coletivas por aqui.</p> : <div className="max-h-[420px] overflow-y-auto">{redes.map(linha)}</div>}

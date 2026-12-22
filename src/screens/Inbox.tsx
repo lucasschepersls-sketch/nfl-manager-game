@@ -122,6 +122,7 @@ export function InboxScreen() {
   const g = st.game!;
   const [cat, setCat] = useState<MessageCategory | 'all'>('all');
   const [showArchived, setShowArchived] = useState(false);
+  const [boletim, setBoletim] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
 
   const byCat = unreadByCategory(g);
@@ -160,6 +161,8 @@ export function InboxScreen() {
       dispatch({ type: 'SCREEN', screen: a.screen });
     }
     else if (a.kind === 'apply_job' && a.jobId != null) dispatch({ type: 'APPLY_JOB', jobId: a.jobId });
+    else if (a.kind === 'conversar' && a.playerId && a.opcao) dispatch({ type: 'CONVERSAR', playerId: a.playerId, opcao: a.opcao });
+    else if (a.kind === 'assedio') dispatch({ type: 'ASSEDIO', segurar: !!a.segurar });
     else if (a.kind === 'job_interview' && a.jobId != null && a.response) dispatch({ type: 'JOB_INTERVIEW', jobId: a.jobId, response: a.response as JobInterviewResponse });
   };
 
@@ -191,11 +194,14 @@ export function InboxScreen() {
             </div>
             <Bar pct={lastPerf.overallRating} color={zone!.color} />
           </div>
+          <button className="btn btn-sm btn-ghost" aria-expanded={boletim} onClick={() => setBoletim(v => !v)}>{boletim ? 'Fechar boletim' : 'Ver boletim'}</button>
           {g.coachFired && (
             <span className="tag border-blood/60 bg-blood/10 px-2 py-1 text-blood">DEMITIDO — procure um novo clube</span>
           )}
         </div>
       )}
+
+      {lastPerf && boletim && <PerfPayload perf={lastPerf} />}
 
       <div className="grid gap-4 lg:grid-cols-[220px_1fr_1fr]">
         {/* trilho de categorias */}

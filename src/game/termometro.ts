@@ -3,6 +3,8 @@
  * (coletivas, redes, contrato, tempo de jogo).
  */
 import type { GameState, Player } from './types';
+import type { Rng } from './rng';
+import { notify } from './messaging';
 
 export interface EventoMoral { pid: string; ano: number; semana: number; txt: string; d: number }
 export type TipoPromessa = 'snaps' | 'contrato';
@@ -77,7 +79,55 @@ export function conversarJogador(s: GameState, pid: string, opcao: OpcaoConversa
   }
   const d = p.moral - antes;
   anotarMoral(s, p, d, opcao === 'ouvir' ? 'conversa com o técnico' : opcao === 'snaps' ? 'você prometeu titularidade' : 'você prometeu renovação');
+  if (s.pedidoConversa?.pid === pid) fecharPedido(s, `Vocês conversaram. ${p.nome}: moral +${d}.`);
   return { ok: true, msg: `Conversa com ${p.nome}: moral ${d >= 0 ? '+' : ''}${d}.${opcao !== 'ouvir' ? ' A promessa fica registrada no termômetro.' : ''}` };
+}
+
+/* ---------- jogador que pede para conversar ---------- */
+function fecharPedido(s: GameState, fim: string) {
+  const pd = s.pedidoConversa; if (!pd) return;
+  const m = s.messages.find(x => x.dataPayload?.pedidoConversa === pd.pid && x.availableActions?.length);
+  if (m) { m.availableActions = undefined; m.isRead = true; m.body += `\n\n${fim}`; }
+  s.pedidoConversa = undefined;
+}
+
+/** Toda semana: cobra o pedido ignorado e, às vezes, um insatisfeito procura você. */
+export function pedidosDeConversa(s: GameState, rng: Rng) {
+  const pd = s.pedidoConversa, semana = s.settings.semana;
+  if (pd) {
+    const p = s.players.find(x => x.id === pd.pid && x.teamId === s.userTeam);
+    if (!p || pd.ano !== s.settings.temporada) fecharPedido(s, 'O assunto se encerrou: ele não está mais no elenco.');
+    else if (semana >= pd.prazo) {
+      p.moral = clampM(p.moral - 6);
+      const t = s.teams.find(x => x.id === s.userTeam); if (t) t.quimica = Math.max(0, t.quimica - 1);
+      anotarMoral(s, p, -6, 'você ignorou o pedido de conversa');
+      fecharPedido(s, `Você não respondeu a tempo. ${p.nome}: moral −6, e a química do time caiu 1.`);
+    }
+    return;
+  }
+  if (s.settings.fase !== 'REG' || semana > 15 || s.coachFired) return;
+  const jaIgnorado = new Set((s.moralEventos ?? []).filter(e => e.ano === s.settings.temporada && e.txt === 'você ignorou o pedido de conversa').map(e => e.pid));
+  const livres = s.players.filter(p => p.teamId === s.userTeam && p.status !== 'PS' && p.lesao === 0 && !p.holdout && p.ovr >= 70
+    && !esperaConversa(s, p.id) && !jaIgnorado.has(p.id) && !(s.promessas ?? []).some(x => x.pid === p.id));
+  const triste = livres.filter(p => p.moral < 50).sort((a, b) => a.moral - b.moral || b.ovr - a.ovr)[0];
+  // mesmo com moral boa, há queixa concreta: reserva com nota de titular ou contrato acabando (uma vez por ano cada)
+  const queixa = livres.filter(p => s.conversas?.[p.id]?.ano !== s.settings.temporada
+    && ((semana >= 3 && p.status === 'RES' && p.ovr >= 75) || (semana >= 6 && p.contrato <= 1 && p.ovr >= 78))).sort((a, b) => b.ovr - a.ovr)[0];
+  const c = triste && rng.chance(0.4) ? triste : queixa && rng.chance(0.15) ? queixa : undefined;
+  if (!c) return;
+  const prazo = semana + 2;
+  s.pedidoConversa = { pid: c.id, ano: s.settings.temporada, prazo };
+  const motivo = c.status === 'RES' ? 'Acho que estou jogando menos do que mereço e quero entender o plano para mim.'
+    : c.contrato <= 1 ? 'Meu contrato está acabando e ninguém falou comigo sobre o futuro.'
+    : 'O clima está pesado e eu preciso saber para onde estamos indo.';
+  const ops = opcoesConversa(s, c).filter(o => o.ok);
+  notify(s, {
+    category: 'front_office', sender: c.nome, senderIcon: '🗣️', priority: 'normal',
+    subject: `${c.nome} quer conversar com você`,
+    body: `${c.nome} (${c.pos}, OVR ${c.ovr}, moral ${c.moral}) bateu na sua porta:\n\n“Coach, tem um minuto? ${motivo}”\n\n${ops.map(o => `• ${o.label}: ${o.desc}`).join('\n')}\n\nResponda até a semana ${prazo}. Ignorar custa 6 de moral dele e 1 de química.`,
+    dataPayload: { pedidoConversa: c.id },
+    availableActions: ops.map(o => ({ id: `conv_${o.id}`, label: o.label, kind: 'conversar' as const, playerId: c.id, opcao: o.id })),
+  });
 }
 
 function quebrar(s: GameState, p: Player, pr: Promessa) {
@@ -95,7 +145,7 @@ export function verificarPromessas(s: GameState) {
     if (!p) continue;
     if (pr.tipo === 'snaps') {
       if (p.status === 'TIT') { p.moral = clampM(p.moral + 3); anotarMoral(s, p, 3, 'promessa de titularidade cumprida'); continue; }
-      if (pr.ano !== s.settings.temporada || s.settings.semana > pr.prazo) { quebrar(s, p, pr); continue; }
+      if (pr.ano !== s.settings.temporada || s.settings.semana >= pr.prazo) { quebrar(s, p, pr); continue; }
     } else if (p.contrato > pr.contrato) { p.moral = clampM(p.moral + 3); anotarMoral(s, p, 3, 'promessa de renovação cumprida'); continue; }
     resta.push(pr);
   }
@@ -114,7 +164,7 @@ export function fecharPromessas(s: GameState) {
 }
 
 /** Pré-temporada: a moral recomeça, então a série semanal também. */
-export function novaTemporadaMoral(s: GameState) { s.moralHist = {}; s.statusSemana = {}; s.conversas = {}; }
+export function novaTemporadaMoral(s: GameState) { s.moralHist = {}; s.statusSemana = {}; s.conversas = {}; s.pedidoConversa = undefined; }
 
 /** Anota um acontecimento que mexeu na moral de um jogador seu. */
 export function anotarMoral(s: GameState, p: Player | undefined, d: number, txt: string) {
