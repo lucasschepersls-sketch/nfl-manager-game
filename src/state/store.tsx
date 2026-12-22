@@ -36,7 +36,7 @@ import { abrirCamp, favorecer, pedirWaiver } from '../game/camp';
 import { fazerReuniao, type MetaPosicao, type Orcamento, type Pedido } from '../game/donoreuniao';
 import { alternarProtecao, rebaixarAoPS } from '../game/practicesquad';
 import { aceitarContraproposta, recusarContraproposta } from '../game/agente';
-import { investigate, studyOpponent, toggleBoard, definirRegiao } from '../game/scouting';
+import { boardOrdenado, investigate, moverNoBoard, studyOpponent, toggleBoard, definirRegiao } from '../game/scouting';
 import { initializeOwnerGoals } from '../game/ownership';
 import { answerJobInterview, answerPressResponse, pickPressQuestion, autoArchiveInfo, markRead, toggleStar, toggleArchive, removeMessage, markAllRead, applyToJob, publishNews, responderEntrevista, assinarContrato, desistirEntrevista } from '../game/messaging';
 
@@ -261,6 +261,7 @@ export type Action =
   | { type: 'DRAFT_PICK'; playerId: string; live?: boolean }
   | { type: 'DRAFT_STEP' }
   | { type: 'DRAFT_TIMEOUT' }
+  | { type: 'BOARD_MOVE'; playerId: string; dir: -1 | 1 }
   | { type: 'DRAFT_TRADE_DOWN'; teamId: string }
   | { type: 'DRAFT_TRADE_UP' }
   | { type: 'DRAFT_PEDIR_MAIS'; teamId: string }
@@ -610,10 +611,17 @@ function reducerCore(st: StoreState, a: Action): StoreState {
     case 'DRAFT_TIMEOUT': {
       if (!st.game?.draftState || onClock(st.game) !== st.game.userTeam) return st;
       const g = structuredClone(st.game);
-      const p = aiPickFor(g, g.userTeam);
+      const doBoard = boardOrdenado(g)[0];
+      const p = doBoard ?? aiPickFor(g, g.userTeam);
       if (!p) return st;
       const r = userDraftPick(g, p.id, true);
-      return { ...st, game: r.ok ? g : st.game, toast: r.ok ? `⏱ O relógio zerou: a sala de guerra escolheu ${p.nome}.` : r.msg };
+      return { ...st, game: r.ok ? g : st.game, toast: r.ok ? `⏱ O relógio zerou: ${doBoard ? `o scout seguiu seu board e escolheu ${p.nome}` : `a sala de guerra escolheu ${p.nome}`}.` : r.msg };
+    }
+    case 'BOARD_MOVE': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game);
+      moverNoBoard(g, a.playerId, a.dir);
+      return { ...st, game: g };
     }
     case 'DRAFT_TRADE_UP':
     case 'RENEW_ALL':

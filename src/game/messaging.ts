@@ -895,8 +895,8 @@ export function sendInjuryMessage(s: GameState, playerName: string, pos: string,
  * Sai só quando há o que contar: alguém subiu de OVR, houve lesão no treino ou, a cada 4 semanas,
  * um balanço do que o treino rendeu. Fala do SEU elenco, em português, com o efeito no OVR.
  */
-/** Fim da temporada: o que o treino rendeu no ano, se o programa individual valeu e o que fazer no próximo. */
-export function sendResumoTreinoTemporada(s: GameState): void {
+/** Fim da temporada: balanço do treino no ano (fica no centro de treinamento, não na caixa de mensagens). */
+export function registrarBalancoTreino(s: GameState): void {
   const st = s.trainingState;
   const res = resumoTreino(s);
   if (!res.length) return;
@@ -921,18 +921,15 @@ export function sendResumoTreinoTemporada(s: GameState): void {
   if (lesoes >= 3) conselhos.push(`${lesoes} lesões no treino: considere a intensidade normal ou leve na reta final.`);
   if (st.intensity === 'LEVE' && !lesoes) conselhos.push('Treino leve o ano todo poupou o elenco, mas custou evolução: experimente o normal.');
   conselhos.push(...recomendacoesTreino(s).slice(0, 1));
-  notify(s, {
-    category: 'training', sender: 'Preparador físico', senderIcon: '🏋️',
-    subject: `Treino em ${s.settings.temporada}: balanço do ano`,
-    body: [
+  const texto = [
       `O treino rendeu ${totalPts} pontos de atributo e +${totalOvr} de OVR somados no elenco (sem contar o envelhecimento da offseason).`,
       top.length ? `Quem mais evoluiu:\n${top.map(r => `• ${r.nome} (${r.pos}): +${r.ovr} OVR, ${textoAttrs(r.attrs)}`).join('\n')}` : '',
       ind.length ? `Programa individual (média ${mediaInd.toFixed(1)} pontos por jogador, contra ${mediaOut.toFixed(1)} dos demais):\n${linhasInd.join('\n')}` : '',
       conselhos.length ? `Para o próximo ano:\n${conselhos.map(c => `• ${c}`).join('\n')}` : '',
-    ].filter(Boolean).join('\n\n'),
-    priority: 'low',
-    availableActions: [{ id: 'goto_treino', label: 'Abrir centro de treinamento', kind: 'goto', screen: 'taticas' }],
-  });
+    ].filter(Boolean).join('\n\n');
+  const bal = (st.balancos ??= []).filter(x => x.ano !== s.settings.temporada);
+  bal.push({ ano: s.settings.temporada, texto });
+  st.balancos = bal.slice(-5);
 }
 
 /** Coletivas de temporadas passadas viram um único resumo por temporada (as favoritadas ficam como estão). */
@@ -964,8 +961,8 @@ export function sendTrainingReport(s: GameState, sem: { meus: ResultadoTreino[];
   const subiram = sem.meus.filter(r => r.ovrPara > r.ovrDe);
   // só vira mensagem o que importa: titular, programa individual ou jogador de nível (65+) subindo de nota
   const relevantes = subiram.filter(r => st.playersTraining.includes(r.playerId) || r.ovrPara >= 65 || s.players.find(p => p.id === r.playerId)?.status === 'TIT');
-  const balanco = s.settings.fase === 'REG' && s.settings.semana % 4 === 0;
-  if (relevantes.length < 2 && !relevantes.some(r => st.playersTraining.includes(r.playerId)) && !sem.lesao && !balanco) return;
+  // balanço do mês e do ano ficam na tela do centro de treinamento, fora da caixa de mensagens
+  if (relevantes.length < 2 && !relevantes.some(r => st.playersTraining.includes(r.playerId)) && !sem.lesao) return;
   const nomeSem = s.settings.fase === 'PRE' ? `pré-temporada, semana ${s.settings.semana}` : `semana ${s.settings.semana}`;
   const linhas: string[] = [];
   if (relevantes.length) {
@@ -976,16 +973,8 @@ export function sendTrainingReport(s: GameState, sem: { meus: ResultadoTreino[];
   if (sem.lesao) linhas.push(`Lesão no treino: ${sem.lesao.nome} fica fora por ${sem.lesao.semanas} semana(s).`);
   if (sem.recuperados.length) linhas.push(`O treino leve adiantou a volta de ${sem.recuperados.join(', ')}.`);
   if (sem.cansados >= 3) linhas.push(`${sem.cansados} veteranos sentiram o ritmo intenso (moral −1).`);
-  if (balanco) {
-    const res = resumoTreino(s);
-    const ganhos = res.reduce((a, r) => a + r.ovr, 0);
-    const prog = st.playersTraining.map(id => res.find(r => r.playerId === id) ?? { nome: s.players.find(p => p.id === id)?.nome ?? '?', pontos: 0, ovr: 0 });
-    linhas.push(`Balanço da temporada: ${res.length} jogador(es) evoluíram no treino, ${ganhos} ponto(s) de OVR somados.${prog.length ? ` Programa individual: ${prog.map(r => `${r.nome} (+${r.pontos} atributos, +${r.ovr} OVR)`).join(', ')}.` : ''}`);
-    for (const r of recomendacoesTreino(s).slice(0, 2)) linhas.push(`Sugestão: ${r}`);
-  }
   const titulo = sem.lesao && !relevantes.length ? `Treino: ${sem.lesao.nome} se machucou`
-    : relevantes.length ? `Treino: ${relevantes.length === 1 ? `${relevantes[0].nome} subiu para ${relevantes[0].ovrPara}` : `${relevantes.length} jogadores subiram de nota`}`
-    : 'Treino: balanço do mês';
+    : `Treino: ${relevantes.length === 1 ? `${relevantes[0].nome} subiu para ${relevantes[0].ovrPara}` : `${relevantes.length} jogadores subiram de nota`}`;
   notify(s, {
     category: 'training',
     sender: 'Preparador físico', senderIcon: '🏋️',

@@ -37,11 +37,12 @@ import { NFLMatchEngine, NeedDecision, type DecisionPoint, type ModoPartida, typ
 import { applyDraftSurprise, resetScouting, scoutBudgetMaxFor } from './scouting';
 import { registrarAposentado, registrarLideres } from './lideresFranquia';
 import { alertaEnvelhecimento } from './valor';
+import { anotarMoral, novaTemporadaMoral, registrarMoralSemana } from './termometro';
 import { aplicarDiaDaLenda, bonusMentor, homenagensIA, inducaoHof, registrarLenda } from './legado';
 import { anunciarPremios, bonusPremio, checarMarcos, registrarGaleria, registrarPremios } from './premios';
 import { emptyProBowl, runWeeklyProBowlVoting, selectProBowlRoster, type WeekBox } from './probowl';
 import {
-  recordCoachEvaluation, sendBoardUpdate, agruparColetivas, sendResumoTreinoTemporada, sendTrainingReport,
+  recordCoachEvaluation, sendBoardUpdate, agruparColetivas, registrarBalancoTreino, sendTrainingReport,
   checkUserFiring, checkEndSeasonFiring, generateAiCoachFirings, sendProBowlResults, sendSuperBowlMessage,
   sendInjuryMessage, sendDraftMessage, sendFreeAgentMessage, sendContractMessage, sendPostgameInterview, notify, resolveCoachVacancies, blackMonday, publishNews, autoArchiveInfo, ownerFiresCoordinator,
 } from './messaging';
@@ -460,6 +461,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
     const semanaTreino = semanaDeTreino(s, rng, snapsObj, emImpasse);   // em holdout ou hold-in não treina
     trainingResults = semanaTreino.meus;
     sendTrainingReport(s, semanaTreino);
+    registrarMoralSemana(s);
   }
 
   if (fase === 'PRE' || fase === 'REG') { resolverWaivers(s); semanaDeHoldout(s, rng); ofertasPorHoldout(s, rng); ofertasPorUltimoAno(s, rng); }
@@ -868,6 +870,7 @@ function endSeason(s: GameState, rng: Rng) {
   {
     const st = computeStandings(s);
     const camp = new Map(s.teams.map(t => [t.id, { winPct: st.get(t.id)?.winPct ?? 0.5, playoffs: st.get(t.id)?.playoffSeed != null }]));
+    registrarCarreiraCoordenadores(s);
     const meus = evoluirComissao(s, camp, rng);
     if (meus.length) notify(s, { category: 'front_office', sender: 'Diretoria', senderIcon: '🏢', priority: 'normal', subject: 'Balanço da comissão técnica', body: meus.join('.\n') + '.', availableActions: [{ id: 'goto_staff', label: 'Ver comissão', kind: 'goto', screen: 'staff' }] });
   }
@@ -955,9 +958,8 @@ function endSeason(s: GameState, rng: Rng) {
   }
   homenagensIA(s);
   alertaEnvelhecimento(s);
-  registrarCarreiraCoordenadores(s);
   avaliacaoCoordenadores(s);
-  sendResumoTreinoTemporada(s);
+  registrarBalancoTreino(s);
   // agentes livres: a temporada entra na carreira junto com a dos jogadores com time
   for (const p of s.faPool) {
     if (!p.stats.jogos) continue;
@@ -1732,6 +1734,7 @@ export function newSeason(prev: GameState, buildWorld: (s: GameState, rng: Rng, 
   s.settings.fase = 'PRE';
   novaTemporadaDeTreino(s);
   agruparColetivas(s);
+  novaTemporadaMoral(s);
   s.settings.semana = 1;
 
   // FAs também: senão quem assina na temporada seguinte chega com os números do ano anterior
@@ -2006,6 +2009,7 @@ export function efetivarFA(s: GameState, p: Player, offer: ContractOffer, hapVal
   if (!renovacao) p.anosNoTime = 0;
   addEvento(p, s.settings.temporada, `${renovacao ? 'Renova com' : 'Assina com'} ${teamById(s, s.userTeam).sigla} · ${fmtM(offer.base)}/ano por ${offer.years} ano${offer.years > 1 ? 's' : ''}`);
   p.moral = clamp(p.moral + 12, 25, 95);
+  if (renovacao) anotarMoral(s, p, 12, 'renovou o contrato');
   s.players.push(p);
   if (renovacao) {
     logOff(s, 'renovados', p);
@@ -2081,6 +2085,7 @@ export function negotiateContract(
 
   if (!aceita) {
     p.moral = clamp(p.moral - 4, 25, 95);
+    anotarMoral(s, p, -4, 'recusou sua proposta de contrato');
     const motivo = hap.salary < 50 ? 'salário abaixo do pedido'
       : hap.years < 50 ? 'duração diferente da esperada'
         : hap.structure < 50 ? 'estrutura de pagamento'
@@ -2109,6 +2114,7 @@ export function negotiateContract(
   addEvento(p, s.settings.temporada, `Estende contrato · ${fmtM(o.base)}/ano por ${o.years} ano${o.years > 1 ? 's' : ''}${adiada ? ` (a partir de ${s.settings.temporada + p.contrato - o.years})` : ''}`);
   encerrarImpasse(s, p, `extensão (${fmtM(o.base)}/ano × ${o.years})`); p.atrito = undefined; p.multaPerdoada = undefined;
   p.moral = clamp(p.moral + 8, 25, 95);
+  anotarMoral(s, p, 8, 'ganhou extensão de contrato');
   const reputation = adjustReputation(s, s.userTeam, p.ovr >= 85 ? 1 : 0);
   const capAfter = s.settings.cap - capUsed(s, s.userTeam);
   pushNews(

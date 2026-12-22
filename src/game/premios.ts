@@ -3,6 +3,7 @@
  * Calculados no fim da semana 18 (antes dos playoffs, como na NFL) e anunciados na
  * semana do Super Bowl. Cada conquista vira um patch no cartão do jogador.
  */
+import { anotarMoral } from './termometro';
 import type { GameState, Player, PlayerStats, Pos } from './types';
 import { computeStandings } from './tiebreakers';
 import { addEvento } from './eventos';
@@ -318,7 +319,7 @@ export function anunciarPremios(s: GameState) {
     if (!x.vencedor) continue;
     darPatch(s, x.vencedor.playerId, x.id);
     const p = s.players.find(y => y.id === x.vencedor!.playerId);
-    if (p) { addEvento(p, ano, `${PREMIO_INFO[x.id].nome} (${PREMIO_INFO[x.id].sigla})`); p.moral = clamp(p.moral + 6, 15, 99); }
+    if (p) { addEvento(p, ano, `${PREMIO_INFO[x.id].nome} (${PREMIO_INFO[x.id].sigla})`); p.moral = clamp(p.moral + 6, 15, 99); anotarMoral(s, p, 6, `ganhou o ${PREMIO_INFO[x.id].sigla}`); }
   }
   for (const v of pr.allPro) {
     darPatch(s, v.playerId, v.time === 1 ? 'allpro1' : 'allpro2');

@@ -62,19 +62,40 @@ export function rotuloEncaixe(v: number): { txt: string; cor: string } {
   return { txt: 'encaixe neutro', cor: 'var(--color-dim)' };
 }
 
+/** Posição (1–32) do elenco de cada time pelo OVR médio dos titulares do ataque ou da defesa. */
+export function rankTalento(s: GameState, unidade: 'of' | 'df'): Map<string, number> {
+  const pos = unidade === 'of' ? ['QB', 'RB', 'WR', 'TE', 'OL'] : ['DL', 'LB', 'CB', 'S'];
+  const l = s.teams.map(t => {
+    const tit = s.players.filter(p => p.teamId === t.id && p.status === 'TIT' && pos.includes(p.pos));
+    return { id: t.id, v: tit.length ? tit.reduce((a, p) => a + p.ovr, 0) / tit.length : 0 };
+  }).sort((a, b) => b.v - a.v);
+  return new Map(l.map((x, i) => [x.id, i + 1]));
+}
+
 /* ---------- evolução da comissão no fim da temporada ---------- */
 export function evoluirComissao(s: GameState, campanha: Map<string, { winPct: number; playoffs: boolean }>, rng: { chance: (p: number) => boolean }): string[] {
   const meus: string[] = [];
+  const tal = { of: rankTalento(s, 'of'), df: rankTalento(s, 'df') };
   for (const m of s.staff) {
     if (!m.teamId || m.isHuman) continue;
     m.experiencia += 1;
     const c = campanha.get(m.teamId);
-    const sobe = 0.05 + (c?.playoffs ? 0.1 : 0) + ((c?.winPct ?? 0.5) - 0.5) * 0.3 + (m.experiencia < 8 ? 0.05 : 0) - (m.nivel >= 4 ? 0.04 : 0);
-    const cai = (m.experiencia > 24 ? 0.14 : 0.03) + ((c?.winPct ?? 0.5) < 0.3 ? 0.05 : 0);
+    let sobe = 0.05 + (c?.playoffs ? 0.1 : 0) + ((c?.winPct ?? 0.5) - 0.5) * 0.3 + (m.experiencia < 8 ? 0.05 : 0) - (m.nivel >= 4 ? 0.04 : 0);
+    let cai = (m.experiencia > 24 ? 0.14 : 0.03) + ((c?.winPct ?? 0.5) < 0.3 ? 0.05 : 0);
+    // coordenadores: o que pesa é a unidade render acima ou abaixo do elenco que tem
+    let motivo = '';
+    const coord = m.funcao === 'Coordenador Ofensivo' ? 'of' : m.funcao === 'Coordenador Defensivo' ? 'df' : null;
+    const ano = m.carreira?.find(x => x[0] === s.settings.temporada);
+    if (coord && ano) {
+      const saldo = (tal[coord].get(m.teamId) ?? 16) - ano[2];
+      sobe = 0.04 + (saldo >= 8 ? 0.4 : saldo >= 4 ? 0.18 : 0) - (m.nivel >= 4 ? 0.05 : 0);
+      cai = (m.experiencia > 24 ? 0.1 : 0.02) + (saldo <= -8 ? 0.4 : saldo <= -4 ? 0.18 : 0);
+      motivo = saldo >= 4 ? `: a ${coord === 'of' ? 'ofensiva' : 'defesa'} foi a ${ano[2]}ª com o ${tal[coord].get(m.teamId)}º elenco` : saldo <= -4 ? `: a ${coord === 'of' ? 'ofensiva' : 'defesa'} foi só a ${ano[2]}ª com o ${tal[coord].get(m.teamId)}º elenco` : '';
+    }
     const antes = m.nivel;
     if (m.nivel < 5 && rng.chance(Math.max(0, sobe))) m.nivel++;
     else if (m.nivel > 1 && rng.chance(cai)) m.nivel--;
-    if (m.teamId === s.userTeam && m.nivel !== antes) meus.push(`${m.nome} (${m.funcao.toLowerCase()}) ${m.nivel > antes ? 'evoluiu' : 'caiu'} para ${'★'.repeat(m.nivel)}`);
+    if (m.teamId === s.userTeam && m.nivel !== antes) meus.push(`${m.nome} (${m.funcao.toLowerCase()}) ${m.nivel > antes ? 'evoluiu' : 'caiu'} para ${'★'.repeat(m.nivel)}${motivo}`);
   }
   return meus;
 }

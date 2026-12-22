@@ -152,7 +152,10 @@ export function InboxScreen() {
   };
 
   const runAction = (a: NonNullable<Message['availableActions']>[number], messageId: number) => {
-    if (a.kind === 'goto' && a.screen) dispatch({ type: 'SCREEN', screen: a.screen });
+    if (a.kind === 'goto' && a.screen) {
+      if (a.filtroStaff) try { localStorage.setItem('tagm-ui:off.staffFuncao', JSON.stringify(a.filtroStaff)); } catch { /* sem storage */ }
+      dispatch({ type: 'SCREEN', screen: a.screen });
+    }
     else if (a.kind === 'apply_job' && a.jobId != null) dispatch({ type: 'APPLY_JOB', jobId: a.jobId });
     else if (a.kind === 'press_pick' && a.pick != null) dispatch({ type: 'PRESS_PICK', messageId, pick: a.pick });
     else if (a.kind === 'press_response' && a.response) dispatch({ type: 'PRESS_RESPONSE', messageId, response: a.response as PressResponse });

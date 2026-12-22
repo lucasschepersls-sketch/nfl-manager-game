@@ -456,6 +456,8 @@ export interface MessageAction {
   id: string;
   label: string;
   kind: 'goto' | 'apply_job' | 'dismiss' | 'press_response' | 'press_pick' | 'job_interview';
+  /** goto: filtro de função já aplicado no mercado de técnicos */
+  filtroStaff?: string;
   /** press_pick: índice da pergunta escolhida */
   pick?: number;
   reporter?: string;
@@ -719,12 +721,18 @@ export interface GameState {
   pressPromise?: { teamId: string; season: number };
   /** memória da imprensa: temas e frases recentes e o que você declarou */
   imprensa?: import('./press').MemoriaImprensa;
+  /** moral semanal dos seus jogadores (últimas 8 semanas) */
+  moralHist?: Record<string, number[]>;
+  /** o que mexeu na moral dos seus jogadores */
+  moralEventos?: import('./termometro').EventoMoral[];
   settings: LeagueSettings;
   teams: Team[];
   staff: Staff[];
   players: Player[];
   faPool: Player[];
   draftClass: Player[];
+  /** ordem do seu board de draft (ids); quem não está aqui vai para o fim */
+  boardOrdem?: string[];
   draftState: DraftState | null;
   matches: Match[];
   bracket: BracketRound[] | null;

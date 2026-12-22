@@ -2,6 +2,7 @@
  * Holdout de verdade: o jogador mal pago falta ao camp e aos jogos, perde moral e treino toda semana.
  * Termina com extensão, troca ou quando ele se apresenta contrariado (semana 8) para não perder o ano.
  */
+import { anotarMoral } from './termometro';
 import type { GameState, Player } from './types';
 import type { Rng } from './rng';
 import { clamp } from './rng';
@@ -294,6 +295,7 @@ export function registrarTag(s: GameState, p: Player) {
   const r = riscoTag(s, p);
   (p.tagAnos ??= []).push(s.settings.temporada);
   p.moral = clamp(p.moral - (r.nivel === 'alto' ? 12 : r.nivel === 'medio' ? 6 : 2), 15, 95);
+  anotarMoral(s, p, -(r.nivel === 'alto' ? 12 : r.nivel === 'medio' ? 6 : 2), 'recebeu a franchise tag');
   p.tagRisco = r.nivel;
 }
 

@@ -170,10 +170,29 @@ function teamStrengthLabel(roster: Player[]): string {
   return average >= 78 ? 'Elenco profundo' : average >= 70 ? 'Núcleo competitivo' : 'Elenco inconsistente';
 }
 
+/** Prospectos do seu board ainda disponíveis, na ordem que você definiu. */
+export function boardOrdenado(s: GameState): Player[] {
+  const ordem = s.boardOrdem ?? [];
+  const pos = (id: string) => { const i = ordem.indexOf(id); return i < 0 ? 9999 : i; };
+  return s.draftClass.filter(p => p.scout?.onBoard).sort((a, b) => pos(a.id) - pos(b.id) || b.pot - a.pot);
+}
+
+/** Sobe ou desce um prospecto no board. */
+export function moverNoBoard(s: GameState, playerId: string, dir: -1 | 1) {
+  const lista = boardOrdenado(s).map(p => p.id);
+  const i = lista.indexOf(playerId), j = i + dir;
+  if (i < 0 || j < 0 || j >= lista.length) return;
+  [lista[i], lista[j]] = [lista[j], lista[i]];
+  s.boardOrdem = lista;
+}
+
 export function toggleBoard(s: GameState, playerId: string): { ok: boolean; msg: string } {
   const p = s.draftClass.find(x => x.id === playerId);
   if (!p || !p.scout) return { ok: false, msg: 'Prospecto indisponível.' };
   p.scout.onBoard = !p.scout.onBoard;
+  const ordem = (s.boardOrdem ??= []).filter(id => id !== playerId);
+  if (p.scout.onBoard) ordem.push(playerId);
+  s.boardOrdem = ordem;
   return { ok: true, msg: p.scout.onBoard ? `📌 ${p.nome} marcado como alvo no board.` : `${p.nome} removido do board.` };
 }
 

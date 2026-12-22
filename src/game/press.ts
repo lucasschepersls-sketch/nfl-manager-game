@@ -13,6 +13,7 @@ import type { GameResult, GameState, Message, MessageAction, Player, PressRespon
 import { clamp, type Rng } from './rng';
 import { computeStandings, type TeamStanding } from './tiebreakers';
 import { corrida } from './premios';
+import { anotarMoral } from './termometro';
 
 export interface PressAnswer { tone: PressResponse; label: string }
 export interface PressQuestion { q: string; answers: PressAnswer[]; playerId?: string; rivalId?: string; tema?: string; reporter?: string }
@@ -477,7 +478,7 @@ export function perguntaIgnorada(s: GameState, q: PressQuestion): string {
   const tema = q.tema ?? '';
   const tec = `O técnico do ${team.sigla}`;
   if (tema.startsWith('cobra:')) { team.reputacao = clamp(team.reputacao - 1, 0, 100); return `${tec} encerrou a coletiva sem responder à cobrança sobre ${nome || 'o que disse semanas atrás'}. Reputação −1.`; }
-  if (tema.startsWith('jog:insat:') && p) { p.moral = clamp(p.moral - 3, 25, 95); return `${tec} desviou da pergunta sobre a insatisfação de ${nome}. O jogador não gostou: moral −3.`; }
+  if (tema.startsWith('jog:insat:') && p) { p.moral = clamp(p.moral - 3, 25, 95); anotarMoral(s, p, -3, 'você evitou falar da insatisfação dele'); return `${tec} desviou da pergunta sobre a insatisfação de ${nome}. O jogador não gostou: moral −3.`; }
   if (tema.startsWith('jog:contrato:') && p) return `Sem resposta sobre o contrato de ${nome}: o silêncio do ${team.sigla} alimenta especulação.`;
   if (tema.startsWith('jog:les:') && p) return `${tec} não quis falar da lesão de ${nome}. Prazo de volta segue indefinido.`;
   if (tema.startsWith('jog:') && p) return `${tec} preferiu não comentar sobre ${nome}.`;
@@ -533,7 +534,10 @@ export function applyPressTone(s: GameState, q: PressQuestion, tone: PressRespon
   const moralJogador = (p: Player | undefined, d: number) => {
     if (!p) return;
     const b = p.moral; p.moral = clamp(p.moral + d, 25, 95);
-    if (p.moral !== b) notas.push(`${short(p.nome)} ${p.moral > b ? '+' : ''}${p.moral - b} de moral`);
+    if (p.moral !== b) {
+      notas.push(`${short(p.nome)} ${p.moral > b ? '+' : ''}${p.moral - b} de moral`);
+      anotarMoral(s, p, p.moral - b, `${TONE_LABEL[tone].toLowerCase()} na coletiva`);
+    }
   };
   const t = (dm: number, dr: number, dq: number) => {
     team.moral = clamp(team.moral + dm, 25, 95);

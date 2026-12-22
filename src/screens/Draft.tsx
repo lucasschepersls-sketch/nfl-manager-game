@@ -10,6 +10,7 @@ import { onClock, overallPick, projectedPicks, reacaoTexto, tradeDownOffers, tra
 import { ProjBadge } from '../components/ProjBadge';
 import { TeamCrest } from '../components/ui';
 import { carenciasElenco } from '../game/valor';
+import { BoardPanel } from './Scouting';
 
 export function DraftScreen() {
   const { st, dispatch } = useGame();
@@ -198,7 +199,8 @@ export function DraftScreen() {
                         <PlayerLink p={p} face />
                         {isElite && <span className="tag ml-2 border-goldhi/70 text-goldhi">★ A+</span>}
                         {carPos.has(p.pos) && carPos.get(p.pos)! < 3 && <span className="tag ml-1.5 border-blood/60 text-blood" title={carencias[carPos.get(p.pos)!].motivos.join('; ')}>carência</span>}
-                        {p.scout?.onBoard && <span className="ml-1.5 text-grass" title="No seu board">📌</span>}
+                        <button type="button" className={`ml-1.5 text-[11px] ${p.scout?.onBoard ? '' : 'opacity-30 grayscale hover:opacity-80'}`} aria-pressed={!!p.scout?.onBoard}
+                          title={p.scout?.onBoard ? 'No seu board (clique para tirar)' : 'Pôr no seu board'} onClick={() => dispatch({ type: 'TOGGLE_BOARD', playerId: p.id })}>📌</button>
                         <button type="button" className={`ml-1.5 text-[11px] ${cmp.includes(p.id) ? 'font-bold text-gold' : 'text-faint hover:text-ink'}`} aria-pressed={cmp.includes(p.id)}
                           title="Comparar com outro prospecto" onClick={() => alternarCmp(p.id)}>⇄</button>
                         {(p.scout?.aiHeat ?? 0) > 0 && <span className="ml-1.5 text-goldhi" title={`${p.scout?.aiHeat} GM(s) da IA investigaram`}>🔥{p.scout?.aiHeat}</span>}
@@ -235,6 +237,7 @@ export function DraftScreen() {
         </Panel>
 
         <div className="space-y-5">
+          <BoardPanel />
           <Panel title="Carências do elenco" pad={false}>
             {carencias.length === 0 ? <p className="px-4 py-4 text-[12.5px] text-faint">Nenhuma posição abaixo da liga: escolha o melhor disponível.</p> : (
               <ul>

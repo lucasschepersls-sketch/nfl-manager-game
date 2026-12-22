@@ -6,6 +6,8 @@ import { IR_MIN_SEMANAS, IR_RETORNOS, RECAIDA_SEMANAS, podeIr, podeVoltarIr } fr
 import { useGame } from '../state/store';
 import { teamById, playersOf, staffOf, capUsed, capHitOf, standings, fmtM } from '../game/season';
 import { cotacaoDespejo } from '../game/aitrades';
+import { termometro } from '../game/termometro';
+import { VestiarioChip } from '../components/VestiarioChip';
 import { carenciasElenco, contratosRuins, gastoPorPosicao, idadeTitulares, titularesEnvelhecendo } from '../game/valor';
 import { attrsDaPosicao, encaixeFoco, ganhoSemanal, INTENSIDADE_INFO, MAX_INDIVIDUAL, recomendacoesTreino, resumoTreino, textoAttrs } from '../game/training';
 import { ATTR_KEYS, ATTR_FULL, UNIT_OF, POS_LABEL } from '../game/data';
@@ -218,7 +220,46 @@ export function RosterScreen() {
           </table>
         </div>
       </Panel>
+      <TermometroVestiario />
     </div>
+  );
+}
+
+function Faisca({ v }: { v: number[] }) {
+  if (v.length < 2) return <span className="text-faint">–</span>;
+  const W = 56, H = 16, lo = Math.min(...v, 40), hi = Math.max(...v, 90);
+  const pts = v.map((x, i) => `${(i / (v.length - 1)) * W},${H - ((x - lo) / (hi - lo || 1)) * H}`).join(' ');
+  const cai = v[v.length - 1] < v[0] - 2, sobe = v[v.length - 1] > v[0] + 2;
+  return <svg width={W} height={H} aria-hidden className="inline-block align-middle"><polyline points={pts} fill="none" strokeWidth="1.6"
+    stroke={cai ? 'var(--color-blood)' : sobe ? 'var(--color-grass)' : 'var(--color-dim)'} /></svg>;
+}
+
+/** Quem está insatisfeito ou caindo, o que mexeu na moral e o que ele postou. */
+function TermometroVestiario() {
+  const { st } = useGame();
+  const g = st.game!;
+  const [todos, setTodos] = useState(false);
+  const linhas = useMemo(() => termometro(g), [g]);
+  const vis = todos ? linhas : linhas.slice(0, 10);
+  const cor = (m: number) => m < 50 ? 'text-blood' : m < 65 ? 'text-goldhi' : 'text-grass';
+  return (
+    <Panel title="Termômetro do vestiário" pad={false} right={<span className="flex items-center gap-2"><VestiarioChip />
+      <button className="btn btn-sm btn-ghost" onClick={() => setTodos(v => !v)}>{todos ? 'Só os 10 em risco' : `Todos (${linhas.length})`}</button></span>}>
+      <div className="overflow-x-auto">
+        <table className="tbl">
+          <thead><tr><th>Jogador</th><th className="num">Moral</th><th>Últimas semanas</th><th>O que mexeu</th><th>Nas redes</th></tr></thead>
+          <tbody>{vis.map(({ p, hist, tendencia, eventos, post, fatores }) => (
+            <tr key={p.id}>
+              <td><span className="inline-flex items-center gap-1.5"><PosBadge pos={p.pos} /><PlayerLink p={p} /></span></td>
+              <td className={`num font-semibold ${cor(p.moral)}`}>{p.moral}{tendencia !== 0 && <span className="ml-1 text-[11px] font-normal text-faint">{tendencia > 0 ? '+' : ''}{tendencia}</span>}</td>
+              <td><Faisca v={hist} /></td>
+              <td className="max-w-[320px] text-[12px] text-dim">{[...eventos.map(e => `${e.txt} (${e.d > 0 ? '+' : ''}${e.d}, ${e.ano === g.settings.temporada ? (e.semana ? `sem. ${e.semana}` : "offseason") : e.ano})`), ...fatores].join(' · ') || '–'}</td>
+              <td className="max-w-[300px] text-[12px] italic text-faint">{post ?? '–'}</td>
+            </tr>))}</tbody>
+        </table>
+      </div>
+      <p className="px-4 py-2 text-[11.5px] text-faint">Ordenado por risco: moral baixa ou em queda primeiro. A moral mexe com o rendimento, os impasses de contrato e as respostas à imprensa.</p>
+    </Panel>
   );
 }
 
@@ -566,6 +607,14 @@ function CentroTreino() {
           </tr>)}
         </tbody></table>)}
       {lesoes.length > 0 && <p className="mt-2 text-[12px] text-blood">Lesões no treino: {lesoes.map(l => `${l.nome} (${l.semanas} sem.)`).join(', ')}.</p>}
+      {(ts.balancos?.length ?? 0) > 0 && <div className="mt-4">
+        <div className="mb-1 text-[12px] text-dim">Balanços do preparador</div>
+        {[...ts.balancos!].reverse().map((b, i) => (
+          <details key={b.ano} open={i === 0} className="border-b border-line2 py-1.5 text-[12.5px]">
+            <summary className="cursor-pointer font-semibold">Temporada {b.ano}</summary>
+            <p className="mt-1 whitespace-pre-line text-dim">{b.texto}</p>
+          </details>))}
+      </div>}
     </Panel>
   );
 }

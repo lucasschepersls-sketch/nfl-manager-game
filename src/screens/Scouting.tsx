@@ -3,7 +3,7 @@ import { nomeBate, usePersistentState } from '../state/persist';
 import { carenciasElenco } from '../game/valor';
 import { useGame } from '../state/store';
 import { playersOf, projectFirstRound, teamById, userPickNumbers, SCOUT_HIRE_COST, fmtM } from '../game/season';
-import { accuracyRange, estimateAspect, GRADE_MEANING, needGradeFor, REGIOES, regiaoDe } from '../game/scouting';
+import { accuracyRange, boardOrdenado, estimateAspect, GRADE_MEANING, needGradeFor, REGIOES, regiaoDe } from '../game/scouting';
 import { COLLEGES } from '../game/generate';
 import { Panel, PosBadge, GradeBadge, Bar, Icons, TeamCrest } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
@@ -232,6 +232,7 @@ export function ScoutingScreen() {
         </Panel>
 
         <div className="space-y-4">
+          <BoardPanel />
           <MockDraftPanel />
           <Panel title="Escala de notas" pad={false}>
             <div className="px-3.5 py-2.5">
@@ -303,6 +304,32 @@ function DisponiveisNaVez() {
       ))}
       {picks.length > 4 && <div className="mt-1 font-mono text-[11px] text-faint">Depois: {picks.slice(4, 10).map(x => `#${x}`).join(', ')}{picks.length > 10 ? '…' : ''}</div>}
     </div>
+  );
+}
+
+/** Sua ordem de preferência: se o relógio zerar na sua escolha, o scout pega o primeiro disponível daqui. */
+export function BoardPanel() {
+  const { st, dispatch } = useGame();
+  const g = st.game!;
+  const lista = boardOrdenado(g);
+  const proj = useMemo(() => projectedPicks(g), [g.draftClass, g.draftState?.projecao]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <Panel title="Seu board" pad={false} right={<span className="text-[11px] text-faint">{lista.length} alvos</span>}>
+      {!lista.length ? <p className="px-3.5 py-3 text-[12.5px] text-faint">Marque prospectos com “Board” para montar sua ordem. Se o relógio zerar na sua escolha, o scout segue essa ordem.</p> : (
+        <ol className="max-h-[320px] overflow-y-auto px-2 py-1.5">
+          {lista.map((p, i) => (
+            <li key={p.id} className="flex items-center gap-1.5 border-b border-line2 py-1 text-[12.5px] last:border-0">
+              <span className="w-5 text-right font-mono text-[11px] text-faint">{i + 1}</span>
+              <PosBadge pos={p.pos} />
+              <PlayerLink p={p} className="min-w-0 flex-1 truncate" />
+              <span className="font-mono text-[10.5px] text-faint" title="Projeção do consenso">#{proj.get(p.id) ?? '–'}</span>
+              <button className="btn btn-sm btn-ghost px-1.5" disabled={i === 0} aria-label={`Subir ${p.nome}`} onClick={() => dispatch({ type: 'BOARD_MOVE', playerId: p.id, dir: -1 })}>↑</button>
+              <button className="btn btn-sm btn-ghost px-1.5" disabled={i === lista.length - 1} aria-label={`Descer ${p.nome}`} onClick={() => dispatch({ type: 'BOARD_MOVE', playerId: p.id, dir: 1 })}>↓</button>
+            </li>
+          ))}
+        </ol>
+      )}
+    </Panel>
   );
 }
 

@@ -443,10 +443,15 @@ function Minicamp({ g }: { g: GameState }) {
 function ComissaoMercado({ g }: { g: GameState }) {
   const { dispatch } = useGame();
   const meus = g.staff.filter(x => x.teamId === g.userTeam);
-  const lista = [...(g.staffMercado ?? [])].sort((a, b) => a.funcao.localeCompare(b.funcao) || b.nivel - a.nivel);
+  const [funcao, setFuncao] = usePersistentState<string>('off.staffFuncao', '');
+  const funcoes = [...new Set((g.staffMercado ?? []).map(c => c.funcao))];
+  const lista = [...(g.staffMercado ?? [])].filter(c => !funcao || c.funcao === funcao).sort((a, b) => a.funcao.localeCompare(b.funcao) || b.nivel - a.nivel);
   const caixa = teamById(g, g.userTeam).dinheiro;
   return (
-    <Panel title="Técnicos disponíveis" pad={false} right={<span className="text-[12px] text-faint">Caixa {fmtM(caixa)}</span>}>
+    <Panel title="Técnicos disponíveis" pad={false} right={<span className="flex items-center gap-2 text-[12px] text-faint">
+      <select className="sel" aria-label="Filtrar por função" value={funcao} onChange={e => setFuncao(e.target.value)}>
+        <option value="">Todas as funções</option>{funcoes.map(f => <option key={f} value={f}>{f}</option>)}
+      </select>Caixa {fmtM(caixa)}</span>}>
       {lista.length === 0 ? <p className="px-4 py-4 text-[13px] text-faint">Ninguém disponível.</p> : (
         <div className="max-h-[300px] overflow-y-auto">
           {lista.map(c => {

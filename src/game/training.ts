@@ -33,6 +33,8 @@ export interface TrainingCenterState {
   lesoesTreino?: { semana: number; nome: string; semanas: number }[];
   /** plano de desenvolvimento: atributo prioritário de quem está no programa individual */
   planos?: Record<string, AttrKey>;
+  /** balanço anual do preparador (últimas 5 temporadas) */
+  balancos?: { ano: number; texto: string }[];
 }
 
 /** Atributos que contam no OVR da posição, do mais ao menos importante (opções do plano individual). */
