@@ -3,13 +3,13 @@
  * diretoria, demissão/recolocação e resultados Pro Bowl/Super Bowl.
  * ============================================================ */
 
-import { TONE_LABEL } from '../game/press';
+import { PressActions } from '../components/PressActions';
 import { useEffect, useMemo, useState } from 'react';
 import { useGame } from '../state/store';
 import { teamById, fmtM } from '../game/season';
 import { activeOwnerGoal, OWNER_STYLE_LABEL } from '../game/ownership';
-import { CATEGORY_META, PRIORITY_META, unreadByCategory, ROSTER_QUALITY_LABEL, chanceEntrevista, opcoesContrato } from '../game/messaging';
-import type { CoachPerformance, JobInterviewResponse, JobOpening, Message, MessageCategory, PressResponse } from '../game/types';
+import { CATEGORY_META, PRIORITY_META, coletivaPendente, soNaMidia, unreadByCategory, ROSTER_QUALITY_LABEL, chanceEntrevista, opcoesContrato } from '../game/messaging';
+import type { CoachPerformance, JobInterviewResponse, JobOpening, Message, MessageCategory } from '../game/types';
 import { Panel, TeamCrest, Bar } from '../components/ui';
 
 const CATS = Object.keys(CATEGORY_META) as MessageCategory[];
@@ -134,14 +134,17 @@ export function InboxScreen() {
     return g.messages
       .filter(m => (showArchived ? m.isArchived : !m.isArchived))
       .filter(m => cat === 'all' || m.category === cat)
+      // coletiva encerrada mora na tela Mídia; a que você acabou de responder fica até trocar de mensagem
+      .filter(m => !soNaMidia(m) || m.id === selectedId)
       .sort((a, b) => b.createdAt - a.createdAt);
-  }, [g.messages, cat, showArchived]);
+  }, [g.messages, cat, showArchived, selectedId]);
 
   const selected = filtered.find(m => m.id === selectedId) ?? filtered[0] ?? null;
   
   // marca como lida automaticamente quando a mensagem é exibida no painel
   // (resolve o caso da primeira mensagem auto-selecionada nunca ser marcada)
   useEffect(() => {
+    if (selected && coletivaPendente(selected) && selectedId !== selected.id) setSelectedId(selected.id);
     if (selected && !selected.isRead) dispatch({ type: 'MSG_READ', id: selected.id });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected?.id, selected?.isRead]);
@@ -151,14 +154,12 @@ export function InboxScreen() {
     if (!m.isRead) dispatch({ type: 'MSG_READ', id: m.id });
   };
 
-  const runAction = (a: NonNullable<Message['availableActions']>[number], messageId: number) => {
+  const runAction = (a: NonNullable<Message['availableActions']>[number]) => {
     if (a.kind === 'goto' && a.screen) {
       if (a.filtroStaff) try { localStorage.setItem('tagm-ui:off.staffFuncao', JSON.stringify(a.filtroStaff)); } catch { /* sem storage */ }
       dispatch({ type: 'SCREEN', screen: a.screen });
     }
     else if (a.kind === 'apply_job' && a.jobId != null) dispatch({ type: 'APPLY_JOB', jobId: a.jobId });
-    else if (a.kind === 'press_pick' && a.pick != null) dispatch({ type: 'PRESS_PICK', messageId, pick: a.pick });
-    else if (a.kind === 'press_response' && a.response) dispatch({ type: 'PRESS_RESPONSE', messageId, response: a.response as PressResponse });
     else if (a.kind === 'job_interview' && a.jobId != null && a.response) dispatch({ type: 'JOB_INTERVIEW', jobId: a.jobId, response: a.response as JobInterviewResponse });
   };
 
@@ -298,6 +299,9 @@ export function InboxScreen() {
 
               <p className="whitespace-pre-line font-mono text-[13px] leading-relaxed text-ink/90">{selected.body}</p>
 
+              {soNaMidia(selected) && (
+                <button className="btn btn-ghost btn-sm mt-3" onClick={() => dispatch({ type: 'SCREEN', screen: 'midia' })}>Ver na tela Mídia</button>
+              )}
               {selected.category === 'front_office' && selected.dataPayload?.perf ? (
                 <PerfPayload perf={selected.dataPayload.perf as CoachPerformance} />
               ) : null}
@@ -306,35 +310,10 @@ export function InboxScreen() {
               {selected.category === 'super_bowl' && <SuperBowlPayload msg={selected} />}
 
               {selected.availableActions && selected.availableActions.length > 0 && (
-                selected.availableActions.every(a => a.kind === 'press_pick') ? (
-                  <div className="mt-4">
-                    <div className="mb-1.5 text-[12.5px] text-dim">
-                      Escolha a quem responder ({((selected.dataPayload?.feitas as number[]) ?? []).length + 1} de {(selected.dataPayload?.responder as number) ?? 2}). Quem ficar sem resposta vira manchete.
-                    </div>
-                    <div className="grid gap-2">
-                      {selected.availableActions.map(a => (
-                        <button key={a.id} onClick={() => runAction(a, selected.id)}
-                          className="flex flex-col items-start gap-0.5 border border-line bg-panel2 px-3 py-2 text-left transition-colors hover:border-gold">
-                          <span className="text-[11.5px] font-semibold text-goldhi">{a.reporter ?? 'Repórter'}</span>
-                          <span className="font-body text-[13.5px] text-ink">“{a.label}”</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ) : selected.availableActions.every(a => a.kind === 'press_response') ? (
-                  <div className="mt-4 grid gap-2">
-                    {selected.availableActions.map(a => (
-                      <button key={a.id} onClick={() => runAction(a, selected.id)}
-                        className="flex items-start gap-3 border border-line bg-panel2 px-3 py-2 text-left transition-colors hover:border-gold">
-                        <span className="mt-0.5 shrink-0 rounded-sm bg-gold/15 px-1.5 py-0.5 font-mono text-[10.5px] text-goldhi">{TONE_LABEL[a.response as PressResponse] ?? 'Resposta'}</span>
-                        <span className="font-body text-[13.5px] text-ink">“{a.label}”</span>
-                      </button>
-                    ))}
-                  </div>
-                ) : (
+                coletivaPendente(selected) ? <PressActions msg={selected} /> : (
                 <div className="mt-4 flex flex-wrap gap-2">
                   {selected.availableActions.map(a => (
-                    <button key={a.id} onClick={() => runAction(a, selected.id)} className="btn btn-gold text-[13px]">
+                    <button key={a.id} onClick={() => runAction(a)} className="btn btn-gold text-[13px]">
                       {a.label} »
                     </button>
                   ))}

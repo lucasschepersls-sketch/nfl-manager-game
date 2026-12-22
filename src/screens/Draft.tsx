@@ -113,7 +113,7 @@ export function DraftScreen() {
                   {aoVivo ? '⏸ Pausar draft ao vivo' : '▶ Draft ao vivo'}
                 </button>
                 {!isUser && <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'DRAFT_AUTO' })}>Pular até minha escolha »</button>}
-                <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'DRAFT_ALL' })}>Deixar a IA draftar tudo</button>
+                <button className="btn btn-sm btn-ghost" title="Nas suas escolhas, a IA pega primeiro quem estiver no seu board" onClick={() => dispatch({ type: 'DRAFT_ALL' })}>Deixar a IA draftar tudo</button>
               </div>
             )}
           </div>

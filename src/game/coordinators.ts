@@ -95,6 +95,7 @@ export function evoluirComissao(s: GameState, campanha: Map<string, { winPct: nu
     const antes = m.nivel;
     if (m.nivel < 5 && rng.chance(Math.max(0, sobe))) m.nivel++;
     else if (m.nivel > 1 && rng.chance(cai)) m.nivel--;
+    m.evolucao = [...(m.evolucao ?? []).filter(e => e.ano !== s.settings.temporada), { ano: s.settings.temporada, de: antes, para: m.nivel, ...(coord ? { talento: tal[coord].get(m.teamId) } : {}) }].slice(-8);
     if (m.teamId === s.userTeam && m.nivel !== antes) meus.push(`${m.nome} (${m.funcao.toLowerCase()}) ${m.nivel > antes ? 'evoluiu' : 'caiu'} para ${'★'.repeat(m.nivel)}${motivo}`);
   }
   return meus;

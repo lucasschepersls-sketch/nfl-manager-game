@@ -5,23 +5,116 @@
 import type { GameState, Player } from './types';
 
 export interface EventoMoral { pid: string; ano: number; semana: number; txt: string; d: number }
+export type TipoPromessa = 'snaps' | 'contrato';
+export interface Promessa { pid: string; tipo: TipoPromessa; ano: number; prazo: number; contrato: number }
+export type OpcaoConversa = 'ouvir' | TipoPromessa;
 
-/** Guarda a moral da semana de cada jogador do seu elenco (últimas 8 semanas). */
+const clampM = (v: number) => Math.max(25, Math.min(95, v));
+
+/** Guarda a moral da semana de cada jogador do seu elenco (últimas 8 semanas) e anota o que mudou no papel dele. */
 export function registrarMoralSemana(s: GameState) {
+  verificarPromessas(s);
   const h = (s.moralHist ??= {});
+  const st = (s.statusSemana ??= {});
   const ids = new Set<string>();
+  const anotadosAgora = new Set((s.moralEventos ?? []).filter(e => e.ano === s.settings.temporada && e.semana === s.settings.semana).map(e => e.pid));
+  // vitória e derrota mexem com todos: só vira evento quem destoou do grupo
+  const deltas = s.players.filter(p => p.teamId === s.userTeam && h[p.id]?.length).map(p => p.moral - h[p.id][h[p.id].length - 1]).sort((a, b) => a - b);
+  const grupo = deltas.length ? deltas[Math.floor(deltas.length / 2)] : 0;
+  const mexe = (p: Player, d: number, txt: string) => { p.moral = clampM(p.moral + d); anotarMoral(s, p, d, txt); };
   for (const p of s.players) {
     if (p.teamId !== s.userTeam) continue;
     ids.add(p.id);
     const l = (h[p.id] ??= []);
+    const antes = l[l.length - 1];
+    const d = antes == null ? 0 : p.moral - antes - grupo;
+    const era = st[p.id];
+    if (era === 'TIT' && p.status === 'RES' && p.lesao === 0) mexe(p, -3, 'perdeu a vaga de titular');
+    else if (era === 'RES' && p.status === 'TIT') mexe(p, 3, 'ganhou a vaga de titular');
+    else if (era && era !== 'PS' && p.status === 'PS') mexe(p, -4, 'mandado ao practice squad');
+    else if (Math.abs(d) >= 5 && !anotadosAgora.has(p.id)) anotarMoral(s, p, d, d > 0 ? 'semana melhor que a do grupo' : 'semana pior que a do grupo');
+    st[p.id] = p.status;
     l.push(p.moral);
     if (l.length > 8) l.splice(0, l.length - 8);
   }
   for (const id of Object.keys(h)) if (!ids.has(id)) delete h[id];
+  for (const id of Object.keys(st)) if (!ids.has(id)) delete st[id];
+}
+
+/* ---------- conversa individual e promessas ---------- */
+const ESPERA_CONVERSA = 4;
+
+/** Em quantas semanas o jogador aceita conversar de novo (0 = já pode). */
+export function esperaConversa(s: GameState, pid: string): number {
+  const c = s.conversas?.[pid];
+  if (!c || c.ano !== s.settings.temporada) return 0;
+  return Math.max(0, c.semana + ESPERA_CONVERSA - s.settings.semana);
+}
+
+/** O que cada opção oferece para este jogador (e se está disponível). */
+export function opcoesConversa(s: GameState, p: Player): { id: OpcaoConversa; label: string; desc: string; ok: boolean }[] {
+  const temPromessa = (s.promessas ?? []).some(x => x.pid === p.id);
+  return [
+    { id: 'ouvir', label: 'Ouvir e apoiar', desc: 'Moral +3 a +5, sem compromisso.', ok: true },
+    { id: 'snaps', label: 'Prometer titularidade', desc: 'Moral +8. Se não for titular em 3 semanas: −12 e química −2.', ok: p.status !== 'TIT' && !temPromessa && s.settings.fase === 'REG' && s.settings.semana <= 14 },
+    { id: 'contrato', label: 'Prometer renovação', desc: 'Moral +7. Se não estender até o fim da temporada: −10 e química −2.', ok: p.contrato <= 2 && !temPromessa && s.settings.fase !== 'OFF' },
+  ];
+}
+
+export function conversarJogador(s: GameState, pid: string, opcao: OpcaoConversa): { ok: boolean; msg: string } {
+  const p = s.players.find(x => x.id === pid && x.teamId === s.userTeam);
+  if (!p) return { ok: false, msg: 'Jogador não está no elenco.' };
+  const espera = esperaConversa(s, pid);
+  if (espera) return { ok: false, msg: `${p.nome} prefere esperar mais ${espera} semana(s) antes de outra conversa.` };
+  const op = opcoesConversa(s, p).find(o => o.id === opcao);
+  if (!op?.ok) return { ok: false, msg: 'Essa promessa não cabe agora.' };
+  (s.conversas ??= {})[pid] = { ano: s.settings.temporada, semana: s.settings.semana };
+  const antes = p.moral;
+  if (opcao === 'ouvir') p.moral = clampM(p.moral + (p.moral < 60 ? 5 : 3));
+  else {
+    p.moral = clampM(p.moral + (opcao === 'snaps' ? 8 : 7));
+    (s.promessas ??= []).push({ pid, tipo: opcao, ano: s.settings.temporada, prazo: opcao === 'snaps' ? s.settings.semana + 3 : 99, contrato: p.contrato });
+  }
+  const d = p.moral - antes;
+  anotarMoral(s, p, d, opcao === 'ouvir' ? 'conversa com o técnico' : opcao === 'snaps' ? 'você prometeu titularidade' : 'você prometeu renovação');
+  return { ok: true, msg: `Conversa com ${p.nome}: moral ${d >= 0 ? '+' : ''}${d}.${opcao !== 'ouvir' ? ' A promessa fica registrada no termômetro.' : ''}` };
+}
+
+function quebrar(s: GameState, p: Player, pr: Promessa) {
+  p.moral = clampM(p.moral - (pr.tipo === 'snaps' ? 12 : 10));
+  const t = s.teams.find(x => x.id === s.userTeam);
+  if (t) t.quimica = Math.max(0, t.quimica - 2);
+  anotarMoral(s, p, -(pr.tipo === 'snaps' ? 12 : 10), pr.tipo === 'snaps' ? 'promessa de titularidade quebrada' : 'promessa de renovação quebrada');
+}
+
+/** Toda semana: promessas cumpridas rendem moral; vencidas cobram. */
+export function verificarPromessas(s: GameState) {
+  const resta: Promessa[] = [];
+  for (const pr of s.promessas ?? []) {
+    const p = s.players.find(x => x.id === pr.pid && x.teamId === s.userTeam);
+    if (!p) continue;
+    if (pr.tipo === 'snaps') {
+      if (p.status === 'TIT') { p.moral = clampM(p.moral + 3); anotarMoral(s, p, 3, 'promessa de titularidade cumprida'); continue; }
+      if (pr.ano !== s.settings.temporada || s.settings.semana > pr.prazo) { quebrar(s, p, pr); continue; }
+    } else if (p.contrato > pr.contrato) { p.moral = clampM(p.moral + 3); anotarMoral(s, p, 3, 'promessa de renovação cumprida'); continue; }
+    resta.push(pr);
+  }
+  s.promessas = resta;
+}
+
+/** Fim da temporada: promessa de renovação não cumprida é cobrada. */
+export function fecharPromessas(s: GameState) {
+  for (const pr of s.promessas ?? []) {
+    const p = s.players.find(x => x.id === pr.pid && x.teamId === s.userTeam);
+    if (!p) continue;
+    if (pr.tipo === 'contrato' && p.contrato <= pr.contrato) quebrar(s, p, pr);
+    else if (pr.tipo === 'contrato') { p.moral = clampM(p.moral + 3); anotarMoral(s, p, 3, 'promessa de renovação cumprida'); }
+  }
+  s.promessas = [];
 }
 
 /** Pré-temporada: a moral recomeça, então a série semanal também. */
-export function novaTemporadaMoral(s: GameState) { s.moralHist = {}; }
+export function novaTemporadaMoral(s: GameState) { s.moralHist = {}; s.statusSemana = {}; s.conversas = {}; }
 
 /** Anota um acontecimento que mexeu na moral de um jogador seu. */
 export function anotarMoral(s: GameState, p: Player | undefined, d: number, txt: string) {
@@ -42,7 +135,7 @@ export function fatoresMoral(s: GameState, p: Player): string[] {
   return out;
 }
 
-export interface LinhaTermometro { p: Player; hist: number[]; tendencia: number; eventos: EventoMoral[]; post?: string; fatores: string[] }
+export interface LinhaTermometro { p: Player; hist: number[]; tendencia: number; eventos: EventoMoral[]; post?: string; fatores: string[]; promessa?: Promessa }
 
 /** Jogadores do seu elenco ordenados pelo risco: moral baixa ou caindo primeiro. */
 export function termometro(s: GameState): LinhaTermometro[] {
@@ -54,6 +147,6 @@ export function termometro(s: GameState): LinhaTermometro[] {
     const post = redes.find(n => n.texto.startsWith(p.nome + ' ('))?.texto.replace(/^.*nas redes: /, '');
     const recentes = ev.filter(e => e.pid === p.id && e.ano >= s.settings.temporada - 1).reverse();
     const eventos = recentes.filter((e, i) => recentes.findIndex(x => x.txt === e.txt) === i).slice(0, 3);
-    return { p, hist: [...hist, p.moral].slice(-8), tendencia, eventos, post, fatores: fatoresMoral(s, p) };
+    return { p, hist: [...hist, p.moral].slice(-8), tendencia, eventos, post, fatores: fatoresMoral(s, p), promessa: s.promessas?.find(x => x.pid === p.id) };
   }).sort((a, b) => (a.p.moral + Math.min(0, a.tendencia) * 2) - (b.p.moral + Math.min(0, b.tendencia) * 2));
 }

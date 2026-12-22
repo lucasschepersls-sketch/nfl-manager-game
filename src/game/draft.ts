@@ -1,4 +1,5 @@
 /* Draft: contratação de olheiros e escolhas (IA e usuário), extraído de season.ts. */
+import { boardOrdenado } from './scouting';
 import type { GameState, Player } from './types';
 import { Rng, newSeed } from './rng';
 import { genName, rookieSalary, rookieScale } from './data';
@@ -77,7 +78,8 @@ function runAiPicks(s: GameState, untilUser: boolean, rng: Rng, max = 400) {
   while (!d.done && guard++ < max && s.draftClass.length) {
     const teamId = pickOwnerAt(s, d.round, d.pick);
     if (untilUser && teamId === s.userTeam) break;
-    const pick = aiPickFor(s, teamId);
+    // nas suas escolhas, a IA segue o seu board antes do próprio critério
+    const pick = (teamId === s.userTeam ? boardOrdenado(s)[0] : undefined) ?? aiPickFor(s, teamId);
     if (!pick) { d.done = true; break; }
     logPick(s, teamId, pick);
     commitPick(s, pick, teamId, rng);

@@ -15,7 +15,7 @@ export type Screen =
   | 'home' | 'elenco' | 'depth' | 'planejamento' | 'taticas' | 'calendario' | 'classificacao' | 'previsoes'
   | 'mercado' | 'draft' | 'financas' | 'dm' | 'partida' | 'scouting'
   | 'offseason' | 'staff' | 'negociacoes' | 'trades' | 'calendario-liga'
-  | 'mercado-trocas' | 'graficos' | 'stats-teams' | 'stats-off' | 'stats-def' | 'stats-st' | 'probowl' | 'premios' | 'hall-of-fame' | 'recordes' | 'conquistas' | 'jornal' | 'history' | 'rivalidades' | 'elencos-liga' | 'comparador' | 'power-rankings' | 'storylines' | 'inbox' | 'jobs';
+  | 'mercado-trocas' | 'graficos' | 'stats-teams' | 'stats-off' | 'stats-def' | 'stats-st' | 'probowl' | 'premios' | 'hall-of-fame' | 'recordes' | 'conquistas' | 'jornal' | 'history' | 'rivalidades' | 'elencos-liga' | 'comparador' | 'power-rankings' | 'storylines' | 'inbox' | 'jobs' | 'midia';
 
 export type StatsTab = 'teams' | 'off' | 'def' | 'st';
 
@@ -250,6 +250,8 @@ export interface Staff {
   estilo?: import('./coordinators').CoordStyle;
   /** Coordenadores: [ano, sigla do time, posição do ataque (OC) ou da defesa (DC) na liga, 1–32]. */
   carreira?: [number, string, number][];
+  /** Fim de cada temporada: estrelas antes e depois e, para coordenadores, a posição do elenco que tinha. */
+  evolucao?: { ano: number; de: number; para: number; talento?: number }[];
 }
 
 /* ---------- partida ---------- */
@@ -725,6 +727,12 @@ export interface GameState {
   moralHist?: Record<string, number[]>;
   /** o que mexeu na moral dos seus jogadores */
   moralEventos?: import('./termometro').EventoMoral[];
+  /** status da semana anterior (para notar quem perdeu ou ganhou a vaga) */
+  statusSemana?: Record<string, PStatus>;
+  /** promessas feitas em conversas individuais */
+  promessas?: import('./termometro').Promessa[];
+  /** última conversa individual com cada jogador */
+  conversas?: Record<string, { ano: number; semana: number }>;
   settings: LeagueSettings;
   teams: Team[];
   staff: Staff[];

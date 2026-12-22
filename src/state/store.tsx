@@ -25,6 +25,7 @@ import { newSlotId, writeSlot } from './saves';
 import { runCombine } from '../game/combine';
 import { aiAjustarEstilos, setCoordStyle } from '../game/coordinators';
 import { acceptTradeDown, acceptTradeUp, onClock, pedirMaisDraft } from '../game/livedraft';
+import { conversarJogador, type OpcaoConversa } from '../game/termometro';
 import { cotacaoDespejo, despejarContrato, responderOferta } from '../game/aitrades';
 import { ensureStaffMarket, hireStaff, releaseJune, renewAllPending, resolveOfferSheet, exerceOpcao5, runMinicamp, tenderRfa, type Intensidade } from '../game/offseason';
 import { checkAchievements } from '../game/achievements';
@@ -262,6 +263,7 @@ export type Action =
   | { type: 'DRAFT_STEP' }
   | { type: 'DRAFT_TIMEOUT' }
   | { type: 'BOARD_MOVE'; playerId: string; dir: -1 | 1 }
+  | { type: 'CONVERSAR'; playerId: string; opcao: OpcaoConversa }
   | { type: 'DRAFT_TRADE_DOWN'; teamId: string }
   | { type: 'DRAFT_TRADE_UP' }
   | { type: 'DRAFT_PEDIR_MAIS'; teamId: string }
@@ -616,6 +618,12 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       if (!p) return st;
       const r = userDraftPick(g, p.id, true);
       return { ...st, game: r.ok ? g : st.game, toast: r.ok ? `⏱ O relógio zerou: ${doBoard ? `o scout seguiu seu board e escolheu ${p.nome}` : `a sala de guerra escolheu ${p.nome}`}.` : r.msg };
+    }
+    case 'CONVERSAR': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game);
+      const r = conversarJogador(g, a.playerId, a.opcao);
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
     }
     case 'BOARD_MOVE': {
       if (!st.game) return st;

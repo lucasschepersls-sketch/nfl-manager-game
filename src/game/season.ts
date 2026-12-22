@@ -37,7 +37,7 @@ import { NFLMatchEngine, NeedDecision, type DecisionPoint, type ModoPartida, typ
 import { applyDraftSurprise, resetScouting, scoutBudgetMaxFor } from './scouting';
 import { registrarAposentado, registrarLideres } from './lideresFranquia';
 import { alertaEnvelhecimento } from './valor';
-import { anotarMoral, novaTemporadaMoral, registrarMoralSemana } from './termometro';
+import { anotarMoral, fecharPromessas, novaTemporadaMoral, registrarMoralSemana } from './termometro';
 import { aplicarDiaDaLenda, bonusMentor, homenagensIA, inducaoHof, registrarLenda } from './legado';
 import { anunciarPremios, bonusPremio, checarMarcos, registrarGaleria, registrarPremios } from './premios';
 import { emptyProBowl, runWeeklyProBowlVoting, selectProBowlRoster, type WeekBox } from './probowl';
@@ -958,6 +958,7 @@ function endSeason(s: GameState, rng: Rng) {
   }
   homenagensIA(s);
   alertaEnvelhecimento(s);
+  fecharPromessas(s);
   avaliacaoCoordenadores(s);
   registrarBalancoTreino(s);
   // agentes livres: a temporada entra na carreira junto com a dos jogadores com time

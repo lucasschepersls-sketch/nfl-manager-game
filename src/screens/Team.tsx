@@ -1,12 +1,12 @@
 import { sobrenome } from '../game/nome';
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { DC_STYLES, OC_STYLES, encaixeEstilo, rotuloEncaixe, styleOf, type CoordStyle } from '../game/coordinators';
 import { usePersistentState } from '../state/persist';
 import { IR_MIN_SEMANAS, IR_RETORNOS, RECAIDA_SEMANAS, podeIr, podeVoltarIr } from '../game/injuries';
 import { useGame } from '../state/store';
 import { teamById, playersOf, staffOf, capUsed, capHitOf, standings, fmtM } from '../game/season';
 import { cotacaoDespejo } from '../game/aitrades';
-import { termometro } from '../game/termometro';
+import { esperaConversa, opcoesConversa, termometro } from '../game/termometro';
 import { VestiarioChip } from '../components/VestiarioChip';
 import { carenciasElenco, contratosRuins, gastoPorPosicao, idadeTitulares, titularesEnvelhecendo } from '../game/valor';
 import { attrsDaPosicao, encaixeFoco, ganhoSemanal, INTENSIDADE_INFO, MAX_INDIVIDUAL, recomendacoesTreino, resumoTreino, textoAttrs } from '../game/training';
@@ -236,9 +236,10 @@ function Faisca({ v }: { v: number[] }) {
 
 /** Quem está insatisfeito ou caindo, o que mexeu na moral e o que ele postou. */
 function TermometroVestiario() {
-  const { st } = useGame();
+  const { st, dispatch } = useGame();
   const g = st.game!;
   const [todos, setTodos] = useState(false);
+  const [aberto, setAberto] = useState<string | null>(null);
   const linhas = useMemo(() => termometro(g), [g]);
   const vis = todos ? linhas : linhas.slice(0, 10);
   const cor = (m: number) => m < 50 ? 'text-blood' : m < 65 ? 'text-goldhi' : 'text-grass';
@@ -247,15 +248,32 @@ function TermometroVestiario() {
       <button className="btn btn-sm btn-ghost" onClick={() => setTodos(v => !v)}>{todos ? 'Só os 10 em risco' : `Todos (${linhas.length})`}</button></span>}>
       <div className="overflow-x-auto">
         <table className="tbl">
-          <thead><tr><th>Jogador</th><th className="num">Moral</th><th>Últimas semanas</th><th>O que mexeu</th><th>Nas redes</th></tr></thead>
-          <tbody>{vis.map(({ p, hist, tendencia, eventos, post, fatores }) => (
-            <tr key={p.id}>
+          <thead><tr><th>Jogador</th><th className="num">Moral</th><th>Últimas semanas</th><th>O que mexeu</th><th>Nas redes</th><th /></tr></thead>
+          <tbody>{vis.map(({ p, hist, tendencia, eventos, post, fatores, promessa }) => (<Fragment key={p.id}>
+            <tr>
               <td><span className="inline-flex items-center gap-1.5"><PosBadge pos={p.pos} /><PlayerLink p={p} /></span></td>
               <td className={`num font-semibold ${cor(p.moral)}`}>{p.moral}{tendencia !== 0 && <span className="ml-1 text-[11px] font-normal text-faint">{tendencia > 0 ? '+' : ''}{tendencia}</span>}</td>
               <td><Faisca v={hist} /></td>
-              <td className="max-w-[320px] text-[12px] text-dim">{[...eventos.map(e => `${e.txt} (${e.d > 0 ? '+' : ''}${e.d}, ${e.ano === g.settings.temporada ? (e.semana ? `sem. ${e.semana}` : "offseason") : e.ano})`), ...fatores].join(' · ') || '–'}</td>
-              <td className="max-w-[300px] text-[12px] italic text-faint">{post ?? '–'}</td>
-            </tr>))}</tbody>
+              <td style={{ whiteSpace: "normal" }} className="max-w-[320px] text-[12px] text-dim">{[...eventos.map(e => `${e.txt} (${e.d > 0 ? '+' : ''}${e.d}, ${e.ano === g.settings.temporada ? (e.semana ? `sem. ${e.semana}` : "offseason") : e.ano})`), ...fatores].join(' · ') || '–'}</td>
+              <td style={{ whiteSpace: "normal" }} className="max-w-[300px] text-[12px] italic text-faint">{post ?? '–'}</td>
+              <td className="text-right">
+                {promessa && <span className="tag mr-1.5 border-gold/60 text-gold" title={promessa.tipo === 'snaps' ? `Titular até a semana ${promessa.prazo}` : 'Estender o contrato até o fim da temporada'}>
+                  promessa: {promessa.tipo === 'snaps' ? `titular até sem. ${promessa.prazo}` : 'renovação'}</span>}
+                {(() => { const esp = esperaConversa(g, p.id); return esp
+                  ? <span className="text-[11px] text-faint" title="Conversas seguidas perdem efeito">conversa em {esp} sem.</span>
+                  : <button className="btn btn-sm btn-ghost" aria-expanded={aberto === p.id} onClick={() => setAberto(aberto === p.id ? null : p.id)}>Conversar</button>; })()}
+              </td>
+            </tr>
+            {aberto === p.id && <tr><td colSpan={6} className="bg-panel2">
+              <div className="flex flex-wrap gap-2 py-1">
+                {opcoesConversa(g, p).map(o => (
+                  <button key={o.id} disabled={!o.ok} className="btn btn-sm btn-ghost flex-col items-start text-left" title={o.ok ? o.desc : 'Não cabe agora'}
+                    onClick={() => { dispatch({ type: 'CONVERSAR', playerId: p.id, opcao: o.id }); setAberto(null); }}>
+                    <span className="font-semibold">{o.label}</span><span className="text-[11px] font-normal text-faint">{o.desc}</span>
+                  </button>))}
+              </div>
+            </td></tr>}
+          </Fragment>))}</tbody>
         </table>
       </div>
       <p className="px-4 py-2 text-[11.5px] text-faint">Ordenado por risco: moral baixa ou em queda primeiro. A moral mexe com o rendimento, os impasses de contrato e as respostas à imprensa.</p>
@@ -625,7 +643,6 @@ export function TacticsScreen() {
   const t = teamById(g, g.userTeam);
   const [cor, setCor] = useState(t.tactics.corrida);
   const [agg, setAgg] = useState(t.tactics.agressividade);
-  const staff = staffOf(g, t.id);
 
   return (
     <div className="grid gap-5 lg:grid-cols-2">
@@ -672,22 +689,6 @@ export function TacticsScreen() {
       </div>
 
       <div className="space-y-5">
-        <Panel title="Comissão técnica" pad={false}>
-          <table className="tbl">
-            <thead><tr><th>Função</th><th>Profissional</th><th className="num">Nível</th><th className="num">Salário</th></tr></thead>
-            <tbody>
-              {staff.map(s2 => (
-                <tr key={s2.id}>
-                  <td className="text-dim">{s2.funcao}</td>
-                  <td>{s2.nome}{s2.isHuman && <span className="tag ml-2 border-ice/60 text-ice">HUMANO</span>}</td>
-                  <td className="num"><span className="text-goldhi">{'★'.repeat(s2.nivel)}</span><span className="text-faint">{'★'.repeat(5 - s2.nivel)}</span></td>
-                  <td className="num text-goldhi">{fmtM(s2.salario)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Panel>
-
         <CoordinatorsPanel />
 
         <Panel title="Guia de posições" pad={false}>

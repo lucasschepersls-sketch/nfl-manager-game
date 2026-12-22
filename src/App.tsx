@@ -64,6 +64,8 @@ const PremiosScreen = L(() => import('./screens/Premios'), 'PremiosScreen');
 const HallOfFameScreen = L(() => import('./screens/HallOfFame'), 'HallOfFameScreen');
 const RecordsScreen = L(() => import('./screens/Records'), 'RecordsScreen');
 const AchievementsScreen = L(() => import('./screens/Achievements'), 'AchievementsScreen');
+const MediaScreen = L(() => import('./screens/Media'), 'MediaScreen');
+const StaffScreen = L(() => import('./screens/Staff'), 'StaffScreen');
 const WeeklyScreen = L(() => import('./screens/Weekly'), 'WeeklyScreen');
 const HistoryScreen = L(() => import('./screens/History'));
 const ForecastsScreen = L(() => import('./screens/Forecasts'));
@@ -78,12 +80,14 @@ const NAV: { s: Screen; label: string; glyph: ReactNode; grupo: string }[] = [
   { s: 'depth', label: 'Depth chart', glyph: Icons.tactics, grupo: 'Gestão' },
   { s: 'planejamento', label: 'Planejamento & Cap', glyph: Icons.money, grupo: 'Gestão' },
   { s: 'taticas', label: 'Táticas & Treino', glyph: Icons.tactics, grupo: 'Gestão' },
+  { s: 'staff', label: 'Comissão técnica', glyph: Icons.roster, grupo: 'Gestão' },
   { s: 'dm', label: 'Depto. Médico', glyph: Icons.medical, grupo: 'Gestão' },
   { s: 'negociacoes', label: 'Contratos', glyph: Icons.contract, grupo: 'Gestão' },
   { s: 'mercado', label: 'Free Agents', glyph: Icons.contract, grupo: 'Gestão' },
   { s: 'trades', label: 'Trades', glyph: Icons.trade, grupo: 'Gestão' },
   { s: 'financas', label: 'Finanças', glyph: Icons.money, grupo: 'Gestão' },
   { s: 'jornal', label: 'Jornal da rodada', glyph: Icons.grid, grupo: 'Temporada' },
+  { s: 'midia', label: 'Mídia', glyph: InboxIcon, grupo: 'Temporada' },
   { s: 'calendario', label: 'Calendário', glyph: Icons.calendar, grupo: 'Temporada' },
   { s: 'calendario-liga', label: 'Semana da Liga', glyph: Icons.grid, grupo: 'Temporada' },
   { s: 'classificacao', label: 'Classificação', glyph: Icons.standings, grupo: 'Temporada' },
@@ -113,9 +117,9 @@ const FAMILIAS: Familia[] = [
   { id: 'offseason', label: 'Offseason', glyph: Icons.offseason, grupo: 'Clube', telas: ['offseason'], soOff: true },
   { id: 'jobs', label: 'Carreira', glyph: JobsIcon, grupo: 'Clube', telas: ['jobs', 'conquistas'] },
   { id: 'elenco', label: 'Elenco', glyph: Icons.roster, grupo: 'Gestão', telas: ['elenco', 'depth', 'dm'] },
-  { id: 'taticas', label: 'Táticas & Treino', glyph: Icons.tactics, grupo: 'Gestão', telas: ['taticas'] },
+  { id: 'taticas', label: 'Táticas & Treino', glyph: Icons.tactics, grupo: 'Gestão', telas: ['taticas', 'staff'] },
   { id: 'contratos', label: 'Contratos', glyph: Icons.contract, grupo: 'Gestão', telas: ['negociacoes', 'mercado', 'trades', 'planejamento'], extra: ['mercado-trocas', 'financas'] },
-  { id: 'jornal', label: 'Jornal da rodada', glyph: Icons.grid, grupo: 'Temporada', telas: ['jornal', 'storylines'] },
+  { id: 'jornal', label: 'Jornal & mídia', glyph: Icons.grid, grupo: 'Temporada', telas: ['jornal', 'midia', 'storylines'] },
   { id: 'calendario', label: 'Calendário', glyph: Icons.calendar, grupo: 'Temporada', telas: ['calendario', 'calendario-liga'] },
   { id: 'classificacao', label: 'Classificação', glyph: Icons.standings, grupo: 'Temporada', telas: ['classificacao', 'stats-teams', 'graficos'], extra: ['previsoes', 'power-rankings', 'stats-off', 'stats-def', 'stats-st'] },
   { id: 'draft', label: 'Draft & Scouting', glyph: Icons.draft, grupo: 'Liga', telas: ['draft', 'scouting'] },
@@ -124,7 +128,7 @@ const FAMILIAS: Familia[] = [
 const TAB_LABEL: Partial<Record<Screen, string>> = {
   elenco: 'Elenco', depth: 'Depth chart', dm: 'Depto. médico',
   negociacoes: 'Negociações', planejamento: 'Cap & finanças', financas: 'Finanças',
-  jobs: 'Vagas e carreira', jornal: 'Jornal', mercado: 'Free agents', trades: 'Trocas', 'mercado-trocas': 'Mercado de trocas', graficos: 'Gráficos',
+  jobs: 'Vagas e carreira', jornal: 'Jornal', midia: 'Mídia', taticas: 'Táticas e treino', staff: 'Comissão', mercado: 'Free agents', trades: 'Trocas', 'mercado-trocas': 'Mercado de trocas', graficos: 'Gráficos',
   calendario: 'Meu calendário', 'calendario-liga': 'Semana da liga',
   classificacao: 'Classificação', previsoes: 'Previsões', 'power-rankings': 'Power rankings', 'stats-teams': 'Estatísticas',
   draft: 'Draft', scouting: 'Scouting',
@@ -378,6 +382,8 @@ function ScreenView() {
     case 'recordes': return <RecordsScreen />;
     case 'conquistas': return <AchievementsScreen />;
     case 'jornal': return <WeeklyScreen />;
+    case 'midia': return <MediaScreen />;
+    case 'staff': return <StaffScreen />;
     case 'history': return <HistoryScreen />;
     case 'rivalidades': return <RivalriesScreen />;
     case 'elencos-liga': return <LeagueRostersScreen />;

@@ -199,6 +199,11 @@ export function autoArchiveInfo(s: GameState, todas = false): number {
   }
   return n;
 }
+/** Coletiva esperando sua resposta (fica na caixa e na tela Mídia). */
+export const coletivaPendente = (m: Message): boolean => !!m.dataPayload?.pressConference && !!m.availableActions?.length;
+/** Coletiva encerrada ou resumo de temporada: só aparece na tela Mídia. */
+export const soNaMidia = (m: Message): boolean =>
+  (!!m.dataPayload?.pressConference && !m.availableActions?.length) || (m.sender === 'Sala de imprensa' && m.senderIcon === '🗂️');
 export const unreadCount = (s: GameState): number => s.messages.filter(m => !m.isRead && !m.isArchived).length;
 export const unreadByCategory = (s: GameState): Partial<Record<MessageCategory, number>> => {
   const out: Partial<Record<MessageCategory, number>> = {};
@@ -1029,8 +1034,13 @@ export function sendBoardUpdate(s: GameState, perf: CoachPerformance): void {
 export function sendPostgameInterview(s: GameState, result: GameResult, rivalry: boolean, rng: Rng): void {
   const promessa = resolvePressPromise(s, result);
   if (promessa) {
-    notify(s, { category: 'media', sender: 'Mídia NFL', senderIcon: '🎙️', subject: promessa.startsWith('Promessa cumprida') ? 'Promessa cumprida' : 'Promessa quebrada', body: promessa, priority: 'normal' });
     publishNews(s, 'ENTREVISTA', promessa, { teamIds: [s.userTeam] });
+  }
+  // coletiva antiga sem resposta se encerra: na caixa fica só a da semana
+  for (const m of s.messages) if (coletivaPendente(m)) {
+    m.availableActions = undefined; m.isRead = true;
+    m.body += '\n\nA coletiva terminou com perguntas sem resposta.';
+    m.dataPayload = { ...m.dataPayload, fase: 'fim', done: true };
   }
   const { questions, won, my, against, opp } = buildPressQuestions(s, result, rivalry, rng);
   const responder = Math.min(RESPOSTAS_COLETIVA, questions.length);
