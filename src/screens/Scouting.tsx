@@ -1,9 +1,10 @@
+import { TagPersonalidade } from '../components/Tracos';
 import { useMemo, useState } from 'react';
 import { nomeBate, usePersistentState } from '../state/persist';
 import { carenciasElenco } from '../game/valor';
 import { useGame } from '../state/store';
 import { playersOf, projectFirstRound, teamById, userPickNumbers, SCOUT_HIRE_COST, fmtM } from '../game/season';
-import { accuracyRange, boardOrdenado, estimateAspect, GRADE_MEANING, needGradeFor, REGIOES, regiaoDe } from '../game/scouting';
+import { accuracyRange, boardOrdenado, entrevistasRestantes, MAX_ENTREVISTAS, estimateAspect, GRADE_MEANING, needGradeFor, REGIOES, regiaoDe } from '../game/scouting';
 import { COLLEGES } from '../game/generate';
 import { Panel, PosBadge, GradeBadge, Bar, Icons, TeamCrest } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
@@ -73,6 +74,7 @@ export function ScoutingScreen() {
     [g.draftClass],
   );
   const budgetPct = g.scoutBudgetMax > 0 ? (g.scoutBudget / g.scoutBudgetMax) * 100 : 0;
+  const restam = entrevistasRestantes(g), temCombine = g.draftClass.some(p => p.scout?.combine);
   const onBoardCount = g.draftClass.filter(p => p.scout?.onBoard).length;
 
   return (
@@ -93,6 +95,9 @@ export function ScoutingScreen() {
           <button className="btn btn-sm" onClick={() => dispatch({ type: 'HIRE_SCOUT' })}>
             {Icons.staff} Olheiro extra · {fmtM(SCOUT_HIRE_COST)}/ano
           </button>
+          <button className="btn btn-sm" disabled={!temCombine || !restam || !onBoardCount} data-entrevistar-board
+            title={!temCombine ? 'As entrevistas acontecem no combine, quando a free agency abre' : 'Entrevista os do seu board, na ordem, e revela a personalidade de cada um'}
+            onClick={() => dispatch({ type: 'ENTREVISTAR' })}>Entrevistar o board ({restam} de {MAX_ENTREVISTAS})</button>
           <span className="tag border-gold/50 text-gold">{eliteCount} A+ na classe</span>
           <span className="tag border-grass/50 text-grass">{onBoardCount} no board</span>
         </div>
@@ -154,7 +159,7 @@ export function ScoutingScreen() {
                 <tr>
                   <th className="num" title="Escolha geral projetada pelo consenso, com peso de posição tirado dos drafts reais">Proj.</th><th className="num" title="Posição no SEU board, pelas suas estimativas de scouting">Seu</th><th>POS</th><th>Jogador</th><th>College</th>
                   <th className="num">Overall</th><th className="num">Potencial</th>
-                  <th className="num">Need</th><th className="num">Speed</th><th className="num" title="Tempo nas 40 jardas no combine">40 jd</th>
+                  <th className="num">Need</th><th className="num" title="Velocidade e, embaixo, o tempo nas 40 jardas no combine">Speed</th>
                   <th className="num">Reports</th><th />
                 </tr>
               </thead>
@@ -181,7 +186,11 @@ export function ScoutingScreen() {
                         {isElite && <span className="tag ml-2 border-goldhi/70 text-goldhi" title="Franchise player (A+)">★ A+</span>}
                         {sc.onBoard && <span className="ml-1.5 text-grass" title="No board">📌</span>}
                       </td>
-                      <td className="text-dim">{sc.college}{sc.regional && <span className="ml-1 text-grass" title="Região de foco dos olheiros">●</span>}</td>
+                      <td className="text-dim">{sc.college}{sc.regional && <span className="ml-1 text-grass" title="Região de foco dos olheiros">●</span>}
+                        {sc.entrevista ? <div><TagPersonalidade p={p} sempre /></div>
+                          : sc.combine && <button className="block text-[12px] text-gold hover:underline disabled:text-faint disabled:no-underline" disabled={!restam}
+                            title={restam ? `Revela a personalidade. Restam ${restam} entrevistas.` : 'Sem entrevistas neste ciclo'}
+                            onClick={() => dispatch({ type: 'ENTREVISTAR', playerId: p.id })}>Entrevistar</button>}</td>
                       <td className="num" title={ovr.exact ? `OVR exato: ${ovr.center}` : `Estimativa ±${accuracyRange(sc.reports)}`}>
                         <GradeBadge grade={ovr.grade} exact={ovr.exact} title={`${GRADE_MEANING[ovr.grade]}`} />
                         <span className="ml-1.5 font-mono text-[11.5px] text-faint">{ovr.label}</span>
@@ -191,8 +200,7 @@ export function ScoutingScreen() {
                         <span className="ml-1.5 font-mono text-[11.5px] text-faint">{pot.label}</span>
                       </td>
                       <td className="num"><GradeBadge grade={need} title={`Necessidade: ${GRADE_MEANING[need]}`} /></td>
-                      <td className="num font-mono text-[12px]">{p.attrs.velocidade}</td>
-                      <td className="num font-mono text-[12px]">{sc.combine ? `${sc.combine.quarenta.toFixed(2)}s` : '—'}</td>
+                      <td className="num font-mono text-[12px]">{p.attrs.velocidade}{sc.combine && <div className="text-[11px] text-faint">{sc.combine.quarenta.toFixed(2)}s</div>}</td>
                       <td className="num">
                         <span className="inline-flex gap-[3px]" title={`${sc.reports}/${sc.maxReports} relatórios`}>
                           {[...Array(sc.maxReports)].map((_, i) => (
@@ -200,17 +208,17 @@ export function ScoutingScreen() {
                               style={{ background: i < sc.reports ? 'var(--color-goldhi)' : 'var(--color-line2)' }} />
                           ))}
                         </span>
-                      </td>
-                      <td>
-                        <div className="flex justify-end gap-1.5">
                           <button
-                            className="btn btn-sm btn-ghost"
+                            className="ml-auto block text-[12px] text-gold hover:underline disabled:text-faint disabled:no-underline"
                             disabled={maxed || g.scoutBudget < 1}
                             title={maxed ? 'Relatórios completos' : g.scoutBudget < 1 ? 'Sem pontos de scouting' : `Investigar (1 ponto) — precisão ±${accuracyRange(sc.reports + 1) === 0 ? 'exata' : accuracyRange(sc.reports + 1)}`}
                             onClick={() => dispatch({ type: 'INVESTIGATE', playerId: p.id })}
                           >
-                            {Icons.scout} {maxed ? 'Completo' : 'Investigar'}
+                            {maxed ? 'Completo' : 'Investigar'}
                           </button>
+                      </td>
+                      <td>
+                        <div className="flex justify-end gap-1.5">
                           <button
                             className={`btn btn-sm ${sc.onBoard ? 'btn-gold' : 'btn-ghost'}`}
                             title={sc.onBoard ? 'Remover do board' : 'Adicionar ao board'}
@@ -224,7 +232,7 @@ export function ScoutingScreen() {
                   );
                 })}
                 {!rows.length && (
-                  <tr><td colSpan={12} className="py-8 text-center font-mono text-[12.5px] text-faint">Nenhum prospecto corresponde aos filtros.</td></tr>
+                  <tr><td colSpan={11} className="py-8 text-center font-mono text-[12.5px] text-faint">Nenhum prospecto corresponde aos filtros.</td></tr>
                 )}
               </tbody>
             </table>

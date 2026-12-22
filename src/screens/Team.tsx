@@ -1,3 +1,4 @@
+import { bonusMentoria, MAX_MENTORIAS, mentorias, MORAL_MENTOR, paresPossiveis } from '../game/mentores';
 import { TagCapitao, TagPersonalidade } from '../components/Tracos';
 import { personalidade } from '../game/personalidade';
 import { bonusPalavra, reputacaoPalavra } from '../game/palavra';
@@ -617,8 +618,9 @@ function CentroTreino() {
   const ts = g.trainingState;
   const t = teamById(g, g.userTeam);
   const elenco = playersOf(g, g.userTeam);
+  const mentor = bonusMentoria(g);
   const jovens = elenco.filter(p => p.idade <= 26 && p.pot > p.ovr)
-    .map(p => ({ p, ganho: ganhoSemanal(p, p.status === 'TIT' ? 50 : 15, t.centroTreino, ts.intensity, ts.playersTraining.includes(p.id), ts.focus) }))
+    .map(p => ({ p, ganho: ganhoSemanal(p, p.status === 'TIT' ? 50 : 15, t.centroTreino, ts.intensity, ts.playersTraining.includes(p.id), ts.focus) * (mentor.get(p.id) ?? 1) }))
     .sort((a, b) => b.ganho - a.ganho);
   const resumo = resumoTreino(g);
   const recs = recomendacoesTreino(g);
@@ -669,6 +671,7 @@ function CentroTreino() {
         </tbody></table>
       </div>
 
+      <PainelMentores />
       {recs.length > 0 && <ul className="mt-3 space-y-1 border-l-2 border-gold pl-3 text-[12.5px]">{recs.map(r => <li key={r}>{r}</li>)}</ul>}
 
       <div className="mt-4 mb-1 text-[12px] text-dim">O que o treino rendeu nesta temporada</div>
@@ -690,6 +693,28 @@ function CentroTreino() {
           </details>))}
       </div>}
     </Panel>
+  );
+}
+
+function PainelMentores() {
+  const { st, dispatch } = useGame();
+  const g = st.game!;
+  const atuais = mentorias(g), pares = paresPossiveis(g);
+  return (
+    <div className="mt-4" data-mentores>
+      <div className="mb-1 flex items-baseline justify-between"><span className="text-[12px] text-dim">Mentores ({atuais.length}/{MAX_MENTORIAS})</span><span className="text-[11px] text-faint">+20% de evolução; +40% com líder ou capitão</span></div>
+      {atuais.map(x => (
+        <div key={x.pupilo.id} className="flex items-center justify-between gap-2 border-b border-line2 py-1.5 text-[13px]">
+          <div className="min-w-0"><PosBadge pos={x.pupilo.pos} /> <PlayerLink p={x.mentor} /> <span className="text-dim">orienta</span> <PlayerLink p={x.pupilo} />
+            <div className={`text-[12px] ${x.ativa ? 'text-grass' : 'text-blood'}`}>{x.ativa ? `Evolução +${Math.round(x.bonus * 100)}%` : x.pupilo.pot <= x.pupilo.ovr ? 'Sem efeito: o jovem já chegou ao potencial' : `Sem efeito: o mentor precisa de moral ${MORAL_MENTOR}+ e estar treinando`}</div></div>
+          <button className="btn btn-sm btn-ghost shrink-0" onClick={() => dispatch({ type: 'MENTORIA', mentor: x.mentor.id, pupilo: x.pupilo.id, criar: false })}>Encerrar</button>
+        </div>))}
+      {atuais.length < MAX_MENTORIAS && (pares.length ? (
+        <select className="sel mt-1.5 w-full" aria-label="Criar mentoria" value="" onChange={e => { const [m, p] = e.target.value.split('|'); if (p) dispatch({ type: 'MENTORIA', mentor: m, pupilo: p, criar: true }); }}>
+          <option value="">Criar mentoria…</option>
+          {pares.slice(0, 20).map(x => <option key={`${x.mentor.id}|${x.pupilo.id}`} value={`${x.mentor.id}|${x.pupilo.id}`}>{x.pupilo.pos}: {x.mentor.nome} orienta {x.pupilo.nome} ({x.pupilo.ovr}/{x.pupilo.pot}, +{Math.round(x.bonus * 100)}%)</option>)}
+        </select>) : <p className="text-[12.5px] text-faint">Nenhuma dupla possível: é preciso um veterano de 28+ anos e nota 72+ na mesma posição de um jovem de até 24. Explosivos e mercenários não topam.</p>)}
+    </div>
   );
 }
 

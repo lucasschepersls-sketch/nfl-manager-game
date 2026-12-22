@@ -1,3 +1,5 @@
+import { chanceReuniao, reuniaoFeita } from '../game/reuniaoElenco';
+import { Legend, LineChart, SERIES } from '../components/charts';
 import { OFF_PLAYS } from '../game/playbook';
 import { VestiarioChip } from '../components/VestiarioChip';
 import { useMemo, useState } from 'react';
@@ -159,6 +161,7 @@ export function ClubHomeScreen() {
                           </button>
                         ))}
                       </div>}
+                  {fase === 'REG' && <ReuniaoElenco g={g} />}
                 </div>
               </>
             ) : (
@@ -454,6 +457,7 @@ function SemanasAnteriores({ g, atual }: { g: GameState; atual: NonNullable<Game
   const volta = pos.chave === chave ? Math.min(pos.volta, l.length - 1) : 0;
   const rs = volta === 0 ? atual : l[l.length - 1 - volta];
   const ir = (n: number) => setPos({ chave, volta: n });
+  const [grafico, setGrafico] = usePersistentState('club.grafico', false);
   const nome = `${rs.fase === 'PRE' ? 'Pré-temporada, semana' : rs.fase === 'PO' ? 'Playoffs, rodada' : 'Semana'} ${rs.semana}`;
   const j = rs.jogo;
   return (<>
@@ -466,10 +470,50 @@ function SemanasAnteriores({ g, atual }: { g: GameState; atual: NonNullable<Game
           <span className={j ? j.meu > j.deles ? 'text-grass' : j.meu < j.deles ? 'text-blood' : 'text-dim' : 'text-faint'}>{j ? `${j.meu > j.deles ? 'Vitória' : j.meu < j.deles ? 'Derrota' : 'Empate'} por ${j.meu} a ${j.deles} ${j.casa ? 'contra' : 'fora, contra'} o ${teamById(g, j.opp).sigla}` : 'Folga'}</span>
           <button className="text-gold hover:underline" onClick={() => ir(0)}>Voltar à última</button>
         </>}
+        <button className="ml-auto text-gold hover:underline" aria-expanded={grafico} onClick={() => setGrafico(!grafico)}>{grafico ? 'Fechar gráfico' : 'Gráfico da temporada'}</button>
       </div>
     )}
     <DetalheSemana g={g} rs={rs} antiga={volta > 0} />
+    {grafico && l.length > 1 && <GraficoTemporada g={g} l={l} />}
   </>);
+}
+
+/** Moral, avaliação da diretoria e resultados da temporada, semana a semana. */
+function GraficoTemporada({ g, l }: { g: GameState; l: NonNullable<GameState['resumos']> }) {
+  const rot = (r: (typeof l)[number]) => `${r.fase === 'PRE' ? 'P' : r.fase === 'PO' ? 'PO' : 'S'}${r.semana}`;
+  const res = (r: (typeof l)[number]) => !r.jogo ? null : r.jogo.meu > r.jogo.deles ? 'V' : r.jogo.meu < r.jogo.deles ? 'D' : 'E';
+  const temNota = l.some(r => r.diretoria);
+  const series = [{ name: 'Moral', color: SERIES[0], values: l.map(r => r.moral.para as number | null) },
+    ...(temNota ? [{ name: 'Diretoria', color: SERIES[1], values: l.map(r => r.diretoria?.nota ?? null) }] : [])];
+  return (
+    <div className="border-t border-line2 px-5 py-3" data-grafico-temporada>
+      <Legend items={series.map(x => ({ name: x.name === 'Moral' ? 'Moral média do elenco' : 'Avaliação da diretoria', color: x.color }))} />
+      <LineChart x={l.map(rot)} series={series} yMin={20} yMax={100} height={190}
+        note={i => { const j = l[i].jogo; return <div>{j ? `${{ V: 'Vitória', D: 'Derrota', E: 'Empate' }[res(l[i])!]} por ${j.meu} a ${j.deles} ${j.casa ? 'contra' : 'fora, contra'} o ${teamById(g, j.opp).sigla}` : 'Folga'}</div>; }} />
+      <div className="mt-1 flex flex-wrap gap-1" aria-label="Resultados">
+        {l.map((r, i) => { const x = res(r); return <span key={i} className={`inline-flex min-w-[34px] flex-col items-center border border-line2 px-1 py-0.5 text-[11px] ${x === 'V' ? 'text-grass' : x === 'D' ? 'text-blood' : 'text-faint'}`}>
+          <b>{x ?? '–'}</b><span className="text-[10px] text-faint">{r.jogo ? teamById(g, r.jogo.opp).sigla : 'folga'}</span></span>; })}
+      </div>
+    </div>
+  );
+}
+
+function ReuniaoElenco({ g }: { g: GameState }) {
+  const { dispatch } = useGame();
+  const [aberto, setAberto] = useState(false);
+  const feita = reuniaoFeita(g);
+  if (feita) return feita.semana === g.settings.semana ? <p className="mt-2 text-[12.5px] text-dim">Reunião de elenco feita: {feita.deu ? <span className="text-grass">o clima virou</span> : <span className="text-blood">saiu do controle</span>}. Sem treino nesta semana.</p> : null;
+  const { chance, fatores } = chanceReuniao(g);
+  return (
+    <div className="mt-2 text-[12.5px]" data-reuniao-elenco>
+      <button className="btn btn-sm btn-ghost" aria-expanded={aberto} onClick={() => setAberto(v => !v)}>Reunião de elenco (1 por temporada)</button>
+      {aberto && <div className="mt-2 border border-line2 px-3 py-2">
+        <p><b>{chance}% de dar certo.</b> <span className="text-dim">Se der: moral do elenco +8 e química +3. Se não: −5 e −2. Nos dois casos, o time fica sem treino nesta semana.</span></p>
+        <ul className="mt-1 text-dim">{fatores.map(f => <li key={f.txt}><b className={f.v > 0 ? 'text-grass' : 'text-blood'}>{f.v > 0 ? '+' : '−'}{Math.abs(f.v)}</b> {f.txt}</li>)}</ul>
+        <button className="btn btn-sm btn-gold mt-2" onClick={() => dispatch({ type: 'REUNIAO_ELENCO' })}>Convocar a reunião</button>
+      </div>}
+    </div>
+  );
 }
 
 function DetalheSemana({ g, rs, antiga }: { g: GameState; rs: NonNullable<GameState['resumoSemana']>; antiga: boolean }) {

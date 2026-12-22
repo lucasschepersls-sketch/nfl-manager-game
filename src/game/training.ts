@@ -10,6 +10,8 @@
  * Todos os times treinam (a IA no NORMAL), para a liga evoluir no mesmo ritmo; só o seu time recebe relatório.
  * ============================================================ */
 
+import { bonusMentoria } from './mentores';
+import { semTreino } from './reuniaoElenco';
 import type { AttrKey, Focus, GameState, Player } from './types';
 import { ATTR_FULL, computeOvr, OVR_WEIGHTS } from './data';
 import { clamp, type Rng } from './rng';
@@ -107,13 +109,15 @@ export function semanaDeTreino(s: GameState, rng: Rng, snaps: Record<string, num
   const out: ReturnType<typeof semanaDeTreino> = { meus, recuperados: [], cansados: 0 };
   const userState = s.trainingState;
   userState.playersTraining = (userState.playersTraining ?? []).filter(id => s.players.some(p => p.id === id && p.teamId === s.userTeam)).slice(0, MAX_INDIVIDUAL);
+  const mentor = bonusMentoria(s), folga = semTreino(s);   // a reunião de elenco ocupa o treino
   for (const t of s.teams) {
     const meu = t.id === s.userTeam;
+    if (meu && folga) continue;
     const plano = meu ? userState : planoIA(s, t.id);
     const elenco = s.players.filter(p => p.teamId === t.id && !excluir(p));
     for (const p of elenco) {
       const individual = plano.playersTraining.includes(p.id);
-      const esperado = ganhoSemanal(p, snaps[p.id] ?? 0, t.centroTreino, plano.intensity, individual, plano.focus);
+      const esperado = ganhoSemanal(p, snaps[p.id] ?? 0, t.centroTreino, plano.intensity, individual, plano.focus) * (meu ? mentor.get(p.id) ?? 1 : 1);
       if (esperado <= 0) continue;
       // pontos inteiros + chance pela fração
       let pontos = Math.floor(esperado) + (rng.chance(esperado - Math.floor(esperado)) ? 1 : 0);

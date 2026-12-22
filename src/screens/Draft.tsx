@@ -1,3 +1,5 @@
+import { TagPersonalidade } from '../components/Tracos';
+import { personalidade, PERSONALIDADE_INFO } from '../game/personalidade';
 import { useEffect, useMemo, useState } from 'react';
 import { usePersistentState } from '../state/persist';
 import { useGame } from '../state/store';
@@ -197,6 +199,7 @@ export function DraftScreen() {
                       <td><PosBadge pos={p.pos} /></td>
                       <td>
                         <PlayerLink p={p} face />
+                        {p.scout?.entrevista && <span className="ml-1.5"><TagPersonalidade p={p} sempre /></span>}
                         {isElite && <span className="tag ml-2 border-goldhi/70 text-goldhi">★ A+</span>}
                         {carPos.has(p.pos) && carPos.get(p.pos)! < 3 && <span className="tag ml-1.5 border-blood/60 text-blood" title={carencias[carPos.get(p.pos)!].motivos.join('; ')}>carência</span>}
                         <button type="button" className={`ml-1.5 text-[11px] ${p.scout?.onBoard ? '' : 'opacity-30 grayscale hover:opacity-80'}`} aria-pressed={!!p.scout?.onBoard}
@@ -336,6 +339,7 @@ function CompararProspectos({ ids, proj, carPos, carencias, onClear, onRemove }:
               const melhor = va == null || vb == null || va === vb ? null : (l.menor ? va < vb : va > vb) ? a.id : b.id;
               return <tr key={l.k}><td className="text-dim">{l.k}</td>{[a, b].map(p => { const v = l.v(p); return <td key={p.id} className={`num ${melhor === p.id ? 'font-semibold text-grass' : ''}`}>{v == null ? '–' : l.fmt(v, p)}</td>; })}</tr>;
             })}
+            <tr><td className="text-dim">Personalidade</td>{[a, b].map(p => <td key={p.id} className="num">{p.scout?.entrevista ? PERSONALIDADE_INFO[personalidade(p)].label : <span className="text-faint">sem entrevista</span>}</td>)}</tr>
             <tr><td className="text-dim">Encaixe no elenco</td>{[a, b].map(p => <td key={p.id} className={`num text-[12px] ${carPos.has(p.pos) ? 'text-blood' : 'text-faint'}`}>{enc(p)}</td>)}</tr>
           </tbody>
         </table>

@@ -55,6 +55,8 @@ export interface ProspectInfo {
   regional?: boolean; // relatório grátis da região de foco dos olheiros
   /** Resultado do combine: tempos e marcas medidos (revela velocidade e força). */
   combine?: { quarenta: number; supino: number; salto: number; cone: number };
+  /** entrevistado no combine: você conhece a personalidade */
+  entrevista?: boolean;
 }
 
 /* ---------- contratos (Fase: Sistema de Contratos) ---------- */
@@ -457,7 +459,9 @@ export type MessagePriority = 'urgent' | 'normal' | 'low';
 export interface MessageAction {
   id: string;
   label: string;
-  kind: 'goto' | 'apply_job' | 'dismiss' | 'press_response' | 'press_pick' | 'job_interview' | 'conversar' | 'assedio';
+  kind: 'goto' | 'apply_job' | 'dismiss' | 'press_response' | 'press_pick' | 'job_interview' | 'conversar' | 'assedio' | 'conflito';
+  /** conflito: de que lado você fica */
+  lado?: import('./conflitos').LadoConflito;
   /** conversar: jogador e opção */
   playerId?: string;
   opcao?: import('./termometro').OpcaoConversa;
@@ -748,6 +752,14 @@ export interface GameState {
   capitaesLiga?: Record<string, string[]>;
   /** promessas já encerradas: cumpridas e quebradas */
   palavra?: import('./palavra').PromessaFechada[];
+  mentorias?: import('./mentores').Mentoria[];
+  /** conflito aberto no vestiário, à espera da sua decisão */
+  conflito?: import('./conflitos').Conflito;
+  /** pares que já brigaram nesta temporada */
+  conflitosAno?: string[][];
+  reuniaoElenco?: { ano: number; semana: number; deu: boolean };
+  /** entrevistas com prospectos já feitas neste ciclo */
+  entrevistasDraft?: number;
   /** última conversa individual com cada jogador */
   conversas?: Record<string, { ano: number; semana: number }>;
   settings: LeagueSettings;

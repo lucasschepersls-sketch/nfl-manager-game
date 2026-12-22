@@ -37,6 +37,7 @@ export function montarResumoSemana(s: GameState, foto: FotoSemana, x: {
     voltaram: ps.filter(p => p.lesao === 0 && foto.lesao.has(p.id)).map(p => p.nome),
     treino: (t?.meus ?? []).filter(r => r.ovrPara > r.ovrDe).sort((a, b) => b.ovrPara - a.ovrPara).map(r => ({ nome: r.nome, de: r.ovrDe, para: r.ovrPara })),
     treinoExtra: [
+      s.reuniaoElenco?.ano === s.settings.temporada && x.fase === 'REG' && s.reuniaoElenco.semana === x.semana ? 'A reunião de elenco ocupou o treino.' : '',
       t?.recuperados.length ? `O treino leve adiantou a volta de ${t.recuperados.join(', ')}.` : '',
       (t?.cansados ?? 0) >= 3 ? `${t!.cansados} veteranos sentiram o ritmo intenso (moral −1).` : '',
     ].filter(Boolean),
@@ -52,6 +53,8 @@ export function prazosPerto(s: GameState): { pid: string; txt: string }[] {
   const out: { pid: string; txt: string }[] = [];
   const pd = s.pedidoConversa;
   if (pd && pd.ano === s.settings.temporada && nome(pd.pid)) out.push({ pid: pd.pid, txt: `${nome(pd.pid)} espera uma conversa ${quando(pd.prazo)}` });
+  const c = s.conflito;
+  if (c && c.ano === s.settings.temporada && nome(c.a) && nome(c.b)) out.push({ pid: c.a, txt: `${nome(c.a)} e ${nome(c.b)} esperam sua decisão ${quando(c.prazo)}` });
   for (const pr of s.promessas ?? []) {
     const n = nome(pr.pid); if (!n) continue;
     if (pr.tipo === 'snaps' && pr.prazo - s.settings.semana <= 1) out.push({ pid: pr.pid, txt: `Titularidade prometida a ${n}: vence ${quando(pr.prazo)}` });

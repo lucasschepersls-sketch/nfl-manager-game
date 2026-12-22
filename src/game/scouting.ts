@@ -7,6 +7,7 @@
  * - Apenas 3-5 prospectos A+ por classe
  * ============================================================ */
 
+import { personalidade, PERSONALIDADE_INFO } from './personalidade';
 import type { Attrs, GameState, GradeLetter, OpponentScoutingReport, Player, Pos, Staff } from './types';
 import { Rng, clamp } from './rng';
 import { computeOvr, STARTER_SLOTS } from './data';
@@ -92,8 +93,9 @@ export function resetScouting(s: GameState): void {
   s.scoutBudgetMax = scoutBudgetMaxFor(s.staff.filter(x => x.teamId === s.userTeam));
   s.scoutBudget = s.scoutBudgetMax;
   for (const p of s.draftClass) {
-    if (p.scout) { p.scout.reports = 0; p.scout.onBoard = false; p.scout.regional = false; }
+    if (p.scout) { p.scout.reports = 0; p.scout.onBoard = false; p.scout.regional = false; p.scout.entrevista = undefined; }
   }
+  s.entrevistasDraft = 0;
   s.scoutRegiao = undefined;   // novo ciclo: escolha a região de novo
 }
 
@@ -122,6 +124,28 @@ export function definirRegiao(s: GameState, regiao: string): { ok: boolean; msg:
   aplicarRegiao(s);
   const n = s.draftClass.filter(p => p.scout?.regional).length;
   return { ok: true, msg: `Olheiros focados em ${regiao}: ${n} prospecto(s) ganharam um relatório.` };
+}
+
+/* ---------- entrevistas no combine ---------- */
+export const MAX_ENTREVISTAS = 12;
+export const entrevistasRestantes = (s: GameState) => Math.max(0, MAX_ENTREVISTAS - (s.entrevistasDraft ?? 0));
+/** Uma conversa formal revela a personalidade. Só depois do combine, e poucas por ciclo. */
+export function entrevistarProspecto(s: GameState, playerId: string): { ok: boolean; msg: string } {
+  const p = s.draftClass.find(x => x.id === playerId);
+  if (!p?.scout) return { ok: false, msg: 'Prospecto não está mais disponível.' };
+  if (!p.scout.combine) return { ok: false, msg: 'As entrevistas acontecem no combine, quando a free agency abre.' };
+  if (p.scout.entrevista) return { ok: false, msg: `Você já entrevistou ${p.nome}.` };
+  if (!entrevistasRestantes(s)) return { ok: false, msg: `Você já usou as ${MAX_ENTREVISTAS} entrevistas deste ciclo.` };
+  s.entrevistasDraft = (s.entrevistasDraft ?? 0) + 1;
+  p.scout.entrevista = true;
+  const i = PERSONALIDADE_INFO[personalidade(p)];
+  return { ok: true, msg: `${p.nome}: ${i.label.toLowerCase()}. ${i.desc} Restam ${entrevistasRestantes(s)} entrevista(s).` };
+}
+/** Entrevista, na ordem do board, quem ainda falta. */
+export function entrevistarBoard(s: GameState): { ok: boolean; msg: string } {
+  let n = 0;
+  for (const p of boardOrdenado(s)) if (!p.scout?.entrevista && entrevistarProspecto(s, p.id).ok) n++;
+  return n ? { ok: true, msg: `${n} prospecto(s) do board entrevistado(s). Restam ${entrevistasRestantes(s)} entrevista(s).` } : { ok: false, msg: 'Ninguém do board para entrevistar agora.' };
 }
 
 /* ---------- investigação ---------- */

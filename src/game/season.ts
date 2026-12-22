@@ -3,6 +3,8 @@
  * semanas, playoffs, offseason guiada e o SISTEMA DE INFLAÇÃO.
  * ============================================================ */
 
+import { semanaDeConflitos } from './conflitos';
+import { revisarMentorias } from './mentores';
 import { replacementPlayer } from './replacement';
 import { resolvePlayThrough } from './locker';
 import { runCombine, mockDraft, type MockPick } from './combine';
@@ -476,6 +478,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
     if (pLes && pLes.ovr >= 78) sendInjuryMessage(s, pLes.nome, pLes.pos, les!.semanas, `${pLes.lesaoTipo ?? 'lesão'} no treino`);
     registrarMoralSemana(s);
     pedidosDeConversa(s, rng);
+    if (fase === 'REG') semanaDeConflitos(s, rng);
   }
 
   if (fase === 'PRE' || fase === 'REG') { resolverWaivers(s); semanaDeHoldout(s, rng); ofertasPorHoldout(s, rng); ofertasPorUltimoAno(s, rng); }
@@ -1759,6 +1762,7 @@ export function newSeason(prev: GameState, buildWorld: (s: GameState, rng: Rng, 
   novaTemporadaDeTreino(s);
   agruparColetivas(s);
   novaTemporadaMoral(s);
+  s.conflito = undefined; s.conflitosAno = []; revisarMentorias(s);
   esfriarReporteres(s);
   if (s.capitaes) s.capitaes = { teamId: s.userTeam, ids: capitaes(s).map(p => p.id) };
   s.settings.semana = 1;
