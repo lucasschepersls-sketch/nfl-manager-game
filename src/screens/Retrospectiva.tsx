@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useGame } from '../state/store';
 import { Panel, TeamCrest } from '../components/ui';
 import { GraficoTemporada } from '../components/GraficoTemporada';
-import { retrospectivas } from '../game/retrospectiva';
+import { Legend, LineChart, SERIES } from '../components/charts';
+import { numerosDe, retrospectivas, rotuloSemana, type Retrospectiva } from '../game/retrospectiva';
 import { teamById } from '../game/season';
 
 /** Uma temporada em uma tela: campanha, gráfico, momentos, promessas e conflitos. */
@@ -12,13 +13,16 @@ export function RetrospectivaScreen() {
   const l = retrospectivas(g);
   const [ano, setAno] = useState<number | null>(null);
   const r = l.find(x => x.ano === ano) ?? l[0];
+  const [anoB, setAnoB] = useState<number | null>(null);
+  const b = l.find(x => x.ano === anoB && x.ano !== r?.ano);
   if (!r) return <Panel title="Retrospectiva"><p className="text-[13px] text-dim">A retrospectiva começa a ser escrita na primeira semana que você jogar.</p></Panel>;
   const t = teamById(g, r.teamId);
   const andamento = r.ano === g.settings.temporada && !g.retros?.some(x => x.ano === r.ano);
   return (
     <div className="space-y-5" data-retrospectiva>
-      <Panel title={`Temporada ${r.ano}`} right={l.length > 1 ? (
-        <select className="sel" aria-label="Temporada" value={r.ano} onChange={e => setAno(+e.target.value)}>{l.map(x => <option key={x.ano} value={x.ano}>{x.ano}</option>)}</select>) : undefined}>
+      <Panel title={`Temporada ${r.ano}`} right={l.length > 1 ? (<div className="flex items-center gap-2">
+        <select className="sel" aria-label="Temporada" value={r.ano} onChange={e => setAno(+e.target.value)}>{l.map(x => <option key={x.ano} value={x.ano}>{x.ano}</option>)}</select>
+        <select className="sel" aria-label="Comparar com" value={b?.ano ?? ''} onChange={e => setAnoB(+e.target.value || null)}><option value="">Comparar com…</option>{l.filter(x => x.ano !== r.ano).map(x => <option key={x.ano} value={x.ano}>{x.ano}</option>)}</select></div>) : undefined}>
         <div className="mb-4 flex flex-wrap items-center gap-4">
           <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={48} />
           <div><div className="font-disp text-[30px] font-extrabold leading-none text-ink">{r.v}-{r.d}{r.e ? `-${r.e}` : ''}</div>
@@ -26,6 +30,7 @@ export function RetrospectivaScreen() {
         </div>
         <GraficoTemporada g={g} l={r.semanas} />
       </Panel>
+      {b && <Comparacao a={r} b={b} />}
       <div className="grid gap-5 lg:grid-cols-2">
         <Panel title="Momentos">
           {r.momentos.length ? <ol className="space-y-1.5 text-[13px]">{r.momentos.map((m, i) => (
@@ -42,5 +47,29 @@ export function RetrospectivaScreen() {
         </Panel>
       </div>
     </div>
+  );
+}
+
+/** Duas temporadas lado a lado: a mais recente primeiro, com o que mudou em relação à outra. */
+function Comparacao({ a: x, b: y }: { a: Retrospectiva; b: Retrospectiva }) {
+  const [a, b] = x.ano > y.ano ? [x, y] : [y, x];
+  const na = numerosDe(a), nb = numerosDe(b);
+  const eixo = [...new Set([...b.semanas, ...a.semanas].filter(s => s.fase !== 'PRE').map(rotuloSemana))].sort((p, q) => (p.startsWith('PO') ? 100 : 0) + +p.replace(/\D/g, '') - (q.startsWith('PO') ? 100 : 0) - +q.replace(/\D/g, ''));
+  const moral = (r: Retrospectiva) => { const m = new Map(r.semanas.map(s => [rotuloSemana(s), s.moral])); return eixo.map(k => m.get(k) ?? null); };
+  return (
+    <Panel title={`${a.ano} e ${b.ano}`}>
+      <div className="grid gap-5 lg:grid-cols-2" data-comparacao>
+        <div className="overflow-x-auto"><table className="tbl">
+          <thead><tr><th /><th className="num">{b.ano}</th><th className="num">{a.ano}</th><th className="num">Mudança</th></tr></thead>
+          <tbody>{na.map((l, i) => {
+            const va = l.v, vb = nb[i].v, d = va != null && vb != null ? Math.round((va - vb) * 10) / 10 : null;
+            return <tr key={l.nome}><td className="text-dim">{l.nome}</td><td className="num">{vb ?? '–'}</td><td className="num">{va ?? '–'}</td>
+              <td className={`num font-semibold ${!d || !l.sentido ? 'text-faint' : d * l.sentido > 0 ? 'text-grass' : 'text-blood'}`}>{d == null ? '–' : d === 0 ? '=' : `${d > 0 ? '+' : '−'}${Math.abs(d)}`}</td></tr>;
+          })}</tbody>
+        </table></div>
+        <div><Legend items={[{ name: `Moral em ${a.ano}`, color: SERIES[0] }, { name: `Moral em ${b.ano}`, color: SERIES[1] }]} />
+          <LineChart x={eixo} yMin={20} yMax={100} height={200} series={[{ name: String(a.ano), color: SERIES[0], values: moral(a) }, { name: String(b.ano), color: SERIES[1], values: moral(b) }]} /></div>
+      </div>
+    </Panel>
   );
 }

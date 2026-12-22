@@ -1,6 +1,6 @@
 import { fichaConhecida } from '../game/ficha';
 import { eliteConfirmado } from '../game/scouting';
-import { TagFicha, TagPersonalidade } from '../components/Tracos';
+import { TagEncaixe, TagFicha, TagPersonalidade } from '../components/Tracos';
 import { personalidade, PERSONALIDADE_INFO } from '../game/personalidade';
 import { useEffect, useMemo, useState } from 'react';
 import { usePersistentState } from '../state/persist';
@@ -202,7 +202,7 @@ export function DraftScreen() {
                       <td>
                         <PlayerLink p={p} face />
                         {p.scout?.entrevista && <span className="ml-1.5"><TagPersonalidade p={p} sempre /></span>}
-                        <span className="ml-1"><TagFicha p={p} /></span>
+                        <span className="ml-1"><TagFicha p={p} /> <TagEncaixe p={p} /></span>
                         {isElite && <span className="tag ml-2 border-goldhi/70 text-goldhi">★ A+</span>}
                         {carPos.has(p.pos) && carPos.get(p.pos)! < 3 && <span className="tag ml-1.5 border-blood/60 text-blood" title={carencias[carPos.get(p.pos)!].motivos.join('; ')}>carência</span>}
                         <button type="button" className={`ml-1.5 text-[11px] ${p.scout?.onBoard ? '' : 'opacity-30 grayscale hover:opacity-80'}`} aria-pressed={!!p.scout?.onBoard}
@@ -344,6 +344,7 @@ function CompararProspectos({ ids, proj, carPos, carencias, onClear, onRemove }:
             })}
             <tr><td className="text-dim">Personalidade</td>{[a, b].map(p => <td key={p.id} className="num">{p.scout?.entrevista ? PERSONALIDADE_INFO[personalidade(p)].label : <span className="text-faint">sem entrevista</span>}</td>)}</tr>
             <tr><td className="text-dim">Histórico</td>{[a, b].map(p => <td key={p.id} className="num">{!fichaConhecida(p) ? <span className="text-faint">sem entrevista</span> : p.ficha ? <TagFicha p={p} /> : 'Limpo'}</td>)}</tr>
+            <tr><td className="text-dim">Visita ao CT</td>{[a, b].map(p => <td key={p.id} className="num">{p.scout?.visita ? <TagEncaixe p={p} /> : <span className="text-faint">sem visita</span>}</td>)}</tr>
             <tr><td className="text-dim">Encaixe no elenco</td>{[a, b].map(p => <td key={p.id} className={`num text-[12px] ${carPos.has(p.pos) ? 'text-blood' : 'text-faint'}`}>{enc(p)}</td>)}</tr>
           </tbody>
         </table>

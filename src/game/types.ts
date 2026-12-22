@@ -57,6 +57,8 @@ export interface ProspectInfo {
   combine?: { quarenta: number; supino: number; salto: number; cone: number };
   /** entrevistado no combine: você conhece a personalidade */
   entrevista?: boolean;
+  /** visita ao CT: encaixe medido */
+  visita?: import('./visitas').Encaixe;
 }
 
 /* ---------- contratos (Fase: Sistema de Contratos) ---------- */
@@ -157,6 +159,11 @@ export interface Player {
   scout?: ProspectInfo;
   /** problema de antes da NFL, descoberto no combine */
   ficha?: import('./ficha').Ficha;
+  /** encaixe (0–100) no time que o draftou */
+  encaixe?: number;
+  /** time cujo departamento médico o tem no plano preventivo */
+  fisio?: string;
+  magoa?: import('./magoas').Magoa;
   /** Incentivo por desempenho vigente (vale enquanto durar o contrato). */
   incentivo?: { tipo: IncentivoTipo; valor: number; anos: number };
   waiver?: { de: string; semanas: number };
@@ -250,6 +257,7 @@ export interface Staff {
   contrato: number;
   moral: number;
   isHuman?: boolean;
+  magoa?: import('./magoas').Magoa;
   /** Estilo de chamada (só coordenadores). */
   estilo?: import('./coordinators').CoordStyle;
   /** Coordenadores: [ano, sigla do time, posição do ataque (OC) ou da defesa (DC) na liga, 1–32]. */
@@ -758,6 +766,9 @@ export interface GameState {
   /** quem já foi mentor no seu time: pode virar treinador ao se aposentar */
   jaMentor?: string[];
   treinadores?: import('./treinadores').TreinadorPosicao[];
+  visitasDraft?: number;
+  conviteTreinador?: { playerId: string; teamId: string };
+  arvore?: import('./treinadores').RamoArvore[];
   propostasTreinador?: import('./treinadores').TreinadorPosicao[];
   /** conflitos encerrados nesta temporada */
   conflitosFim?: { a: string; b: string; fim: string }[];

@@ -25,9 +25,9 @@ export function RetiredCard({ g, id, a }: { g: GameState; id: string; a: Aposent
   const cols = POS_STATS[a.pos].map((k, i) => ({ ...k, i })).filter((k, i, arr) => k.k !== 'jogos' && arr.findIndex(x => x.k === k.k) === i);
   const de = a.hist[0]?.[0], ate = a.hist[a.hist.length - 1]?.[0];
   return (
-    <div className="card-backdrop fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto p-3 sm:items-center sm:p-6" onClick={() => dispatch({ type: 'CLOSE_CARD' })}>
-      <div role="dialog" aria-modal="true" aria-labelledby="rc-name" className="player-card relative w-full max-w-[720px] overflow-hidden rounded-xl border border-line bg-panel" onClick={e => e.stopPropagation()}>
-        <div className="flex items-center gap-4 border-b border-line2 py-4 pl-5 pr-14" style={{ borderTop: `5px solid ${ultimo?.cor ?? 'var(--color-line)'}` }}>
+    <div className="card-backdrop fixed inset-0 z-[60] flex items-center justify-center p-3" onClick={() => dispatch({ type: 'CLOSE_CARD' })}>
+      <div role="dialog" aria-modal="true" aria-labelledby="rc-name" className="player-card relative flex max-h-[min(700px,calc(100dvh-24px))] w-full max-w-[720px] flex-col overflow-hidden rounded-xl border border-line bg-panel" onClick={e => e.stopPropagation()}>
+        <div className="flex shrink-0 items-center gap-4 border-b border-line2 py-4 pl-5 pr-14" style={{ borderTop: `5px solid ${ultimo?.cor ?? 'var(--color-line)'}` }}>
           <div className="grid h-14 w-14 shrink-0 place-items-center rounded-lg border border-line2 font-disp text-[24px] font-extrabold text-dim">{a.numero ? `#${a.numero}` : a.pos}</div>
           <div className="min-w-0">
             <div id="rc-name" className="font-disp text-[24px] font-extrabold leading-tight">{a.nome}</div>
@@ -38,7 +38,7 @@ export function RetiredCard({ g, id, a }: { g: GameState; id: string; a: Aposent
           </div>
           <button ref={close} type="button" aria-label="Fechar cartão" className="absolute right-3 top-3 btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'CLOSE_CARD' })}>✕</button>
         </div>
-        <div className="space-y-4 p-5">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {[['OVR de pico', String(a.pico)], ['Times', times.map(sigla).join(', ')], ['Pro Bowls', String(a.proBowls ?? 0)], ['Títulos', String(a.titulos ?? 0)]].map(([l, v]) => (
               <div key={l} className="rounded-md border border-line2 px-2.5 py-1.5"><div className="text-[11px] text-faint">{l}</div><div className="truncate font-semibold">{v}</div></div>

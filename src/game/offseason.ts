@@ -1,5 +1,6 @@
 /* Ferramentas da offseason: renovação em lote, minicamp, mercado de técnicos,
    corte pós-1º de junho e boletim da offseason. */
+import { guardarMagoa } from './magoas';
 import { Rng, clamp, newSeed } from './rng';
 import { computeOvr, genNameUnico } from './data';
 import { calcExpectations, deadCapIfCut, makeContract, riscoHoldout } from './contracts';
@@ -262,8 +263,17 @@ export function hireStaff(s: GameState, id: string, premium = false): { ok: bool
   t.dinheiro = Math.round((t.dinheiro - multa) * 10) / 10;
   if (atual) s.staff = s.staff.filter(x => x.id !== atual.id);
   s.staffMercado = s.staffMercado!.filter(x => x.id !== id);
-  if (atual) s.staffMercado.push({ ...atual, teamId: '', contrato: 2, moral: 60 });
-  s.staff.push({ ...c, teamId: s.userTeam });
+  if (atual) {
+    guardarMagoa(s, atual, 'demitido');
+    // um rival com alguém pior na função costuma contratar o demitido; senão ele fica no mercado
+    const vaga = atual.funcao.startsWith('Coordenador') ? s.staff.filter(x => x.teamId && x.teamId !== s.userTeam && x.funcao === atual.funcao && x.nivel < atual.nivel).sort((a, b) => a.nivel - b.nivel)[0] : undefined;
+    if (vaga && rng.chance(0.5)) {
+      s.staff = s.staff.filter(x => x.id !== vaga.id);
+      s.staff.push({ ...atual, teamId: vaga.teamId, contrato: 3, moral: 75 });
+      pushNews(s, 'COMISSÃO', `${teamById(s, vaga.teamId).sigla} contrata ${atual.nome}, recém-demitido do ${t.sigla}. Ele promete lembrar.`);
+    } else s.staffMercado.push({ ...atual, teamId: '', contrato: 2, moral: 60 });
+  }
+  s.staff.push({ ...c, teamId: s.userTeam, magoa: undefined });
   pushNews(s, 'COMISSÃO', `${t.sigla} contrata ${c.nome} como ${c.funcao.toLowerCase()} (${'★'.repeat(c.nivel)}), ${fmtM(c.salario)}/ano${atual ? `, no lugar de ${atual.nome}` : ''}.`);
   return { ok: true, msg: `${c.nome} contratado${multa ? `. Rescisão paga: ${fmtM(multa)}` : ''}.` };
 }

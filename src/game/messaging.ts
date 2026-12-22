@@ -1,3 +1,4 @@
+import { registrarRamo } from './treinadores';
 import { FOCUS_LABEL, INTENSIDADE_INFO, recomendacoesTreino, resumoTreino, textoAttrs, type ResultadoTreino } from './training';
 /* ============================================================
  * 📧 Sistema de Mensagens / Inbox centralizado.
@@ -501,6 +502,7 @@ function promoteStaffToCoach(s: GameState, jobId: number, staffId: string, rng: 
   const ganhaPick = sourceTeamId !== job.teamId && formerRole.startsWith('Coordenador');
   if (ganhaPick) (s.compStaff ??= []).push({ teamId: sourceTeamId, nome: candidate.nome, para: job.teamId });
   if (sourceTeamId === s.userTeam) {
+    if (job.teamId !== s.userTeam) registrarRamo(s, { id: candidate.id, nome: candidate.nome, cargo: formerRole.toLowerCase(), teamId: s.userTeam, ano: s.settings.temporada });
     notify(s, {
       category: 'job', sender: 'Diretoria', senderIcon: '🏢', priority: 'urgent',
       subject: `${candidate.nome} deixa a sua comissão`,

@@ -1,4 +1,4 @@
-import { CUSTO_TREINADOR, treinadores } from '../game/treinadores';
+import { arvoreAtual, cargoDe, CUSTO_TREINADOR, nivelComoCoord, podePromover, treinadores } from '../game/treinadores';
 import { useGame } from '../state/store';
 import { Panel, PosBadge } from '../components/ui';
 import { fmtM } from '../game/season';
@@ -49,7 +49,16 @@ export function StaffScreen() {
         <Panel title="Treinadores de posição" pad={false} right={<span className="text-[12px] text-faint">{fmtM(CUSTO_TREINADOR)} por temporada cada</span>}>
           <div className="overflow-x-auto"><table className="tbl"><tbody>{treinadores(g).map(x => (
             <tr key={x.playerId}><td><PosBadge pos={x.pos} /></td><td>{x.nome}</td><td className="text-dim">desde {x.desde}</td><td className="text-grass">+{Math.round(x.bonus * 100)}% de evolução até 24 anos</td>
-              <td className="text-right"><button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'TREINADOR', playerId: x.playerId, acao: 'dispensar' })}>Dispensar</button></td></tr>))}</tbody></table></div>
+              <td className="whitespace-nowrap text-right">{podePromover(g, x) && <button className="btn btn-sm btn-gold mr-1.5" title="Você paga a rescisão do coordenador atual" onClick={() => dispatch({ type: 'TREINADOR', playerId: x.playerId, acao: 'promover' })}>Promover a {cargoDe(x)!.toLowerCase()} ({'★'.repeat(nivelComoCoord(x))})</button>}<button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'TREINADOR', playerId: x.playerId, acao: 'dispensar' })}>Dispensar</button></td></tr>))}</tbody></table></div>
+        </Panel>)}
+      {(g.arvore?.length ?? 0) > 0 && (
+        <Panel title="Sua árvore de treinadores" pad={false}>
+          <div className="overflow-x-auto" data-arvore><table className="tbl">
+            <thead><tr><th>Nome</th><th>Saiu daqui como</th><th>Ano</th><th>Hoje</th></tr></thead>
+            <tbody>{arvoreAtual(g).map(r => (
+              <tr key={r.id}><td>{r.nome}</td><td className="text-dim">{r.cargo} ({g.teams.find(t => t.id === r.teamId)?.sigla})</td><td>{r.ano}</td>
+                <td>{r.hoje ? <>{r.hoje.cargo} do {g.teams.find(t => t.id === r.hoje!.teamId)?.sigla} <Estrelas n={r.hoje.nivel} /></> : <span className="text-faint">Sem clube</span>}</td></tr>))}</tbody>
+          </table></div>
         </Panel>)}
       <div className="grid gap-5 lg:grid-cols-2">{coords.map(c => <FichaCoordenador key={c.id} c={c} />)}</div>
     </div>

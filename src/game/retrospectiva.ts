@@ -71,3 +71,20 @@ export function retrospectivas(s: GameState): Retrospectiva[] {
   const l = [...(s.retros ?? [])], atual = l.some(r => r.ano === s.settings.temporada) ? null : montarRetrospectiva(s);
   return [...l, ...(atual ? [atual] : [])].reverse();
 }
+
+/** Números comparáveis entre temporadas. `sentido`: 1 = mais é melhor, −1 = menos é melhor. */
+export function numerosDe(r: Retrospectiva): { nome: string; v: number | null; sentido: 1 | -1 }[] {
+  const reg = r.semanas.filter(x => x.fase === 'REG'), js = reg.filter(x => x.jogo);
+  const med = (l: number[]) => l.length ? Math.round(l.reduce((a, b) => a + b, 0) / l.length * 10) / 10 : null;
+  return [
+    { nome: 'Vitórias', v: r.v, sentido: 1 },
+    { nome: 'Pontos por jogo', v: med(js.map(x => x.jogo!.meu)), sentido: 1 },
+    { nome: 'Pontos sofridos por jogo', v: med(js.map(x => x.jogo!.deles)), sentido: -1 },
+    { nome: 'Jogos de playoffs', v: r.semanas.filter(x => x.fase === 'PO' && x.jogo).length, sentido: 1 },
+    { nome: 'Moral média', v: med(reg.map(x => x.moral)), sentido: 1 },
+    { nome: 'Avaliação final da diretoria', v: [...r.semanas].reverse().find(x => x.nota != null)?.nota ?? null, sentido: 1 },
+    { nome: 'Promessas cumpridas', v: r.promessas.filter(x => x.ok).length, sentido: 1 },
+    { nome: 'Promessas quebradas', v: r.promessas.filter(x => !x.ok).length, sentido: -1 },
+    { nome: 'Conflitos', v: r.conflitos.length, sentido: -1 },
+  ];
+}

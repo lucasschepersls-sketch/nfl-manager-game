@@ -45,7 +45,8 @@ import { contextoMoral, moralDeInicio, moralDepoisDoJogo } from './equilibrio';
 import { bonusPalavra } from './palavra';
 import { lealdadeDe, pesosEscolha, procuraIA } from './personalidade';
 import { incidentesForaDeCampo } from './ficha';
-import { oferecerTreinador, virarAnoTreinadores } from './treinadores';
+import { evoluirTreinadores, oferecerTreinador, virarAnoTreinadores } from './treinadores';
+import { depoisDoReencontro, esquecerMagoas, guardarMagoa } from './magoas';
 import { arquivarRetrospectiva } from './retrospectiva';
 import { fotoSemana, montarResumoSemana } from './resumoSemana';
 import { esfriarReporteres } from './press';
@@ -493,6 +494,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
   // 🗒️ resumo da semana (o cartão da Visão Geral)
   const resumo = montarResumoSemana(s, foto, { fase, semana, jogo: userRes ? (() => { const casa = userRes.casaId === s.userTeam; return { casa, opp: casa ? userRes.foraId : userRes.casaId, meu: casa ? userRes.placarCasa : userRes.placarFora, deles: casa ? userRes.placarFora : userRes.placarCasa }; })() : undefined, treino: semanaTreino, sacrificio: sacrificios, capitaes: txtCapitaes });
   s.resumoSemana = resumo;
+  if (resumo.jogo && fase !== 'PRE') depoisDoReencontro(s, resumo.jogo.opp, resumo.jogo.meu < resumo.jogo.deles);
   (s.resumos ??= []).push(resumo);
   if (fase === 'PRE') {
     if (semana >= 2) {
@@ -901,6 +903,7 @@ function endSeason(s: GameState, rng: Rng) {
     const meus = evoluirComissao(s, camp, rng);
     if (meus.length) notify(s, { category: 'front_office', sender: 'Diretoria', senderIcon: '🏢', priority: 'normal', subject: 'Balanço da comissão técnica', body: meus.join('.\n') + '.', availableActions: [{ id: 'goto_staff', label: 'Ver comissão', kind: 'goto', screen: 'staff' }] });
   }
+  evoluirTreinadores(s, rng);
   if (!checkEndSeasonFiring(s, rng)) ownerFiresCoordinator(s, rng);
   blackMonday(s, rng);
   assediarCoordenador(s, rng);
@@ -1039,6 +1042,7 @@ function endSeason(s: GameState, rng: Rng) {
       const t = teamById(s, p.teamId);
       t.deadCap = Math.round(((t.deadCap ?? 0) + sobraBonus) * 10) / 10;
     }
+    if (p.teamId === s.userTeam && p.moral < 50) guardarMagoa(s, p, 'liberado insatisfeito');
     p.origem = p.teamId ?? undefined;
     p.teamId = null; p.status = 'RES';
     p.contract = undefined;
@@ -1769,7 +1773,7 @@ export function newSeason(prev: GameState, buildWorld: (s: GameState, rng: Rng, 
   novaTemporadaDeTreino(s);
   agruparColetivas(s);
   novaTemporadaMoral(s);
-  s.conflito = undefined; s.conflitosAno = []; s.conflitosFim = []; revisarMentorias(s); virarAnoTreinadores(s);
+  s.conflito = undefined; s.conflitosAno = []; s.conflitosFim = []; revisarMentorias(s); virarAnoTreinadores(s); esquecerMagoas(s);
   s.jaMentor = (s.jaMentor ?? []).filter(id => s.players.some(p => p.id === id));
   esfriarReporteres(s);
   if (s.capitaes) s.capitaes = { teamId: s.userTeam, ids: capitaes(s).map(p => p.id) };
@@ -1977,6 +1981,7 @@ export function releasePlayer(s: GameState, playerId: string): { ok: boolean; ms
   const chemBefore = teamChemistry(s, s.userTeam).score;
   const importantStarter = p.status === 'TIT' && p.ovr >= 80;
   s.players = s.players.filter(x => x.id !== playerId);
+  if (importantStarter || p.moral < 50) guardarMagoa(s, p, 'dispensado');
   addEvento(p, s.settings.temporada, `Dispensado por ${teamById(s, s.userTeam).sigla}`);
   p.teamId = null; p.status = 'RES'; p.origem = s.userTeam;
   s.faPool.push(p); aoDispensar(s, p, s.userTeam);

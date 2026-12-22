@@ -1,4 +1,5 @@
 /* Draft: contratação de olheiros e escolhas (IA e usuário), extraído de season.ts. */
+import { aplicarEncaixe } from './visitas';
 import { pesoFicha } from './ficha';
 import { personalidade, type Personalidade } from './personalidade';
 import { boardOrdenado } from './scouting';
@@ -38,6 +39,7 @@ function commitPick(s: GameState, p: Player, teamId: string, rng: Rng): string |
   s.draftClass = s.draftClass.filter(x => x.id !== p.id);
   p.teamId = teamId; p.status = 'RES'; p.contrato = 4; p.salario = rookieSalary(p.ovr);
   p.draftedBy = teamId;
+  if (teamId === s.userTeam) aplicarEncaixe(s, p);
   const d = s.draftState;
   if (d) {
     const n = overallPick(d);

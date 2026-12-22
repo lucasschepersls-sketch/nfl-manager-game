@@ -1,3 +1,4 @@
+import { reencontros } from '../game/magoas';
 import { chanceReuniao, reuniaoFeita } from '../game/reuniaoElenco';
 import { GraficoTemporada } from '../components/GraficoTemporada';
 import { paraRetro } from '../game/retrospectiva';
@@ -553,6 +554,11 @@ function PrecisaDeVoce({ g, erros }: { g: GameState; erros: string[] }) {
     ...ofertas.map(o => ({ k: o.id, txt: `${teamById(g, o.teamId).sigla} ${o.tipo === 'vender' ? 'quer um jogador seu' : 'oferece um jogador'} por uma ${o.round}ª rodada`, tom: 'gold' as const, acao: () => go('trades'), botao: 'Ver oferta' })),
     ...(reuniaoPendente(g) ? [{ k: 'dono', txt: 'O dono quer a reunião da pré-temporada', tom: 'gold' as const, acao: () => document.getElementById('reuniao-dono')?.scrollIntoView({ behavior: 'smooth' }), botao: 'Ver' }] : []),
     ...(capitaes(g).length === 0 && (g.settings.fase === 'PRE' || (g.settings.fase === 'REG' && g.settings.semana <= 3)) ? [{ k: 'cap', txt: 'O time está sem capitães: escolha até 3', tom: 'gold' as const, acao: () => go('elenco'), botao: 'Escolher' }] : []),
+    ...(() => {
+      const m = g.settings.fase === 'OFF' || g.settings.fase === 'PRE' ? undefined : g.matches.find(x => !x.jogada && x.fase === g.settings.fase && x.rodada === g.settings.semana && (x.casa === g.userTeam || x.fora === g.userTeam));
+      const r = m && reencontros(g, m.casa === g.userTeam ? m.fora : m.casa), x = r && (r.jogadores[0] ?? r.staff[0]);
+      return x ? [{ k: 'reenc', txt: `Reencontro: ${x.nome}, ${x.magoa!.motivo} em ${x.magoa!.ano}, joga com algo a provar`, tom: 'gold' as const, acao: () => r!.jogadores[0] ? dispatch({ type: 'OPEN_CARD', playerId: r!.jogadores[0].id }) : go('calendario'), botao: 'Ver' }] : [];
+    })(),
     ...contrapropostasAtivas(g).map(c => ({ k: `c${c.playerId}`, txt: `Contraproposta do agente de ${c.nome}`, tom: 'gold' as const, acao: () => go('negociacoes'), botao: 'Ver' })),
     ...(() => {
       // um holdout por time: avisa o mais valioso em risco

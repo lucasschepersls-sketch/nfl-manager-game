@@ -94,9 +94,9 @@ export function resetScouting(s: GameState): void {
   s.scoutBudgetMax = scoutBudgetMaxFor(s.staff.filter(x => x.teamId === s.userTeam));
   s.scoutBudget = s.scoutBudgetMax;
   for (const p of s.draftClass) {
-    if (p.scout) { p.scout.reports = 0; p.scout.onBoard = false; p.scout.regional = false; p.scout.entrevista = undefined; }
+    if (p.scout) { p.scout.reports = 0; p.scout.onBoard = false; p.scout.regional = false; p.scout.entrevista = undefined; p.scout.visita = undefined; }
   }
-  s.entrevistasDraft = 0;
+  s.entrevistasDraft = 0; s.visitasDraft = 0;
   s.scoutRegiao = undefined;   // novo ciclo: escolha a região de novo
 }
 

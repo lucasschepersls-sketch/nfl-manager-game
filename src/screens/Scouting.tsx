@@ -1,5 +1,6 @@
+import { MAX_VISITAS, visitasRestantes } from '../game/visitas';
 import { fichaConhecida, pesoFicha } from '../game/ficha';
-import { TagFicha, TagPersonalidade } from '../components/Tracos';
+import { TagEncaixe, TagFicha, TagPersonalidade } from '../components/Tracos';
 import { useMemo, useState } from 'react';
 import { nomeBate, usePersistentState } from '../state/persist';
 import { carenciasElenco } from '../game/valor';
@@ -70,6 +71,7 @@ export function ScoutingScreen() {
           : GRADE_RANK[b.need] - GRADE_RANK[a.need]);
   }, [g.draftClass, myRoster, posF, gradeF, needF, collegeF, boardF, sleeperF, ord, proj, meuRank, busca]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const visitas = visitasRestantes(g);
   const eliteCount = useMemo(
     () => g.draftClass.filter(p => eliteConfirmado(p)).length,
     [g.draftClass],
@@ -188,10 +190,11 @@ export function ScoutingScreen() {
                         {sc.onBoard && <span className="ml-1.5 text-grass" title="No board">📌</span>}
                       </td>
                       <td className="text-dim">{sc.college}{sc.regional && <span className="ml-1 text-grass" title="Região de foco dos olheiros">●</span>}
-                        {sc.entrevista ? <div className="flex flex-wrap gap-1"><TagPersonalidade p={p} sempre /><TagFicha p={p} /></div>
+                        {sc.entrevista ? <div className="flex flex-wrap gap-1"><TagPersonalidade p={p} sempre /><TagFicha p={p} /><TagEncaixe p={p} /></div>
                           : sc.combine && <button className="block text-[12px] text-gold hover:underline disabled:text-faint disabled:no-underline" disabled={!restam}
                             title={restam ? `Revela a personalidade. Restam ${restam} entrevistas.` : 'Sem entrevistas neste ciclo'}
-                            onClick={() => dispatch({ type: 'ENTREVISTAR', playerId: p.id })}>Entrevistar</button>}</td>
+                            onClick={() => dispatch({ type: 'ENTREVISTAR', playerId: p.id })}>Entrevistar</button>}
+                        {sc.combine && !sc.visita && visitas > 0 && <button className="block text-[12px] text-gold hover:underline" title={`Mede o encaixe no esquema e no vestiário. Restam ${visitas} visitas.`} onClick={() => dispatch({ type: 'VISITA', playerId: p.id })}>Chamar para visita</button>}</td>
                       <td className="num" title={ovr.exact ? `OVR exato: ${ovr.center}` : `Estimativa ±${accuracyRange(sc.reports)}`}>
                         <GradeBadge grade={ovr.grade} exact={ovr.exact} title={`${GRADE_MEANING[ovr.grade]}`} />
                         <span className="ml-1.5 font-mono text-[11.5px] text-faint">{ovr.label}</span>
@@ -259,6 +262,7 @@ export function ScoutingScreen() {
               <li><span className="text-goldhi">◆</span> O <span className="text-ink">combine</span> acontece quando a Free Agency abre: 40 jardas, supino, salto e 3-cone revelam o físico de cada prospecto.</li>
               <li><span className="text-goldhi">◆</span> Um prospecto com <span className="text-ink">3 relatórios</span> tem 10% de chance de surpreender no dia do draft (±5 de rating).</li>
               <li><span className="text-goldhi">◆</span> <span className="text-goldhi">★ A+</span> aparece quando os 3 relatórios confirmam um craque (nota 90 ou mais). São poucos por classe.</li>
+              <li><span className="text-goldhi">◆</span> A <span className="text-ink">visita ao CT</span> (até {MAX_VISITAS} por ciclo) mede o encaixe no esquema dos seus coordenadores e no vestiário. Bom encaixe chega com mais moral e evolui até 15% mais rápido nas 2 primeiras temporadas.</li>
               <li><span className="text-goldhi">◆</span> A <span className="text-ink">entrevista</span> ou os 3 relatórios revelam lesões na faculdade e problemas fora de campo. Os outros times já sabem: quem tem histórico cai na projeção.</li>
               <li><span className="text-goldhi">◆</span> <span className="text-grass">Need</span> reflete a carência do seu elenco naquela posição.</li>
               <li><span className="text-goldhi">◆</span> O budget volta cheio a cada offseason; olheiros extras dão +2.</li>

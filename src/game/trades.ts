@@ -9,6 +9,7 @@
  * A IA dos outros GMs avalia valor + necessidade posicional.
  * ============================================================ */
 
+import { guardarMagoa } from './magoas';
 import { addEvento } from './eventos';
 import type { GameState, PickOwner, Player, Pos, TradeAsset, TradeProposal } from './types';
 import { addChurn } from './franchise';
@@ -225,6 +226,7 @@ export function executeProposal(s: GameState, p: TradeProposal, rng: Rng): Trade
   for (const a of p.give) {
     if (a.kind !== 'player') continue;
     const pl = s.players.find(x => x.id === a.playerId)!;
+    if (p.from === s.userTeam && pl.moral < 55) guardarMagoa(s, pl, 'trocado insatisfeito');
     pl.teamId = p.to; pl.status = 'RES'; pl.anosNoTime = 0;
     addEvento(pl, s.settings.temporada, `Trocado de ${teamById(s, p.from).sigla} para ${teamById(s, p.to).sigla}`);
     pl.moral = clamp(pl.moral - 4, 30, 95);

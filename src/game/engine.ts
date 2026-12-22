@@ -3,6 +3,8 @@
  * Lógica: DOWNS & YARDS, drive a drive, com eventos ao vivo.
  * ============================================================ */
 
+import { emFisio, RISCO_FISIO } from './fisio';
+import { magoados } from './magoas';
 import type {
   AttrKey, GameResult, InjuryReport, LineTipo, LiveEvent, PlayLine, Player,
   PlayerLine, PlayerStats, Pos, RichBox, Rivalry, Staff, Team, TeamBox,
@@ -189,6 +191,10 @@ export class NFLMatchEngine {
     this.say(`Pressão da torcida: ${pressao}/100 — ${quente}.`, pressao >= 80 ? 'big' : 'info');
     const moralDesc = (m: number) => m >= 75 ? 'em alta — vestiário confiante' : m >= 55 ? 'estável' : m >= 40 ? 'abalada — clima tenso' : 'em crise';
     this.say(`Moral: ${t.sigla} ${Math.round(t.moral)} (${moralDesc(t.moral)}) × ${o.sigla} ${Math.round(o.moral)} (${moralDesc(o.moral)}).`, 'info');
+    for (const [a, b] of [[this.casa, this.fora], [this.fora, this.casa]]) {
+      const m = magoados(a.players, a.staff, b.team.id), l = [...m.jogadores, ...m.staff];
+      if (l.length) this.say(`Reencontro: ${l.map(x => x.nome).join(', ')} (${a.team.sigla}) ${l.length > 1 ? 'têm' : 'tem'} contas a acertar com o ${b.team.sigla}.`, 'info');
+    }
     // Fator de nervosismo do time visitante (Away Game Pressure)
     {
       const vqb = this.uf.qb;
@@ -414,6 +420,13 @@ export class NFLMatchEngine {
       if (f === 'proteger_qb') { u.passProt *= 1.06; u.passOff *= 0.98; }
     }
     u.runDef += bonus('frente');
+    // contas a acertar com o ex-time
+    const mag = magoados(side.players, side.staff, (isCasa ? this.fora : this.casa).team.id);
+    for (const p of mag.jogadores) {
+      if (p.pos === 'RB') u.runOff += 1.5; else if (p.pos === 'OL') u.passProt += 1.5; else if (p.pos === 'DL') u.passRush += 1.5; else if (p.pos === 'LB') u.runDef += 1.5;
+      else if (p.pos === 'CB' || p.pos === 'S') u.coverage += 1.5; else u.passOff += 1.5;
+    }
+    for (const x of mag.staff) { if (x.funcao !== 'Coordenador Defensivo') { u.passOff += 0.8; u.runOff += 0.8; } if (x.funcao !== 'Coordenador Ofensivo') { u.runDef += 0.8; u.coverage += 0.8; } }
     const dcs = styleOf(side.staff, 'Coordenador Defensivo');
     if (dcs === 'blitz') { u.passRush += 2.5; u.coverage -= 1.8; }
     if (dcs === 'cobertura') { u.passRush -= 1.8; u.coverage += 2.2; }
@@ -1218,7 +1231,7 @@ export class NFLMatchEngine {
     const p = this.rng.pick(pool);
     if (p.lesao > 0) return;
     const fadiga = 1 + Math.min(0.9, (this.snaps.get(p.id) ?? 0) / 45);
-    const prob = clamp(baseP * INJ_POS_MULT[p.pos] * fadiga * this.injFactor * (p.recaida ? 1.6 : 1) * (p.ficha === 'lesao' ? 1.35 : 1), 0.001, 0.09);
+    const prob = clamp(baseP * INJ_POS_MULT[p.pos] * fadiga * this.injFactor * (p.recaida ? 1.6 : 1) * (p.ficha === 'lesao' ? 1.35 : 1) * (emFisio(p) ? RISCO_FISIO : 1), 0.001, 0.09);
     if (!this.rng.chance(prob)) return;
     const inj = this.rng.pick(INJ_TYPES);
     const semanas = this.rng.int(inj.min, inj.max);

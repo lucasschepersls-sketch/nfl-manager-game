@@ -1,3 +1,5 @@
+import { bonusEncaixe } from '../game/visitas';
+import { candidatosFisio, emFisio, motivoFisio, noPlano, RISCO_FISIO, TREINO_FISIO, vagasFisio } from '../game/fisio';
 import { bonusTreinador } from '../game/treinadores';
 import { bonusMentoria, MAX_MENTORIAS, mentorias, MORAL_MENTOR, paresPossiveis } from '../game/mentores';
 import { TagCapitao, TagPersonalidade } from '../components/Tracos';
@@ -133,6 +135,7 @@ export function RosterScreen() {
         </div>
       </div>
 
+      <PainelCapitaes />
       <Panel
         title={`Elenco — ${t.cidade} ${t.nome}`}
         pad={false}
@@ -226,7 +229,6 @@ export function RosterScreen() {
           </table>
         </div>
       </Panel>
-      <PainelCapitaes />
       <TermometroVestiario />
     </div>
   );
@@ -621,7 +623,7 @@ function CentroTreino() {
   const elenco = playersOf(g, g.userTeam);
   const mentor = bonusMentoria(g);
   const jovens = elenco.filter(p => p.idade <= 26 && p.pot > p.ovr)
-    .map(p => ({ p, ganho: ganhoSemanal(p, p.status === 'TIT' ? 50 : 15, t.centroTreino, ts.intensity, ts.playersTraining.includes(p.id), ts.focus) * (mentor.get(p.id) ?? 1) * bonusTreinador(g, p) }))
+    .map(p => ({ p, ganho: ganhoSemanal(p, p.status === 'TIT' ? 50 : 15, t.centroTreino, ts.intensity, ts.playersTraining.includes(p.id), ts.focus) * (mentor.get(p.id) ?? 1) * bonusTreinador(g, p) * bonusEncaixe(g, p) * (emFisio(p) ? TREINO_FISIO : 1) }))
     .sort((a, b) => b.ganho - a.ganho);
   const resumo = resumoTreino(g);
   const recs = recomendacoesTreino(g);
@@ -809,7 +811,7 @@ export function MedicalScreen() {
             <p className="mt-1 font-mono text-[12.5px] text-dim">Elenco inteiro à disposição do treinador.</p>
           </div>
         ) : (
-          <table className="tbl">
+          <div className="overflow-x-auto"><table className="tbl">
             <thead>
               <tr><th>POS</th><th>Jogador</th><th>Diagnóstico</th><th className="num">Retorno</th><th>Recuperação</th><th className="num">OVR</th><th className="num">Salário</th><th>Decisão</th></tr>
             </thead>
@@ -855,9 +857,10 @@ export function MedicalScreen() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
       </Panel>
+      <PainelFisio />
       {voltando.length > 0 && (
         <Panel title="Voltando de lesão" pad={false}>
           {voltando.map(p => (
@@ -875,6 +878,31 @@ export function MedicalScreen() {
         Lesões de até 3 semanas permitem jogar no sacrifício: o jogador entra com o físico reduzido e pode voltar pior.
       </p>
     </div>
+  );
+}
+
+/** Plano preventivo: menos treino, menos risco de lesão. */
+function PainelFisio() {
+  const { st, dispatch } = useGame();
+  const g = st.game!;
+  const l = noPlano(g), c = candidatosFisio(g), vagas = vagasFisio(g);
+  const def = (playerId: string, entrar: boolean) => dispatch({ type: 'FISIO', playerId, entrar });
+  return (
+    <Panel title="Fisioterapia preventiva" right={<span className="text-[12px] text-faint">{l.length} de {vagas} vagas</span>}>
+      <div data-fisio>
+        {l.map(p => (
+          <div key={p.id} className="flex flex-wrap items-center gap-2 border-b border-line2 py-2 text-[13px]">
+            <PosBadge pos={p.pos} /><PlayerLink p={p} /><span className="text-dim">{motivoFisio(p) ?? 'recuperado'}</span>
+            <button className="btn btn-sm btn-ghost ml-auto" onClick={() => def(p.id, false)}>Tirar do plano</button>
+          </div>))}
+        {l.length < vagas && (c.length ? (
+          <select className="sel mt-2 w-full" aria-label="Incluir na fisioterapia" value="" onChange={e => e.target.value && def(e.target.value, true)}>
+            <option value="">Incluir jogador…</option>
+            {c.slice(0, 30).map(p => <option key={p.id} value={p.id}>{p.nome} ({p.pos}, {p.ovr}): {motivoFisio(p)}</option>)}
+          </select>) : <p className="text-[13px] text-dim">Ninguém no elenco precisa do plano agora.</p>)}
+        <p className="mt-2 text-[12px] text-faint">Risco de lesão em campo {Math.round((1 - RISCO_FISIO) * 100)}% menor; evolução nos treinos {Math.round((1 - TREINO_FISIO) * 100)}% menor. Vale para quem volta de lesão, se machucou na faculdade ou tem 30+ anos. Médico com 4 estrelas ou mais abre uma vaga extra.</p>
+      </div>
+    </Panel>
   );
 }
 

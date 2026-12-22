@@ -1,8 +1,11 @@
+import { marcosProximos } from '../game/premios';
 import { TagCapitao, TagFicha, TagPersonalidade } from './Tracos';
 import { Insignias, PatchesDoJogador } from './Patches';
 import { carreiraAteAgora } from '../game/seasonStats';
 import { textoIncentivo } from '../game/incentivos';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { usePersistentState } from '../state/persist';
+import { capitaes, ehCapitao, MAX_CAPITAES, podeSerCapitao } from '../game/capitaes';
 import { useGame } from '../state/store';
 import { ATTR_FULL, ATTR_KEYS, OVR_WEIGHTS, POS_LABEL, POS_STATS } from '../game/data';
 import { deadCapIfCut } from '../game/contracts';
@@ -57,19 +60,6 @@ function StatRow({ p, stats, label }: { p: Player; stats: PlayerStats; label: st
   );
 }
 
-function OvrSpark({ pts }: { pts: number[] }) {
-  if (pts.length < 2) return null;
-  const W = 220, H = 56, min = Math.min(...pts) - 3, max = Math.max(...pts) + 3;
-  const x = (i: number) => 6 + i * (W - 12) / (pts.length - 1);
-  const y = (v: number) => H - 6 - (v - min) / (max - min) * (H - 12);
-  return (
-    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Evolução da nota: ${pts.join(', ')}`}>
-      <polyline points={pts.map((v, i) => `${x(i)},${y(v)}`).join(' ')} fill="none" stroke="var(--color-gold)" strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" />
-      {pts.map((v, i) => <circle key={i} cx={x(i)} cy={y(v)} r="3" fill="var(--color-panel)" stroke="var(--color-gold)" strokeWidth="2" />)}
-    </svg>
-  );
-}
-
 export function PlayerCard() {
   const { st, dispatch } = useGame();
   const close = useRef<HTMLButtonElement>(null);
@@ -100,26 +90,27 @@ export function PlayerCard() {
   const hist = p.hist ?? [];
   // na offseason o ano encerrado já está no histórico: o ponto atual é o da próxima temporada
   const anoAtual = g.settings.fase === 'OFF' ? g.settings.temporada + 1 : g.settings.temporada;
-  const sparkPts = [...hist.map(h => h[2]), p.ovr];
   const proj = p.teamId || g.faPool.includes(p) ? projecaoOvr(g, p, 3) : [];
   const anos = p.contract?.capHits.length ?? p.contrato;
   const isMine = p.teamId === g.userTeam;
+  const nCaps = capitaes(g).length, capitao = isMine && ehCapitao(g, p);
+  const nTraj = (p.eventos?.length ?? 0) + (p.draft && !p.eventos?.some(e => e.txt.startsWith('Draftado')) ? 1 : 0);
 
   return (
-    <div className="card-backdrop fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto p-3 sm:items-center sm:p-6"
+    <div className="card-backdrop fixed inset-0 z-[60] flex items-center justify-center p-3"
       onClick={() => dispatch({ type: 'CLOSE_CARD' })}>
       <div role="dialog" aria-modal="true" aria-labelledby="pc-name"
-        className="player-card relative w-full max-w-[760px] overflow-hidden rounded-xl border border-line bg-panel"
+        className="player-card relative flex max-h-[min(700px,calc(100dvh-24px))] w-full max-w-[760px] flex-col overflow-hidden rounded-xl border border-line bg-panel"
         onClick={e => e.stopPropagation()}>
-        <div className="flex items-center gap-4 border-b border-line2 py-4 pl-5 pr-14" style={{ borderTop: `5px solid ${team?.cor ?? 'var(--color-line)'}` }}>
+        <div className="flex shrink-0 items-center gap-3 border-b border-line2 py-3 pl-4 pr-12 sm:gap-4 sm:pl-5 sm:pr-14" style={{ borderTop: `5px solid ${team?.cor ?? 'var(--color-line)'}` }}>
           <div className="relative shrink-0">
-            <Portrait p={p} size={92} className="rounded-lg" />
+            <Portrait p={p} size={72} className="rounded-lg" />
             {team && <span className="absolute -bottom-2 -right-2"><TeamCrest cor={team.cor} cor2={team.cor2} sigla={team.sigla} conf={team.conf} size={30} /></span>}
           </div>
           <div className="min-w-0 flex-1">
-            <h2 id="pc-name" className="font-hand break-words text-[26px] sm:truncate sm:text-[30px] leading-tight text-ink">{p.nome}</h2>
+            <h2 id="pc-name" className="font-hand break-words text-[20px] sm:truncate sm:text-[26px] leading-tight text-ink">{p.nome}</h2>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-dim">
-              <PosBadge pos={p.pos} /> <span>{POS_LABEL[p.pos]}</span>
+              <PosBadge pos={p.pos} /> <span className="hidden sm:inline">{POS_LABEL[p.pos]}</span>
               <span>{p.idade} anos</span>
               <span>{team ? `${team.cidade} ${team.nome}` : prospecto ? `Prospecto${p.scout?.college ? `, ${p.scout.college}` : ''}` : 'Free agent'}</span>
               {p.teamId && <span className="tag">{STATUS_LABEL[p.status]}</span>}
@@ -137,18 +128,23 @@ export function PlayerCard() {
           <button ref={close} className="btn btn-ghost btn-sm absolute right-3 top-3" aria-label="Fechar cartão" onClick={() => dispatch({ type: 'CLOSE_CARD' })}>✕</button>
         </div>
 
-        <PatchesDoJogador p={p} />
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" data-corpo-cartao tabIndex={0} aria-label="Dados do jogador">
+        {isMine && (capitao || podeSerCapitao(g, p)) && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-line2 px-5 py-2 text-[13px]">
+            <button className="btn btn-sm btn-ghost" disabled={!capitao && nCaps >= MAX_CAPITAES} onClick={() => dispatch({ type: 'CAPITAO', playerId: p.id, nomear: !capitao })}>{capitao ? 'Tirar a braçadeira' : 'Nomear capitão'}</button>
+            <span className="text-[12px] text-faint">{capitao ? 'Perder a braçadeira custa 6 de moral.' : nCaps >= MAX_CAPITAES ? `O time já tem ${MAX_CAPITAES} capitães: tire um antes.` : `Capitães: ${nCaps} de ${MAX_CAPITAES}. A nomeação rende 4 de moral.`}</span>
+          </div>)}
         <div className="grid gap-5 p-5 md:grid-cols-[1fr_1.1fr]">
           <section aria-label="Qualidades">
             <h3 className="mb-2 text-[13px] font-semibold text-dim">Qualidades</h3>
             <ul className="space-y-1.5">
-              {attrs.map(({ k }) => {
+              {attrs.filter(({ k }) => pesos.get(k)).map(({ k }) => {
                 const v = p.attrs[k]; const w = pesos.get(k) ?? 0;
                 const cor = v >= 80 ? 'var(--color-grass)' : v >= 65 ? 'var(--color-ice)' : v >= 50 ? 'var(--color-faint)' : 'var(--color-blood)';
                 return (
                   <li key={k} className={w ? '' : 'opacity-55'}>
                     <div className="flex justify-between text-[12.5px]">
-                      <span className="text-ink">{ATTR_FULL[k]}{w >= 0.2 && <span className="ml-1.5 text-[11px] text-gold">chave</span>}</span>
+                      <span className="text-ink">{ATTR_FULL[k]}{w >= 20 && <span className="ml-1.5 text-[11px] text-gold">chave</span>}</span>
                       <b className="text-ink">{attrVisivel(k) ? v : '?'}</b>
                     </div>
                     <div className="bar mt-0.5 w-full" style={{ height: 7 }}><i style={{ width: `${attrVisivel(k) ? v : 0}%`, background: cor }} /></div>
@@ -156,6 +152,7 @@ export function PlayerCard() {
                 );
               })}
             </ul>
+            <p className="mt-2 text-[12px] text-faint">Pesam pouco na posição: {attrs.filter(({ k }) => !pesos.get(k)).map(({ k }) => `${ATTR_FULL[k].toLowerCase()} ${attrVisivel(k) ? p.attrs[k] : '?'}`).join(', ')}.</p>
             {!revelado && <p className="mt-2 text-[12px] text-faint">Complete os relatórios de scouting para revelar todas as qualidades{p.scout?.combine ? '' : '; o combine revela o físico'}.</p>}
             {p.scout?.combine && (
               <div className="mt-3 grid grid-cols-4 gap-2 text-center">
@@ -189,11 +186,13 @@ export function PlayerCard() {
           {p.stats.jogos > 0
             ? <StatRow p={p} stats={p.stats} label={`Temporada ${g.settings.temporada}`} />
             : <p className="text-[13px] text-faint">Ainda não entrou em campo na temporada {g.settings.temporada}.</p>}
-          {p.careerStats && p.careerStats.jogos > 0 && <StatRow p={p} stats={carreiraAteAgora(g, p)} label="Carreira" />}
-          <Trajetoria g={g} p={p} />
+          <div className="space-y-2">
+          {temPremios(g, p) && <Secao id="premios" titulo="Prêmios e marcos" resumo={`${p.careerProBowls ?? 0} Pro Bowl(s), ${p.careerChampionships ?? 0} título(s)`}><PatchesDoJogador p={p} /></Secao>}
+          {p.careerStats && p.careerStats.jogos > 0 && <Secao id="carreira" titulo="Números da carreira" resumo={`${carreiraAteAgora(g, p).jogos} jogos`}><StatRow p={p} stats={carreiraAteAgora(g, p)} label="Carreira" /></Secao>}
           <CarreiraContratual p={p} />
+          {nTraj > 0 && <Secao id="trajetoria" titulo="Trajetória" resumo={`${nTraj} evento(s)`}><Trajetoria g={g} p={p} /></Secao>}
           {hist.length >= 2 && (
-            <div>
+            <Secao id="evolucao" titulo="Evolução da nota" resumo={`${hist[0][2]} em ${hist[0][0]}, ${p.ovr} hoje`}>
               <div className="mb-1 flex flex-wrap items-center justify-between gap-2"><span className="text-[12px] text-faint">Evolução da nota por temporada</span>
                 <Legend items={[{ name: 'OVR', color: SERIES[0] }, { name: 'Projeção pela idade', color: SERIES[0], kind: 'dash' }, { name: 'Potencial hoje', color: 'rgb(var(--ink-rgb) / .45)', kind: 'dash' }]} /></div>
               <LineChart height={150} x={[...hist.map(h => h[0]), anoAtual, ...proj.map((_, k) => anoAtual + k + 1)]} refY={p.pot} refLabel={`Potencial ${p.pot}`}
@@ -201,11 +200,10 @@ export function PlayerCard() {
                   { name: 'Projeção', color: SERIES[0], dash: true, values: [...hist.map(() => null), p.ovr, ...proj] }]}
                 xTitle={i => i < hist.length ? `${hist[i][0]} · ${sigla(hist[i][1])} · ${hist[i][3]} jogos` : i === hist.length ? `${anoAtual} (atual)` : `${anoAtual + i - hist.length} (projeção, ${p.idade + i - hist.length} anos)`} />
               <p className="mt-1 text-[11.5px] text-faint">Projeção pela curva de idade dos {p.pos} da liga: {proj.map((v, k) => `${anoAtual + k + 1}: ${v}`).join(' · ')}.</p>
-            </div>
+            </Secao>
           )}
           {hist.length > 0 && (
-            <div className="overflow-x-auto">
-              <div className="mb-1.5 text-[12px] text-faint">Temporada a temporada</div>
+            <Secao id="temporadas" titulo="Temporada a temporada" resumo={`${hist.length} temporada(s)`}><div className="overflow-x-auto">
               <table className="tbl">
                 <thead><tr><th>Ano</th><th>Time</th><th className="num">Nota</th><th className="num">Jogos</th>
                   {histCols(p.pos).map(k => <th key={k.i} className="num">{k.label}</th>)}</tr></thead>
@@ -216,11 +214,28 @@ export function PlayerCard() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </div></Secao>
           )}
+          </div>
+        </div>
         </div>
       </div>
     </div>
+  );
+}
+
+const temPremios = (g: GameState, p: Player) => !!p.patches?.length || marcosProximos(g, p).length > 0;
+
+/** Bloco que abre e fecha; o que você deixa aberto continua aberto no próximo cartão. */
+function Secao({ id, titulo, resumo, children }: { id: string; titulo: string; resumo?: string; children: ReactNode }) {
+  const [aberta, setAberta] = usePersistentState(`cartao.${id}`, false);
+  return (
+    <section className="rounded border border-line2">
+      <button type="button" className="flex w-full items-baseline gap-2 px-3 py-2 text-left text-[13px]" aria-expanded={aberta} data-secao={id} onClick={() => setAberta(!aberta)}>
+        <span className="text-faint" aria-hidden>{aberta ? '▾' : '▸'}</span><b className="font-semibold text-ink">{titulo}</b>{resumo && <span className="ml-auto text-[12px] text-faint">{resumo}</span>}
+      </button>
+      {aberta && <div className="border-t border-line2 p-3">{children}</div>}
+    </section>
   );
 }
 
@@ -290,15 +305,15 @@ function CompareCard({ g, a, b, onClose, onBack }: { g: GameState; a: Player; b:
     );
   };
   return (
-    <div className="card-backdrop fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto p-3 sm:items-center sm:p-6" onClick={onClose}>
+    <div className="card-backdrop fixed inset-0 z-[60] flex items-center justify-center p-3" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-label={`Comparação: ${a.nome} e ${b.nome}`}
-        className="player-card relative w-full max-w-[760px] overflow-hidden rounded-xl border border-line bg-panel" onClick={e => e.stopPropagation()}>
-        <div className="flex items-center gap-2 border-b border-line2 px-5 py-3">
+        className="player-card relative flex max-h-[min(700px,calc(100dvh-24px))] w-full max-w-[760px] flex-col overflow-hidden rounded-xl border border-line bg-panel" onClick={e => e.stopPropagation()}>
+        <div className="flex shrink-0 items-center gap-2 border-b border-line2 px-5 py-3">
           <button className="btn btn-ghost btn-sm" onClick={onBack}>‹ Voltar ao cartão</button>
           <button className="btn btn-ghost btn-sm" onClick={() => dispatch({ type: 'SEARCH', mode: 'compare' })}>Trocar jogador</button>
           <button className="btn btn-ghost btn-sm ml-auto" aria-label="Fechar" onClick={onClose}>✕</button>
         </div>
-        <div className="overflow-x-auto p-3 sm:p-5">
+        <div className="min-h-0 flex-1 overflow-auto p-3 sm:p-5">
           <table className="tbl">
             <thead><tr><th className="text-left"></th><Head p={a} /><Head p={b} /></tr></thead>
             <tbody>
@@ -306,7 +321,7 @@ function CompareCard({ g, a, b, onClose, onBack }: { g: GameState; a: Player; b:
               {linhas.map(l => <tr key={l.label}><td className="text-dim">{l.label}</td>{cell(l.va, l.vb, l.menorMelhor, l.fmt)}{cell(l.vb, l.va, l.menorMelhor, l.fmt)}</tr>)}
               {attrs.map(({ k }) => (
                 <tr key={k} className={pesos.get(k) ? '' : 'opacity-55'}>
-                  <td className="text-dim">{ATTR_FULL[k]}{(pesos.get(k) ?? 0) >= 0.2 && <span className="ml-1.5 text-[11px] text-gold">chave</span>}</td>
+                  <td className="text-dim">{ATTR_FULL[k]}{(pesos.get(k) ?? 0) >= 20 && <span className="ml-1.5 text-[11px] text-gold">chave</span>}</td>
                   {cell(ka ? a.attrs[k] : null, kb ? b.attrs[k] : null)}{cell(kb ? b.attrs[k] : null, ka ? a.attrs[k] : null)}
                 </tr>
               ))}
