@@ -91,7 +91,7 @@ export function ScoutingScreen() {
           <Bar pct={budgetPct} color={budgetPct > 40 ? 'var(--color-gold)' : 'var(--color-blood)'} h={10} />
           <div className="mt-1 font-mono text-[11.5px] text-faint">cada investigação custa 1 ponto · restaurado a cada offseason</div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button className="btn btn-sm" onClick={() => dispatch({ type: 'HIRE_SCOUT' })}>
             {Icons.staff} Olheiro extra · {fmtM(SCOUT_HIRE_COST)}/ano
           </button>
