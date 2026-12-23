@@ -19,6 +19,7 @@ async function joga(pg, nome, modo) {
   await conferir(pg, rel, pg.onde);
   // rodada ao vivo: os outros jogos no mesmo relógio
   const outros = pg.locator('[data-jogo]'); await outros.first().waitFor(); rel.ok(await outros.count() >= (/playoffs/.test(nome) ? 1 : 8), 'os outros jogos da rodada aparecem', nome);
+  rel.ok(await pg.locator('[data-divisao] li').count() === (/playoffs|pré/.test(nome) ? 0 : 4), 'a divisão ao vivo aparece na temporada regular', nome);
   let perguntas = 0; const painel = pg.locator('main section[aria-live=polite]').filter({ has: pg.getByRole('button', { name: 'Simular o resto da partida' }) });
   for (let i = 0; i < 60; i++) {
     if (await painel.count()) {
@@ -55,13 +56,31 @@ async function joga(pg, nome, modo) {
   await btn('Ver a rodada').click(); await pg.locator('[data-rodada]').waitFor(); const jornal = (await pg.locator('main').innerText()).replace(/\s+/g, ' '); for (const f of finais) { const [a, b] = f.split('-'); rel.ok(new RegExp(`\\b${a} @ ${b}\\b`).test(jornal), 'o placar final dos outros jogos é o do jornal', `${nome}: ${f}`); } const rodada = pg.locator('[data-rodada]'); await rodada.waitFor(); await rodada.getByRole('button', { name: /^Ver o lance/ }).first().click();
   await rodada.locator('[data-campo]').waitFor(); await pg.waitForTimeout(900); pg.onde = `${nome} rodada`; await conferir(pg, rel, pg.onde);
 }
+/** Montar o elenco: quadro de posições, alvos sugeridos e comparação de mapas. */
+async function elenco(pg, nome) {
+  const cel = pg.viewportSize().width < 768, grande = { width: 1366, height: 860 }, vp = pg.viewportSize();
+  if (cel) await pg.setViewportSize(grande);
+  await pg.locator('button.nav-item', { hasText: 'Contratos' }).last().click(); await pg.waitForTimeout(400); await pg.locator('main button', { hasText: /^Free agents/i }).first().click();
+  if (cel) await pg.setViewportSize(vp);
+  const quadro = pg.locator('[data-quadro]'), alvos = pg.locator('[data-alvos]'); await quadro.waitFor(); await alvos.waitFor();
+  pg.onde = `${nome} alvos`; await conferir(pg, rel, pg.onde);
+  const pos = quadro.locator('[data-pos]'), n = await pos.count(); rel.ok(n === 11, 'o quadro tem as 11 posições', nome);
+  for (let i = 0; i < n; i++) { const b = pos.nth(i), p = await b.getAttribute('data-pos'), tem = +(await b.locator('b').nth(1).innerText()); await b.click(); const l = await quadro.locator('[data-quem] tbody tr').count(); pg.onde = `${nome} ${p}`; rel.ok(l >= tem, 'tocar na posição mostra quem você tem', `${nome} ${p}: ${l} de ${tem}`); if (i < 4) await conferir(pg, rel, pg.onde); await b.click(); }
+  const prop = alvos.getByRole('button', { name: /^Fazer proposta a/ }).first(), quem = (await prop.getAttribute('aria-label')).replace('Fazer proposta a ', ''); await prop.click(); await pg.waitForTimeout(400);
+  rel.ok((await pg.locator('main').innerText()).split(quem).length > 3, 'a proposta abre para o alvo escolhido', `${nome}: ${quem}`); pg.onde = `${nome} proposta`; await conferir(pg, rel, pg.onde);
+}
+async function mapas(pg, nome) {
+  await pg.keyboard.press('g'); await pg.keyboard.press('e'); await pg.waitForTimeout(500); await pg.locator('main .player-link', { hasText: 'Mahomes' }).first().click();
+  await pg.locator('.player-card').getByRole('button', { name: 'Comparar' }).click(); await pg.waitForTimeout(300); await pg.keyboard.type('Josh Allen'); await pg.waitForTimeout(400); await pg.keyboard.press('Enter');
+  const m = pg.locator('[data-mapas]'); await m.waitFor(); rel.ok(await m.locator('svg').count() === 2, 'comparar mostra os dois mapas', nome); pg.onde = `${nome} comparação`; await conferir(pg, rel, pg.onde);
+}
 (async () => {
   const server = await serve(port), browser = await chromium.launch();
-  const fila = ['assistir', 'criticos', 'completo'].flatMap(modo => [[modo, 'computador', PC], [modo, 'celular', CEL]]).concat([['assistir', 'playoffs', PC, 'playoffs'], ['criticos', 'pré-temporada', PC, 'pre']]);
+  const fila = ['assistir', 'criticos', 'completo'].flatMap(modo => [[modo, 'computador', PC], [modo, 'celular', CEL]]).concat([['assistir', 'playoffs', PC, 'playoffs'], ['criticos', 'pré-temporada', PC, 'pre'], ['elenco', 'computador', PC, 'off2', elenco], ['elenco', 'celular', CEL, 'off2', elenco], ['mapas', 'computador', PC, 'regular', mapas], ['mapas', 'celular', CEL, 'regular', mapas]]);
   try {
-    await Promise.all([0, 1, 2].map(async () => { for (let c; (c = fila.shift());) { const [modo, onde, vp, fase = 'regular'] = c, nome = `${modo} ${onde}`;
-      const pg = await abrir(browser, `http://localhost:${port}/`, rel, { nome, vp, modo, save: path.join(ROOT, '.test', `saves-${seed}`, `${fase}.json`) });
-      try { await joga(pg, nome, modo); } catch (e) { rel.ok(false, `jogo interrompido: ${e.message.split('\n').slice(0, 2).join(' ')}`, pg.onde); } await pg.context().close(); } }));
+    await Promise.all([0, 1, 2].map(async () => { for (let c; (c = fila.shift());) { const [modo, onde, vp, fase = 'regular', faz = joga] = c, nome = `${modo} ${onde}`;
+      const pg = await abrir(browser, `http://localhost:${port}/`, rel, { nome, vp, modo: faz === joga ? modo : 'assistir', save: path.join(ROOT, '.test', `saves-${seed}`, `${fase}.json`) });
+      try { await faz(pg, nome, modo); } catch (e) { rel.ok(false, `jogo interrompido: ${e.message.split('\n').slice(0, 2).join(' ')}`, pg.onde); } await pg.context().close(); } }));
   } finally { await browser.close(); server.kill(); }
   process.exit(rel.fim());
 })().catch(e => { console.error(e); process.exit(1); });

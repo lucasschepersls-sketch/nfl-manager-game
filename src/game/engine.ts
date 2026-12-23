@@ -1275,7 +1275,7 @@ export class NFLMatchEngine {
       if (this.chamada.def === 'prevent') sackP = Math.max(0.01, sackP - 0.03);
       if (this.chamada.off === 'hb_screen') sackP *= 0.3;
     }
-    const intP = clamp(0.015 + pressure * 0.0045 - qn * 0.005 + nerv * 0.007
+    const intP = clamp(0.0185 + pressure * 0.0045 - qn * 0.005 + nerv * 0.007
       + (script === 'aggressive' ? 0.004 : script === 'conservative' ? -0.006 : 0)
       + (this.forced === 'deep' ? 0.02 : this.forced === 'short' ? -0.005 : 0) - cm * 0.006, 0.004, 0.14);
     const rusher = this.rng.pick([...def.dl, ...def.lb]);

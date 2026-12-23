@@ -8,13 +8,30 @@ import { COR, PAPEL } from './MapaLances';
 const L = 640, X = (jd: number) => 24 + jd * (L - 48) / 100, certo = (j: JogadaMapa) => j.res === 'ok' || j.res === 'td';
 const f1 = (v: number) => v.toFixed(1).replace('.', ',');
 
-export function MapaTemporada({ g, p }: { g: GameState; p: Player }) {
+/** Dois jogadores lado a lado, sempre no mesmo papel. */
+export function MapasLadoALado({ g, a, b }: { g: GameState; a: Player; b: Player }) {
+  const [sel, setSel] = useState<JogadaMapa['papel'] | null>(null);
+  const tem = (p: Player) => new Set(jogadasDoAno(g, p.id).map(j => j.papel)), ta = useMemo(() => tem(a), [g, a.id]), tb = useMemo(() => tem(b), [g, b.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const papeis = (Object.keys(PAPEL) as JogadaMapa['papel'][]).filter(k => ta.has(k) || tb.has(k));
+  if (!papeis.length) return null;
+  const padrao = a.pos === 'QB' ? 'passe' : a.pos === 'RB' ? 'corrida' : 'recepcao', papel = sel ?? (papeis.includes(padrao) ? padrao : papeis[0]);
+  return (
+    <section className="mt-4 border-t border-line2 pt-3" data-mapas>
+      <div className="mb-2 flex flex-wrap items-center gap-2"><b className="mr-1 text-[13.5px] text-ink">Mapa de {g.mapaAno!.ano}</b>
+        {papeis.length > 1 && papeis.map(k => <button key={k} className={`btn btn-sm ${k === papel ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={k === papel} onClick={() => setSel(k)}>{PAPEL[k]}</button>)}</div>
+      <div className="grid gap-4 sm:grid-cols-2">{[a, b].map(p => <div key={p.id}><div className="mb-1 text-[13px] font-semibold text-dim">{p.nome}</div>
+        {(p === a ? ta : tb).has(papel) ? <MapaTemporada g={g} p={p} papel={papel} /> : <p className="text-[12.5px] text-faint">Sem {PAPEL[papel].toLowerCase()} nesta temporada.</p>}</div>)}</div>
+    </section>
+  );
+}
+
+export function MapaTemporada({ g, p, papel: fixo }: { g: GameState; p: Player; /** papel escolhido por quem compara */ papel?: JogadaMapa['papel'] }) {
   const todas = useMemo(() => jogadasDoAno(g, p.id), [g, p.id]);
   const [sel, setSel] = useState<JogadaMapa['papel'] | null>(null);
   const papeis = (Object.keys(PAPEL) as JogadaMapa['papel'][]).filter(k => todas.some(j => j.papel === k));
   if (!papeis.length) return null;
   const n = (k: JogadaMapa['papel']) => todas.filter(j => j.papel === k).length;
-  const papel = sel && papeis.includes(sel) ? sel : [...papeis].sort((a, b) => n(b) - n(a))[0], js = todas.filter(j => j.papel === papel).sort((a, b) => a.de - b.de || a.ate - b.ate);
+  const papel = fixo ?? (sel && papeis.includes(sel) ? sel : [...papeis].sort((a, b) => n(b) - n(a))[0]), js = todas.filter(j => j.papel === papel).sort((a, b) => a.de - b.de || a.ate - b.ate);
   const jd = js.reduce((a, j) => a + j.jd, 0), passo = Math.min(9, 330 / js.length), H = Math.max(110, 26 + js.length * passo), t = g.teams.find(x => x.id === p.teamId);
   const conta = (f: (j: JogadaMapa) => boolean) => { const l = js.filter(f), y = l.reduce((a, j) => a + j.jd, 0); return !l.length ? 'nenhuma' : papel === 'passe' ? `${Math.round(l.filter(certo).length / l.length * 100)}% certos, ${f1(y / l.length)} jd` : `${l.length}, média ${f1(y / l.length)} jd`; };
   const longas = js.filter(j => j.jd >= 20).length, tds = js.filter(j => j.res === 'td').length;
@@ -22,7 +39,7 @@ export function MapaTemporada({ g, p }: { g: GameState; p: Player }) {
   return (
     <div data-mapa-ano>
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        {papeis.length > 1 && papeis.map(k => <button key={k} className={`btn btn-sm ${k === papel ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={k === papel} onClick={() => setSel(k)}>{PAPEL[k]}</button>)}
+        {!fixo && papeis.length > 1 && papeis.map(k => <button key={k} className={`btn btn-sm ${k === papel ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={k === papel} onClick={() => setSel(k)}>{PAPEL[k]}</button>)}
         <b className="text-[13px] text-ink">{resumo}</b>
       </div>
       <svg viewBox={`0 0 ${L} ${H}`} className="block w-full rounded" role="img" aria-label={`${PAPEL[papel]} de ${p.nome} em ${g.mapaAno!.ano}: ${resumo}`}>

@@ -56,6 +56,15 @@ export function divisionTable(s: GameState, conf: Conf, div: number): TableRow[]
   });
 }
 
+export interface LinhaVivo extends TableRow { /** vaga na conferência com os placares de agora (1 a 7) ou null */ vaga: number | null; /** posições ganhas (ou perdidas) na divisão desde o começo da rodada */ subiu: number }
+/** A divisão como ficaria se os jogos da rodada acabassem com os placares informados. */
+export function divisaoAoVivo(s: GameState, placares: { matchId: string; pc: number; pf: number }[], conf: Conf, div: number): LinhaVivo[] {
+  const p = new Map(placares.map(x => [x.matchId, x]));
+  const agora = { ...s, matches: s.matches.map(m => { const x = p.get(m.id); return x ? { ...m, jogada: true, placarCasa: x.pc, placarFora: x.pf } : m; }) };
+  const antes = divisionTable(s, conf, div).map(r => r.teamId), vagas = new Map(conferenceSeeds(agora, conf).map(x => [x.teamId, x.seed]));
+  return divisionTable(agora, conf, div).map((r, i) => ({ ...r, vaga: vagas.get(r.teamId) ?? null, subiu: antes.indexOf(r.teamId) - i }));
+}
+
 /** Conferência inteira ordenada (campeões 1–4 + wild cards 5–7 + bolha), com GB e desempates. */
 export function conferenceTable(s: GameState, conf: Conf): TableRow[] {
   const st = computeStandings(s);

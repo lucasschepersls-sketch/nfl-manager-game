@@ -8,10 +8,10 @@ import { notify } from './messaging';
 import { encerrarImpasse } from './holdout';
 import { addEvento } from './eventos';
 export { addEvento };
-import { staffMarketValue, playerHappiness } from './negotiations';
+import { staffMarketValue, playerExpectations, playerHappiness } from './negotiations';
 import { OC_STYLES, DC_STYLES, rankTalento } from './coordinators';
 import {
-  capUsed, capHitOf, fmtM, marketValue, playersOf, pushNews, teamById, pendentesDoUsuario, pendenteDoUsuario, signFAWithOffer, notaContratoFA, ofertaIA,
+  faInSeason, capUsed, capHitOf, fmtM, marketValue, playersOf, pushNews, teamById, pendentesDoUsuario, pendenteDoUsuario, signFAWithOffer, notaContratoFA, ofertaIA,
 } from './season';
 import { modoDoTime } from './aitrades';
 import type { ContractOffer, GameState, OfferSheet, Player, Pos, Staff, StaffRole } from './types';
@@ -32,6 +32,17 @@ export function quadroPosicoes(s: GameState) {
   const alvo = s.faPool.filter(p => abertas.has(p.id));
   return (Object.keys(ALVO_POS) as Pos[]).map(pos => { const l = ativos.filter(p => p.pos === pos);
     return { pos, tem: l.length, alvo: ALVO_POS[pos], melhor: l.reduce((a, p) => Math.max(a, p.ovr), 0), propostas: alvo.filter(p => p.pos === pos).length }; });
+}
+
+export interface Alvo { p: Player; anos: number; aav: number }
+/** Os melhores free agents para cada carência que cabem no cap, já descontadas as propostas em aberto. */
+export function alvosFA(s: GameState, n = 3): { livre: number; grupos: { pos: Pos; faltam: number; alvos: Alvo[] }[] } {
+  const propostas = s.faLeilao?.propostas ?? [], emTemporada = faInSeason(s), jaTem = new Set(propostas.map(x => x.playerId));
+  const livre = Math.round((s.settings.cap - capUsed(s, s.userTeam) - propostas.reduce((a, x) => a + x.offer.base, 0)) * 10) / 10;
+  const vindo = (pos: Pos) => s.faPool.filter(p => p.pos === pos && jaTem.has(p.id)).length;
+  return { livre, grupos: carencias(s).map(c => ({ pos: c.pos, faltam: c.alvo - c.tem - vindo(c.pos),
+    alvos: s.faPool.filter(p => p.pos === c.pos && !p.waiver && !jaTem.has(p.id)).map(p => ({ p, ...playerExpectations(p, s.settings.inflacao, emTemporada) }))
+      .filter(a => a.aav <= livre).sort((a, b) => b.p.ovr - a.p.ovr || a.aav - b.aav).slice(0, n) })).filter(x => x.faltam > 0) };
 }
 
 /* ---------- boletim: registro do que aconteceu ---------- */

@@ -4,7 +4,7 @@
  */
 import * as S from '../src/game/season';
 import { jogadasDoAno, relatorioRival } from '../src/game/mapaAno';
-import { quadroPosicoes } from '../src/game/offseason';
+import { alvosFA, quadroPosicoes } from '../src/game/offseason';
 import type { GameState } from '../src/game/types';
 import { arg, mundos, suite } from './base';
 
@@ -23,6 +23,11 @@ function rodada(g: GameState, n: number): GameState {
     t.ok(x?.placarCasa === v.pc && x?.placarFora === v.pf, 'placar ao vivo dos outros jogos é o registrado', () => `${onde} ${v.casa}×${v.fora}: ${v.pc}-${v.pf} e ${x?.placarCasa}-${x?.placarFora}`);
     t.ok(!u ? v.pc + v.pf === 0 : u.pc === v.pc && u.pf === v.pf && u.clock <= v.fim, 'o relógio chega ao placar final', () => `${onde} ${v.casa}×${v.fora}`);
   }
+  if (g.settings.fase === 'REG') {
+    const placares = [{ matchId: m.id, pc: r.placarCasa, pf: r.placarFora }, ...vivo], eu = g.teams.find(x => x.id === g.userTeam)!, l = (x: { teamId: string; v: number; d: number; e: number }[]) => x.map(y => `${y.teamId} ${y.v}-${y.d}-${y.e}`).join();
+    const v = S.divisaoAoVivo(g, placares, eu.conf, eu.div), real = S.divisionTable(d, eu.conf, eu.div);
+    t.ok(l(v) === l(real), 'a divisão ao vivo termina igual à classificação', () => `${onde}: ${l(v)} e ${l(real)}`);
+  }
   return d;
 }
 let g!: GameState; for (const [f, x] of mundos(seed)) if (f === 'pre') { g = x; break; }
@@ -38,6 +43,10 @@ for (const p of [...g.players, ...g.faPool]) {
   t.ok(js.every(j => j.de >= 0 && j.ate <= 100 && j.papel && j.res && j.d >= 1), 'jogada do mapa dentro do campo', () => p.nome);
   const st = p.stats, soma = (k: string) => js.filter(j => j.papel === k).reduce((a, j) => a + j.jd, 0);
   if (st.jogos) t.ok(soma('passe') === st.py && soma('corrida') === st.ry && soma('recepcao') === st.recYds, 'mapa do ano bate com as estatísticas', () => `${p.nome}: ${soma('passe')}/${soma('corrida')}/${soma('recepcao')} e ${st.py}/${st.ry}/${st.recYds} (${h})`);
+}
+for (const [f, x] of mundos(seed)) if (['off2', 'regular'].includes(f)) {
+  const { livre, grupos } = alvosFA(x);
+  t.ok(grupos.length && grupos.every(y => y.faltam > 0 && y.alvos.length <= 3 && y.alvos.every((a, i) => a.p.pos === y.pos && !a.p.teamId && a.aav <= livre && (!i || a.p.ovr <= y.alvos[i - 1].p.ovr))) || !quadroPosicoes(x).some(y => y.tem < y.alvo), 'alvos são free agents da posição que cabem no cap', () => `${f}: ${livre}`);
 }
 const q = quadroPosicoes(g);
 t.ok(q.length === 11 && q.every(x => x.tem === S.playersOf(g, g.userTeam).filter(p => p.pos === x.pos && p.status !== 'PS' && p.status !== 'IR').length && x.alvo > 0), 'quadro de posições conta o elenco');

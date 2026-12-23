@@ -1,4 +1,4 @@
-import { MapaTemporada } from './MapaTemporada';
+import { MapaTemporada, MapasLadoALado } from './MapaTemporada';
 import { marcosProximos } from '../game/premios';
 import { TagCapitao, TagFicha, TagPersonalidade, TagVisitasIA } from './Tracos';
 import { Insignias, PatchesDoJogador } from './Patches';
@@ -371,6 +371,7 @@ function CompareCard({ g, a, b, onClose, onBack }: { g: GameState; a: Player; b:
               ))}
             </tbody>
           </table>
+          <MapasLadoALado g={g} a={a} b={b} />
           {a.pos !== b.pos && <p className="mt-3 text-[12px] text-faint">Posições diferentes: as qualidades seguem os pesos de {a.pos}.</p>}
         </div>
       </div>

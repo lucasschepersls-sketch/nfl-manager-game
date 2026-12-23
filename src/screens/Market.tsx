@@ -1,9 +1,9 @@
 import { sobrenome } from '../game/nome';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { nomeBate, usePersistentState } from '../state/persist';
 import { useGame } from '../state/store';
 import { carencias } from '../game/offseason';
-import { QuadroPosicoes } from '../components/QuadroPosicoes';
+import { AlvosSugeridos, QuadroPosicoes } from '../components/QuadroPosicoes';
 import { IncentivoEditor } from '../components/IncentivoEditor';
 import { SaidaEditor } from '../components/SaidaEditor';
 import { textoIncentivo } from '../game/incentivos';
@@ -66,12 +66,16 @@ export function MarketScreen() {
     setOffer({ years: exp.anos, base: Math.max(1, Math.round(exp.aav)), bonus: emTemporada ? 0 : Math.round(exp.aav * exp.anos * 0.1), structure: 'BALANCED' });
   };
 
-  // veio do cartão do jogador ("Fazer proposta"): limpa os filtros que o esconderiam
-  useEffect(() => {
-    const p = st.foco && g.faPool.find(x => x.id === st.foco!.playerId);
+  const mesa = useRef<HTMLDivElement>(null);
+  const proporA = (id: string) => {
+    const p = g.faPool.find(x => x.id === id);
     if (!p) return;
     setPosition('ALL'); setSoCarencias(false); setBusca(''); if (p.ovr < 50) setTodos(true);
     openOffer(p);
+  };
+  // veio do cartão do jogador ("Fazer proposta"): limpa os filtros que o esconderiam
+  useEffect(() => {
+    if (st.foco) proporA(st.foco.playerId);
   }, [st.foco?.n]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const hap = sel && offer ? playerHappiness(sel, offer, g.settings.inflacao, teamById(g, g.userTeam).reputacao, emTemporada) : null;
@@ -103,7 +107,8 @@ export function MarketScreen() {
       <RelatorioFAPorTime />
       {cmp.length > 0 && <Comparador ids={cmp} limpar={() => setCmp([])} remover={togCmp} ofertar={id => { const p = g.faPool.find(x => x.id === id); if (p) openOffer(p); }} space={space} emTemporada={emTemporada} />}
       <QuadroPosicoes g={g} sel={position} onSel={setPosition} />
-      <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
+      {marketOpen && <AlvosSugeridos g={g} sel={position} onOferta={id => { proporA(id); setTimeout(() => mesa.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 50); }} />}
+      <div ref={mesa} className="grid scroll-mt-20 gap-4 lg:grid-cols-[1fr_340px]">
         <Panel title={<span className="whitespace-nowrap">Agentes livres</span>} pad={false}
           right={
             <div className="flex flex-wrap items-center justify-end gap-2 font-mono text-[11px]">
