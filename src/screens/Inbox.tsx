@@ -8,6 +8,7 @@ import { PressActions } from '../components/PressActions';
 import { useEffect, useMemo, useState } from 'react';
 import { useGame } from '../state/store';
 import { teamById, fmtM } from '../game/season';
+import { donoDe } from '../game/donos';
 import { activeOwnerGoal, OWNER_STYLE_LABEL } from '../game/ownership';
 import { CATEGORY_META, PRIORITY_META, coletivaPendente, soNaMidia, unreadByCategory, ROSTER_QUALITY_LABEL, chanceEntrevista, opcoesContrato } from '../game/messaging';
 import type { CoachPerformance, JobInterviewResponse, JobOpening, Message, MessageCategory } from '../game/types';
@@ -430,7 +431,7 @@ export function JobsScreen() {
                   <span>Expectativa: <b className="text-ink">{EXPECT_LABEL[j.expectations]}</b></span>
                   <span>Pressão: <b className="text-goldhi">{j.pressureLevel}/10</b></span>
                   <span className="col-span-2">Picks: <b className="text-ink">{j.draftPicks.length ? j.draftPicks.map(r => `R${r}`).join(', ') : '—'}</b></span>
-                  {ownerGoal && <span className="col-span-2">Meta do dono ({OWNER_STYLE_LABEL[team.ownerStyle ?? 'balanced']}): <b className="text-ink">{ownerGoal.title}</b></span>}
+                  {ownerGoal && <span className="col-span-2">Meta de {donoDe(team).nome} ({OWNER_STYLE_LABEL[team.ownerStyle ?? 'balanced']}): <b className="text-ink">{ownerGoal.title}</b></span>}
                 </div>
                 <button
                   disabled={applicationBlocked}

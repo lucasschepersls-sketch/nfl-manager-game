@@ -3,6 +3,7 @@
  * o placar final é o mesmo no ao vivo e no pós-jogo, os melhores momentos tocam e o resultado entra na campanha.
  * Uso: npm run test:jogo
  */
+const fs = require('node:fs');
 const path = require('node:path');
 const { ROOT, arg, serve, relatorio, abrir, conferir, chromium } = require('./base.cjs');
 const seed = arg('seed', '1'), port = +arg('porta', '4183'), rel = relatorio('jogo', `npm run test:jogo -- --seed ${seed}`);
@@ -76,6 +77,15 @@ async function elenco(pg, nome) {
 const foto = async (pg, l, nome) => { if (process.env.FOTO) await (l ?? pg).screenshot({ path: `${process.env.FOTO}/v-${nome.normalize('NFD').replace(/[^\w]+/g, '-')}.png` }); };
 /** Navega pelo menu do computador e volta ao tamanho pedido. */
 async function menu(pg, nome, ...passos) { const vp = pg.viewportSize(); await pg.setViewportSize({ width: 1366, height: 860 }); await pg.locator('button.nav-item', { hasText: nome }).last().click(); await pg.waitForTimeout(400); for (const p of passos) { await pg.locator('main button', { hasText: p }).first().click(); await pg.waitForTimeout(300); } await pg.setViewportSize(vp); }
+/** Dia do prazo final: relógio de hora em hora, cláusula condicional na troca, GM com nome e mercado fechado às 16h. */
+async function prazo(pg, nome) {
+  await menu(pg, 'Contratos', /^Trocas/i); const d = pg.locator('[data-dia-prazo]'); await pg.getByRole('button', { name: 'Começar o dia' }).click(); const hora = pg.getByRole('button', { name: 'Avançar uma hora' });
+  for (let i = 0; i < 3; i++) { await hora.click(); await pg.waitForTimeout(200); } rel.ok(/13h00/.test(await d.innerText()) && await d.locator('ol > li').count() === 4, 'o dia do prazo anda de hora em hora', nome); pg.onde = `${nome} dia`; await conferir(pg, rel, pg.onde); await foto(pg, d, nome);
+  await pg.locator('[data-alvos=troca]').getByRole('button', { name: /^Montar troca/ }).first().click(); await pg.waitForTimeout(400); await pg.locator('.panel', { hasText: 'Você oferece' }).last().locator('button').filter({ hasText: /R7 #/ }).first().click();
+  const c = pg.locator('[data-condicional]'); await c.getByRole('button').last().click(); rel.ok(await c.getAttribute('data-condicional') === 'ativa' && await c.locator('select').count() === 2 && await pg.locator('[data-gm]').count() === 1, 'a cláusula condicional abre com rodada e meta', nome); pg.onde = `${nome} cláusula`; await conferir(pg, rel, pg.onde);
+  await c.getByRole('button', { name: 'Tirar a condição' }).click(); rel.ok(await c.getAttribute('data-condicional') === 'livre', 'dá para tirar a condição', nome);
+  for (let i = 0; i < 3; i++) { await hora.click(); await pg.waitForTimeout(200); } rel.ok(await d.getAttribute('data-dia-prazo') === 'fim' && await hora.count() === 0 && await pg.locator('button').filter({ hasText: /R5 #/ }).count() === 0, 'às 16h o mercado de escolhas fecha', nome); await conferir(pg, rel, `${nome} fim`);
+}
 async function trocas(pg, nome) {
   await menu(pg, 'Contratos', /^Trocas/i); const a = pg.locator('[data-alvos=troca]'); await a.waitFor(); pg.onde = `${nome} alvos`; await conferir(pg, rel, pg.onde);
   await a.getByRole('button', { name: /^Montar troca/ }).first().click(); await pg.waitForTimeout(500); const b = pg.getByRole('button', { name: /propor|enviar/i }).last(); rel.ok(await b.isEnabled(), 'a troca sugerida abre pronta para propor', nome); pg.onde = `${nome} troca`; await conferir(pg, rel, pg.onde);
@@ -116,7 +126,9 @@ async function mapas(pg, nome) {
 }
 (async () => {
   const server = await serve(port), browser = await chromium.launch();
-  const fila = ['assistir', 'criticos', 'completo'].flatMap(modo => [[modo, 'computador', PC], [modo, 'celular', CEL]]).concat([['assistir', 'playoffs', PC, 'playoffs'], ['criticos', 'pré-temporada', PC, 'pre'], ['elenco', 'computador', PC, 'off2', elenco], ['elenco', 'celular', CEL, 'off2', elenco], ['mapas', 'computador', PC, 'regular', mapas], ['mapas', 'celular', CEL, 'regular', mapas], ['contratos', 'computador', PC, 'regular', contratos], ['contratos', 'celular', CEL, 'regular', contratos], ...[['trocas', 'regular', trocas], ['draft', 'draft', draft], ['reta', 'reta', reta]].flatMap(([n, f, q]) => [[n, 'computador', PC, f, q], [n, 'celular', CEL, f, q]])]);
+  const fila = ['assistir', 'criticos', 'completo'].flatMap(modo => [[modo, 'computador', PC], [modo, 'celular', CEL]]).concat([['assistir', 'playoffs', PC, 'playoffs'], ['criticos', 'pré-temporada', PC, 'pre'], ['elenco', 'computador', PC, 'off2', elenco], ['elenco', 'celular', CEL, 'off2', elenco], ['mapas', 'computador', PC, 'regular', mapas], ['mapas', 'celular', CEL, 'regular', mapas], ['contratos', 'computador', PC, 'regular', contratos], ['contratos', 'celular', CEL, 'regular', contratos], ...[['prazo', 'prazo', prazo], ['trocas', 'regular', trocas], ['draft', 'draft', draft], ['reta', 'reta', reta]].flatMap(([n, f, q]) => [[n, 'computador', PC, f, q], [n, 'celular', CEL, f, q]])]);
+  // mundo da semana 9: o da semana 8 com o calendário um passo à frente
+  { const dir = path.join(ROOT, '.test', `saves-${seed}`), J = JSON.parse(fs.readFileSync(path.join(dir, 'regular.json'), 'utf8')); J.game.settings.semana = 9; J.game.coachFired = false; fs.writeFileSync(path.join(dir, 'prazo.json'), JSON.stringify(J)); }
   try {
     await Promise.all([0, 1, 2].map(async () => { for (let c; (c = fila.shift());) { const [modo, onde, vp, fase = 'regular', faz = joga] = c, nome = `${modo} ${onde}`;
       const pg = await abrir(browser, `http://localhost:${port}/`, rel, { nome, vp, modo: faz === joga ? modo : 'assistir', save: path.join(ROOT, '.test', `saves-${seed}`, `${fase}.json`) });

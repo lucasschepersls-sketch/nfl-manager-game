@@ -4,6 +4,7 @@
  */
 import { cediveis, prioridades } from './alvos';
 import { modoDoTime } from './aitrades';
+import { reagirTroca } from './reacoes';
 import { addEvento } from './eventos';
 import { addChurn } from './franchise';
 import { itensDaTroca } from './balanco';
@@ -103,5 +104,6 @@ export function proporTripla(s: GameState, t: Tripla, rng: Rng): { ok: boolean; 
   const txt = `Troca de três times: ${eu.sigla} recebe ${alvo.nome} (${alvo.pos}) de ${B.sigla}, ${C.sigla} recebe ${meu.nome} (${meu.pos}) e ${B.sigla} recebe ${paga}.`;
   publishNews(s, 'TRADE', txt, { teamIds: [eu.id, B.id, C.id] });
   sendTradeMessage(s, `${B.sigla} e ${C.sigla}`, `${meu.nome} (${meu.pos})`, `${alvo.nome} (${alvo.pos})`);
+  reagirTroca(s, s.tradeLog[0].itens!);
   return { ok: true, aceita: true, msg: `TROCA FECHADA! ${alvo.nome} chega de ${B.sigla} e ${meu.nome} vai para ${C.sigla}.` };
 }

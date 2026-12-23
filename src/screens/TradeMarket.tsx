@@ -3,11 +3,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { useGame } from '../state/store';
 import { capUsed, fmtM, teamById } from '../game/season';
 import { carenciasDeTroca, modoDoTime, rodadaPorJogador, vendaveis } from '../game/aitrades';
-import { TRADE_DEADLINE_WEEK } from '../game/trades';
+import { prazoPassou, TRADE_DEADLINE_WEEK } from '../game/trades';
 import { provaveisTagsIA } from '../game/holdout';
 import { computeStandings } from '../game/tiebreakers';
 import { Panel, PosBadge, Ovr, TeamCrest, TimeSigla } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
+import { DiaDoPrazo } from '../components/DiaDoPrazo';
+import { donoDe, gmDe, PERFIL_GM } from '../game/donos';
 import { DeadlineChip } from '../components/DeadlineChip';
 import { AlvosTroca, BlocoTrocas, Contraproposta, OferecerJogador } from '../components/Alvos';
 import { PedidosTroca, RumoresTroca } from '../components/RumoresTroca';
@@ -43,7 +45,7 @@ export function TradeMarketScreen() {
   }).sort((a, b) => (a.r?.winPct ?? 0) - (b.r?.winPct ?? 0)), [g, tab]);
   const meuModo = modoDoTime(g, g.userTeam, tab);
   const sem = g.settings.semana;
-  const aberto = g.settings.fase !== 'REG' || sem <= TRADE_DEADLINE_WEEK;
+  const aberto = !prazoPassou(g);
   const ofertas = g.ofertasTroca ?? [];
   const recentes = g.tradeLog.filter(x => x.aceita && x.temporada === g.settings.temporada).slice(0, 10);
 
@@ -52,13 +54,14 @@ export function TradeMarketScreen() {
       <div className="panel flex flex-wrap items-center justify-between gap-3 border-l-2 border-l-gold px-4 py-3">
         <div>
           <div className="font-disp text-[18px] font-bold text-goldhi">
-            {g.settings.fase !== 'REG' ? 'Mercado de trocas' : aberto ? `Trade deadline: semana ${TRADE_DEADLINE_WEEK} (faltam ${TRADE_DEADLINE_WEEK - sem})` : 'Trade deadline encerrado'}
+            {g.settings.fase !== 'REG' ? 'Mercado de trocas' : aberto ? `Trade deadline: semana ${TRADE_DEADLINE_WEEK} (${sem === TRADE_DEADLINE_WEEK ? 'é nesta' : `faltam ${TRADE_DEADLINE_WEEK - sem}`})` : 'Trade deadline encerrado'}
           </div>
           <p className="text-[13px] text-dim">Da semana 6 ao deadline, quem está em rebuild vende veteranos por escolhas e quem está all-in paga com escolhas pela carência. Seu time: <b className="text-ink">{MODO_TXT[meuModo].toLowerCase()}</b>.</p>
         </div>
         <button className="btn btn-sm btn-ghost" onClick={() => { setAba('propor'); setTimeout(() => document.getElementById('propor-troca')?.scrollIntoView({ behavior: 'smooth' }), 30); }}>Propor troca ↓</button>
       </div>
 
+      <DiaDoPrazo g={g} />
       {ofertas.length > 0 && (
         <Panel title={`Ofertas para você (${ofertas.length})`} pad={false}>
           {ofertas.map(o => {
@@ -126,11 +129,13 @@ export function TradeMarketScreen() {
           ))}</div>}>
           <div className="overflow-x-auto">
             <table className="tbl">
-              <thead><tr><th>Time</th><th className="num">Campanha</th><th>Postura</th><th className="num">Teto livre</th><th>No mercado</th><th>Procura</th></tr></thead>
+              <thead><tr><th>Time</th><th>GM</th><th>Dono</th><th className="num">Campanha</th><th>Postura</th><th className="num">Teto livre</th><th>No mercado</th><th>Procura</th></tr></thead>
               <tbody>
                 {linhas.filter(l => filtro === 'todos' || l.modo === filtro).map(({ t, r, modo, livre, venda, precisa }) => (
                   <tr key={t.id} className={t.id === g.userTeam ? 'bg-[rgba(200,160,40,0.07)]' : undefined}>
                     <td><span className="flex items-center gap-1.5"><TeamCrest {...t} size={18} />{t.sigla}</span></td>
+                    <td className="min-w-[150px] text-[12px]">{t.id === g.userTeam ? <span className="text-faint">você</span> : <><span className="block text-ink">{gmDe(t.id).nome}</span><span className="text-faint" title={PERFIL_GM[gmDe(t.id).perfil][1]}>{PERFIL_GM[gmDe(t.id).perfil][0]}</span></>}</td>
+                    <td className="min-w-[120px] text-[12px]">{donoDe(t).nome}{donoDe(t).cargo === 'presidente' && <span className="block text-faint">presidente</span>}</td>
                     <td className="num font-mono text-[12px]">{r ? `${r.wins}-${r.losses}${r.ties ? `-${r.ties}` : ''}` : '—'}</td>
                     <td><span className={`tag ${MODO_COR[modo]}`}>{MODO_TXT[modo]}</span></td>
                     <td className={`num font-mono text-[12px] ${livre < 3 ? 'text-blood' : ''}`}>{fmtM(livre)}</td>

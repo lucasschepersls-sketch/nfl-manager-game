@@ -14,7 +14,9 @@ import { espalharRumores } from './rumores';
 import { runCombine, mockDraft, type MockPick } from './combine';
 import { updateGameRecords, updateSeasonRecords } from './records';
 import { climaDaPartida, mesDaRodada } from './weather';
-import { TRADE_DEADLINE_WEEK } from './trades';
+import { TRADE_DEADLINE_WEEK, prazoPassou } from './trades';
+import { resolverCondicionais } from './condicional';
+import { donoDe } from './donos';
 import { aiAiTrade, aiDeadlineDeals, aiDespejoContratos, aiDraftDayTrades, ofertasParaUsuario, ofertasPorHoldout, ofertasPorUltimoAno } from './aitrades';
 import { arquivarCurva } from './curvas';
 import { registrarRecusa } from './agente';
@@ -399,7 +401,7 @@ function prepararRodada(s: GameState, rng: Rng) {
   autoArchiveInfo(s);
   if (fase === 'REG' && rng.chance(0.3)) aiAiTrade(s, rng);
   if (fase === 'REG') { aiDeadlineDeals(s, rng); aiDespejoContratos(s, rng); ofertasParaUsuario(s, rng); }
-  if (fase === 'REG' && semana >= 6 && semana <= TRADE_DEADLINE_WEEK) {
+  if (fase === 'REG' && semana >= 6 && !prazoPassou(s)) {
     const faltam = TRADE_DEADLINE_WEEK - semana;
     pushNews(s, 'TRADE DEADLINE', faltam === 0 ? 'Hoje é o trade deadline: depois desta semana, só trocas de jogador por jogador.' : `Faltam ${faltam} semana${faltam > 1 ? 's' : ''} para o trade deadline (semana ${TRADE_DEADLINE_WEEK}).`);
   }
@@ -761,20 +763,6 @@ function syncRoundResults(s: GameState, rodada: number) {
 }
 
 /* ================= fim de temporada → offseason ================= */
-function resolveConditionalPicks(s: GameState): void {
-  const playoffTeams = new Set(s.teams.flatMap(t => conferenceSeeds(s, t.conf).map(seed => seed.teamId)));
-  for (let round = 0; round < s.pickOwners.length; round++) for (let slot = 0; slot < s.pickOwners[round].length; slot++) {
-    const cell = s.pickOwners[round][slot];
-    const conditional = cell.conditional;
-    if (!conditional || conditional.resolvedRound) continue;
-    const met = conditional.condition === 'team_makes_playoffs'
-      ? playoffTeams.has(cell.owner)
-      : !!conditional.conditionPlayerId && s.probowl.votes.some(v => v.playerId === conditional.conditionPlayerId && (v.isStarter || v.isReserve));
-    conditional.resolvedRound = met ? conditional.upgradedRound : conditional.baseRound;
-    pushNews(s, 'PICKS CONDICIONAIS', `${teamById(s, cell.owner).sigla}: pick R${conditional.baseRound} ${met ? `subiu para R${conditional.upgradedRound}` : 'permaneceu na rodada base'} (${conditional.condition}).`);
-  }
-}
-
 /** Grava uma retrospectiva por franquia; é idempotente para suportar saves antigos. */
 export function recordFranchiseHistories(s: GameState): void {
   s.historico ??= {};
@@ -964,7 +952,7 @@ function endSeason(s: GameState, rng: Rng) {
   }
   
   const champion = s.campeoes[s.campeoes.length - 1]?.teamId;
-  resolveConditionalPicks(s);
+  resolverCondicionais(s);
   const aposentados: string[] = [];
   for (const p of [...s.players]) {
     if (p.teamId) {
@@ -1897,11 +1885,11 @@ export function newSeason(prev: GameState, buildWorld: (s: GameState, rng: Rng, 
   const userGoal = activeOwnerGoal(s, s.userTeam);
   if (userGoal) {
     const team = teamById(s, s.userTeam);
-    pushNews(s, 'DIRETORIA', `Nova temporada, nova cobrança: o dono do ${team.sigla} estabeleceu a meta "${userGoal.title}".`);
+    pushNews(s, 'DIRETORIA', `Nova temporada, nova cobrança: ${donoDe(team).nome} (${team.sigla}) estabeleceu a meta "${userGoal.title}".`);
     notify(s, {
       category: 'front_office', sender: 'Diretoria', senderIcon: '🏢',
       subject: `Expectativa para ${s.settings.temporada}: ${userGoal.title}`,
-      body: `O dono do ${team.cidade} ${team.nome} definiu um novo objetivo para esta temporada: ${userGoal.description} A meta considera o momento atual da franquia e o resultado do último ano.`,
+      body: `${donoDe(team).nome}, ${donoDe(team).cargo} do ${team.cidade} ${team.nome}, definiu um novo objetivo para esta temporada: ${userGoal.description} A meta considera o momento atual da franquia e o resultado do último ano.`,
       priority: 'normal', dataPayload: { ownerGoal: userGoal },
     });
   }

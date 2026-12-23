@@ -32,10 +32,10 @@ export function alternarBloco(s: GameState, playerId: string): { ok: boolean; ms
 }
 
 /** Roda ao avançar a semana ou a fase da offseason. */
-export function semanaDoBloco(s: GameState, rng: Rng): number {
+export function semanaDoBloco(s: GameState, rng: Rng, semPassar = false): number {
   const meus = new Set(s.players.filter(p => p.teamId === s.userTeam && p.status !== 'PS' && p.status !== 'IR' && !p.tag).map(p => p.id));
   s.blocoTrocas = (s.blocoTrocas ?? []).filter(id => meus.has(id));
-  s.ofertasBloco = (s.ofertasBloco ?? []).map(o => ({ ...o, passos: o.passos - 1 })).filter(o => o.passos > 0 && s.blocoTrocas!.includes(o.playerId) && validateProposal(s, proposta(s, o)).ok);
+  s.ofertasBloco = (s.ofertasBloco ?? []).map(o => ({ ...o, passos: o.passos - (semPassar ? 0 : 1) })).filter(o => o.passos > 0 && s.blocoTrocas!.includes(o.playerId) && validateProposal(s, proposta(s, o)).ok);
   if (s.settings.fase === 'PO') { s.ofertasBloco = []; return 0; }
   const novas: OfertaBloco[] = [];
   for (const id of s.blocoTrocas) {

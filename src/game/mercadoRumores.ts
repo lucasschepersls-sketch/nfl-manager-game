@@ -4,14 +4,14 @@ import { publishNews } from './messaging';
 import type { Rng } from './rng';
 import { playersOf, teamById } from './season';
 import { computeStandings } from './tiebreakers';
-import { TRADE_DEADLINE_WEEK } from './trades';
+import { prazoPassou, TRADE_DEADLINE_WEEK } from './trades';
 import type { GameState, Player } from './types';
 
 export interface RumorTroca { playerId: string; teamId: string; semana: number; /** fonte forte acerta quase sempre; a fraca erra mais do que acerta */ forte: boolean; verdade: boolean }
 export const SEMANA_RUMORES = 5;
 const DURA = 3;
 
-export const rumoresAtivos = (s: GameState) => s.settings.fase !== 'REG' || s.settings.semana > TRADE_DEADLINE_WEEK ? [] : (s.rumoresTroca ?? []).filter(r => s.players.some(p => p.id === r.playerId && p.teamId === r.teamId));
+export const rumoresAtivos = (s: GameState) => s.settings.fase !== 'REG' || prazoPassou(s) ? [] : (s.rumoresTroca ?? []).filter(r => s.players.some(p => p.id === r.playerId && p.teamId === r.teamId));
 
 export function semanaDeRumores(s: GameState, rng: Rng): number {
   const { fase, semana } = s.settings;

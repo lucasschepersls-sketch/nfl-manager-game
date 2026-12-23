@@ -16,6 +16,7 @@ import { computeStandings } from './tiebreakers';
 import { ATTR_FULL, genName, genNameUnico } from './data';
 import { nomesStaff } from './offseason';
 import { pacienciaReuniao } from './donoreuniao';
+import { donoDe } from './donos';
 import { activeOwnerGoal, ownerGoalScore } from './ownership';
 import { applyPressTone, buildPressQuestions, lembrarReporter, mancheteResposta, perguntaIgnorada, postRedes, pressActions, pressPicks, resolvePressPromise, TONE_LABEL, type PressQuestion } from './press';
 
@@ -154,9 +155,9 @@ export function ownerFiresCoordinator(s: GameState, rng: Rng): string | null {
   });
   const unidade = funcao === 'Coordenador Ofensivo' ? `o ataque foi o ${rankPf + 1}º em pontos` : `a defesa foi a ${rankPc + 1}ª em pontos sofridos`;
   notify(s, {
-    category: 'front_office', sender: 'Dono', senderIcon: '👔', priority: 'urgent',
-    subject: `${c.nome} demitido pelo dono`,
-    body: `Depois de ${me.wins}-${me.losses}${me.ties ? `-${me.ties}` : ''}, o dono não esperou: ${unidade} e ${c.nome} (${funcao}) está fora. Um interino assume; contrate um substituto no mercado de técnicos da offseason. Mais uma temporada assim e a pressão recai sobre você.`,
+    category: 'front_office', sender: donoDe(teamOf(s, s.userTeam)).nome, senderIcon: '👔', priority: 'urgent',
+    subject: `${c.nome} demitido por ${donoDe(teamOf(s, s.userTeam)).nome}`,
+    body: `Depois de ${me.wins}-${me.losses}${me.ties ? `-${me.ties}` : ''}, ${donoDe(teamOf(s, s.userTeam)).nome} não esperou: ${unidade} e ${c.nome} (${funcao}) está fora. Um interino assume; contrate um substituto no mercado de técnicos da offseason. Mais uma temporada assim e a pressão recai sobre você.`,
     availableActions: [{ id: 'goto-off', label: 'Mercado de técnicos', kind: 'goto', screen: 'offseason' }],
     alsoNews: 'DEMISSÃO',
   });

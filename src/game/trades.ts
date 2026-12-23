@@ -13,6 +13,9 @@ import { TITULARES_POS } from './valor';
 import { aoSairDoTime, pedidoVivo, querIr } from './pedidoTroca';
 import { itensDaTroca } from './balanco';
 import { addEvento } from './eventos';
+import { chanceMeta, erroCondicional, firmarCondicional, pickLivre, textoMeta } from './condicional';
+import { fatorGM } from './donos';
+import { reagirTroca } from './reacoes';
 import type { GameState, PickOwner, Player, Pos, TradeAsset, TradeProposal } from './types';
 import { addChurn } from './franchise';
 import { Rng, clamp } from './rng';
@@ -21,6 +24,8 @@ import { publishNews, sendTradeMessage } from './messaging';
 
 export const TRADE_DEADLINE_WEEK = 9;
 export const ROSTER_MIN_ACTIVE = 44;
+/** O prazo acabou: passou da semana 9 ou você encerrou o dia do prazo. */
+export const prazoPassou = (s: GameState) => s.settings.fase === 'REG' && (s.settings.semana > TRADE_DEADLINE_WEEK || (s.settings.semana === TRADE_DEADLINE_WEEK && !!s.diaPrazo?.fim && s.diaPrazo.ano === s.settings.temporada));
 export const ROUNDS = 7;
 export const SLOTS_PER_ROUND = 32;
 
@@ -65,7 +70,12 @@ export const rivalDeDivisao = (s: GameState, id: string) => { const a = s.teams.
 /** Valor de um asset na perspectiva de um time: carência vale mais; quem chega para ser reserva vale menos. */
 export function assetValueFor(s: GameState, teamId: string, a: TradeAsset): number {
   const rival = rivalDeDivisao(s, teamId) ? COBRA_RIVAL : 1;
-  if (a.kind === 'pick') return pickValue(a.round ?? 7) * (a.futuro ? 0.82 : 1) * (rival > 1 && pickCell(s, a)?.owner === teamId ? rival : 1);
+  if (a.kind === 'pick') {
+    const cell = pickCell(s, a), dele = cell?.owner === teamId, base = pickValue(a.round ?? 7) * (a.futuro ? 0.82 : 1), c = cell?.conditional ?? a.conditional;
+    // cláusula: soma o que a escolha melhor vale, pela chance de a meta sair
+    const extra = c && !c.resolvedRound ? Math.max(0, pickValue(c.upgradedRound) - base) * chanceMeta(s, c, c.pagador ?? cell?.owner ?? teamId) : 0;
+    return (base + extra) * (dele ? rival : 1) * fatorGM(teamId, dele);
+  }
   const p = s.players.find(x => x.id === a.playerId);
   if (!p) return 0;
   const naFrente = playersOf(s, teamId).filter(x => x.pos === p.pos && x.id !== p.id && x.ovr >= p.ovr && x.status !== 'PS').length, titular = naFrente < TITULARES_POS[p.pos];
@@ -75,7 +85,7 @@ export function assetValueFor(s: GameState, teamId: string, a: TradeAsset): numb
   // quem pediu para sair vale menos fora da lista dele: não chega querendo ficar
   const contrariado = p.teamId === s.userTeam && pedidoVivo(p) && !querIr(p, teamId) ? 0.9 : 1;
   const ajuste = p.teamId === teamId ? (disponivel ? 0.92 : titular && !vendendo(s, teamId) ? 1.3 : 1) * rival : (titular ? 1 : 0.65) * contrariado;
-  return playerValue(p) * (1 + positionalNeed(s, teamId, p.pos) * 0.1) * ajuste;
+  return playerValue(p) * (1 + positionalNeed(s, teamId, p.pos) * 0.1) * ajuste * fatorGM(teamId, p.teamId === teamId, p);
 }
 /** Campanha ruim (até 35% com 4 jogos ou mais): o mesmo corte de "rebuild" do mercado de trocas. */
 function vendendo(s: GameState, teamId: string): boolean {
@@ -87,11 +97,11 @@ function vendendo(s: GameState, teamId: string): boolean {
 /** Escolhas que um time ainda tem para negociar: o próximo draft e, até a 4ª rodada, o seguinte. */
 export function escolhasDe(s: GameState, teamId: string): TradeAsset[] {
   const out: TradeAsset[] = [];
-  for (let r = 1; r <= ROUNDS; r++) s.teams.forEach((_, slot) => { const c = s.pickOwners[r - 1]?.[slot]; if (c?.owner === teamId && !c.consumed) out.push({ kind: 'pick', round: r, slot, ...(c.conditional ? { conditional: c.conditional } : {}) }); });
+  for (let r = 1; r <= ROUNDS; r++) s.teams.forEach((_, slot) => { const c = s.pickOwners[r - 1]?.[slot]; if (c?.owner === teamId && pickLivre(c)) out.push({ kind: 'pick', round: r, slot, ...(c.conditional ? { conditional: c.conditional } : {}) }); });
   for (let r = 1; r <= 4; r++) s.teams.forEach((_, slot) => { const a: TradeAsset = { kind: 'pick', round: r, slot, futuro: true }; if (pickCell(s, a)?.owner === teamId) out.push(a); });
   return out;
 }
-export const escolhasFechadas = (s: GameState) => s.settings.fase === 'PO' || (s.settings.fase === 'REG' && s.settings.semana > TRADE_DEADLINE_WEEK);
+export const escolhasFechadas = (s: GameState) => s.settings.fase === 'PO' || prazoPassou(s);
 /** Cada item sozinho e cada par, do menor valor para o maior. */
 export function combinacoes(itens: TradeAsset[], valor: (a: TradeAsset) => number): { l: TradeAsset[]; v: number }[] {
   const vs = itens.map(valor), out = itens.map((a, i) => ({ l: [a], v: vs[i] }));
@@ -100,7 +110,7 @@ export function combinacoes(itens: TradeAsset[], valor: (a: TradeAsset) => numbe
 }
 /** "2ª de 2027", "WR Fulano" */
 export function nomeAsset(s: GameState, a: TradeAsset): string {
-  if (a.kind === 'pick') return `${a.round}ª de ${s.settings.temporada + (a.futuro ? 2 : 1)}`;
+  if (a.kind === 'pick') return `${a.round}ª de ${s.settings.temporada + (a.futuro ? 2 : 1)}${a.conditional ? ` (vira ${a.conditional.upgradedRound}ª se ${textoMeta(s, a.conditional, a.conditional.pagador ?? pickCell(s, a)?.owner ?? s.userTeam)})` : ''}`;
   const p = s.players.find(x => x.id === a.playerId); return p ? `${p.nome} (${p.pos}, ${p.ovr})` : '?';
 }
 
@@ -131,7 +141,7 @@ export function validateProposal(s: GameState, p: TradeProposal): TradeValidatio
   const theirRoster = playersOf(s, p.to).filter(x => (x.status !== 'PS' && x.status !== 'IR'));
 
   // deadline: após semana 9, só jogador↔jogador
-  const afterDeadline = s.settings.fase === 'REG' && s.settings.semana > TRADE_DEADLINE_WEEK;
+  const afterDeadline = prazoPassou(s);
   const hasPick = [...p.give, ...p.get].some(a => a.kind === 'pick');
   if (afterDeadline && hasPick)
     erros.push(`Trade Deadline (semana ${TRADE_DEADLINE_WEEK}) ultrapassado: após isso apenas trocas jogador↔jogador (sem picks).`);
@@ -143,12 +153,16 @@ export function validateProposal(s: GameState, p: TradeProposal): TradeValidatio
     const own = pickCell(s, a);
     if (!own || own.owner !== me) erros.push(`Você não detém a escolha R${a.round}.${(a.slot ?? 0) + 1}.`);
     else if (own.consumed) erros.push(`A escolha R${a.round}.${(a.slot ?? 0) + 1} já foi usada no draft e não pode ser trocada.`);
+    else if (own.prometida) erros.push(`A escolha R${a.round}.${(a.slot ?? 0) + 1} está reservada por uma cláusula condicional.`);
+    const c = erroCondicional(s, a, me, p.get); if (c) erros.push(c);
   }
   for (const a of p.get) {
     if (a.kind !== 'pick') continue;
     const own = pickCell(s, a);
     if (!own || own.owner !== p.to) erros.push(`${teamById(s, p.to).sigla} não detém a escolha R${a.round}.${(a.slot ?? 0) + 1}.`);
     else if (own.consumed) erros.push(`A escolha R${a.round}.${(a.slot ?? 0) + 1} já foi usada no draft.`);
+    else if (own.prometida) erros.push(`A escolha R${a.round}.${(a.slot ?? 0) + 1} está reservada por uma cláusula condicional.`);
+    const c = erroCondicional(s, a, p.to, p.give); if (c) erros.push(c);
   }
 
   // jogadores: devem pertencer aos times corretos
@@ -276,7 +290,7 @@ export function executeProposal(s: GameState, p: TradeProposal, rng: Rng, combin
       const own = pickCell(s, a);
       const from = own?.from && own.from !== ownerSide ? ` (de ${teamById(s, own.from).sigla})` : '';
       const conditional = a.conditional;
-      const clause = conditional ? ` [condicional: ${conditional.condition} → R${conditional.upgradedRound}]` : '';
+      const clause = conditional ? `, que vira ${conditional.upgradedRound}ª se ${textoMeta(s, conditional, conditional.pagador ?? own?.owner ?? ownerSide)}` : '';
       if (a.futuro) return `R${a.round} ${s.settings.temporada + 2} (${teamById(s, s.teams[a.slot ?? 0].id).sigla})`;
       return `R${a.round}.${(a.slot ?? 0) + 1}${from}${clause}`;
     }
@@ -302,6 +316,9 @@ export function executeProposal(s: GameState, p: TradeProposal, rng: Rng, combin
   s.contraTroca = undefined;
   const itens = { deu: itensDaTroca(s, p.give), recebeu: itensDaTroca(s, p.get) };
   // --- executa a troca ---
+  const aDesc = describe(p.give, p.from), bDesc = describe(p.get, p.to), todos = [...p.give, ...p.get];
+  for (const a of p.give) if (a.kind === 'pick') firmarCondicional(s, a, p.from, todos);
+  for (const a of p.get) if (a.kind === 'pick') firmarCondicional(s, a, p.to, todos);
   // jogadores (chegam sem entrosamento; a rotatividade derruba a química dos dois lados)
   let movidos = 0;
   for (const a of p.give) {
@@ -331,18 +348,14 @@ export function executeProposal(s: GameState, p: TradeProposal, rng: Rng, combin
     if (a.kind !== 'pick') continue;
     const cell = pickCell(s, a)!;
     cell.owner = p.to;
-    if (a.conditional) cell.conditional = { ...a.conditional };
   }
   for (const a of p.get) {
     if (a.kind !== 'pick') continue;
     const cell = pickCell(s, a)!;
     if (!cell.from || cell.from === cell.owner) cell.from = p.to; // registra origem
     cell.owner = p.from;
-    if (a.conditional) cell.conditional = { ...a.conditional };
   }
 
-  const aDesc = describe(p.give, p.from);
-  const bDesc = describe(p.get, p.to);
   s.tradeLog.unshift({
     id: Date.now() + Math.floor(rng.next() * 999),
     temporada: s.settings.temporada, semana: s.settings.semana, fase: s.settings.fase,
@@ -353,6 +366,7 @@ export function executeProposal(s: GameState, p: TradeProposal, rng: Rng, combin
   if (p.from === s.userTeam || p.to === s.userTeam) {
     const partnerSigla = p.from === s.userTeam ? teamById(s, p.to).sigla : teamById(s, p.from).sigla;
     sendTradeMessage(s, partnerSigla, aDesc, bDesc);
+    if (p.from === s.userTeam) reagirTroca(s, itens);
   }
   return { ok: true, aceita: true, msg: `TROCA FECHADA! ${teamById(s, p.to).sigla} aceitou (chance ${ev.chance}%).` };
 }

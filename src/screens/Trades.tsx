@@ -15,9 +15,11 @@ import { useGame } from '../state/store';
 import { teamById, playersOf, fmtM } from '../game/season';
 import {
   validateProposal, evaluateProposal, pickValue, playerValue,
-  TRADE_DEADLINE_WEEK,
+  TRADE_DEADLINE_WEEK, prazoPassou,
   COBRA_RIVAL, rivalDeDivisao,
 } from '../game/trades';
+import { aceitaCondicional, metasPossiveis, pickLivre, slotParaSubir, textoMeta } from '../game/condicional';
+import { gmDe, PERFIL_GM } from '../game/donos';
 import { Rng, newSeed } from '../game/rng';
 import { Panel, PosBadge, Ovr, Bar, TeamCrest, TimeSigla } from '../components/ui';
 import type { ConditionalPickCondition, Player, TradeAsset, PickOwner } from '../game/types';
@@ -78,10 +80,7 @@ export function TradesScreen({ alvo }: { alvo?: { teamId: string; playerId: stri
     if (alvo.teamId === g.userTeam) { setGive([item]); setGet([]); return; }
     setToId(alvo.teamId); setGive(alvo.dar ?? []); setGet([item]);
   }, [alvo?.n]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [conditionalMode, setConditionalMode] = useState(false);
-  const [condition, setCondition] = useState<ConditionalPickCondition>('team_makes_playoffs');
-  const [upgradedRound, setUpgradedRound] = useState(3);
-  const [conditionPlayerId, setConditionPlayerId] = useState('');
+  const [clausula, setClausula] = useState<{ pick: string; rodada: number; condition: ConditionalPickCondition; conditionPlayerId?: string } | null>(null);
 
   const me = teamById(g, g.userTeam);
   const them = teamById(g, toId);
@@ -89,7 +88,7 @@ export function TradesScreen({ alvo }: { alvo?: { teamId: string; playerId: stri
   const myPlayers = useMemo(() => playersOf(g, g.userTeam).filter(p => (p.status !== 'PS' && p.status !== 'IR')).sort((a, b) => b.ovr - a.ovr), [g]);
   const theirPlayers = useMemo(() => playersOf(g, toId).filter(p => (p.status !== 'PS' && p.status !== 'IR')).sort((a, b) => b.ovr - a.ovr), [g, toId]);
 
-  const afterDeadline = g.settings.fase === 'REG' && g.settings.semana > TRADE_DEADLINE_WEEK;
+  const afterDeadline = prazoPassou(g);
   const inPlayoffs = g.settings.fase === 'PO';
   const picksLocked = afterDeadline || inPlayoffs;
 
@@ -97,14 +96,14 @@ export function TradesScreen({ alvo }: { alvo?: { teamId: string; playerId: stri
   const myPicks = useMemo(() => {
     const out: { round: number; slot: number; cell: PickOwner }[] = [];
     g.pickOwners.forEach((row, ri) => row.forEach((cell, si) => {
-      if (cell.owner === g.userTeam && !cell.consumed) out.push({ round: ri + 1, slot: si, cell });
+      if (cell.owner === g.userTeam && pickLivre(cell)) out.push({ round: ri + 1, slot: si, cell });
     }));
     return out;
   }, [g]);
   const theirPicks = useMemo(() => {
     const out: { round: number; slot: number; cell: PickOwner }[] = [];
     g.pickOwners.forEach((row, ri) => row.forEach((cell, si) => {
-      if (cell.owner === toId && !cell.consumed) out.push({ round: ri + 1, slot: si, cell });
+      if (cell.owner === toId && pickLivre(cell)) out.push({ round: ri + 1, slot: si, cell });
     }));
     return out;
   }, [g, toId]);
@@ -124,12 +123,23 @@ export function TradesScreen({ alvo }: { alvo?: { teamId: string; playerId: stri
   const futLabel = (pk: { round: number; slot: number; cell: PickOwner }) => `R${pk.round} ${anoFut}${g.teams[pk.slot].id !== pk.cell.owner ? ` (${g.teams[pk.slot].sigla})` : ''}`;
   const futAsset = (pk: { round: number; slot: number }): TradeAsset => ({ kind: 'pick', round: pk.round, slot: pk.slot, futuro: true });
 
-  const proposal = { from: g.userTeam, to: toId, give, get };
+  // a cláusula entra só na escolha marcada; as metas dependem de quem vai para quem paga
+  const idPick = (lado: 'give' | 'get', a: TradeAsset) => `${lado}:${a.round}.${a.slot}`;
+  const comClausula = (lado: 'give' | 'get', l: TradeAsset[]) => l.map(a => clausula && a.kind === 'pick' && !a.futuro && !a.conditional && idPick(lado, a) === clausula.pick
+    ? { ...a, conditional: { baseRound: a.round!, upgradedRound: clausula.rodada, condition: clausula.condition, conditionPlayerId: clausula.conditionPlayerId } } : a);
+  const proposal = { from: g.userTeam, to: toId, give: comClausula('give', give), get: comClausula('get', get) };
+  const candidatas = aceitaCondicional(g) && !picksLocked ? ([['give', give], ['get', get]] as const).flatMap(([lado, l]) => l.filter(a => a.kind === 'pick' && !a.futuro && a.round! > 1 && !g.pickOwners[a.round! - 1][a.slot!].conditional).map(a => {
+    const pagador = lado === 'give' ? g.userTeam : toId, naTroca = new Set([...give, ...get].filter(x => x.kind === 'pick' && !x.futuro).map(x => `${x.round}.${x.slot}`));
+    return { id: idPick(lado, a), lado, a, pagador, rodadas: [a.round! - 1, a.round! - 2].filter(r => r >= 1 && slotParaSubir(g, pagador, r, naTroca) >= 0), metas: metasPossiveis(g, pagador, (lado === 'give' ? get : give).filter(x => x.kind === 'player').map(x => x.playerId!)) };
+  })).filter(x => x.rodadas.length) : [];
+  const alvoClausula = clausula && candidatas.find(x => x.id === clausula.pick), chaveMeta = (m: { condition: string; conditionPlayerId?: string }) => `${m.condition}|${m.conditionPlayerId ?? ''}`;
+  // tirou a escolha ou o jogador da meta: a cláusula cai junto
+  useEffect(() => { if (clausula && (!alvoClausula || !alvoClausula.rodadas.includes(clausula.rodada) || !alvoClausula.metas.some(m => chaveMeta(m) === chaveMeta(clausula)))) setClausula(null); });
   const val = validateProposal(g, proposal);
   const ev = useMemo(
     () => (give.length && get.length ? evaluateProposal(g, proposal, new Rng(newSeed())) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [g, toId, give, get],
+    [g, toId, give, get, clausula],
   );
 
   /* identidade estável de um asset (inclui cláusula condicional) */
@@ -153,17 +163,15 @@ export function TradesScreen({ alvo }: { alvo?: { teamId: string; playerId: stri
   const pickLabel = (pk: { round: number; slot: number; cell: PickOwner }) => {
     const from = pk.cell.from && pk.cell.from !== pk.cell.owner ? ` (${teamById(g, pk.cell.from).sigla})` : '';
     const cond = pk.cell.conditional;
-    const clause = cond ? ` · ${cond.resolvedRound ? `resolvida R${cond.resolvedRound}` : `cond. R${cond.upgradedRound}`}` : '';
+    const clause = cond ? ` · vira R${cond.upgradedRound} se ${textoMeta(g, cond, cond.pagador ?? pk.cell.owner)}` : '';
     return `R${pk.round} #${pk.slot + 1}${from}${clause}`;
   };
   const pickAsset = (pk: { round: number; slot: number; cell: PickOwner }): TradeAsset => ({
     kind: 'pick', round: pk.round, slot: pk.slot,
-    conditional: pk.cell.conditional ?? (conditionalMode
-      ? { baseRound: pk.round, condition, upgradedRound, conditionPlayerId: condition === 'player_makes_pro_bowl' ? conditionPlayerId : undefined }
-      : undefined),
+    ...(pk.cell.conditional ? { conditional: pk.cell.conditional } : {}),
   });
 
-  const reset = () => { setGive([]); setGet([]); };
+  const reset = () => { setGive([]); setGet([]); setClausula(null); };
 
   return (
     <div className="space-y-4">
@@ -200,42 +208,6 @@ export function TradesScreen({ alvo }: { alvo?: { teamId: string; playerId: stri
           </label>
         </div>
       </header>
-
-      {/* picks condicionais */}
-      <Panel title="📋 Picks condicionais">
-        <label className="flex cursor-pointer items-center gap-2 font-mono text-[12px] text-ink">
-          <input type="checkbox" checked={conditionalMode} onChange={e => setConditionalMode(e.target.checked)} className="accent-[var(--color-gold)]" />
-          Marcar as picks selecionadas como <b className="text-goldhi">condicionais</b>
-        </label>
-        {conditionalMode && (
-          <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-line2 pt-3 font-mono text-[12px]">
-            <label className="flex items-center gap-2 text-dim">
-              Condição
-              <select value={condition} onChange={e => setCondition(e.target.value as ConditionalPickCondition)} className="sel">
-                <option value="team_makes_playoffs">Time chega aos playoffs</option>
-                <option value="player_makes_pro_bowl">Jogador chega ao Pro Bowl</option>
-              </select>
-            </label>
-            {condition === 'player_makes_pro_bowl' && (
-              <label className="flex items-center gap-2 text-dim">
-                Jogador
-                <select value={conditionPlayerId} onChange={e => setConditionPlayerId(e.target.value)} className="sel">
-                  <option value="">Selecione…</option>
-                  {[...myPlayers, ...theirPlayers].map(p => (
-                    <option key={p.id} value={p.id}>{p.nome} ({p.pos})</option>
-                  ))}
-                </select>
-              </label>
-            )}
-            <label className="flex items-center gap-2 text-dim">
-              Se cumprir, vira rodada
-              <select value={upgradedRound} onChange={e => setUpgradedRound(+e.target.value)} className="sel">
-                {[1, 2, 3, 4, 5, 6, 7].map(r => <option key={r} value={r}>R{r}</option>)}
-              </select>
-            </label>
-          </div>
-        )}
-      </Panel>
 
       {/* colunas de seleção */}
       <div className="grid gap-4 lg:grid-cols-2">
@@ -312,6 +284,17 @@ export function TradesScreen({ alvo }: { alvo?: { teamId: string; playerId: stri
         </Panel>
       </div>
 
+      {/* cláusula: uma escolha da troca pode melhorar se a meta sair */}
+      {candidatas.length > 0 && <Panel title="Escolha condicional">
+        {!alvoClausula || !clausula ? <div className="flex flex-wrap items-center gap-2 text-[13px]" data-condicional="livre"><span className="text-dim">Uma escolha desta troca pode subir de rodada se uma meta for batida:</span>
+          {candidatas.map(x => <button key={x.id} className="btn btn-sm btn-ghost" onClick={() => setClausula({ pick: x.id, rodada: x.rodadas[0], condition: x.metas[0].condition, conditionPlayerId: x.metas[0].conditionPlayerId })}>{x.lado === 'give' ? 'Sua' : `Do ${them.sigla}:`} {x.a.round}ª rodada</button>)}</div>
+          : <div className="flex flex-wrap items-center gap-2 text-[13px]" data-condicional="ativa"><span>{alvoClausula.lado === 'give' ? 'Sua' : `A do ${them.sigla}, de`} {alvoClausula.a.round}ª rodada vira</span>
+            <select className="sel" aria-label="Rodada se a meta sair" value={clausula.rodada} onChange={e => setClausula({ ...clausula, rodada: +e.target.value })}>{alvoClausula.rodadas.map(r => <option key={r} value={r}>{r}ª rodada</option>)}</select><span>se</span>
+            <select className="sel max-w-full" aria-label="Meta" value={chaveMeta(clausula)} onChange={e => { const m = alvoClausula.metas.find(x => chaveMeta(x) === e.target.value)!; setClausula({ ...clausula, condition: m.condition, conditionPlayerId: m.conditionPlayerId }); }}>{alvoClausula.metas.map(m => <option key={chaveMeta(m)} value={chaveMeta(m)}>{m.txt} ({m.chance}%)</option>)}</select>
+            <button className="btn btn-sm btn-ghost" onClick={() => setClausula(null)}>Tirar a condição</button>
+            <p className="w-full text-[12px] text-faint">Batida a meta, {alvoClausula.lado === 'give' ? 'você entrega' : `o ${them.sigla} entrega`} a {clausula.rodada}ª e recebe a {alvoClausula.a.round}ª de volta. Até lá a melhor fica reservada. A chance já conta no valor da troca.</p></div>}
+      </Panel>}
+
       {/* avaliação da proposta */}
       <Panel title="⚖️ Avaliação da proposta">
         {!val.ok ? (
@@ -328,6 +311,7 @@ export function TradesScreen({ alvo }: { alvo?: { teamId: string; playerId: stri
               </div>
               <Bar pct={ev.chance} color={ev.chance >= 60 ? 'var(--color-grass)' : ev.chance >= 35 ? 'var(--color-gold)' : 'var(--color-blood)'} />
             </div>
+            <p className="text-[12.5px] text-dim" data-gm><b className="text-ink">{gmDe(them.id).nome}</b>, GM do {them.sigla}: {PERFIL_GM[gmDe(them.id).perfil][0]}, {PERFIL_GM[gmDe(them.id).perfil][1]}.</p>
             {rivalDeDivisao(g, them.id) && <p className="text-[12.5px] text-dim" data-rival>{them.sigla} é da sua divisão e cobra {Math.round((COBRA_RIVAL - 1) * 100)}% a mais para reforçar você.</p>}
             <div className="grid grid-cols-3 gap-3 font-mono text-[12px]">
               <div className="border border-line2 px-3 py-2">

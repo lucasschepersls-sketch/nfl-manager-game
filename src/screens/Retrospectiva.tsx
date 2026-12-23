@@ -4,6 +4,8 @@ import { Panel, TeamCrest, TimeSigla } from '../components/ui';
 import { GraficoTemporada } from '../components/GraficoTemporada';
 import { Legend, LineChart, SERIES } from '../components/charts';
 import { numerosDe, retrospectivas, rotuloSemana, type Retrospectiva } from '../game/retrospectiva';
+import { destinoDaEscolha } from '../game/balanco';
+import { PlayerLink } from '../components/PlayerCard';
 import { teamById } from '../game/season';
 
 const COR_NOTA = { A: 'text-grass', B: 'text-grass', C: 'text-ink', D: 'text-blood', F: 'text-blood' } as const;
@@ -36,10 +38,11 @@ export function RetrospectivaScreen() {
         <ul data-balanco>{r.trocas.lista.map((x, i) => (
           <li key={i} className="flex items-start gap-3 border-b border-line2 px-4 py-2.5 text-[13px] last:border-0">
             <b className={`w-6 shrink-0 text-center font-disp text-[22px] leading-none ${COR_NOTA[x.nota]}`}>{x.nota}</b>
-            <span className="min-w-0 flex-1"><span className="text-ink">Recebeu {x.recebeu.join(' e ')} por {x.deu.join(' e ')}</span><span className="block text-[12px] text-dim">{x.motivo[0].toUpperCase()}{x.motivo.slice(1)}.</span></span>
+            <span className="min-w-0 flex-1"><span className="text-ink">Recebeu {x.recebeu.join(' e ')} por {x.deu.join(' e ')}</span><span className="block text-[12px] text-dim">{x.motivo[0].toUpperCase()}{x.motivo.slice(1)}.</span>
+              {x.picks?.map(k => { const d = destinoDaEscolha(g, k.id), p = d && (g.players.find(y => y.id === d.playerId) ?? g.faPool.find(y => y.id === d.playerId)); return d && <span key={k.id} className="block text-[12px] text-dim" data-destino>A {k.nome} virou {p ? <PlayerLink p={p} /> : <b>{d.nome}</b>} ({d.pos}, #{d.geral}{d.teamId !== g.userTeam ? `, ${teamById(g, d.teamId).sigla}` : ''}){d.ovr ? `, hoje ${d.ovr}` : ', fora da liga'}.</span>; })}</span>
             <span className="flex shrink-0 flex-col items-end gap-1 text-[12px] text-faint">{x.parceiros.map(id => <TimeSigla key={id} t={teamById(g, id)} />)}<span>{x.fase === 'OFF' ? 'offseason' : x.fase === 'PRE' ? 'pré-temporada' : `semana ${x.semana}`}</span></span>
           </li>))}</ul>
-        <p className="px-4 py-2 text-[11.5px] text-faint">Compara o valor atual de quem chegou e de quem saiu, mais as partidas jogadas desde a troca. Escolhas do draft valem pela rodada.</p>
+        <p className="px-4 py-2 text-[11.5px] text-faint">Compara o valor atual de quem chegou e de quem saiu, mais as partidas jogadas desde a troca. Escolha do draft vale pela rodada até ser usada; depois, vale o jogador que saiu dela.</p>
       </Panel>}
       <div className="grid gap-5 lg:grid-cols-2">
         <Panel title="Momentos">

@@ -1,19 +1,31 @@
 /** Balanço das trocas: no fim do ano, uma nota para cada troca sua, pelo que cada lado vale depois da temporada. */
+import { ehCapitao } from './capitaes';
+import { idEscolha } from './condicional';
 import { notify } from './messaging';
 import { nomeAsset, pickValue, playerValue } from './trades';
 import type { GameState, Player, TradeAsset, TradeLogItem } from './types';
 
 /** O que mudou de mãos, guardado no dia da troca. */
-export interface ItemTroca { nome: string; playerId?: string; ovr?: number; /** partidas que já tinha no ano */ jogos?: number; /** valor fixo das escolhas */ v?: number }
+export interface ItemTroca { nome: string; playerId?: string; ovr?: number; /** partidas que já tinha no ano */ jogos?: number; /** valor fixo das escolhas */ v?: number; /** ano-rodada-slot */ pick?: string; /** anos de casa e braçadeira no dia da troca */ anos?: number; capitao?: boolean }
+export interface DestinoEscolha { playerId: string; nome: string; pos: string; geral: number; teamId: string }
 export type NotaTroca = 'A' | 'B' | 'C' | 'D' | 'F';
-export interface TrocaAvaliada { semana: number; fase: string; parceiros: string[]; deu: string[]; recebeu: string[]; nota: NotaTroca; /** valor recebido menos o entregue, em pontos */ saldo: number; motivo: string }
+export interface TrocaAvaliada { semana: number; fase: string; parceiros: string[]; deu: string[]; recebeu: string[]; nota: NotaTroca; /** valor recebido menos o entregue, em pontos */ saldo: number; motivo: string; /** escolhas da troca, para mostrar em quem viraram */ picks?: { id: string; nome: string; meu: boolean }[] }
 export interface BalancoTrocas { nota: NotaTroca | null; lista: TrocaAvaliada[] }
 
 export const itensDaTroca = (s: GameState, l: TradeAsset[]): ItemTroca[] => l.map(a => {
-  if (a.kind === 'pick') return { nome: nomeAsset(s, a), v: pickValue(a.round ?? 7) * (a.futuro ? 0.82 : 1) };
+  if (a.kind === 'pick') return { nome: nomeAsset(s, a), v: pickValue(a.round ?? 7) * (a.futuro ? 0.82 : 1), pick: idEscolha(s, a) };
   const p = s.players.find(x => x.id === a.playerId)!;
-  return { nome: `${p.nome} (${p.pos})`, playerId: p.id, ovr: p.ovr, jogos: s.settings.fase === 'REG' ? p.stats.jogos : 0 };
+  return { nome: `${p.nome} (${p.pos})`, playerId: p.id, ovr: p.ovr, jogos: s.settings.fase === 'REG' ? p.stats.jogos : 0, anos: p.anosNoTime, capitao: p.teamId === s.userTeam && ehCapitao(s, p) || undefined };
 });
+/** Anota o draftado se a escolha passou por uma troca sua. */
+export function anotarDestino(s: GameState, a: { round: number; slot: number }, teamId: string, p: Player, geral: number) {
+  const id = idEscolha(s, a);
+  if (s.tradeLog.some(t => t.aceita && t.itens && [...t.itens.deu, ...t.itens.recebeu].some(i => i.pick === id))) (s.destinoEscolhas ??= {})[id] = { playerId: p.id, nome: p.nome, pos: p.pos, geral, teamId };
+}
+/** Em quem a escolha virou, com a nota de hoje. */
+export function destinoDaEscolha(s: GameState, id: string): (DestinoEscolha & { ovr?: number }) | null {
+  const d = s.destinoEscolhas?.[id]; return d ? { ...d, ovr: (s.players.find(x => x.id === d.playerId) ?? s.faPool.find(x => x.id === d.playerId))?.ovr } : null;
+}
 /** Troca da offseason conta para a temporada que vem. */
 const anoQueConta = (t: TradeLogItem) => t.temporada + (t.fase === 'OFF' ? 1 : 0);
 const CORTES: [number, NotaTroca][] = [[0.3, 'A'], [0.08, 'B'], [-0.15, 'C'], [-0.4, 'D']];
@@ -21,8 +33,12 @@ const notaDe = (saldo: number, base: number): NotaTroca => { const r = saldo / M
 
 /** Valor de hoje mais o que rendeu em campo desde a troca. */
 function valorHoje(s: GameState, i: ItemTroca): { v: number; p?: Player; jogou: number } {
-  if (i.v != null) return { v: i.v, jogou: 0 };
-  const p = s.players.find(x => x.id === i.playerId) ?? s.faPool.find(x => x.id === i.playerId);
+  // escolha já usada vale o jogador que saiu dela
+  const d = i.pick ? s.destinoEscolhas?.[i.pick] : undefined, id = d?.playerId ?? i.playerId;
+  if (!d && i.pick) return { v: i.v ?? pickValue(+i.pick.split('-')[1]), jogou: 0 };
+  if (!d && i.v != null) return { v: i.v, jogou: 0 };
+  const p = s.players.find(x => x.id === id) ?? s.faPool.find(x => x.id === id);
+  if (d) return { v: p ? playerValue(p) : 0, jogou: 0 };
   if (!p) return { v: 0, jogou: 0 };
   const jogou = Math.max(0, p.stats.jogos - (i.jogos ?? 0));
   // quem virou titular entrega mais do que o preço de tabela
@@ -44,7 +60,7 @@ export function avaliarTrocas(s: GameState, ano = s.settings.temporada): Balanco
         if (x.jogou) fatos.push({ peso: 2 + x.jogou * (meu ? 0.2 : 0.1), txt: `${nome} jogou ${x.jogou} partida${x.jogou > 1 ? 's' : ''} ${meu ? 'por você' : 'pelo novo time'}` }); }
     }
     const motivo = fatos.sort((a, b) => b.peso - a.peso).slice(0, 2).map(f => f.txt).join('; ') || (Math.abs(saldo) < 3 ? 'os dois lados seguem valendo o mesmo' : saldo > 0 ? 'o que chegou vale mais do que o que saiu' : 'o que saiu vale mais do que o que chegou');
-    return { semana: t.semana, fase: t.fase, parceiros: [t.b, ...(t.c ? [t.c] : [])], deu: t.itens!.deu.map(i => i.nome), recebeu: t.itens!.recebeu.map(i => i.nome), nota: notaDe(saldo, Math.max(vd, vr)), saldo: Math.round(saldo), motivo };
+    return { semana: t.semana, fase: t.fase, parceiros: [t.b, ...(t.c ? [t.c] : [])], deu: t.itens!.deu.map(i => i.nome), recebeu: t.itens!.recebeu.map(i => i.nome), nota: notaDe(saldo, Math.max(vd, vr)), saldo: Math.round(saldo), motivo, picks: [...t.itens!.recebeu.map(i => ({ i, meu: true })), ...t.itens!.deu.map(i => ({ i, meu: false }))].filter(x => x.i.pick).map(x => ({ id: x.i.pick!, nome: x.i.nome, meu: x.meu })) };
   });
   return { nota: lista.length ? notaDe(tot, base) : null, lista: lista.reverse() };
 }

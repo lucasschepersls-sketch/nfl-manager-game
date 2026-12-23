@@ -25,6 +25,8 @@ import {
 } from '../game/season';
 import { teamStage, teamChemistry, STAGE_ZONES, chemistryLabel, stageLabel } from '../game/franchise';
 import { activeOwnerGoal, OWNER_STYLE_LABEL } from '../game/ownership';
+import { donoDe } from '../game/donos';
+import { podeAbrirDia } from '../game/diaPrazo';
 import { TeamCrest, Bar, Panel, SeqBadge } from '../components/ui';
 import { DeadlineChip } from '../components/DeadlineChip';
 import { isInformativa } from '../game/messaging';
@@ -99,8 +101,8 @@ export function ClubHomeScreen() {
         </div>
         {ownerGoal && (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line2 px-5 py-2.5 text-[13px]"
-            title={`${ownerGoal.description} · Dono ${OWNER_STYLE_LABEL[t.ownerStyle ?? 'balanced']}`}>
-            <span className="text-faint">Meta da diretoria</span>
+            title={`${ownerGoal.description} · ${donoDe(t).nome}: perfil ${OWNER_STYLE_LABEL[t.ownerStyle ?? 'balanced']}`}>
+            <span className="text-faint">Meta de {donoDe(t).nome}</span>
             <b className="text-ink">{ownerGoal.title}</b>
             <div className="min-w-[120px] flex-1"><Bar pct={ownerGoal.progress} color={goalTone} /></div>
             <b style={{ color: goalTone }}>{ownerGoal.status === 'achieved' ? 'Cumprida' : ownerGoal.status === 'missed' ? 'Não atingida' : `${ownerGoal.progress}%`}</b>
@@ -381,7 +383,7 @@ function ReuniaoDono({ g }: { g: GameState }) {
   const [ped, setPed] = useState<Pedido>('nenhum');
   const goal = activeOwnerGoal(g);
   if (g.reuniao?.temporada === g.settings.temporada) return (
-    <Panel title="Reunião com o dono" right={<span className="text-[12px] text-faint">feita</span>}>
+    <Panel title={`Reunião com ${donoDe(teamById(g, g.userTeam)).nome}`} right={<span className="text-[12px] text-faint">feita</span>}>
       <ul className="space-y-0.5 text-[13px] text-dim">{g.reuniao.resumo.map((r, i) => <li key={i}>{r}</li>)}</ul>
     </Panel>
   );
@@ -399,7 +401,7 @@ function ReuniaoDono({ g }: { g: GameState }) {
     </fieldset>
   );
   return (
-    <Panel id="reuniao-dono" title="Reunião com o dono" right={<span className="text-[12px] text-faint">uma vez por pré-temporada</span>}>
+    <Panel id="reuniao-dono" title={`Reunião com ${donoDe(teamById(g, g.userTeam)).nome}`} right={<span className="text-[12px] text-faint">uma vez por pré-temporada</span>}>
       <p className="mb-3 text-[13px] text-dim">Meta proposta: <b className="text-ink">{goal.title}</b>. {goal.description}</p>
       <div className="flex flex-wrap gap-x-6 gap-y-3">
         {grupo('Orçamento da temporada', ORCAMENTO_TXT, orc, setOrc)}
@@ -582,9 +584,10 @@ function PrecisaDeVoce({ g, erros }: { g: GameState; erros: string[] }) {
   const itens: { k: string; txt: string; tom: 'blood' | 'gold'; acao: () => void; botao: string }[] = [
     ...erros.slice(0, 3).map((e, i) => ({ k: `e${i}`, txt: e, tom: 'blood' as const, acao: () => go(g.settings.fase === 'OFF' ? 'offseason' : 'elenco'), botao: 'Resolver' })),
     ...(erros.length > 3 ? [{ k: 'emais', txt: `+${erros.length - 3} pendência(s) de elenco`, tom: 'blood' as const, acao: () => go('elenco'), botao: 'Ver' }] : []),
+    ...(podeAbrirDia(g) ? [{ k: 'prazo', txt: 'Dia do prazo final: acompanhe o mercado hora a hora', tom: 'blood' as const, acao: () => go('mercado-trocas'), botao: 'Abrir' }] : []),
     ...ofertas.map(o => ({ k: o.id, txt: `${teamById(g, o.teamId).sigla} ${o.tipo === 'vender' ? 'quer um jogador seu' : 'oferece um jogador'} por uma ${o.round}ª rodada`, tom: 'gold' as const, acao: () => go('trades'), botao: 'Ver oferta' })),
     ...ofertasBlocoAtivas(g).map(o => ({ k: o.id, txt: `${teamById(g, o.teamId).sigla} paga ${o.receber.map(a => nomeAsset(g, a)).join(' e ')} por ${g.players.find(p => p.id === o.playerId)?.nome}`, tom: 'gold' as const, acao: () => go('mercado-trocas'), botao: 'Ver' })),
-    ...(reuniaoPendente(g) ? [{ k: 'dono', txt: 'O dono quer a reunião da pré-temporada', tom: 'gold' as const, acao: () => document.getElementById('reuniao-dono')?.scrollIntoView({ behavior: 'smooth' }), botao: 'Ver' }] : []),
+    ...(reuniaoPendente(g) ? [{ k: 'dono', txt: `${donoDe(t).nome} quer a reunião da pré-temporada`, tom: 'gold' as const, acao: () => document.getElementById('reuniao-dono')?.scrollIntoView({ behavior: 'smooth' }), botao: 'Ver' }] : []),
     ...(capitaes(g).length === 0 && (g.settings.fase === 'PRE' || (g.settings.fase === 'REG' && g.settings.semana <= 3)) ? [{ k: 'cap', txt: 'O time está sem capitães: escolha até 3', tom: 'gold' as const, acao: () => go('elenco'), botao: 'Escolher' }] : []),
     ...(() => {
       const m = g.settings.fase === 'OFF' || g.settings.fase === 'PRE' ? undefined : g.matches.find(x => !x.jogada && x.fase === g.settings.fase && x.rodada === g.settings.semana && (x.casa === g.userTeam || x.fora === g.userTeam));

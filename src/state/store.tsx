@@ -41,6 +41,7 @@ import { responderPedido } from '../game/pedidoTroca';
 import { apurarRumor } from '../game/rumores';
 import { discursar } from '../game/discurso';
 import { resolverAssedio } from '../game/messaging';
+import { abrirDia, avancarHora, fecharDia } from '../game/diaPrazo';
 import { cotacaoDespejo, despejarContrato, responderOferta } from '../game/aitrades';
 import { ensureStaffMarket, hireStaff, releaseJune, renewAllPending, resolveOfferSheet, exerceOpcao5, runMinicamp, tenderRfa, type Intensidade } from '../game/offseason';
 import { checkAchievements } from '../game/achievements';
@@ -314,6 +315,7 @@ export type Action =
   | { type: 'TRADE_TRIPLA'; troca: Tripla }
   | { type: 'BLOCO'; playerId: string }
   | { type: 'PEDIDO_TROCA'; playerId: string; negar: boolean }
+  | { type: 'DIA_PRAZO'; acao: 'abrir' | 'hora' | 'fechar' }
   | { type: 'BLOCO_RESP'; id: string; aceitar: boolean }
   | { type: 'TRADE_PROPOSE'; to: string; give: TradeAsset[]; get: TradeAsset[] }
   | { type: 'INVESTIGATE'; playerId: string }
@@ -779,6 +781,12 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       if (!st.game) return st;
       const g = structuredClone(st.game), r = proporTripla(g, a.troca, new Rng(newSeed()));
       return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
+    case 'DIA_PRAZO': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game), rng = new Rng(newSeed());
+      if (a.acao === 'abrir') { if (!abrirDia(g, rng)) return st; } else if (a.acao === 'hora') { if (!avancarHora(g, rng)) return st; } else fecharDia(g);
+      return { ...st, game: g };
     }
     case 'PEDIDO_TROCA': {
       if (!st.game) return st;

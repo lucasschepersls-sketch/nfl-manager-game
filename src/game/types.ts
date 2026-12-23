@@ -722,17 +722,20 @@ export interface PickOwner {
   owner: string;          // quem detém a escolha agora
   from: string | null;    // franquia original (quando veio de troca)
   consumed?: boolean;     // já foi usada no draft (não pode ser re-trocada)
+  prometida?: boolean;    // reservada por uma cláusula condicional até o fim da temporada
   conditional?: ConditionalPick;
 }
 
 export type TradeAssetKind = 'player' | 'pick';
-export type ConditionalPickCondition = 'player_makes_pro_bowl' | 'team_makes_playoffs';
+export type ConditionalPickCondition = 'player_plays_games' | 'player_makes_pro_bowl' | 'team_makes_playoffs';
 export interface ConditionalPick {
   baseRound: number;
   condition: ConditionalPickCondition;
   upgradedRound: number;
   conditionPlayerId?: string;
   resolvedRound?: number;
+  /** quem entregou a escolha, onde está a melhor, e a meta de partidas */
+  pagador?: string; upSlot?: number; meta?: number; jogosBase?: number;
 }
 export interface TradeAsset {
   kind: TradeAssetKind;
@@ -875,6 +878,9 @@ export interface GameState {
   offerSheets?: OfferSheet[];
   /** Ofertas de troca da IA para o usuário no deadline. */
   ofertasTroca?: import('./aitrades').OfertaTroca[];
+  diaPrazo?: import('./diaPrazo').DiaPrazo;
+  /** em quem viraram as escolhas que você negociou: ano-rodada-slot */
+  destinoEscolhas?: Record<string, import('./balanco').DestinoEscolha>;
   /** Depth chart cobre lesões e vagas sozinho antes de cada jogo (padrão: ligado). */
   depthAuto?: boolean;
   /** Retornos do IR usados na temporada (a NFL permite 8). */

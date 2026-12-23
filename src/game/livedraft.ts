@@ -1,4 +1,5 @@
 /** Draft ao vivo: dono real de cada escolha, ticker com reação da torcida e trocas para baixo. */
+import { anotarDestino } from './balanco';
 import { pesoFicha } from './ficha';
 import type { GameState, Player } from './types';
 
@@ -96,6 +97,7 @@ export function logPick(s: GameState, teamId: string, p: Player) {
   const orig = d.order[d.pick] ?? teamId;
   (d.log ??= []).push({ round: d.round, pick: d.pick + 1, teamId, playerId: p.id, nome: p.nome, pos: p.pos, college: p.scout?.college, reacao, via: orig !== teamId ? orig : undefined });
   if (d.log.length > 260) d.log.shift();
+  if (d.pick < 32) anotarDestino(s, { round: d.round, slot: s.teams.findIndex(t => t.id === orig) }, teamId, p, n);
 }
 
 export const REACAO_TXT: Record<Reacao, string[]> = {

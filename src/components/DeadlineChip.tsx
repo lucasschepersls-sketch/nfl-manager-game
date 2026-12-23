@@ -1,12 +1,12 @@
 import { useGame } from '../state/store';
 import { ofertasBlocoAtivas } from '../game/bloco';
-import { TRADE_DEADLINE_WEEK } from '../game/trades';
+import { prazoPassou, TRADE_DEADLINE_WEEK } from '../game/trades';
 
 /** Contagem regressiva até o deadline, para a home e para esta tela. */
 export function DeadlineChip() {
   const { st, dispatch } = useGame();
   const g = st.game!;
-  if (g.settings.fase !== 'REG' || g.settings.semana > TRADE_DEADLINE_WEEK) return null;
+  if (g.settings.fase !== 'REG' || prazoPassou(g)) return null;
   const faltam = TRADE_DEADLINE_WEEK - g.settings.semana;
   const n = (g.ofertasTroca?.length ?? 0) + ofertasBlocoAtivas(g).length;
   return (

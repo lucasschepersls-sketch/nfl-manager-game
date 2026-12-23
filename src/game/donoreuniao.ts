@@ -6,6 +6,7 @@ import type { GameState, OwnerGoal, OwnerGoalKind } from './types';
 import type { Rng } from './rng';
 import { clamp } from './rng';
 import { activeOwnerGoal } from './ownership';
+import { donoDe } from './donos';
 import { fmtM, pushNews, teamById } from './season';
 
 export type Orcamento = 'enxuto' | 'normal' | 'agressivo';
@@ -102,6 +103,6 @@ export function fazerReuniao(s: GameState, orc: Orcamento, meta: MetaPosicao, pe
   }
   if (!resumo.length) resumo.push(`Tudo mantido: orçamento normal e meta "${goal.title}" aceita.`);
   s.reuniao = { temporada: s.settings.temporada, orcamento: orc, meta, pedido, paciencia, resumo };
-  pushNews(s, 'DIRETORIA', `Reunião com o dono do ${t.sigla}: ${resumo.join(' ')}`);
+  pushNews(s, 'DIRETORIA', `Reunião com ${donoDe(t).nome} (${t.sigla}): ${resumo.join(' ')}`);
   return { ok: true, msg: resumo.join(' ') || 'Reunião feita.' };
 }

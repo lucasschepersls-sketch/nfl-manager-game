@@ -12,7 +12,7 @@ import { acertoRumor } from '../game/rumores';
 import { rumoresAtivos } from '../game/mercadoRumores';
 import { PedidosTroca } from './RumoresTroca';
 import { blefesRestantes, chanceBlefe, podeVazar } from '../game/blefe';
-import { TRADE_DEADLINE_WEEK } from '../game/trades';
+import { prazoPassou } from '../game/trades';
 import type { GameState, Player } from '../game/types';
 
 /** Free agent: proposta. Prospecto: relatório, entrevista, visita, board e o vazamento de interesse. */
@@ -52,7 +52,7 @@ function AcoesElenco({ g, p }: { g: GameState; p: Player }) {
   const [conversa, setConversa] = useState(false);
   const meu = p.teamId === g.userTeam;
   const { fase, semana } = g.settings;
-  const mercadoFechado = fase === 'PO' || (fase === 'REG' && semana > TRADE_DEADLINE_WEEK);
+  const mercadoFechado = fase === 'PO' || prazoPassou(g);
   const semTroca = p.status === 'PS' || p.status === 'IR' ? 'Só jogadores do elenco principal entram em trocas' : mercadoFechado ? 'O prazo de trocas acabou' : null;
   const trocar = (
     <button className="btn btn-sm btn-ghost" disabled={!!semTroca || !!st.live} title={semTroca ?? undefined} onClick={() => dispatch({ type: 'ABRIR_COM', screen: 'trades', playerId: p.id })}>{meu ? 'Trocar' : 'Propor troca'}</button>);
