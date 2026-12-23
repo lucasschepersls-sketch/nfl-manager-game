@@ -68,6 +68,23 @@ async function elenco(pg, nome) {
   for (let i = 0; i < n; i++) { const b = pos.nth(i), p = await b.getAttribute('data-pos'), tem = +(await b.locator('b').nth(1).innerText()); await b.click(); const l = await quadro.locator('[data-quem] tbody tr').count(); pg.onde = `${nome} ${p}`; rel.ok(l >= tem, 'tocar na posição mostra quem você tem', `${nome} ${p}: ${l} de ${tem}`); if (i < 4) await conferir(pg, rel, pg.onde); await b.click(); }
   const prop = alvos.getByRole('button', { name: /^Fazer proposta a/ }).first(), quem = (await prop.getAttribute('aria-label')).replace('Fazer proposta a ', ''); await prop.click(); await pg.waitForTimeout(400);
   rel.ok((await pg.locator('main').innerText()).split(quem).length > 3, 'a proposta abre para o alvo escolhido', `${nome}: ${quem}`); pg.onde = `${nome} proposta`; await conferir(pg, rel, pg.onde);
+  for (let i = 0; i < 2; i++) await alvos.getByRole('button', { name: /^Simular/ }).nth(i).click();
+  const sim = pg.locator('[data-sim-cap]'); await sim.waitFor(); rel.ok(await sim.locator('li').count() === 2, 'a simulação do cap soma os escolhidos', nome); pg.onde = `${nome} simulação`; await conferir(pg, rel, pg.onde);
+  await sim.getByRole('button', { name: /^Tirar/ }).first().click(); rel.ok(await sim.locator('li').count() === 1, 'dá para tirar da simulação', nome);
+}
+/** Navega pelo menu do computador e volta ao tamanho pedido. */
+async function menu(pg, nome, ...passos) { const vp = pg.viewportSize(); await pg.setViewportSize({ width: 1366, height: 860 }); await pg.locator('button.nav-item', { hasText: nome }).last().click(); await pg.waitForTimeout(400); for (const p of passos) { await pg.locator('main button', { hasText: p }).first().click(); await pg.waitForTimeout(300); } await pg.setViewportSize(vp); }
+async function trocas(pg, nome) {
+  await menu(pg, 'Contratos', /^Trocas/i); const a = pg.locator('[data-alvos=troca]'); await a.waitFor(); pg.onde = `${nome} alvos`; await conferir(pg, rel, pg.onde);
+  await a.getByRole('button', { name: /^Montar troca/ }).first().click(); await pg.waitForTimeout(500); const b = pg.getByRole('button', { name: /propor|enviar/i }).last(); rel.ok(await b.isEnabled(), 'a troca sugerida abre pronta para propor', nome); pg.onde = `${nome} troca`; await conferir(pg, rel, pg.onde);
+}
+async function draft(pg, nome) {
+  await menu(pg, 'Draft', /^(Sala do )?Draft/i); const a = pg.locator('[data-alvos=draft]'); await a.waitFor(); await a.getByRole('button', { name: /no seu board$/ }).first().click(); rel.ok(await a.locator('[aria-pressed=true]').count() > 0, 'o alvo do draft entra no board', nome); pg.onde = `${nome} alvos`; await conferir(pg, rel, pg.onde);
+}
+async function reta(pg, nome, modo) {
+  const c = pg.locator('[data-corrida]'); await c.waitFor(); pg.onde = `${nome} corrida`; await conferir(pg, rel, pg.onde);
+  await pg.evaluate(() => { window.avisos = new Set(); setInterval(() => document.querySelectorAll('[data-avisos] > span').forEach(e => { const r = e.getBoundingClientRect(); if (r.top >= 0 && r.bottom <= innerHeight && r.width) window.avisos.add(e.textContent); }), 60); });
+  await joga(pg, nome, 'assistir'); rel.ok(await pg.evaluate(() => window.avisos.size) > 0, 'rival direto gera aviso durante a partida', nome);
 }
 async function mapas(pg, nome) {
   await pg.keyboard.press('g'); await pg.keyboard.press('e'); await pg.waitForTimeout(500); await pg.locator('main .player-link', { hasText: 'Mahomes' }).first().click();
@@ -76,7 +93,7 @@ async function mapas(pg, nome) {
 }
 (async () => {
   const server = await serve(port), browser = await chromium.launch();
-  const fila = ['assistir', 'criticos', 'completo'].flatMap(modo => [[modo, 'computador', PC], [modo, 'celular', CEL]]).concat([['assistir', 'playoffs', PC, 'playoffs'], ['criticos', 'pré-temporada', PC, 'pre'], ['elenco', 'computador', PC, 'off2', elenco], ['elenco', 'celular', CEL, 'off2', elenco], ['mapas', 'computador', PC, 'regular', mapas], ['mapas', 'celular', CEL, 'regular', mapas]]);
+  const fila = ['assistir', 'criticos', 'completo'].flatMap(modo => [[modo, 'computador', PC], [modo, 'celular', CEL]]).concat([['assistir', 'playoffs', PC, 'playoffs'], ['criticos', 'pré-temporada', PC, 'pre'], ['elenco', 'computador', PC, 'off2', elenco], ['elenco', 'celular', CEL, 'off2', elenco], ['mapas', 'computador', PC, 'regular', mapas], ['mapas', 'celular', CEL, 'regular', mapas], ...[['trocas', 'regular', trocas], ['draft', 'draft', draft], ['reta', 'reta', reta]].flatMap(([n, f, q]) => [[n, 'computador', PC, f, q], [n, 'celular', CEL, f, q]])]);
   try {
     await Promise.all([0, 1, 2].map(async () => { for (let c; (c = fila.shift());) { const [modo, onde, vp, fase = 'regular', faz = joga] = c, nome = `${modo} ${onde}`;
       const pg = await abrir(browser, `http://localhost:${port}/`, rel, { nome, vp, modo: faz === joga ? modo : 'assistir', save: path.join(ROOT, '.test', `saves-${seed}`, `${fase}.json`) });

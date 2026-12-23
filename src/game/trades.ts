@@ -137,14 +137,15 @@ export function validateProposal(s: GameState, p: TradeProposal): TradeValidatio
   if (capDepois > s.settings.cap)
     erros.push(`Seu cap ficaria em $${capDepois}M, acima do teto de $${s.settings.cap}M.`);
 
-  // roster mínimo de 44
+  // elenco mínimo de 44: só com a temporada montada (na offseason todo elenco está incompleto) e só para quem perde gente
+  const minimo = s.settings.fase !== 'OFF';
   const outPlayers = p.give.filter(a => a.kind === 'player').length;
   const inPlayers = p.get.filter(a => a.kind === 'player').length;
   const rosterDepois = myRoster.length - outPlayers + inPlayers;
-  if (rosterDepois < ROSTER_MIN_ACTIVE)
+  if (minimo && rosterDepois < ROSTER_MIN_ACTIVE && rosterDepois < myRoster.length)
     erros.push(`Seu elenco ativo ficaria com ${rosterDepois} jogadores (mínimo ${ROSTER_MIN_ACTIVE}).`);
   const theirRosterDepois = theirRoster.length - inPlayers + outPlayers;
-  if (theirRosterDepois < ROSTER_MIN_ACTIVE)
+  if (minimo && theirRosterDepois < ROSTER_MIN_ACTIVE && theirRosterDepois < theirRoster.length)
     erros.push(`O elenco do adversário ficaria com ${theirRosterDepois} jogadores (mínimo ${ROSTER_MIN_ACTIVE}).`);
 
   return { ok: erros.length === 0, erros, capDepois, rosterDepois };

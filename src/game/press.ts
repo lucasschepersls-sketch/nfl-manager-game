@@ -8,6 +8,7 @@
  * e o time despencou), a cobrança vem na coletiva seguinte.
  * Cada resposta tem um tom com efeito no vestiário, na reputação e, quando cita alguém, na moral dele.
  */
+import { situacaoPlayoffs } from './corrida';
 import { personalidade } from './personalidade';
 import { sobrenome } from './nome';
 import type { GameResult, GameState, Message, MessageAction, Player, PressResponse, Team } from './types';
@@ -140,12 +141,9 @@ function situacao(ctx: Ctx): { tipo: 'classificado' | 'lider' | 'dentro' | 'pert
   const faltam = s.matches.filter(m => !m.jogada && m.fase === 'REG' && (m.casa === team.id || m.fora === team.id)).length;
   const conf = [...tab.values()].filter(x => s.teams.find(t => t.id === x.teamId)?.conf === team.conf).sort((a, b) => b.winPct - a.winPct || b.wins - a.wins);
   const setimo = conf[6];
-  const resto = (id: string) => s.matches.filter(m => !m.jogada && m.fase === 'REG' && (m.casa === id || m.fora === id)).length;
-  const outros = conf.filter(x => x.teamId !== team.id);
-  // eliminado: 7 times já têm mais vitórias do que você consegue alcançar
-  if (outros.filter(x => x.wins > me.wins + faltam).length >= 7) return { tipo: 'eliminado', faltam, atras: setimo ? setimo.wins - me.wins : 0 };
-  // classificado: menos de 7 times ainda conseguem igualar suas vitórias
-  if (outros.filter(x => x.wins + resto(x.teamId) >= me.wins).length < 7) return { tipo: 'classificado', faltam, atras: 0 };
+  const vaga = situacaoPlayoffs(s, team.id);   // conta também o título da divisão
+  if (vaga === 'eliminado') return { tipo: 'eliminado', faltam, atras: setimo ? setimo.wins - me.wins : 0 };
+  if (vaga === 'garantido') return { tipo: 'classificado', faltam, atras: 0 };
   if (me.divRank === 1 && me.wins + me.losses >= 3) return { tipo: 'lider', faltam, atras: 0 };
   if (me.isPlayoffTeam) return { tipo: 'dentro', faltam, atras: 0 };
   const atras = Math.max(0, setimo ? setimo.wins - me.wins : 0);

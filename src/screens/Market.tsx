@@ -3,7 +3,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { nomeBate, usePersistentState } from '../state/persist';
 import { useGame } from '../state/store';
 import { carencias } from '../game/offseason';
-import { AlvosSugeridos, QuadroPosicoes } from '../components/QuadroPosicoes';
+import { QuadroPosicoes } from '../components/QuadroPosicoes';
+import { AlvosSugeridos, SimuladorCap } from '../components/Alvos';
+import type { ItemSim } from '../game/alvos';
 import { IncentivoEditor } from '../components/IncentivoEditor';
 import { SaidaEditor } from '../components/SaidaEditor';
 import { textoIncentivo } from '../game/incentivos';
@@ -58,20 +60,27 @@ export function MarketScreen() {
   const sel = selId ? pool.find(p => p.id === selId) ?? null : null;
   const space = g.settings.cap - capUsed(g, g.userTeam);
 
+  const ofertaPadrao = (p: Player): ContractOffer => {
+    const exp = playerExpectations(p, g.settings.inflacao, emTemporada);
+    return { years: exp.anos, base: Math.max(1, Math.round(exp.aav)), bonus: emTemporada ? 0 : Math.round(exp.aav * exp.anos * 0.1), structure: 'BALANCED' };
+  };
   const openOffer = (p: Player) => {
     setSelId(p.id);
     const atual = leilaoAtual(g)?.propostas.find(x => x.playerId === p.id);
     if (atual) { setOffer({ ...atual.offer }); return; }   // "Melhorar": parte da proposta já enviada
-    const exp = playerExpectations(p, g.settings.inflacao, emTemporada);
-    setOffer({ years: exp.anos, base: Math.max(1, Math.round(exp.aav)), bonus: emTemporada ? 0 : Math.round(exp.aav * exp.anos * 0.1), structure: 'BALANCED' });
+    setOffer(ofertaPadrao(p));
   };
+  // lista de "e se": fica só na tela, separada por time e temporada
+  const [sim, setSim] = usePersistentState<ItemSim[]>(`market.sim.${g.userTeam}.${g.settings.temporada}`, []);
+  const simular = (p: Player, oferta?: ContractOffer) => setSim(l => l.some(i => i.id === p.id) && !oferta ? l.filter(i => i.id !== p.id) : [...l.filter(i => i.id !== p.id), { id: p.id, offer: oferta ?? ofertaPadrao(p) }]);
 
   const mesa = useRef<HTMLDivElement>(null);
-  const proporA = (id: string) => {
+  const irMesa = () => setTimeout(() => mesa.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 50);
+  const proporA = (id: string, oferta?: ContractOffer) => {
     const p = g.faPool.find(x => x.id === id);
     if (!p) return;
     setPosition('ALL'); setSoCarencias(false); setBusca(''); if (p.ovr < 50) setTodos(true);
-    openOffer(p);
+    openOffer(p); if (oferta) setOffer({ ...oferta });
   };
   // veio do cartão do jogador ("Fazer proposta"): limpa os filtros que o esconderiam
   useEffect(() => {
@@ -107,7 +116,8 @@ export function MarketScreen() {
       <RelatorioFAPorTime />
       {cmp.length > 0 && <Comparador ids={cmp} limpar={() => setCmp([])} remover={togCmp} ofertar={id => { const p = g.faPool.find(x => x.id === id); if (p) openOffer(p); }} space={space} emTemporada={emTemporada} />}
       <QuadroPosicoes g={g} sel={position} onSel={setPosition} />
-      {marketOpen && <AlvosSugeridos g={g} sel={position} onOferta={id => { proporA(id); setTimeout(() => mesa.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 50); }} />}
+      {marketOpen && <AlvosSugeridos g={g} sel={position} onOferta={id => { proporA(id); irMesa(); }} simulados={sim} onSimular={p => simular(p)} />}
+      {marketOpen && <SimuladorCap g={g} lista={sim} onTirar={id => setSim(l => l.filter(i => i.id !== id))} onLimpar={() => setSim([])} onOferta={i => { proporA(i.id, i.offer); irMesa(); }} />}
       <div ref={mesa} className="grid scroll-mt-20 gap-4 lg:grid-cols-[1fr_340px]">
         <Panel title={<span className="whitespace-nowrap">Agentes livres</span>} pad={false}
           right={
@@ -222,6 +232,7 @@ export function MarketScreen() {
                 </div>
               </div>
 
+              {marketOpen && <button className="btn btn-sm btn-ghost mt-3 w-full" onClick={() => simular(sel, offer)}>{sim.some(i => i.id === sel.id) ? 'Atualizar na simulação do cap' : 'Pôr na simulação do cap'}</button>}
               <div className="mt-3 border-t border-line2 pt-2 font-mono text-[11.5px] text-dim">
                 <div className="flex justify-between"><span>Cap hit ano 1</span><b className="text-ink">{fmtM(offer.base + offer.bonus / Math.max(1, offer.years))}</b></div>
                 <div className="flex justify-between"><span>Espaço após assinar</span>

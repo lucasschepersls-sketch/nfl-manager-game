@@ -13,9 +13,9 @@ const ETAPAS = [
   ['rodada', 'npm run test:rodada'],
   ['temporadas-1', 'npm run sim -- --seeds 1 --seasons 3'],
   ['temporadas-2', 'npm run sim -- --seeds 2 --team buf --seasons 3'],
-  ['telas-a', 'npm run test:telas -- --fases pre,regular,playoffs,ano2 --porta 4201', ['build', 'saves'], 2],
+  ['telas-a', 'npm run test:telas -- --fases pre,regular,reta,playoffs,ano2 --porta 4201', ['build', 'saves'], 2],
   ['telas-b', 'npm run test:telas -- --fases off1,off2,draft,off4 --porta 4202', ['build', 'saves'], 2],
-  ['macaco-a', 'npm run test:macaco -- --fases pre,regular,playoffs,ano2 --porta 4203', ['build', 'saves'], 2],
+  ['macaco-a', 'npm run test:macaco -- --fases pre,regular,reta,playoffs,ano2 --porta 4203', ['build', 'saves'], 2],
   ['macaco-b', 'npm run test:macaco -- --fases off1,off2,draft,off4 --porta 4204', ['build', 'saves'], 2],
   ['jogo', 'npm run test:jogo', ['build', 'saves'], 2],
   ['velocidade', 'npm run test:velocidade', ['build', 'saves', 'telas-a', 'telas-b', 'macaco-a', 'macaco-b', 'jogo'], 4],   // por último e sozinha, para medir direito

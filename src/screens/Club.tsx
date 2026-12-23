@@ -32,6 +32,8 @@ import { discursoDaSemana, discursosRestantes, jogoGrande, opcoesDiscurso } from
 import { UNIDADE_INFO } from '../game/unidades';
 import { FOCOS, MAX_FOCOS, focosAtivos, focoSugerido, type FocoPlano } from '../game/gameplan';
 import type { GameState, Team } from '../game/types';
+import { CorridaPlayoffs } from '../components/CorridaPlayoffs';
+import { SEMANA_CORRIDA } from '../game/corrida';
 
 export function ClubHomeScreen() {
   const { st, dispatch } = useGame();
@@ -180,6 +182,7 @@ export function ClubHomeScreen() {
         )}
 
         <PrecisaDeVoce g={g} erros={chk.erros} />
+        {fase === 'REG' && semana >= SEMANA_CORRIDA && <CorridaPlayoffs g={g} />}
         {fase === 'REG' && <CorridaMvp g={g} />}
         <MarcosDoElenco g={g} />
       </div>

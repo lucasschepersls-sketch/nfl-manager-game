@@ -407,7 +407,7 @@ export default function MatchScreen() {
         </div>
       </div>
 
-      {plan && <PlacarRodada g={g} plan={plan} clock={cur.clock} meu={rever && r ? { pc: r.placarCasa, pf: r.placarFora } : { pc: cur.pc, pf: cur.pf }} fim={done || !!rever} />}
+      {plan && <PlacarRodada g={g} plan={plan} clock={cur.clock} meu={rever && r ? { pc: r.placarCasa, pf: r.placarFora } : { pc: cur.pc, pf: cur.pf }} fim={done || !!rever} avisar={!rever} />}
       {pending && atEnd && (pending.tipo === 'play' || pending.tipo === 'def'
         ? <PlaybookPanel point={pending} team={userCasa ? casa : fora} onPick={call => dispatch({ type: 'LIVE_CALL', call })} onAuto={simularResto}
           ultimo={[...live.slice(0, idx)].reverse().find(e => (e.kind === 'play' || e.kind === 'turnover') && e.texto)?.texto} />

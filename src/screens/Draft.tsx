@@ -16,6 +16,7 @@ import { TeamCrest } from '../components/ui';
 import { carenciasElenco } from '../game/valor';
 import { BoardPanel } from './Scouting';
 import { QuadroPosicoes } from '../components/QuadroPosicoes';
+import { AlvosDraft } from '../components/Alvos';
 
 export function DraftScreen() {
   const { st, dispatch } = useGame();
@@ -179,6 +180,7 @@ export function DraftScreen() {
       {cmp.length > 0 && <CompararProspectos ids={cmp} proj={proj} carPos={carPos} carencias={carencias} onClear={() => setCmp([])} onRemove={alternarCmp} />}
 
       <QuadroPosicoes g={g} sel={filtro} onSel={setFiltro} />
+      {!d.done && <AlvosDraft g={g} sel={filtro} onDraftar={isUser ? id => dispatch({ type: 'DRAFT_PICK', playerId: id, live: aoVivo }) : undefined} onBoard={id => dispatch({ type: 'TOGGLE_BOARD', playerId: id })} />}
       <div className="grid gap-5 lg:grid-cols-[1fr_290px]">
         <Panel title={`Prospectos universitários — ${prospects.length} ${filtro === 'ALL' ? 'disponíveis' : filtro}`} pad={false}
           right={

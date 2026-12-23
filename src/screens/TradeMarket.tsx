@@ -9,6 +9,8 @@ import { computeStandings } from '../game/tiebreakers';
 import { Panel, PosBadge, Ovr, TeamCrest } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import { DeadlineChip } from '../components/DeadlineChip';
+import { AlvosTroca } from '../components/Alvos';
+import type { TradeAsset } from '../game/types';
 import { TradesScreen } from './Trades';
 export { DeadlineChip };
 
@@ -19,7 +21,7 @@ export function TradeMarketScreen() {
   const { st, dispatch } = useGame();
   const g = st.game!;
   const [filtro, setFiltro] = useState<'todos' | 'rebuild' | 'all_in'>('todos');
-  const [alvo, setAlvo] = useState<{ teamId: string; playerId: string; n: number }>();
+  const [alvo, setAlvo] = useState<{ teamId: string; playerId: string; dar?: TradeAsset[]; n: number }>();
   const [aba, setAba] = useState<'propor' | 'postura' | 'tags' | 'trocas'>('propor');
   // veio do cartão do jogador ("Trocar" ou "Propor troca")
   useEffect(() => {
@@ -111,6 +113,7 @@ export function TradeMarketScreen() {
         </Panel>
       )}
 
+      {aba === 'propor' && <AlvosTroca g={g} onPropor={x => { setAlvo(a => ({ ...x, n: (a?.n ?? 0) + 1 })); setTimeout(() => document.getElementById('propor-troca')?.scrollIntoView({ behavior: 'smooth' }), 30); }} />}
       {aba === 'propor' && <div id="propor-troca" className="scroll-mt-4"><TradesScreen alvo={alvo} /></div>}
 
       {aba === 'postura' && (

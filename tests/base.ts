@@ -32,7 +32,7 @@ export function suite(nome: string) {
   };
 }
 
-export type Fase = 'pre' | 'regular' | 'playoffs' | 'off1' | 'off2' | 'draft' | 'off4' | 'ano2';
+export type Fase = 'pre' | 'regular' | 'reta' | 'playoffs' | 'off1' | 'off2' | 'draft' | 'off4' | 'ano2';
 /** Joga uma carreira e entrega uma cópia do mundo em cada fase. */
 export function* mundos(seed: number, time = 'kc'): Generator<[Fase, GameState]> {
   semear(seed);
@@ -41,6 +41,7 @@ export function* mundos(seed: number, time = 'kc'): Generator<[Fase, GameState]>
   yield ['pre', copia()];
   const joga = (ate: () => boolean) => { for (let i = 0; i < 60 && !ate(); i++) g = S.advance(g).state; if (!ate()) throw new Error(`calendário travou em ${g.settings.fase} semana ${g.settings.semana}`); };
   joga(() => g.settings.fase === 'REG' && g.settings.semana === 8); yield ['regular', copia()];
+  joga(() => g.settings.fase !== 'REG' || g.settings.semana === 16); yield ['reta', copia()];
   joga(() => g.settings.fase === 'PO' || g.settings.fase === 'OFF'); if (g.settings.fase === 'PO') yield ['playoffs', copia()];
   joga(() => g.settings.fase === 'OFF'); yield ['off1', copia()];
   O.renewAllPending(g, 68); S.advanceOffPhase(g); yield ['off2', copia()];
