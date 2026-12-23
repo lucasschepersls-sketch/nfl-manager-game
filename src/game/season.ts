@@ -9,6 +9,7 @@ import { replacementPlayer } from './replacement';
 import { resolvePlayThrough } from './locker';
 import { diaDeVisitas } from './visitas';
 import { efeitoDiscurso } from './discurso';
+import { espalharRumores } from './rumores';
 import { runCombine, mockDraft, type MockPick } from './combine';
 import { updateGameRecords, updateSeasonRecords } from './records';
 import { climaDaPartida, mesDaRodada } from './weather';
@@ -1384,6 +1385,7 @@ export function advanceOffPhase(s: GameState): { ok: boolean; msg: string } {
     const combine = runCombine(s, rng);
     if (combine) pushNews(s, 'COMBINE', combine);
     diaDeVisitas(s, rng);
+    espalharRumores(s, rng);
     aiScoutingWave(s, rng);
     s.offPhase = 2;
     for (const job of s.jobOpenings) if (!job.isFilled) job.weeksOpen = (job.weeksOpen ?? 0) + 1;
@@ -1406,6 +1408,7 @@ export function advanceOffPhase(s: GameState): { ok: boolean; msg: string } {
     }
     aiScoutingWave(s, rng);
     diaDeVisitas(s, rng);   // saves de antes das visitas: a liga faz a rodada agora
+    espalharRumores(s, rng);
     s.offPhase = 3;
     pushNews(s, 'OFFSEASON', `Free Agency encerrada${perdidos ? ` — você perdeu ${perdidos} RFA(s) sem exercer o match` : ''}. Fase 3: Draft aberto em 7 rodadas.`);
     return { ok: true, msg: perdidos ? `Fase 3 aberta — você perdeu ${perdidos} RFA(s) sem exercer o match.` : 'Fase 3 — Draft aberto.' };

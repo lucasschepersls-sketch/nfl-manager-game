@@ -422,6 +422,10 @@ export interface GameResult {
   participantes: string[];
   /** snaps chamados no controle completo (relatório do playbook) */
   playbook?: import('./engine').PlaybookLance[];
+  /** suas decisões que mais mexeram na chance de vitória */
+  decisoes?: import('./decisoes').ResumoDecisoes;
+  /** números do 1º tempo e o ajuste de cada lado no intervalo */
+  intervalo?: { casa: import('./decisoes').MeioTempo; fora: import('./decisoes').MeioTempo; ajuste: Record<'casa' | 'fora', import('./decisoes').AjusteIntervalo> };
 }
 
 export interface Match {
@@ -775,6 +779,8 @@ export interface GameState {
   discurso?: import('./discurso').Discurso;
   /** interesses vazados neste ciclo e quanto a liga acredita em você (0 a 100) */
   blefes?: string[];
+  /** interesses que os rivais deixaram vazar neste ciclo */
+  rumores?: import('./rumores').Rumor[];
   credibilidade?: number;
   conviteTreinador?: { playerId: string; teamId: string };
   arvore?: import('./treinadores').RamoArvore[];

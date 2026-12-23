@@ -1,5 +1,6 @@
 /* Draft: contratação de olheiros e escolhas (IA e usuário), extraído de season.ts. */
 import { PESO_VAZADO } from './blefe';
+import { PESO_RUMOR } from './rumores';
 import { PESO_VISITA_IA, aplicarEncaixe } from './visitas';
 import { pesoFicha } from './ficha';
 import { personalidade, type Personalidade } from './personalidade';
@@ -75,6 +76,7 @@ export function aiPickFor(s: GameState, teamId: string): Player | null {
       + GOSTO_IA[personalidade(p)]
       + (p.scout?.visitasIA?.includes(teamId) ? PESO_VISITA_IA : 0)
       + (p.scout?.vazado && teamId !== s.userTeam ? PESO_VAZADO : 0)
+      + (s.rumores?.some(r => r.verdade && r.pid === p.id && r.teamId === teamId) ? PESO_RUMOR : 0)
       - ((p.pos === 'K' || p.pos === 'P') ? (round <= 3 ? 60 : round <= 5 ? 34 : 8) : 0)
       + Math.min(10, (p.scout?.aiHeat ?? 0) * 0.8) + Math.random() * 6,
   })).sort((a, b) => b.score - a.score);

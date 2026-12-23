@@ -1,3 +1,4 @@
+import { acertoRumor } from '../game/rumores';
 import { MAX_VISITAS, visitasRestantes } from '../game/visitas';
 import { fichaConhecida, pesoFicha } from '../game/ficha';
 import { TagEncaixe, TagFicha, TagPersonalidade } from '../components/Tracos';
@@ -245,6 +246,7 @@ export function ScoutingScreen() {
 
         <div className="space-y-4">
           <BoardPanel />
+          <Rumores />
           <MockDraftPanel />
           <Panel title="Escala de notas" pad={false}>
             <div className="px-3.5 py-2.5">
@@ -272,6 +274,32 @@ export function ScoutingScreen() {
         </div>
       </div>
     </div>
+  );
+}
+
+/** Interesses vazados pelos rivais, para os seus olheiros apurarem. */
+function Rumores() {
+  const { st, dispatch } = useGame();
+  const g = st.game!, l = g.rumores ?? [];
+  const proj = useMemo(() => projectedPicks(g), [g.draftClass, g.draftState?.projecao]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!l.length) return null;
+  return (
+    <Panel title="Rumores do draft" pad={false}>
+      <p className="px-4 pt-3 text-[12px] text-faint">Interesses que vazaram dos rivais. Metade costuma ser cortina de fumaça. Apurar custa 1 ponto de scouting.</p>
+      <ul className="divide-y divide-line2 px-4 pb-2" data-rumores>{l.map(r => {
+        const t = teamById(g, r.teamId), p = g.draftClass.find(x => x.id === r.pid), escolhido = p ? undefined : g.players.find(x => x.id === r.pid)?.draft?.teamId;
+        return (
+          <li key={r.pid} className="py-2 text-[13px]">
+            <div className="flex items-center gap-2"><TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={20} /><b>{t.sigla}</b><span className="text-dim">quer</span><PosBadge pos={r.pos} />
+              {p ? <PlayerLink p={p} className="min-w-0 flex-1 truncate" /> : <span className="min-w-0 flex-1 truncate">{r.nome}</span>}{p && <span className="text-[12px] text-faint">#{proj.get(p.id) ?? '–'}</span>}</div>
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-[12px]">
+              {!p ? <span className="text-dim">{escolhido ? escolhido === r.teamId ? 'Era verdade: foi a escolha deles.' : `Foi escolhido pelo ${teamById(g, escolhido).sigla}.` : 'Saiu do draft.'}</span>
+                : r.parecer ? <span className={r.parecer.real ? 'text-blood' : 'text-grass'}>{r.parecer.real ? 'Parece verdade' : 'Parece blefe'} ({r.parecer.confianca}% de confiança)</span>
+                : <button className="btn btn-sm btn-ghost" disabled={g.scoutBudget < 1} title={g.scoutBudget < 1 ? 'Sem pontos de scouting' : undefined} onClick={() => dispatch({ type: 'APURAR', playerId: r.pid })}>Apurar ({acertoRumor(g, r.pid)}% de acerto)</button>}
+            </div>
+          </li>);
+      })}</ul>
+    </Panel>
   );
 }
 

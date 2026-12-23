@@ -2,6 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useGame } from '../state/store';
 import { teamById, crowdPressure, previewUserMatch, userMatchThisWeek } from '../game/season';
 import type { DecisionPoint, PlayCall, PlaybookLance } from '../game/engine';
+import type { GameResult } from '../game/types';
+import type { DecisaoFeita, MeioTempo } from '../game/decisoes';
+import { FOCOS, type FocoPlano } from '../game/gameplan';
 import { DEF_PLAYS, OFF_PLAYS, defPlay, offPlay, type DefPlay, type OffPlay } from '../game/playbook';
 import { Panel, TeamCrest, PosBadge } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
@@ -214,7 +217,7 @@ export default function MatchScreen() {
     return Number.isInteger(v) && v >= 0 && v < SPEEDS.length ? v : 1;
   });
   const setSpeedIdx = (i: number) => { setSpeedIdxRaw(i); try { localStorage.setItem('tagm-speed2', String(i)); } catch { /* sem storage */ } };
-  const [tab, setTab] = useState<'narracao' | 'stats' | 'box' | 'playbook'>('narracao');
+  const [tab, setTab] = useState<'narracao' | 'stats' | 'box' | 'playbook' | 'decisoes'>('narracao');
   const feedRef = useRef<HTMLDivElement>(null);
   const atEnd = pos >= ticks.length;
   const done = atEnd && !pending;
@@ -385,10 +388,10 @@ export default function MatchScreen() {
       <FieldHeat events={live.slice(0, idx)} casa={casa} fora={fora} />
 
       <div className="panel">
-        <div className="flex border-b border-line">
-          {([['narracao', 'Narração'], ['stats', 'Estatísticas'], ['box', 'Box Score'], ...(r?.playbook?.length ? [['playbook', 'Playbook']] : [])] as [typeof tab, string][]).map(([k, l]) => (
+        <div className="flex overflow-x-auto border-b border-line">
+          {([['narracao', 'Narração'], ['stats', 'Estatísticas'], ['box', 'Box Score'], ...(r && !plan?.auto && r.decisoes ? [['decisoes', 'Suas decisões']] : []), ...(r?.playbook?.length ? [['playbook', 'Playbook']] : [])] as [typeof tab, string][]).map(([k, l]) => (
             <button key={k}
-              className={`border-b-2 px-5 py-2.5 font-disp text-[15px] font-bold transition-colors ${tab === k ? 'border-gold text-goldhi' : 'border-transparent text-dim hover:text-ink'}`}
+              className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-2.5 sm:px-5 font-disp text-[15px] font-bold transition-colors ${tab === k ? 'border-gold text-goldhi' : 'border-transparent text-dim hover:text-ink'}`}
               onClick={() => setTab(k)}>{l}</button>
           ))}
         </div>
@@ -411,6 +414,7 @@ export default function MatchScreen() {
         {tab === 'box' && r && (
           <BoxScoreView r={r} casa={casa} fora={fora} done={done} />
         )}
+        {tab === 'decisoes' && r?.decisoes && <RelatorioDecisoes r={r} userCasa={userCasa} />}
         {tab === 'playbook' && r?.playbook && <RelatorioPlaybook lances={r.playbook} />}
       </div>
     </div>
@@ -772,11 +776,64 @@ const CALL_LABEL: Partial<Record<PlayCall, { t: string; d: string }>> = {
   timeout: { t: 'Pedir tempo', d: 'O relógio para agora.' },
   guardar: { t: 'Deixar correr', d: 'Guarda o timeout para depois.' },
   mais_uma: { t: 'Mais uma jogada', d: 'Tenta chegar mais perto; o relógio pode acabar.' },
+  desafiar: { t: 'Desafiar', d: 'Se a marcação cair, o lance muda. Se ficar, você perde um timeout.' },
+  aceitar: { t: 'Aceitar a marcação', d: 'O jogo segue e o timeout fica com você.' },
+  manter: { t: 'Manter o plano', d: 'Volta igual ao 1º tempo.' },
+  ...Object.fromEntries(Object.entries(FOCOS).map(([k, f]) => [k, { t: f.label, d: f.desc }])),
   run: { t: 'Corrida', d: 'Gasta relógio, ganho curto e seguro.' },
   short: { t: 'Passe curto', d: 'Alto aproveitamento, poucas jardas.' },
   deep: { t: 'Passe longo', d: 'Busca a jogada grande; mais risco de interceptação.' },
   auto: { t: 'Deixar com o coordenador', d: 'Ele decide pelo plano de jogo.' },
 };
+
+/** Números do 1º tempo, lado a lado. */
+function TabelaMeio({ meu, deles, sigla }: { meu: MeioTempo; deles: MeioTempo; sigla: string }) {
+  const L: [string, keyof MeioTempo][] = [['Jardas no passe', 'passe'], ['Jardas na corrida', 'corrida'], ['Sacks sofridos', 'sacksSofridos'], ['Perdas de posse', 'tos']];
+  return (
+    <table className="tbl mt-3 max-w-[420px]" data-meio>
+      <thead><tr><th>1º tempo</th><th className="num">{sigla}</th><th className="num">Adversário</th></tr></thead>
+      <tbody>{L.map(([l, k]) => <tr key={k}><td>{l}</td><td className="num">{meu[k]}</td><td className="num">{deles[k]}</td></tr>)}</tbody>
+    </table>
+  );
+}
+
+/** Pós-jogo: o que cada chamada sua fez com a chance de vitória e no que deu o ajuste do intervalo. */
+function RelatorioDecisoes({ r, userCasa }: { r: GameResult; userCasa: boolean }) {
+  const d = r.decisoes, i = r.intervalo, lado = userCasa ? 'casa' : 'fora', rival = userCasa ? 'fora' : 'casa';
+  const quando = (c: number) => { if (c >= 3600) return 'Prorrogação'; const x = 900 - (c % 900); return `${Math.floor(c / 900) + 1}º quarto, ${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`; };
+  const situ = (x: DecisaoFeita) => x.tipo === 'dois' ? 'Depois do touchdown' : x.tipo === 'onside' ? 'Kickoff' : x.tipo === 'desafio' ? 'Marcação duvidosa'
+    : `${x.down}ª e ${x.ball + x.toGo >= 100 ? 'goal' : x.toGo} ${x.ball >= 50 ? `na linha de ${100 - x.ball} do adversário` : `na sua linha de ${x.ball}`}`;
+  const chamada = (x: DecisaoFeita) => x.call === 'fg' ? `Field goal de ${x.fgDist} jardas` : CALL_LABEL[x.call]?.t ?? offPlay(x.call)?.nome ?? defPlay(x.call)?.nome ?? x.call;
+  const lista = (t: string, l: DecisaoFeita[], cor: string, vazio: string) => (
+    <div className="min-w-0">
+      <h4 className="mb-1 text-[13px] font-semibold text-dim">{t}</h4>
+      {!l.length ? <p className="text-[13px] text-faint">{vazio}</p> : <ul className="divide-y divide-line2">{l.map((x, k) => (
+        <li key={k} className="flex gap-3 py-2 text-[13px]">
+          <b className="w-10 shrink-0 text-right font-mono" style={{ color: cor }}>{x.delta > 0 ? '+' : '−'}{Math.abs(x.delta)}</b>
+          <span className="min-w-0"><b className="text-ink">{chamada(x)}</b> <span className="text-dim">{situ(x)}. {quando(x.clock)}, {x.meu}–{x.deles}</span>
+            {x.lance && <span className="mt-0.5 block text-[12px] text-faint">{x.lance}</span>}</span>
+        </li>))}</ul>}
+    </div>
+  );
+  const aj = i?.ajuste[lado], m = i?.[lado], o = i?.[rival], fim = r.rich[lado], fimR = r.rich[rival];
+  const NUM: Record<FocoPlano, () => [string, number, number]> = {
+    parar_corrida: () => ['Corrida deles', o!.corrida, fimR.rushYds - o!.corrida], parar_passe: () => ['Passe deles', o!.passe, fimR.passYds - o!.passe],
+    pressao: () => ['Passe deles', o!.passe, fimR.passYds - o!.passe], impor_corrida: () => ['Sua corrida', m!.corrida, fim.rushYds - m!.corrida],
+    atacar_alto: () => ['Seu passe', m!.passe, fim.passYds - m!.passe], proteger_qb: () => ['Seu passe', m!.passe, fim.passYds - m!.passe],
+  };
+  const n = aj?.foco ? NUM[aj.foco]() : null;
+  return (
+    <div className="space-y-4 px-4 py-3" data-decisoes>
+      {d && <p className="text-[13px] text-dim">Você tomou {d.n} {d.n === 1 ? 'decisão medida' : 'decisões medidas'}. Os números são pontos percentuais na chance de vitória, do momento da chamada até o lance seguinte. Saldo: <b className={d.soma >= 0 ? 'text-grass' : 'text-blood'}>{d.soma > 0 ? '+' : d.soma < 0 ? '−' : ''}{Math.abs(d.soma)}</b>.</p>}
+      {d && <div className="grid gap-4 md:grid-cols-2">
+        {lista('Ajudaram', d.boas, 'var(--color-grass)', 'Nenhuma chamada mudou o jogo a seu favor.')}
+        {lista('Custaram', d.ruins, 'var(--color-blood)', 'Nenhuma chamada pesou contra você.')}
+      </div>}
+      {aj && <div><h4 className="mb-1 text-[13px] font-semibold text-dim">Ajuste do intervalo</h4>
+        <p className="text-[13px] text-ink">{n ? `${FOCOS[aj.foco!].label}. ${n[0]}: ${n[1]} jardas no 1º tempo, ${n[2]} depois do intervalo. ${aj.certo ? 'A leitura foi boa: o ajuste rendeu mais.' : 'O problema do jogo era outro, e o ajuste rendeu pouco.'}` : 'Você manteve o plano.'}</p></div>}
+    </div>
+  );
+}
 
 function DecisionPanel({ point, team, onPick, onAuto }: { point: DecisionPoint; team: Team; onPick: (c: PlayCall) => void; onAuto: () => void }) {
   const q = point.clock >= 3600 ? 'Prorrogação' : `${Math.floor(point.clock / 900) + 1}º quarto`;
@@ -785,14 +842,16 @@ function DecisionPanel({ point, team, onPick, onAuto }: { point: DecisionPoint; 
   const spot = point.ball >= 50 ? `na linha de ${100 - point.ball} do adversário` : `na sua linha de ${point.ball}`;
   const meu = point.meu + (point.tipo === 'dois' ? 6 : 0);   // o touchdown acabou de sair
   const placar = meu > point.deles ? `vencendo por ${meu - point.deles}` : meu < point.deles ? `perdendo por ${point.deles - meu}` : 'empatado';
-  const TITULO: Partial<Record<DecisionPoint['tipo'], string>> = { '4th': '4ª descida: sua chamada', onside: 'Kickoff: tentar o onside?', sorteio: 'Você venceu o sorteio da prorrogação', dois: 'Touchdown! 1 ou 2 pontos?', timeout: 'Relógio correndo: pedir tempo?', ultimo: 'Últimos segundos: chutar agora?' };
+  const TITULO: Partial<Record<DecisionPoint['tipo'], string>> = { '4th': '4ª descida: sua chamada', onside: 'Kickoff: tentar o onside?', sorteio: 'Você venceu o sorteio da prorrogação', dois: 'Touchdown! 1 ou 2 pontos?', timeout: 'Relógio correndo: pedir tempo?', ultimo: 'Últimos segundos: chutar agora?', intervalo: 'Intervalo: qual é o ajuste?', desafio: 'Marcação duvidosa: desafiar?' };
   const lance = `${point.down}ª descida e ${point.ball + point.toGo >= 100 ? 'goal' : point.toGo}`;
   const dif = meu - point.deles;
   const texto: Partial<Record<DecisionPoint['tipo'], string>> = {
     sorteio: 'Cada time tem uma posse garantida, mesmo que o primeiro marque. Depois disso, quem pontuar vence.',
     dois: dif === -1 ? 'O extra point empata. Os 2 pontos passam você à frente; se falhar, continua 1 atrás.' : dif === -2 ? 'Só os 2 pontos empatam.' : `Com o extra point, a diferença fica em ${Math.abs(dif + 1)}; com 2 pontos, em ${Math.abs(dif + 2)}.`,
     timeout: `${point.comBola ? `Sua bola, ${lance} ${point.ball >= 50 ? `na linha de ${100 - point.ball} do adversário` : `na sua linha de ${point.ball}`}` : `Bola deles, ${lance}`}. Faltam ${point.resta} segundos e você tem ${point.tempos} tempo${point.tempos === 1 ? '' : 's'}.`,
-    ultimo: `${lance}, a ${point.fgDist} jardas do field goal que ${dif === -3 ? 'empata' : 'vence'}. Faltam ${point.resta} segundos e você tem ${point.tempos} tempo${point.tempos === 1 ? '' : 's'}.`,
+    ultimo: `${lance}, a ${point.fgDist} jardas do field goal que ${point.clock < 1800 ? 'fecha o 1º tempo' : dif === -3 ? 'empata' : 'vence'}. Faltam ${point.resta} segundos e você tem ${point.tempos} tempo${point.tempos === 1 ? '' : 's'}.`,
+    desafio: `${(point.lance ?? '').replace(/^./, c => c.toUpperCase())}. ${point.replay ?? ''} Você tem ${point.tempos} tempo${point.tempos === 1 ? '' : 's'}.`,
+    intervalo: `O ajuste vale para o 2º tempo e rende mais quando ataca o que aconteceu no 1º. O coordenador sugere ${point.meio ? FOCOS[point.meio.sugere].label.replace(/^./, c => c.toLowerCase()) : 'manter'}.`,
   };
   const goal = point.ball + point.toGo >= 100;
   return (
@@ -802,6 +861,7 @@ function DecisionPanel({ point, team, onPick, onAuto }: { point: DecisionPoint; 
         <span className="text-[13px] text-dim">{q} {relogio} · {team.sigla} {meu}–{point.deles}, {placar}</span>
       </div>
       <p className="mt-1 text-[14px] text-ink">{texto[point.tipo] ?? (point.tipo === 'onside' ? `Você marcou e segue ${placar}. Recuperar o chute curto dá mais uma posse; falhar entrega a bola no seu campo.` : `${point.down}ª descida e ${goal ? 'goal' : point.toGo} ${spot}.`)}</p>
+      {point.meio && <TabelaMeio meu={point.meio.meu} deles={point.meio.deles} sigla={team.sigla} />}
       <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {point.options.map(c => (
           <button key={c} className={`btn flex-col items-start text-left ${c === 'auto' ? 'btn-ghost' : ''}`} onClick={() => onPick(c)}>

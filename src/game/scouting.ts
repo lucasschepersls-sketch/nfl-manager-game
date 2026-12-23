@@ -97,7 +97,7 @@ export function resetScouting(s: GameState): void {
   for (const p of s.draftClass) {
     if (p.scout) { p.scout.reports = 0; p.scout.onBoard = false; p.scout.regional = false; p.scout.entrevista = undefined; p.scout.visita = undefined; }
   }
-  s.entrevistasDraft = 0; s.visitasDraft = 0; acertarBlefes(s);
+  s.entrevistasDraft = 0; s.visitasDraft = 0; acertarBlefes(s); s.rumores = undefined;
   s.scoutRegiao = undefined;   // novo ciclo: escolha a região de novo
 }
 
