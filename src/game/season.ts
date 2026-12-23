@@ -9,6 +9,7 @@ import { replacementPlayer } from './replacement';
 import { resolvePlayThrough } from './locker';
 import { diaDeVisitas } from './visitas';
 import { efeitoDiscurso } from './discurso';
+import { somarGrupos, type Pergunta } from './decisoes';
 import { espalharRumores } from './rumores';
 import { runCombine, mockDraft, type MockPick } from './combine';
 import { updateGameRecords, updateSeasonRecords } from './records';
@@ -316,7 +317,7 @@ function mergeStats(s: GameState, r: GameResult, importantGame: boolean, rivalry
   }
   for (const inj of r.lesoes) {
     const p = s.players.find(x => x.id === inj.playerId);
-    if (p && p.lesao === 0) {
+    if (p) {   // o motor já marca a lesão no jogador: aqui só confirma e avisa
       p.lesao = inj.semanas; p.lesaoTotal = inj.semanas; p.lesaoTipo = inj.tipo;
       // mensagem para o usuário quando uma estrela do seu time se lesiona
       // lesão curta aparece no resumo da semana
@@ -377,7 +378,7 @@ function gameRevenue(s: GameState, m: Match, attendance: number): { total: numbe
 }
 
 /** Partida do usuário jogada lance a lance: semente e escolhas feitas na tela de partida. */
-export interface LivePlan { matchId: string; seed: number; decisions: PlayCall[]; /** o resto da partida fica com o coordenador */ auto?: boolean; modo?: ModoPartida }
+export interface LivePlan { matchId: string; seed: number; decisions: PlayCall[]; /** o resto da partida fica com o coordenador */ auto?: boolean; modo?: ModoPartida; /** perguntas desligadas: o coordenador decide */ mudos?: Pergunta[] }
 
 export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out: AdvanceOutcome; trainingResults?: ResultadoTreino[] } {
   const s = structuredClone(s0);
@@ -429,7 +430,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
       opponentScouted,
       postseason: fase === 'PO',
       clima: climaDaPartida(teamById(s, m.casa).sigla, mesDaRodada(fase, semana), m.id, fase === 'PO' && semana === 4),
-      ...(lance ? { control: { teamId: s.userTeam, decisions: plan.decisions, fillAuto: true, modo: plan.modo, ensaiadas: teamById(s, s.userTeam).ensaiadas } } : {}),
+      ...(lance ? { control: { teamId: s.userTeam, decisions: plan.decisions, fillAuto: true, modo: plan.modo, mudos: plan.mudos, ensaiadas: teamById(s, s.userTeam).ensaiadas } } : {}),
     });
     const faseLabel = fase === 'PRE' ? `Pré-temporada, semana ${semana}` : fase === 'REG' ? `Semana ${semana}` : `Playoffs — ${s.bracket?.[semana - 1]?.nome ?? ''}`;
     const r = engine.simulate(m.id, faseLabel);
@@ -461,6 +462,12 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
     const rivalry = s.rivalries.some(item => (item.team1Id === userRes!.casaId && item.team2Id === userRes!.foraId)
       || (item.team1Id === userRes!.foraId && item.team2Id === userRes!.casaId));
     sendPostgameInterview(s, userRes, rivalry, rng);
+  }
+  if (userRes?.decisoes?.grupos && fase !== 'PRE') {
+    const l = (s.decisoesAnos ??= []);
+    let a = l.find(x => x.ano === s.settings.temporada);
+    if (!a) { l.push(a = { ano: s.settings.temporada, jogos: 0, grupos: {} }); if (l.length > 6) l.shift(); }
+    a.jogos++; somarGrupos(a.grupos, userRes.decisoes.grupos);
   }
   updateOwnerGoalProgress(s);
   recordPowerRankings(s, semana);
@@ -2293,7 +2300,7 @@ export function previewUserMatch(s0: GameState, plan: LivePlan): LivePreview {
   const engine = new NFLMatchEngine(sideOf(s, m.casa), sideOf(s, m.fora), new Rng(plan.seed), {
     neutro: fase === 'PO' && semana === 4, rivalry, attendanceBoost, opponentScouted, postseason: fase === 'PO',
     clima: climaDaPartida(teamById(s, m.casa).sigla, mesDaRodada(fase, semana), m.id, fase === 'PO' && semana === 4),
-    control: { teamId: s.userTeam, decisions: plan.decisions, fillAuto: plan.auto || plan.modo === 'assistir', modo: plan.modo, ensaiadas: teamById(s, s.userTeam).ensaiadas },
+    control: { teamId: s.userTeam, decisions: plan.decisions, fillAuto: plan.auto || plan.modo === 'assistir', modo: plan.modo, mudos: plan.mudos, ensaiadas: teamById(s, s.userTeam).ensaiadas },
   });
   const faseLabel = fase === 'PRE' ? `Pré-temporada, semana ${semana}` : fase === 'REG' ? `Semana ${semana}` : `Playoffs — ${s.bracket?.[semana - 1]?.nome ?? ''}`;
   try {

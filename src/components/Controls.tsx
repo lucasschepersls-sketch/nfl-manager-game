@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useGame } from '../state/store';
+import { mudosDe, useGame } from '../state/store';
 import { preWeekIssues, SIM_TARGETS, simTargetAvailable } from '../game/checks';
 import { Icons } from './ui';
+import { PERGUNTAS, type Pergunta } from '../game/decisoes';
 import type { Screen } from '../game/types';
 import type { ModoPartida } from '../game/engine';
 
@@ -75,22 +76,43 @@ export function PlayControl() {
 }
 
 export const MODOS: { k: ModoPartida; label: string; desc: string }[] = [
-  { k: 'assistir', label: 'Assistir', desc: 'Você acompanha lance a lance; o coordenador chama tudo.' },
-  { k: 'criticos', label: 'Críticos', desc: 'Você decide as 4ªs descidas, o fim de cada tempo, o intervalo, os desafios e a prorrogação.' },
-  { k: 'completo', label: 'Completo', desc: 'Você chama cada jogada de ataque e de defesa pelo playbook.' },
+  { k: 'assistir', label: 'Assistir', desc: 'A partida corre sem parar; o coordenador decide tudo.' },
+  { k: 'criticos', label: 'Críticos', desc: 'O jogo corre e só para no que mais pesa: 4ªs descidas decisivas, intervalo, prorrogação e o chute final.' },
+  { k: 'completo', label: 'Completo', desc: 'Você chama cada jogada pelo playbook e toma todas as decisões.' },
 ];
 
 /** Seletor do modo de jogo das partidas. */
 export function ModoJogoSelect({ className = '' }: { className?: string }) {
   const { st, dispatch } = useGame();
   const atual = st.modoJogo ?? 'assistir';
+  const [aberto, setAberto] = useState(false);
+  const mudos = atual === 'assistir' ? [] : mudosDe(st.mudos, atual), caixa = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!aberto) return;
+    const fora = (e: MouseEvent) => { if (!caixa.current?.contains(e.target as Node)) setAberto(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setAberto(false); };
+    document.addEventListener('mousedown', fora); document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', fora); document.removeEventListener('keydown', esc); };
+  }, [aberto]);
   return (
-    <div className={`items-center gap-0.5 rounded-md border border-line2 p-0.5 ${className}`} role="radiogroup" aria-label="Como jogar as partidas">
+    <div ref={caixa} className={`relative items-center gap-1 ${className}`}>
+    <div className="flex items-center gap-0.5 rounded-md border border-line2 p-0.5" role="radiogroup" aria-label="Como jogar as partidas">
       {MODOS.map(m => (
         <button key={m.k} role="radio" aria-checked={atual === m.k} title={m.desc}
           className={`rounded px-2 py-0.5 text-[12px] ${atual === m.k ? 'bg-gold text-white' : 'text-dim hover:text-ink'}`}
           onClick={() => dispatch({ type: 'MODO_JOGO', modo: m.k })}>{m.label}</button>
       ))}
+    </div>
+    {atual !== 'assistir' && <button className="rounded px-1.5 py-0.5 text-[12px] text-dim hover:text-ink" aria-expanded={aberto} data-perguntas title="Escolher o que o jogo pergunta durante a partida" onClick={() => setAberto(!aberto)}>Perguntas{mudos.length ? ` (${Object.keys(PERGUNTAS).length - mudos.length})` : ''}</button>}
+    {aberto && atual !== 'assistir' && (
+      <div className="absolute right-0 top-full z-50 mt-1 w-[260px] rounded-md border border-line bg-panel p-3 text-left shadow-xl" data-lista-perguntas>
+        <div className="text-[13px] font-semibold text-ink">O que você quer decidir</div>
+        <p className="mb-2 mt-0.5 text-[12px] text-faint">O que estiver desmarcado fica com o coordenador.{atual === 'criticos' ? ' Neste modo, a 4ª descida só para o jogo quando é decisiva.' : ''}{st.live ? ' Vale a partir da próxima partida.' : ''}</p>
+        {(Object.keys(PERGUNTAS) as Pergunta[]).map(k => (
+          <label key={k} className="flex cursor-pointer items-center gap-2 py-1 text-[13px] text-ink">
+            <input type="checkbox" checked={!mudos.includes(k)} onChange={e => dispatch({ type: 'PERGUNTA', pergunta: k, ligar: e.target.checked })} />{PERGUNTAS[k].label}
+          </label>))}
+      </div>)}
     </div>
   );
 }

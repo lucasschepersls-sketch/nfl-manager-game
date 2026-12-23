@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useGame } from '../state/store';
+import { mudosDe, useGame } from '../state/store';
 import { teamById, crowdPressure, previewUserMatch, userMatchThisWeek } from '../game/season';
-import type { DecisionPoint, PlayCall, PlaybookLance } from '../game/engine';
+import type { DecisionPoint, ModoPartida, PlayCall, PlaybookLance } from '../game/engine';
 import type { GameResult } from '../game/types';
-import type { DecisaoFeita, MeioTempo } from '../game/decisoes';
+import { perguntaDe, type DecisaoFeita, type MeioTempo, type Tendencias } from '../game/decisoes';
+import { Campo, type Faixa, type Lance } from '../components/Campo';
+import { DecisoesTemporada } from '../components/DecisoesTemporada';
 import { FOCOS, type FocoPlano } from '../game/gameplan';
 import { DEF_PLAYS, OFF_PLAYS, defPlay, offPlay, type DefPlay, type OffPlay } from '../game/playbook';
 import { Panel, TeamCrest, PosBadge } from '../components/ui';
@@ -72,117 +74,20 @@ const fmtClock = (clock: number, quarter: number) => {
   return `${m}:${String(ss).padStart(2, '0')}`;
 };
 
-/** End zone no padrão da NFL: cor sólida do time, apelido em letras de bloco, pilones e trave. */
-function EndZone({ team, side }: { team: Team; side: 'left' | 'right' }) {
-  const x0 = side === 'left' ? 0 : 920;
-  const cx = x0 + 40;
-  const nome = team.nome.toUpperCase();
-  const len = Math.min(206, 34 + nome.length * 19);
-  const goalX = side === 'left' ? 80 : 920;
-  const endX = side === 'left' ? 1.5 : 998.5;
-  const pylons = [goalX, endX].flatMap(x => [0, 240].map(y => ({ x, y })));
-  return (
-    <g>
-      <rect x={x0} y="0" width="80" height="240" fill={team.cor} />
-      <rect x={x0 + 6} y="6" width="68" height="228" fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth="1.5" />
-      <text x={cx} y="120" textAnchor="middle" dominantBaseline="central"
-        fontFamily="Rubik, sans-serif" fontWeight="800" fontSize="40" letterSpacing="2"
-        textLength={len} lengthAdjust="spacingAndGlyphs"
-        fill="#fff" stroke={team.cor2} strokeWidth="4" strokeLinejoin="round" paintOrder="stroke"
-        transform={`rotate(${side === 'left' ? -90 : 90} ${cx} 120)`}>{nome}</text>
-      <line x1={goalX} y1="0" x2={goalX} y2="240" stroke="#fff" strokeWidth="4" />
-      <line x1={endX} y1="0" x2={endX} y2="240" stroke="#fff" strokeWidth="3" />
-      <rect x={endX - 3} y="96" width="6" height="48" rx="2" fill="#f5c518" stroke="#b08d0f" strokeWidth="1" />
-      {pylons.map((p, i) => <rect key={i} x={p.x - 5} y={p.y === 0 ? 0 : 230} width="10" height="10" fill="#ff6a13" />)}
-    </g>
-  );
-}
-
-function Field({ st, casa, fora }: { st: FieldState; casa: Team; fora: Team }) {
-  const off = st.posse === 'casa' ? casa : fora;
-  const isHome = st.posse === 'casa';
-  const rel = Math.max(0, Math.min(st.ball, 100));
-  const abs = isHome ? rel : 100 - rel;
-  const ballX = (80 + abs * 8.4) / 10;
-  // No eixo visual, a casa avança para a direita e o visitante para a esquerda.
-  // Use a mesma coordenada global da bola para evitar inverter o first down visitante.
-  const chainAbs = isHome ? Math.min(abs + st.toGo, 100) : Math.max(abs - st.toGo, 0);
-  const chainX = (80 + chainAbs * 8.4) / 10;
-  const yardLabel = abs <= 50 ? `${Math.round(abs)} do ${casa.sigla}` : `${Math.round(100 - abs)} do ${fora.sigla}`;
-
-  return (
-    <div className="panel relative overflow-hidden" >
-      <div className="flex items-center gap-2 border-b border-line px-3 py-1.5 font-disp text-[13px] font-bold ">
-        <span className="live-dot inline-block h-2 w-2 rounded-full bg-blood" />
-        <span className="text-dim">Posse:</span>
-        <TeamCrest cor={off.cor} cor2={off.cor2} sigla={off.sigla} conf={off.conf} size={18} />
-        <span style={{ color: off.cor }}>{off.sigla}</span>
-        <span className="text-faint">{isHome ? 'atacando →' : '← atacando'}</span>
-        <span className="ml-auto font-mono text-[11px] font-normal normal-case tracking-normal text-faint">
-          {ORD[st.down - 1]} descida &amp; {st.toGo > 0 && rel + st.toGo < 100 ? st.toGo : 'goal'} · {yardLabel}
-        </span>
-      </div>
-
-      <div className="relative">
-        <svg viewBox="0 0 1000 240" className="block w-full" aria-hidden>
-          <rect x="0" y="0" width="1000" height="240" fill="var(--color-panel)" />
-          {[...Array(10)].map((_, i) => i % 2 === 0 && (
-            <rect key={i} x={80 + i * 84} y="0" width="84" height="240" fill="var(--color-panel2)" />
-          ))}
-          <EndZone team={casa} side="left" />
-          <EndZone team={fora} side="right" />
-          {[...Array(11)].map((_, i) => {
-            const x = 80 + i * 84;
-            const num = i <= 5 ? i * 10 : (10 - i) * 10;
-            return (
-              <g key={i}>
-                {i > 0 && i < 10 && <line x1={x} y1="0" x2={x} y2="240" stroke="rgba(36,87,214,0.45)" strokeWidth={i === 5 ? 2.4 : 1.4} strokeLinecap="round" />}
-                {i > 0 && i < 10 && (
-                  <>
-                    <text x={x} y="52" textAnchor="middle" fontFamily="Kalam" fontWeight="700" fontSize="26" fill="rgb(var(--ink-rgb) / 0.38)">{num}</text>
-                    <text x={x} y="208" textAnchor="middle" fontFamily="Kalam" fontWeight="700" fontSize="26" fill="rgb(var(--ink-rgb) / 0.38)">{num}</text>
-                  </>
-                )}
-              </g>
-            );
-          })}
-        </svg>
-
-        {/* Como na NFL: logo do mandante no meio-campo. */}
-        <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 opacity-80" aria-hidden="true">
-          <TeamCrest cor={casa.cor} cor2={casa.cor2} sigla={casa.sigla} conf={casa.conf} size={44} />
-        </div>
-
-        <div className="absolute bottom-0 top-0 w-[2px]" style={{ left: `${ballX}%`, background: off.cor, transition: 'left 0.55s cubic-bezier(0.25,0.9,0.3,1), background 0.3s, box-shadow 0.3s' }} />
-        {st.ball < 100 && (
-          <div className="absolute bottom-0 top-0 w-[3px]" style={{
-            left: `${chainX}%`, background: 'var(--color-goldhi)',
-            transition: 'left 0.55s cubic-bezier(0.25,0.9,0.3,1)',
-          }}>
-            <div className="absolute -left-[5px] top-1 h-[10px] w-[13px]" style={{ background: 'var(--color-goldhi)' }} />
-          </div>
-        )}
-        <div className="absolute top-1/2 -translate-y-1/2" style={{ left: `${ballX}%`, transition: 'left 0.55s cubic-bezier(0.25,0.9,0.3,1)' }}>
-          <div className="relative -translate-x-1/2">
-            <div className="h-[15px] w-[26px] rounded-[50%] border border-[#f3ead8]/70" style={{
-              background: 'radial-gradient(circle at 35% 30%, #a8622f, #6f3a14)',
-              boxShadow: '0 1px 0 rgb(var(--ink-rgb) / 0.3)',
-            }}>
-              <div className="absolute left-1/2 top-1/2 h-[2px] w-[12px] -translate-x-1/2 -translate-y-1/2 bg-[#f3ead8]" />
-            </div>
-          </div>
-        </div>
-        <div className="absolute top-[30%] -translate-y-1/2" style={{ left: `${ballX}%`, transition: 'left 0.55s cubic-bezier(0.25,0.9,0.3,1)' }}>
-          <svg width="26" height="16" viewBox="0 0 26 16" className="-translate-x-1/2" style={{ transform: `translateX(-50%) ${isHome ? '' : 'scaleX(-1)'}`, transition: 'transform 0.3s' }}>
-            <path d="M2 8 H18 M12 2 L20 8 L12 14" fill="none" stroke={off.cor} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 type Side2 = { casa: number; fora: number };
+
+/**
+ * Ritmo de cada modo, sobre a velocidade escolhida. Assistir respira nos lances grandes, como numa transmissão;
+ * Críticos corre até o que importa e desacelera em jogo apertado; Completo mostra logo o resultado da sua chamada.
+ */
+export function ritmoDoLance(modo: ModoPartida, prox: LiveEvent | undefined, atual: LiveEvent | undefined, saldo: number): number {
+  const grande = atual?.kind === 'turnover' || atual?.tipo === 'score' || atual?.tipo === 'big' || atual?.tipo === 'inj';
+  const clock = (prox ?? atual)?.clock ?? 0, apertado = clock >= 3300 && Math.abs(saldo) <= 8;
+  if (prox && clock === 0 && prox.kind !== 'play') return 0.35;   // apresentação dos times
+  if (modo === 'completo') return grande ? 1.1 : 0.8;
+  if (modo === 'criticos') return grande ? 1.1 : apertado ? 0.85 : 0.5;
+  return grande ? 1.8 : apertado ? 1.3 : 1;
+}
 
 export default function MatchScreen() {
   const { st, dispatch } = useGame();
@@ -211,27 +116,67 @@ export default function MatchScreen() {
   // eventos já concluídos (o lance atual só conta quando a última linha aparece)
   const idx = pos >= ticks.length ? live.length : !last ? 0 : last.ln >= last.n - 1 ? last.ev + 1 : last.ev;
   const linhasParciais = last && last.ln < last.n - 1 ? last.ln + 1 : 0;
+  // cada modo lembra a própria velocidade
+  const modo = plan?.modo ?? st.modoJogo ?? 'assistir', chaveVel = `tagm-vel-${modo}`;
   const [speedIdx, setSpeedIdxRaw] = useState(() => {
-    const raw = localStorage.getItem('tagm-speed2');
+    const raw = localStorage.getItem(chaveVel);
     const v = raw == null ? NaN : Number(raw);
     return Number.isInteger(v) && v >= 0 && v < SPEEDS.length ? v : 1;
   });
-  const setSpeedIdx = (i: number) => { setSpeedIdxRaw(i); try { localStorage.setItem('tagm-speed2', String(i)); } catch { /* sem storage */ } };
+  const setSpeedIdx = (i: number) => { setSpeedIdxRaw(i); try { localStorage.setItem(chaveVel, String(i)); } catch { /* sem storage */ } };
   const [tab, setTab] = useState<'narracao' | 'stats' | 'box' | 'playbook' | 'decisoes'>('narracao');
   const feedRef = useRef<HTMLDivElement>(null);
   const atEnd = pos >= ticks.length;
   const done = atEnd && !pending;
   const speed = SPEEDS[speedIdx];
+  const cur = useMemo(() => derive(live, idx), [live, idx]);
 
+  // o snap que está na tela: cada linha narrada desenha o seu lance no campo
+  const cena = useMemo(() => {
+    if (!last) return null;
+    const e = live[last.ev], l = e?.lances?.filter(x => x.ln <= last.ln) ?? [];
+    return l.length && l[l.length - 1].ln === last.ln ? { lance: { ...l[l.length - 1], lado: e.offenseSide ?? e.posse ?? 'casa' }, chave: `${last.ev}.${last.ln}` } : null;
+  }, [last, live]);
+  const noCampo: FieldState = useMemo(() => {
+    if (!cena || !last || last.ln >= last.n - 1) return cur;
+    const prox = live[last.ev].lances!.find(x => x.ln > last.ln);
+    return { ...cur, posse: cena.lance.lado, ball: cena.lance.ate, down: prox?.d ?? cur.down, toGo: prox?.tg ?? cur.toGo };
+  }, [cena, last, live, cur]);
+  const trilha = useMemo(() => {
+    const out: Lance[] = [];
+    for (let i = (last?.ev ?? -1); i >= 0; i--) {
+      const e = live[i];
+      if (e.kind === 'drive_end' || e.kind === 'quarter' && e.quarter === 3) break;
+      const lado = e.offenseSide ?? e.posse ?? 'casa';
+      for (const l of [...(e.lances ?? [])].reverse()) if (i < last!.ev || l.ln < last!.ln) out.unshift({ ...l, lado });
+    }
+    return out;
+  }, [last, live]);
+  const faixa = useMemo((): Faixa | null => {
+    if (!last || !live[last.ev]) return null;
+    const e = live[last.ev], l = cena?.lance, tx = e.texto.split('\n')[last.ln] ?? '', lado = l?.lado ?? e.offenseSide ?? e.posse ?? 'casa', outro = lado === 'casa' ? 'fora' : 'casa';
+    if (/^TOUCHDOWN/.test(tx)) return { t: 'Touchdown', lado, grande: true };
+    if (/SAFETY/.test(tx)) return { t: 'Safety', lado: outro, grande: true };
+    if (l?.t === 'fg') return l.ok ? { t: 'Field goal', lado, grande: true } : { t: 'Chute perdido', lado: outro };
+    if (l?.t === 'int') return { t: 'Interceptação', lado: outro, grande: true };
+    if (l?.t === 'fumble') return { t: 'Fumble', lado: outro, grande: true };
+    if (e.kind === 'turnover' && l) return { t: 'Parou na 4ª descida', lado: outro };
+    if (/revertida/.test(tx)) return { t: 'Marcação revertida', lado };
+    if (l?.t === 'sack') return { t: 'Sack', lado: outro };
+    if (l && (l.t === 'run' || l.t === 'pass') && l.ate - l.de >= 20) return { t: `${l.ate - l.de} jardas`, lado };
+    return null;
+  }, [cena, last, live]);
+
+  const espera = speed.ms * ritmoDoLance(modo, ticks[pos] && live[ticks[pos].ev], last ? live[last.ev] : undefined, cur.pc - cur.pf);
   useEffect(() => {
     if (!ticks.length || atEnd) return;
     const t = setTimeout(() => setPos(p => {
       let n = Math.min(p, ticks.length) + 1;
       while (n < ticks.length && ticks[n].n === 0) n++; // placar e marcações entram junto com o lance
       return n;
-    }), speed.ms);
+    }), espera);
     return () => clearTimeout(t);
-  }, [pos, ticks, atEnd, speed]);
+  }, [pos, ticks, atEnd, espera]);
   const proximoQuarto = () => {
     const i = ticks.findIndex((t, k) => k >= pos && (live[t.ev].kind === 'quarter' || live[t.ev].kind === 'end'));
     setPos(i < 0 ? ticks.length : i + 1);
@@ -241,7 +186,6 @@ export default function MatchScreen() {
     setPos(1e9);
   };
 
-  const cur = useMemo(() => derive(live, idx), [live, idx]);
   const gameFlow = useMemo(() => live.slice(0, idx).filter(event => event.winProbCasa != null && event.momentumCasa != null), [live, idx]);
   useEffect(() => { const el = feedRef.current; if (el) el.scrollTop = el.scrollHeight; }, [pos, tab]);
 
@@ -315,17 +259,31 @@ export default function MatchScreen() {
   const userCasa = casa.id === g.userTeam;
   const finalUser = userCasa ? cur.pc : cur.pf;
   const finalOpp = userCasa ? cur.pf : cur.pc;
+  const quartos = (() => {
+    const q: Side2[] = []; let n = 0, pc = 0, pf = 0;
+    for (const e of live.slice(0, idx)) {
+      if (e.kind === 'quarter') n = Math.max(0, (e.quarter ?? 1) - 1);
+      if (e.kind === 'score') { (q[n] ??= { casa: 0, fora: 0 }); q[n].casa += (e.placarCasa ?? pc) - pc; q[n].fora += (e.placarFora ?? pf) - pf; pc = e.placarCasa ?? pc; pf = e.placarFora ?? pf; }
+    }
+    return Array.from({ length: Math.max(cur.quarter, q.length) }, (_, i) => q[i] ?? { casa: 0, fora: 0 });
+  })();
+  const graficos = <>
+    <GameFlowChart casa={casa} fora={fora} events={gameFlow} />
+    <FieldHeat events={live.slice(0, idx)} casa={casa} fora={fora} />
+  </>;
+  const bola = (lado: 'casa' | 'fora') => !done && noCampo.posse === lado && <span className="ml-2 inline-block h-[9px] w-[15px] rounded-[50%] border border-[#f3ead8]/70 align-middle" style={{ background: '#8a4b1f' }} role="img" aria-label="com a bola" />;
   const resultado = done ? (finalUser > finalOpp ? 'VITÓRIA' : finalUser < finalOpp ? 'DERROTA' : 'EMPATE') : null;
   const resColor = finalUser > finalOpp ? 'var(--color-grass)' : finalUser < finalOpp ? 'var(--color-blood)' : 'var(--color-gold)';
 
   return (
     <div className="space-y-4">
       <div className="panel overflow-hidden">
+        <div className="flex h-1.5" aria-hidden><div className="flex-1" style={{ background: casa.cor }} /><div className="flex-1" style={{ background: fora.cor }} /></div>
         <div className="grid grid-cols-2 items-center gap-3 px-3 py-4 sm:grid-cols-[1fr_auto_1fr] sm:px-5">
           <div className="flex items-center gap-3">
             <TeamCrest cor={casa.cor} cor2={casa.cor2} sigla={casa.sigla} conf={casa.conf} size={36} />
             <div className="leading-none">
-              <div className="font-disp text-[20px] font-bold "><span className="hidden sm:inline">{casa.cidade}</span><span className="sm:hidden">{casa.sigla}</span></div>
+              <div className="font-disp text-[20px] font-bold "><span className="hidden sm:inline">{casa.cidade}</span><span className="sm:hidden">{casa.sigla}</span>{bola('casa')}</div>
               <div className="hidden font-mono text-[11px] text-faint sm:block">{casa.nome}{userCasa ? ' · SEU TIME' : ''}</div>
             </div>
             <span key={`c${cur.pc}`} className="score-pop score-digit ml-2">{cur.pc}</span>
@@ -348,7 +306,7 @@ export default function MatchScreen() {
           <div className="flex items-center justify-end gap-3">
             <span key={`f${cur.pf}`} className="score-pop score-digit mr-2">{cur.pf}</span>
             <div className="text-right leading-none">
-              <div className="font-disp text-[20px] font-bold "><span className="hidden sm:inline">{fora.cidade}</span><span className="sm:hidden">{fora.sigla}</span></div>
+              <div className="font-disp text-[20px] font-bold "><span className="hidden sm:inline">{fora.cidade}</span><span className="sm:hidden">{fora.sigla}</span>{bola('fora')}</div>
               <div className="hidden font-mono text-[11px] text-faint sm:block">{fora.nome}{!userCasa ? ' · SEU TIME' : ''}</div>
             </div>
             <TeamCrest cor={fora.cor} cor2={fora.cor2} sigla={fora.sigla} conf={fora.conf} size={36} />
@@ -359,6 +317,9 @@ export default function MatchScreen() {
           {resultado && <span className="font-disp text-[16px] font-bold " style={{ color: resColor }}>{resultado}</span>}
           {done && r && [...Array(Math.max(r.box.quartos.casa.length, r.box.quartos.fora.length))].map((_, i) => (
             <span key={i} className="tabular-nums">{i < 4 ? `${i + 1}ºQ` : `OT${i - 3}`}: <b className="text-ink">{r.box.quartos.casa[i] ?? 0}</b>–<b className="text-ink">{r.box.quartos.fora[i] ?? 0}</b></span>
+          ))}
+          {!done && quartos.map((q, i) => (
+            <span key={i} className="tabular-nums">{i < 4 ? `${i + 1}ºQ` : `OT${i - 3}`}: <b className="text-ink">{q.casa}</b>–<b className="text-ink">{q.fora}</b></span>
           ))}
           <div className="ml-auto flex gap-2">
             {!done && (
@@ -383,13 +344,12 @@ export default function MatchScreen() {
           ultimo={[...live.slice(0, idx)].reverse().find(e => (e.kind === 'play' || e.kind === 'turnover') && e.texto)?.texto} />
         : <DecisionPanel point={pending} team={userCasa ? casa : fora}
           onPick={call => dispatch({ type: 'LIVE_CALL', call })} onAuto={() => dispatch({ type: 'LIVE_AUTO' })} />)}
-      <Field st={cur} casa={casa} fora={fora} />
-      <GameFlowChart casa={casa} fora={fora} events={gameFlow} />
-      <FieldHeat events={live.slice(0, idx)} casa={casa} fora={fora} />
+      <Campo st={noCampo} lance={cena?.lance ?? null} chave={`${idx}-${cena?.chave ?? ''}`} dur={Math.min(1500, espera * 0.88)} trilha={trilha} faixa={done ? null : faixa} casa={casa} fora={fora} narracao={done ? null : feed[feed.length - 1]?.t ?? null} />
+      {done && graficos}
 
       <div className="panel">
         <div className="flex overflow-x-auto border-b border-line">
-          {([['narracao', 'Narração'], ['stats', 'Estatísticas'], ['box', 'Box Score'], ...(r && !plan?.auto && r.decisoes ? [['decisoes', 'Suas decisões']] : []), ...(r?.playbook?.length ? [['playbook', 'Playbook']] : [])] as [typeof tab, string][]).map(([k, l]) => (
+          {([['narracao', 'Narração'], ['stats', 'Estatísticas'], ['box', 'Box Score'], ...(r && !plan?.auto && (r.decisoes || r.lesoes.some(l => l.voltou)) ? [['decisoes', 'Suas decisões']] : []), ...(r?.playbook?.length ? [['playbook', 'Playbook']] : [])] as [typeof tab, string][]).map(([k, l]) => (
             <button key={k}
               className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-2.5 sm:px-5 font-disp text-[15px] font-bold transition-colors ${tab === k ? 'border-gold text-goldhi' : 'border-transparent text-dim hover:text-ink'}`}
               onClick={() => setTab(k)}>{l}</button>
@@ -414,9 +374,10 @@ export default function MatchScreen() {
         {tab === 'box' && r && (
           <BoxScoreView r={r} casa={casa} fora={fora} done={done} />
         )}
-        {tab === 'decisoes' && r?.decisoes && <RelatorioDecisoes r={r} userCasa={userCasa} />}
+        {tab === 'decisoes' && r && <RelatorioDecisoes r={r} userCasa={userCasa} />}
         {tab === 'playbook' && r?.playbook && <RelatorioPlaybook lances={r.playbook} />}
       </div>
+      {!done && graficos}
     </div>
   );
 }
@@ -778,6 +739,8 @@ const CALL_LABEL: Partial<Record<PlayCall, { t: string; d: string }>> = {
   mais_uma: { t: 'Mais uma jogada', d: 'Tenta chegar mais perto; o relógio pode acabar.' },
   desafiar: { t: 'Desafiar', d: 'Se a marcação cair, o lance muda. Se ficar, você perde um timeout.' },
   aceitar: { t: 'Aceitar a marcação', d: 'O jogo segue e o timeout fica com você.' },
+  volta: { t: 'Voltar a campo', d: 'Joga no sacrifício, com pouca perda de rendimento.' },
+  poupa: { t: 'Tirar do jogo', d: 'Entra o reserva e a lesão não piora.' },
   manter: { t: 'Manter o plano', d: 'Volta igual ao 1º tempo.' },
   ...Object.fromEntries(Object.entries(FOCOS).map(([k, f]) => [k, { t: f.label, d: f.desc }])),
   run: { t: 'Corrida', d: 'Gasta relógio, ganho curto e seguro.' },
@@ -787,13 +750,27 @@ const CALL_LABEL: Partial<Record<PlayCall, { t: string; d: string }>> = {
 };
 
 /** Números do 1º tempo, lado a lado. */
-function TabelaMeio({ meu, deles, sigla }: { meu: MeioTempo; deles: MeioTempo; sigla: string }) {
+function TabelaMeio({ meu, deles, sigla, rival }: { meu: MeioTempo; deles: MeioTempo; sigla: string; rival: Tendencias }) {
   const L: [string, keyof MeioTempo][] = [['Jardas no passe', 'passe'], ['Jardas na corrida', 'corrida'], ['Sacks sofridos', 'sacksSofridos'], ['Perdas de posse', 'tos']];
   return (
-    <table className="tbl mt-3 max-w-[420px]" data-meio>
+    <div className="mt-3 grid gap-4 md:grid-cols-2">
+    <table className="tbl" data-meio>
       <thead><tr><th>1º tempo</th><th className="num">{sigla}</th><th className="num">Adversário</th></tr></thead>
       <tbody>{L.map(([l, k]) => <tr key={k}><td>{l}</td><td className="num">{meu[k]}</td><td className="num">{deles[k]}</td></tr>)}</tbody>
     </table>
+    <div data-tendencias>
+      <table className="tbl">
+        <thead><tr><th>Ataque deles</th><th className="num">Corrida</th><th className="num">Passe</th><th className="num">Jardas/lance</th></tr></thead>
+        <tbody>{rival.downs.map(d => { const n = d.corridas + d.passes, c = n ? Math.round(d.corridas / n * 100) : 0; return (
+          <tr key={d.nome}><td>{d.nome}</td><td className={`num ${n >= 4 && c >= 60 ? 'font-bold text-blood' : ''}`}>{n ? `${c}%` : '–'}</td><td className={`num ${n >= 4 && c <= 25 ? 'font-bold text-blood' : ''}`}>{n ? `${100 - c}%` : '–'}</td><td className="num">{n ? String(d.yds).replace('.', ',') : '–'}</td></tr>); })}</tbody>
+      </table>
+      <p className="mt-2 text-[12.5px] text-dim">
+        {rival.alvo && <>Alvo preferido: <b className="text-ink">{rival.alvo.nome}</b>, {rival.alvo.n} {rival.alvo.n === 1 ? 'recepção' : 'recepções'} para {rival.alvo.yds} jd. </>}
+        {rival.corredor && <>Mais corre: <b className="text-ink">{rival.corredor.nome}</b>, {rival.corredor.n} {rival.corredor.n === 1 ? 'vez' : 'vezes'} para {rival.corredor.yds} jd. </>}
+        {rival.jogadas.length > 0 && <>Repetem: {rival.jogadas.map(j => `${offPlay(j.id)?.nome ?? j.id} (${j.n})`).join(', ')}.</>}
+      </p>
+    </div>
+    </div>
   );
 }
 
@@ -831,18 +808,22 @@ function RelatorioDecisoes({ r, userCasa }: { r: GameResult; userCasa: boolean }
       </div>}
       {aj && <div><h4 className="mb-1 text-[13px] font-semibold text-dim">Ajuste do intervalo</h4>
         <p className="text-[13px] text-ink">{n ? `${FOCOS[aj.foco!].label}. ${n[0]}: ${n[1]} jardas no 1º tempo, ${n[2]} depois do intervalo. ${aj.certo ? 'A leitura foi boa: o ajuste rendeu mais.' : 'O problema do jogo era outro, e o ajuste rendeu pouco.'}` : 'Você manteve o plano.'}</p></div>}
+      {r.lesoes.some(l => l.voltou) && <div><h4 className="mb-1 text-[13px] font-semibold text-dim">Voltaram machucados</h4>
+        {r.lesoes.filter(l => l.voltou).map(l => <p key={l.playerId} className="text-[13px] text-ink">{l.nome} ({l.pos}): {l.voltou === 'agravou' ? <span className="text-blood">agravou a lesão, fora por {l.semanas} semanas.</span> : <span className="text-grass">aguentou sem piorar, fora por {l.semanas} {l.semanas === 1 ? 'semana' : 'semanas'}.</span>}</p>)}</div>}
+      <DecisoesTemporada titulo />
     </div>
   );
 }
 
 function DecisionPanel({ point, team, onPick, onAuto }: { point: DecisionPoint; team: Team; onPick: (c: PlayCall) => void; onAuto: () => void }) {
+  const { st, dispatch } = useGame(), pergunta = perguntaDe(point.tipo);
   const q = point.clock >= 3600 ? 'Prorrogação' : `${Math.floor(point.clock / 900) + 1}º quarto`;
   const rest = point.clock >= 3600 ? null : 900 - (point.clock % 900);
   const relogio = rest == null ? '' : `${Math.floor(rest / 60)}:${String(rest % 60).padStart(2, '0')}`;
   const spot = point.ball >= 50 ? `na linha de ${100 - point.ball} do adversário` : `na sua linha de ${point.ball}`;
   const meu = point.meu + (point.tipo === 'dois' ? 6 : 0);   // o touchdown acabou de sair
   const placar = meu > point.deles ? `vencendo por ${meu - point.deles}` : meu < point.deles ? `perdendo por ${point.deles - meu}` : 'empatado';
-  const TITULO: Partial<Record<DecisionPoint['tipo'], string>> = { '4th': '4ª descida: sua chamada', onside: 'Kickoff: tentar o onside?', sorteio: 'Você venceu o sorteio da prorrogação', dois: 'Touchdown! 1 ou 2 pontos?', timeout: 'Relógio correndo: pedir tempo?', ultimo: 'Últimos segundos: chutar agora?', intervalo: 'Intervalo: qual é o ajuste?', desafio: 'Marcação duvidosa: desafiar?' };
+  const TITULO: Partial<Record<DecisionPoint['tipo'], string>> = { '4th': '4ª descida: sua chamada', onside: 'Kickoff: tentar o onside?', sorteio: 'Você venceu o sorteio da prorrogação', dois: 'Touchdown! 1 ou 2 pontos?', timeout: 'Relógio correndo: pedir tempo?', ultimo: 'Últimos segundos: chutar agora?', intervalo: 'Intervalo: qual é o ajuste?', desafio: 'Marcação duvidosa: desafiar?', lesao: 'Titular machucado: volta a campo?' };
   const lance = `${point.down}ª descida e ${point.ball + point.toGo >= 100 ? 'goal' : point.toGo}`;
   const dif = meu - point.deles;
   const texto: Partial<Record<DecisionPoint['tipo'], string>> = {
@@ -851,6 +832,7 @@ function DecisionPanel({ point, team, onPick, onAuto }: { point: DecisionPoint; 
     timeout: `${point.comBola ? `Sua bola, ${lance} ${point.ball >= 50 ? `na linha de ${100 - point.ball} do adversário` : `na sua linha de ${point.ball}`}` : `Bola deles, ${lance}`}. Faltam ${point.resta} segundos e você tem ${point.tempos} tempo${point.tempos === 1 ? '' : 's'}.`,
     ultimo: `${lance}, a ${point.fgDist} jardas do field goal que ${point.clock < 1800 ? 'fecha o 1º tempo' : dif === -3 ? 'empata' : 'vence'}. Faltam ${point.resta} segundos e você tem ${point.tempos} tempo${point.tempos === 1 ? '' : 's'}.`,
     desafio: `${(point.lance ?? '').replace(/^./, c => c.toUpperCase())}. ${point.replay ?? ''} Você tem ${point.tempos} tempo${point.tempos === 1 ? '' : 's'}.`,
+    lesao: point.machucado && `${point.machucado.nome} (${point.machucado.pos}, OVR ${point.machucado.ovr}): ${point.machucado.tipo.toLowerCase()}, fora por ${point.machucado.semanas} semana${point.machucado.semanas === 1 ? '' : 's'} depois do jogo. Se voltar agora, há ${point.machucado.risco}% de risco de a lesão piorar em 2 a 5 semanas. ${point.machucado.reserva ? `O reserva é ${point.machucado.reserva.nome} (OVR ${point.machucado.reserva.ovr}).` : 'Não há reserva na posição.'}`,
     intervalo: `O ajuste vale para o 2º tempo e rende mais quando ataca o que aconteceu no 1º. O coordenador sugere ${point.meio ? FOCOS[point.meio.sugere].label.replace(/^./, c => c.toLowerCase()) : 'manter'}.`,
   };
   const goal = point.ball + point.toGo >= 100;
@@ -861,7 +843,7 @@ function DecisionPanel({ point, team, onPick, onAuto }: { point: DecisionPoint; 
         <span className="text-[13px] text-dim">{q} {relogio} · {team.sigla} {meu}–{point.deles}, {placar}</span>
       </div>
       <p className="mt-1 text-[14px] text-ink">{texto[point.tipo] ?? (point.tipo === 'onside' ? `Você marcou e segue ${placar}. Recuperar o chute curto dá mais uma posse; falhar entrega a bola no seu campo.` : `${point.down}ª descida e ${goal ? 'goal' : point.toGo} ${spot}.`)}</p>
-      {point.meio && <TabelaMeio meu={point.meio.meu} deles={point.meio.deles} sigla={team.sigla} />}
+      {point.meio && <TabelaMeio meu={point.meio.meu} deles={point.meio.deles} sigla={team.sigla} rival={point.meio.rival} />}
       <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {point.options.map(c => (
           <button key={c} className={`btn flex-col items-start text-left ${c === 'auto' ? 'btn-ghost' : ''}`} onClick={() => onPick(c)}>
@@ -870,7 +852,10 @@ function DecisionPanel({ point, team, onPick, onAuto }: { point: DecisionPoint; 
           </button>
         ))}
       </div>
-      <button className="btn btn-ghost btn-sm mt-3" onClick={onAuto}>Simular o resto da partida</button>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button className="btn btn-ghost btn-sm" onClick={onAuto}>Simular o resto da partida</button>
+        {pergunta && (st.live?.modo === 'criticos' || st.live?.modo === 'completo') && !mudosDe(st.mudos, st.live.modo).includes(pergunta) && <button className="btn btn-ghost btn-sm" title="Vale a partir da próxima partida. Dá para religar em Perguntas, ao lado do modo de jogo." onClick={() => dispatch({ type: 'PERGUNTA', pergunta, ligar: false })}>Não perguntar isso nos próximos jogos</button>}
+      </div>
     </section>
   );
 }

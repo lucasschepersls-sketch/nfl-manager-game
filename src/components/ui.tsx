@@ -122,7 +122,7 @@ function LegacyTeamCrest({ cor, cor2, sigla, conf, size = 24 }: {
   );
 }
 
-const NFL_LOGO_SLUG: Record<string, string> = { WAS: 'wsh' };
+export const NFL_LOGO_SLUG: Record<string, string> = { WAS: 'wsh' };
 
 export function TeamCrest({ cor, cor2, sigla, conf, size = 24 }: {
   cor: string; cor2: string; sigla: string; conf: Conf; size?: number;

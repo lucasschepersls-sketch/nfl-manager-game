@@ -1,3 +1,4 @@
+import { DecisoesTemporada } from '../components/DecisoesTemporada';
 /* ============================================================
  * 📧 Inbox centralizado — mensagens persistentes, avaliação da
  * diretoria, demissão/recolocação e resultados Pro Bowl/Super Bowl.
@@ -381,6 +382,7 @@ export function JobsScreen() {
           {' · '}paciência da diretoria {g.contratoTecnico.paciencia >= 0 ? '+' : ''}{g.contratoTecnico.paciencia} na nota mínima para demissão
         </div>
       )}
+      <Panel title="Suas decisões em campo"><DecisoesTemporada /></Panel>
       <Panel
         title="💼 Mercado de técnicos"
         right={<span className="font-mono text-[11px] text-dim">{open.length} vaga(s) aberta(s)</span>}

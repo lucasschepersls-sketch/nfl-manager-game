@@ -274,7 +274,13 @@ export interface Staff {
 export type LineTipo = 'info' | 'ok' | 'big' | 'score' | 'turn' | 'pen' | 'inj';
 export interface PlayLine { t: string; tipo: LineTipo; }
 
+/** Um snap para desenhar no campo; jardas contadas do gol de quem ataca. ln = linha da narração em que ele aparece. */
+export interface LanceCampo {
+  ln: number; t: 'run' | 'pass' | 'inc' | 'sack' | 'pen' | 'punt' | 'fg' | 'int' | 'fumble';
+  de: number; ate: number; d: number; tg: number; ok?: boolean;
+}
 export interface LiveEvent {
+  lances?: LanceCampo[];
   kind: 'info' | 'play' | 'turnover' | 'score' | 'quarter' | 'qb' | 'qbinj' | 'nerves' | 'end' | 'drive_end';
   texto: string;
   tipo?: LineTipo;
@@ -345,6 +351,8 @@ export interface RichBox {
 
 export interface InjuryReport {
   playerId: string; nome: string; pos: Pos; semanas: number; tipo: string; teamId: string;
+  /** voltou a campo machucado por decisão sua; agravou ou não */
+  voltou?: 'bem' | 'agravou';
 }
 
 /* ---------- Pro Bowl (espelha ProBowlVoting) ---------- */
@@ -779,6 +787,8 @@ export interface GameState {
   discurso?: import('./discurso').Discurso;
   /** interesses vazados neste ciclo e quanto a liga acredita em você (0 a 100) */
   blefes?: string[];
+  /** suas decisões em campo por temporada (as últimas 6) */
+  decisoesAnos?: import('./decisoes').DecisoesAno[];
   /** interesses que os rivais deixaram vazar neste ciclo */
   rumores?: import('./rumores').Rumor[];
   credibilidade?: number;

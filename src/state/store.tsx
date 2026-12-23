@@ -36,6 +36,7 @@ import { conversarJogador, type OpcaoConversa } from '../game/termometro';
 import { definirCapitao } from '../game/capitaes';
 import type { Unidade } from '../game/unidades';
 import { vazarInteresse } from '../game/blefe';
+import { MUDOS_PADRAO, PERGUNTAS, type Pergunta } from '../game/decisoes';
 import { apurarRumor } from '../game/rumores';
 import { discursar } from '../game/discurso';
 import { resolverAssedio } from '../game/messaging';
@@ -225,6 +226,7 @@ export type Action =
   | { type: 'PLAY_HURT'; playerId: string; undo?: boolean }
   | { type: 'LIVE_COMMIT' }
   | { type: 'MODO_JOGO'; modo: ModoPartida }
+  | { type: 'PERGUNTA'; pergunta: Pergunta; ligar: boolean }
   | { type: 'CLOSE_CARD' }
   | { type: 'LOAD_SAVE'; game: GameState; slotId: string }
   | { type: 'QUIT' }
@@ -348,6 +350,8 @@ interface StoreState {
   foco?: { playerId: string; n: number };
   /** Preferência: como jogar a partida (só assistir, momentos críticos ou controle completo). */
   modoJogo?: ModoPartida;
+  /** perguntas desligadas nas partidas (preferência deste navegador) */
+  mudos?: Mudos;
   /** Partida em andamento lance a lance (antes de a semana ser registrada). */
   live?: LivePlan | null;
   /** A partida recém-registrada já foi assistida (abre direto no placar final). */
@@ -363,6 +367,9 @@ interface StoreState {
 }
 
 /** Antes do jogo: com o depth chart automático ligado, cobre lesões e vagas do seu time. */
+type Mudos = Partial<Record<'criticos' | 'completo', Pergunta[]>>;
+export const mudosDe = (m: Mudos | undefined, modo: 'criticos' | 'completo'): Pergunta[] => m?.[modo] ?? MUDOS_PADRAO[modo];
+
 function prepDepth(g: GameState): GameState {
   if (g.depthAuto === false || (g.settings.fase !== 'REG' && g.settings.fase !== 'PO' && g.settings.fase !== 'PRE')) return g;
   const c = structuredClone(g);
@@ -389,15 +396,15 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       game.faInicioTemporada = game.faPool.map(p => p.id);
       if (game.settings.fase === 'PRE') abrirCamp(game);
       aiAjustarEstilos(game);
-      return { game, screen: 'home', slotId: newSlotId(), toast: null, modoJogo: st.modoJogo };
+      return { game, screen: 'home', slotId: newSlotId(), toast: null, modoJogo: st.modoJogo, mudos: st.mudos };
     }
     case 'LOAD_SAVE': {
       const game = normalizeSave(a.game);
       if (!game) return { ...st, toast: 'Este save não pôde ser aberto.' };
-      return { game, screen: 'home', slotId: a.slotId, toast: null, modoJogo: st.modoJogo };
+      return { game, screen: 'home', slotId: a.slotId, toast: null, modoJogo: st.modoJogo, mudos: st.mudos };
     }
     case 'QUIT':
-      return { game: null, screen: 'home', slotId: null, toast: null, modoJogo: st.modoJogo, live: null };
+      return { game: null, screen: 'home', slotId: null, toast: null, modoJogo: st.modoJogo, mudos: st.mudos, live: null };
     case 'CONTINUE': {
       if (!st.game) return st;
       if (st.live) return { ...st, screen: 'partida' };
@@ -406,7 +413,7 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       if (!a.auto) {
         // toda partida do usuário é assistida ao vivo; o modo define o quanto ele controla
         const m = userMatchThisWeek(gp);
-        if (m) return { ...st, screen: 'partida', live: { matchId: m.id, seed: newSeed(), decisions: [], modo: st.modoJogo ?? 'assistir' } };
+        if (m) return { ...st, screen: 'partida', live: { matchId: m.id, seed: newSeed(), decisions: [], modo: st.modoJogo ?? 'assistir', mudos: st.modoJogo === 'criticos' || st.modoJogo === 'completo' ? mudosDe(st.mudos, st.modoJogo) : [] } };
       }
       return runAdvance(st);
     }
@@ -456,6 +463,14 @@ function reducerCore(st: StoreState, a: Action): StoreState {
     case 'LIVE_COMMIT': {
       if (!st.game || !st.live) return st;
       return { ...runAdvance(st, st.live), live: null, watched: true };
+    }
+    case 'PERGUNTA': {
+      const modo = st.live?.modo ?? st.modoJogo;
+      if (modo !== 'criticos' && modo !== 'completo') return st;
+      const mudos: Mudos = { ...st.mudos, [modo]: [...mudosDe(st.mudos, modo).filter(x => x !== a.pergunta), ...(a.ligar ? [] : [a.pergunta])] };
+      try { localStorage.setItem('tagm-mudos', JSON.stringify(mudos)); } catch { /* preferência só nesta aba */ }
+      const nome = PERGUNTAS[a.pergunta].label;
+      return { ...st, mudos, toast: a.ligar ? `${nome}: você volta a decidir${st.live ? ' na próxima partida' : ''}.` : `${nome}: o coordenador decide ${st.live ? 'a partir da próxima partida' : 'sozinho'}.` };
     }
     case 'MODO_JOGO': {
       try { localStorage.setItem('tagm-modo', a.modo); } catch { /* preferência só nesta aba */ }
@@ -986,7 +1001,7 @@ const UNDOABLE: Partial<Record<Action['type'], string>> = {
   RELEASE_JUNE: 'corte pós-1º de junho', TENDER_RFA: 'tender', OFFER_SHEET: 'offer sheet', OPCAO5: 'opção de 5º ano', RESPOND_TRADE: 'troca', DRAFT_TRADE_UP: 'troca no Draft', DRAFT_TRADE_DOWN: 'troca no Draft',
 };
 /** Ações que não mexem no jogo e por isso não apagam o "desfazer". */
-const KEEPS_UNDO = new Set<Action['type']>(['SEARCH', 'SCREEN', 'ABRIR_COM', 'TOAST_CLEAR', 'OPEN_CARD', 'CLOSE_CARD', 'COMPARE', 'SAVE_STATUS', 'UNDO', 'MODO_JOGO']);
+const KEEPS_UNDO = new Set<Action['type']>(['SEARCH', 'SCREEN', 'ABRIR_COM', 'TOAST_CLEAR', 'OPEN_CARD', 'CLOSE_CARD', 'COMPARE', 'SAVE_STATUS', 'UNDO', 'MODO_JOGO', 'PERGUNTA']);
 
 function reducer(st: StoreState, a: Action): StoreState {
   try {
@@ -1014,9 +1029,9 @@ function reducer(st: StoreState, a: Action): StoreState {
 }
 
 const MODO_TOAST: Record<ModoPartida, string> = {
-  assistir: 'Modo assistir: você acompanha a partida lance a lance e o coordenador chama as jogadas.',
-  criticos: 'Momentos críticos: você decide as 4ªs descidas, o fim de cada tempo, o intervalo, os desafios e a prorrogação.',
-  completo: 'Controle completo: você chama cada jogada de ataque e de defesa pelo playbook.',
+  assistir: 'Modo assistir: a partida corre sem parar e o coordenador decide tudo.',
+  criticos: 'Momentos críticos: o jogo só para nas decisões que mais pesam.',
+  completo: 'Controle completo: você chama cada jogada e toma todas as decisões da partida.',
 };
 
 const Ctx = createContext<{ st: StoreState; dispatch: Dispatch<Action> } | null>(null);
@@ -1026,6 +1041,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
     game: null,
     screen: 'home',
     slotId: null,
+    mudos: (() => {
+      try { const l = JSON.parse(localStorage.getItem('tagm-mudos') ?? '{}'); const ok = (x: unknown) => Array.isArray(x) ? x.filter((y): y is Pergunta => y in PERGUNTAS) : undefined; return { criticos: ok(l?.criticos), completo: ok(l?.completo) }; } catch { return {}; }
+    })(),
     modoJogo: (() => {
       try {
         const m = localStorage.getItem('tagm-modo');
