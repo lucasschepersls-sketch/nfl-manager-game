@@ -180,17 +180,17 @@ export function MarketScreen() {
 
               <label className="block">
                 <div className="mb-1 flex justify-between font-mono text-[11.5px] text-dim"><span>Duração</span><b className="text-ink">{offer.years} ano{offer.years > 1 ? 's' : ''}</b></div>
-                <input type="range" min={1} max={maxAnos} value={Math.min(offer.years, maxAnos)} className="w-full"
+                <input type="range" min={1} max={maxAnos} aria-label="Anos de contrato" value={Math.min(offer.years, maxAnos)} className="w-full"
                   onChange={e => setOffer({ ...offer, years: +e.target.value })} />
               </label>
               <label className="mt-3 block">
                 <div className="mb-1 flex justify-between font-mono text-[11.5px] text-dim"><span>Salário/ano</span><b className="text-goldhi">{fmtM(offer.base)}</b></div>
-                <input type="range" min={1} max={60} value={offer.base} className="w-full"
+                <input type="range" min={1} max={60} aria-label="Salário base por ano" value={offer.base} className="w-full"
                   onChange={e => setOffer({ ...offer, base: +e.target.value })} />
               </label>
               <label className="mt-3 block">
                 <div className="mb-1 flex justify-between font-mono text-[11.5px] text-dim"><span>Bônus assinatura</span><b className="text-ink">{fmtM(offer.bonus)}</b></div>
-                <input type="range" min={0} max={30} value={offer.bonus} className="w-full"
+                <input type="range" min={0} max={30} aria-label="Bônus de assinatura" value={offer.bonus} className="w-full"
                   onChange={e => setOffer({ ...offer, bonus: +e.target.value })} />
               </label>
               <IncentivoEditor p={sel} base={offer.base} valor={offer.incentivo} onChange={inc => setOffer({ ...offer, incentivo: inc })} />

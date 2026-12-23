@@ -763,7 +763,7 @@ export class NFLMatchEngine {
       if (!segTextos.length) return;
       this.emit({
         kind: 'play', texto: segTextos.join('\n'), tipo: segTipo,
-        ball, down, toGo: ball >= 100 ? 0 : Math.max(1, toGo),
+        ball, down, toGo: ball >= 100 ? 0 : Math.max(1, Math.min(toGo, 100 - ball)),
         posse: off === this.uc ? 'casa' : 'fora', clock: this.clock,
         downBefore: segStartDown, toGoBefore: segStartToGo, ballBefore: segStartBall,
         offenseSide: off === this.uc ? 'casa' : 'fora',
@@ -873,7 +873,7 @@ export class NFLMatchEngine {
           if (!r.faltaTeam && ball < 100 && toGo <= 1 && toGo >= -1) {
             const curta = toGo === 1;
             if (this.revisao(off, def, curta ? 'curta' : 'converteu', curta ? 4 : 1, curta ? 1 : 10, ball, () => { const x = this.since(beforePlay).texto; if (x) segTextos.push(x); flush(); })) {
-              const d = curta ? 1 : toGo - 1; toGo -= d; ball = clamp(ball + d, 1, 99);
+              const d = curta ? 1 : toGo - 1; { const m = this.corrigeJardas(off, r, d); out.passY += m.passe; out.rushY += m.corrida; } toGo -= d; ball = clamp(ball + d, 1, 99);
             }
           }
           if (toGo <= 0) {
@@ -1001,7 +1001,7 @@ export class NFLMatchEngine {
         const tipo = ball >= 100 ? 'td' : ball === 99 && r.gain ? 'linha' : down === 3 && toGo - r.yds === 1 ? 'curta' : down === 3 && toGo - r.yds <= 0 && toGo - r.yds >= -1 ? 'converteu' : null;
         if (tipo && (tipo !== 'td' || snapBall >= 80) && this.revisao(off, def, tipo, tipo === 'converteu' ? 1 : down + (tipo === 'td' ? 0 : 1), tipo === 'converteu' ? 10 : Math.max(1, toGo - r.yds), ball, flush)) {
           const d = tipo === 'curta' || tipo === 'linha' ? 1 : tipo === 'td' ? -1 : toGo - r.yds - 1;
-          r.yds += d; ball = clamp(ball + d, 1, 100); r.td = ball >= 100;
+          r.yds += d; ball = clamp(ball + d, 1, 100); r.td = ball >= 100; { const m = this.corrigeJardas(off, r, d); out.passY += m.passe; out.rushY += m.corrida; }
         }
       }
       toGo -= r.yds; if (r.faltaTeam === 'def') toGo = Math.min(toGo, 0);
@@ -1158,6 +1158,16 @@ export class NFLMatchEngine {
       this.log(`SAFETY! O ataque do ${t.sigla} é derrubado na própria end zone. Dois pontos para o ${def.team.sigla}.`, 'score');
     }
     return res;
+  }
+
+  /** O replay mudou o ponto da bola: as jardas do lance mudam junto, no box e nas estatísticas. */
+  private corrigeJardas(off: Unit, r: ScrimRes, d: number) {
+    const g = r.gain; if (!g || r.faltaTeam) return { passe: 0, corrida: 0 };
+    const l = this.line(g.p); g.yds += d;
+    if (g.tipo === 'run') { l.ry = (l.ry ?? 0) + d; this.addStat(g.p.id, 'ry', d); r.rushY += d; return { passe: 0, corrida: d }; }
+    l.recYds = (l.recYds ?? 0) + d; this.addStat(g.p.id, 'recYds', d); r.passY += d;
+    if (off.qb) { const q = this.line(off.qb); q.py = (q.py ?? 0) + d; this.addStat(off.qb.id, 'py', d); }
+    return { passe: d, corrida: 0 };
   }
 
   private anota(lado: 'casa' | 'fora', down: number, r: ScrimRes) {
@@ -1663,7 +1673,7 @@ export class NFLMatchEngine {
   }
   private mvpLine(l: PlayerLine): string {
     const parts: string[] = [];
-    if ((l.att ?? 0) > 0) parts.push(`${l.cmp}/${l.att} passes, ${l.py} jd, ${l.ptd} TD${(l.int ?? 0) ? `, ${l.int} INT` : ''}`);
+    if ((l.att ?? 0) > 0) parts.push(`${l.cmp ?? 0}/${l.att} passes, ${l.py ?? 0} jd, ${l.ptd ?? 0} TD${(l.int ?? 0) ? `, ${l.int} INT` : ''}`);
     if ((l.ry ?? 0) > 0) parts.push(`${l.ry} jd corridas${(l.rtd ?? 0) ? `, ${l.rtd} TD` : ''}`);
     if ((l.recYds ?? 0) > 0) parts.push(`${l.rec} recepções, ${l.recYds} jd${(l.recTD ?? 0) ? `, ${l.recTD} TD` : ''}`);
     if ((l.sacks ?? 0) > 0) parts.push(`${l.sacks} sacks (−${l.sackYds} jd)`);

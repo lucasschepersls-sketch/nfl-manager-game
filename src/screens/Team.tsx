@@ -547,7 +547,7 @@ function AnaliseElenco() {
             <tr key={c.pos}>
               <td><PosBadge pos={c.pos} /></td>
               <td className="w-32"><span className="block h-[6px] w-24 overflow-hidden rounded-full bg-line2"><span className="block h-full bg-blood" style={{ width: `${Math.min(100, c.nota * 10)}%`, opacity: i < 3 ? 1 : 0.55 }} /></span></td>
-              <td className="text-[12.5px] text-dim">{c.motivos.join('; ')}</td>
+              <td className="text-[12.5px] text-dim" style={{ whiteSpace: 'normal' }}>{c.motivos.join('; ')}</td>
             </tr>))}</tbody></table>)}
       <p className="mt-2 text-[11.5px] text-faint">Soma de: titulares abaixo da média da liga, titulares na idade de queda, contratos acabando, falta de jovens com potencial e de reserva. As mesmas carências aparecem no draft e no plano de draft do Scouting.</p>
     </Panel>
@@ -748,7 +748,7 @@ export function TacticsScreen() {
               <span className={cor >= 50 ? 'text-goldhi' : 'text-dim'}>Corrida {cor}%</span>
               <span className={cor < 50 ? 'text-goldhi' : 'text-dim'}>Passe {100 - cor}%</span>
             </div>
-            <input type="range" min={5} max={95} value={cor} className="w-full"
+            <input type="range" min={5} max={95} value={cor} aria-label="Corrida ou passe" className="w-full"
               onChange={e => setCor(+e.target.value)}
               onPointerUp={() => dispatch({ type: 'TACTICS', corrida: cor, agressividade: agg })} />
           </label>
@@ -757,7 +757,7 @@ export function TacticsScreen() {
               <span className="text-dim">Agressividade</span>
               <span className={agg >= 60 ? 'text-blood' : 'text-ink'}>{agg >= 70 ? 'ALL IN' : agg >= 45 ? 'calculada' : 'conservadora'}</span>
             </div>
-            <input type="range" min={0} max={100} value={agg} className="w-full"
+            <input type="range" min={0} max={100} value={agg} aria-label="Agressividade" className="w-full"
               onChange={e => setAgg(+e.target.value)}
               onPointerUp={() => dispatch({ type: 'TACTICS', corrida: cor, agressividade: agg })} />
             <div className="mt-1 font-mono text-[11px] text-faint">

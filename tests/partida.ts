@@ -1,0 +1,88 @@
+/**
+ * Pente fino no motor da partida: regras do futebol, números que fecham, replay igual,
+ * perguntas por modo e médias da liga. Uso: npm run test:partida -- --seed 1 --jogos 1200
+ */
+import { NeedDecision, NFLMatchEngine, type ModoPartida, type PlayCall } from '../src/game/engine';
+import { MUDOS_PADRAO, type Pergunta } from '../src/game/decisoes';
+import { sideOf } from '../src/game/season';
+import { Rng } from '../src/game/rng';
+import type { GameResult, GameState } from '../src/game/types';
+import { arg, mundos, suite } from './base';
+
+const seed = +arg('seed', '1'), JOGOS = +arg('jogos', '1200'), t = suite('partida');
+let s!: GameState; for (const [f, g] of mundos(seed)) if (f === 'regular') { s = g; break; }
+// o motor mexe nos jogadores: cada partida começa do mesmo ponto
+const base = JSON.stringify([s.players, s.teams]);
+const limpa = () => { const [p, tm] = JSON.parse(base); s.players = p; s.teams = tm; };
+const soma = (l: number[]) => l.reduce((a, b) => a + b, 0);
+
+function confere(r: GameResult, semente: number, po: boolean) {
+  const onde = (x = '') => `semente ${semente} ${r.casaId}×${r.foraId} ${x}`;
+  t.ok(soma(r.box.quartos.casa) === r.placarCasa && soma(r.box.quartos.fora) === r.placarFora, 'soma dos quartos é o placar', () => onde(JSON.stringify(r.box.quartos)));
+  t.ok(!po || r.placarCasa !== r.placarFora, 'playoffs não terminam empatados', () => onde());
+  t.ok(r.placarCasa !== 1 && r.placarFora !== 1, 'placar de 1 ponto não existe', () => onde());
+  const ult = [...r.live].reverse().find(e => e.kind === 'score');
+  t.ok(!ult || ult.placarCasa === r.placarCasa && ult.placarFora === r.placarFora, 'placar ao vivo bate com o final', () => onde());
+  const texto = r.live.map(e => e.texto).join('\n') + JSON.stringify(r.rich);
+  t.ok(!/undefined|NaN|\[object|Infinity/.test(texto), 'narração e box sem undefined ou NaN', () => onde(/.{0,60}(undefined|NaN|\[object|Infinity).{0,30}/.exec(texto)?.[0]));
+  let relogio = 0, anterior: { ate: number; de: number } | null = null;
+  for (const e of r.live) {
+    t.ok(e.clock >= relogio, 'o relógio não volta', () => onde(`${relogio} → ${e.clock}: ${e.texto}`)); relogio = Math.max(relogio, e.clock);
+    if (e.kind === 'play' && e.ball != null && e.ball < 100) t.ok(e.ball >= 1 && e.ball + (e.toGo ?? 0) <= 100, 'a 1ª descida nunca passa da linha do gol', () => onde(`bola ${e.ball}, faltam ${e.toGo}: ${e.texto}`));
+    if (/revertida/.test(e.texto)) anterior = null;   // o replay mudou o ponto depois do lance
+    const td = /^TOUCHDOWN.*\((\d+) jd\)/m.exec(e.texto);
+    if (td && anterior) t.ok(+td[1] === anterior.ate - anterior.de && anterior.ate === 100, 'jardas do touchdown batem com a jogada', () => onde(e.texto));
+    for (const l of e.lances ?? []) {
+      t.ok(l.de >= 0 && l.de <= 100 && l.ate >= 0 && l.ate <= 100 && l.d >= 1 && l.d <= 4, 'lance dentro do campo e descida de 1 a 4', () => onde(JSON.stringify(l)));
+      if (l.t === 'pen') t.ok(l.ate < 100, 'falta não marca touchdown', () => onde(e.texto));
+      if (!['kick', 'xp', 'dois'].includes(l.t)) anterior = l;
+    }
+  }
+  for (const d of Object.values(r.statDeltas)) for (const k of ['att', 'cmp', 'int', 'car', 'rec', 'tackles', 'sacks', 'ff', 'intDef', 'fgT', 'fgM'] as const)
+    t.ok(((d as Record<string, number>)[k] ?? 0) >= 0, 'estatística nunca negativa', () => onde(k));
+  for (const l of r.lesoes) t.ok(s.players.find(p => p.id === l.playerId)?.teamId === l.teamId, 'lesão no time certo', () => onde(l.nome));
+}
+
+// ---- 1) liga inteira no automático
+const liga = { pts: 0, tos: 0, ot: 0, emp: 0, les: 0, passe: 0, corrida: 0, casa: 0, n: 0 };
+for (let i = 0; i < JOGOS; i++) {
+  const a = s.teams[i % 32].id, b = s.teams[(i * 7 + 3) % 32].id; if (a === b) continue;
+  limpa(); const po = i % 8 === 0, sm = seed * 100003 + i * 31;
+  const r = new NFLMatchEngine(sideOf(s, a), sideOf(s, b), new Rng(sm), { postseason: po }).simulate('x', 'Teste');
+  confere(r, sm, po); liga.n++; liga.pts += r.placarCasa + r.placarFora; liga.tos += r.rich.casa.tos + r.rich.fora.tos; liga.les += r.lesoes.length;
+  liga.passe += r.rich.casa.passYds + r.rich.fora.passYds; liga.corrida += r.rich.casa.rushYds + r.rich.fora.rushYds;
+  if (r.box.quartos.casa.length > 4) liga.ot++; if (r.placarCasa === r.placarFora) liga.emp++; if (r.placarCasa > r.placarFora) liga.casa++;
+}
+const m = (x: number) => x / liga.n;
+t.faixa(m(liga.pts), 37, 48, 'pontos por jogo');
+t.faixa(m(liga.tos), 2, 4, 'turnovers por jogo');
+t.faixa(m(liga.ot) * 100, 2.5, 11, '% de jogos na prorrogação');
+t.faixa(m(liga.emp) * 100, 0, 1.6, '% de empates');
+t.faixa(m(liga.les), 0.4, 1.5, 'lesões por jogo');
+t.faixa(m(liga.passe) / 2, 180, 290, 'jardas aéreas por time');
+t.faixa(m(liga.corrida) / 2, 80, 160, 'jardas terrestres por time');
+t.faixa(m(liga.casa) * 100, 47, 65, '% de vitórias do mandante');
+console.log('médias:', JSON.stringify(Object.fromEntries(Object.entries(liga).map(([k, v]) => [k, k === 'n' ? v : +m(v).toFixed(2)]))));
+
+// ---- 2) você no comando, em cada modo: decisões válidas ao acaso e replay idêntico
+const rng = new Rng(seed), eu = s.userTeam, rivais = s.teams.filter(x => x.id !== eu).map(x => x.id);
+for (const [modo, mudos, n, max] of [['assistir', [], 25, 0], ['criticos', MUDOS_PADRAO.criticos, 80, 5], ['criticos', [], 40, 14], ['completo', [], 5, 400]] as [ModoPartida, Pergunta[], number, number][]) {
+  let paradas = 0;
+  for (let i = 0; i < n; i++) {
+    const dec: PlayCall[] = [], sm = seed * 7919 + i * 37, opp = rivais[i % 31];
+    const joga = () => { limpa(); return new NFLMatchEngine(sideOf(s, i % 2 ? eu : opp), sideOf(s, i % 2 ? opp : eu), new Rng(sm), { control: { teamId: eu, decisions: dec, modo, mudos, fillAuto: modo === 'assistir' } }).simulate('x', 'Teste'); };
+    let r: GameResult | null = null;
+    for (let k = 0; k < 500 && !r; k++) {
+      try { r = joga(); } catch (e) {
+        if (!(e instanceof NeedDecision)) throw e;
+        t.ok(e.point.options.length > 1, 'toda pergunta tem opções', () => e.point.tipo);
+        dec.push(rng.pick(e.point.options)); paradas++;
+      }
+    }
+    t.ok(r, `partida no modo ${modo} chega ao fim`, () => `semente ${sm}`); if (!r) continue;
+    confere(r, sm, false);
+    t.ok(JSON.stringify(joga()) === JSON.stringify(r), 'mesma semente e decisões, mesma partida', () => `modo ${modo}, semente ${sm}`);
+  }
+  t.faixa(paradas / n, 0, max, `paradas por jogo no modo ${modo}${mudos.length ? ' padrão' : ''}`);
+}
+t.fim(`npm run test:partida -- --seed ${seed}`);

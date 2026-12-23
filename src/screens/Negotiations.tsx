@@ -252,7 +252,7 @@ export function NegotiationsScreen() {
                       {years} ano{years > 1 ? 's' : ''}
                     </span>
                   </div>
-                  <input type="range" min={1} max={5} step={1} value={years} onChange={e => setYears(+e.target.value)} className="w-full" />
+                  <input type="range" min={1} max={5} step={1} aria-label="Anos de contrato" value={years} onChange={e => setYears(+e.target.value)} className="w-full" />
                   <div className="mt-0.5 flex justify-between font-mono text-[11.5px] text-faint">
                     <span>1</span><span>2</span><span>3</span><span>4</span><span>5</span>
                   </div>
@@ -265,7 +265,7 @@ export function NegotiationsScreen() {
                       {fmtM(base)}/ano
                     </span>
                   </div>
-                  <input type="range" min={0.75} max={Math.max(1, maxBase)} step={0.05} value={Math.min(base, maxBase)} onChange={e => setBase(+e.target.value)} className="w-full" />
+                  <input type="range" min={0.75} max={Math.max(1, maxBase)} step={0.05} aria-label="Salário base por ano" value={Math.min(base, maxBase)} onChange={e => setBase(+e.target.value)} className="w-full" />
                   <div className="mt-0.5 flex justify-between font-mono text-[11.5px] text-faint">
                     <span>{fmtM(0.75)}</span>
                     <span className="text-gold">pedido: {fmtM(exp.aav)}</span>
@@ -278,7 +278,7 @@ export function NegotiationsScreen() {
                     <span className="font-disp text-[15px] font-semibold text-dim">Bônus de assinatura</span>
                     <span className="font-disp text-[24px] font-extrabold leading-none text-ink">{fmtM(bonus)}</span>
                   </div>
-                  <input type="range" min={0} max={Math.max(1, Math.round(exp.aav * years))} step={0.5} value={bonus} onChange={e => setBonus(+e.target.value)} className="w-full" />
+                  <input type="range" min={0} max={Math.max(1, Math.round(exp.aav * years))} step={0.5} aria-label="Bônus de assinatura" value={bonus} onChange={e => setBonus(+e.target.value)} className="w-full" />
                   <div className="mt-0.5 font-mono text-[11.5px] text-faint">amortizado igualmente nos {years} ano(s) — ajuda a convencer sem elevar tanto o cap hit do ano 1</div>
                 </div>
                 <IncentivoEditor p={sel} base={base} valor={incentivo} onChange={setIncentivo} />

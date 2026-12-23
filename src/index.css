@@ -206,6 +206,8 @@ body::before {
 
 /* ---------- tabelas ---------- */
 .tbl { width: 100%; border-collapse: collapse; }
+/* no celular, tabela larga rola dentro do próprio painel, nunca a página */
+@media (max-width: 767px) { :has(> .tbl) { overflow-x: auto; } }
 .tbl th {
   font-family: var(--font-body);
   font-weight: 500;

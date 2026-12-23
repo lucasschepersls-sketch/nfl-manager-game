@@ -154,7 +154,7 @@ export function ClubHomeScreen() {
 
                 <PlanoDeJogo g={g} oppId={opp.id} />
 
-                <div id="plano-de-jogo" className="mt-3 scroll-mt-24 border-t border-line2 pt-3">
+                <div className="mt-3 border-t border-line2 pt-3">
                   {t.vestiario === weekKey(g)
                     ? <p className="flex flex-wrap items-center gap-2 text-[13px] text-dim">Conversa de vestiário feita nesta semana · moral {t.moral} · química {t.quimica} <VestiarioChip /></p>
                     : <div className="flex flex-wrap items-center gap-2">
