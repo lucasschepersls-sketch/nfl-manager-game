@@ -6,7 +6,7 @@ import {
   qbRows, rbRows, recRows, defRows, kRows, pRows, teamRankRows,
   topBy, applyTeamFilter, minGamesToRank, passerRating, ypc, ypr, fgPct, puntAvg, thirdPct, perGame,
 } from '../game/seasonStats';
-import { Panel, PosBadge, TeamDot } from '../components/ui';
+import { Panel, PosBadge, TeamCrest, TimeSigla } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import type { StatsTab } from '../game/types';
 import type { Pos } from '../game/types';
@@ -73,7 +73,7 @@ export default function StatsScreen({ tab }: { tab: StatsTab }) {
     <tr key={r.p.id}>
       <td className="num text-faint">{i + 1}</td>
       <td><PosBadge pos={r.p.pos} /> <PlayerLink p={r.p} className="ml-1.5" />{r.p.stats.jogos < minG && <span className="tag ml-2 border-line text-faint" title={`Abaixo do mínimo de ${minG} jogos`}>*</span>}</td>
-      <td><span className="inline-flex items-center gap-1.5"><TeamDot cor={r.t.cor} />{r.t.sigla}</span></td>
+      <td><TimeSigla t={r.t} /></td>
       <td className="num">{r.p.stats.jogos}</td>
       {cells}
     </tr>
@@ -115,7 +115,7 @@ export default function StatsScreen({ tab }: { tab: StatsTab }) {
               {teams.map((r, i) => (
                 <tr key={r.t.id}>
                   <td className="num text-faint">{i + 1}</td>
-                  <td><span className="inline-flex items-center gap-1.5"><TeamDot cor={r.t.cor} /><b>{r.t.cidade} {r.t.nome}</b></span></td>
+                  <td><span className="inline-flex items-center gap-1.5"><TeamCrest cor={r.t.cor} cor2={r.t.cor2} sigla={r.t.sigla} conf={r.t.conf} size={20} /><b>{r.t.cidade} {r.t.nome}</b></span></td>
                   <td className="num">{teamGames.get(r.t.id) ?? 0}</td>
                   <Num v={r.ts.pointsScored} hl />
                   <Num v={r.ts.totalYards} />

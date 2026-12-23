@@ -3,6 +3,8 @@ import { useMemo, useState, type ReactNode } from 'react';
 import type { GameState, Player, Pos, TradeAsset } from '../game/types';
 import { alvosFA } from '../game/offseason';
 import { alvosDraft, alvosTroca, interessados, resumoOferta, simularCap, type ItemSim, type Moeda } from '../game/alvos';
+import { ofertasBlocoAtivas } from '../game/bloco';
+import { alvosTriplos, type Tripla } from '../game/tripla';
 import { contraAtual, escolhasFechadas, nomeAsset, nomePedido } from '../game/trades';
 import { estimateAspect } from '../game/scouting';
 import { fmtM, playersOf } from '../game/season';
@@ -57,11 +59,17 @@ export function AlvosDraft({ g, sel, onDraftar, onBoard }: { g: GameState; sel: 
 
 type Montada = { teamId: string; dar: TradeAsset[]; receber: TradeAsset[] };
 /** Quem os outros times topariam ceder, com a oferta mais barata que tende a ser aceita. */
-export function AlvosTroca({ g, onPropor }: { g: GameState; onPropor: (x: Montada) => void }) {
-  const prazo = escolhasFechadas(g), [sel, setSel] = useState<Moeda | null>(null), moeda = prazo ? 'jogadores' : sel ?? 'escolhas';
-  const { grupos, motivo } = useMemo(() => alvosTroca(g, moeda), [g, moeda]);
+export function AlvosTroca({ g, onPropor, onTripla }: { g: GameState; onPropor: (x: Montada) => void; onTripla: (t: Tripla) => void }) {
+  const prazo = escolhasFechadas(g), [sel, setSel] = useState<Moeda | 'tres' | null>(null), modo = sel === 'escolhas' && prazo ? 'jogadores' : sel ?? (prazo ? 'jogadores' : 'escolhas'), moeda: Moeda = modo === 'tres' ? 'jogadores' : modo;
+  const { grupos, motivo } = useMemo(() => modo === 'tres' ? { grupos: [], motivo: '' } : alvosTroca(g, moeda), [g, modo, moeda]), tres = useMemo(() => modo === 'tres' ? alvosTriplos(g) : null, [g, modo]);
+  const sub = <span className="inline-flex flex-wrap items-center gap-1.5">{(['escolhas', 'jogadores', 'tres'] as const).filter(m => !prazo || m !== 'escolhas').map(m => <button key={m} className={`btn btn-sm ${m === modo ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={m === modo} onClick={() => setSel(m)}>{m === 'escolhas' ? 'Por escolhas' : m === 'jogadores' ? 'Por meus reservas' : 'Com três times'}</button>)}</span>;
+  if (tres) return <Lista nome="troca" titulo="Alvos de troca para as carências" vazio={tres.motivo} sub={sub} grupos={tres.grupos.map(x => ({ pos: x.pos, motivo: x.motivo, itens: x.alvos.map(a => { const de = g.teams.find(y => y.id === a.dono)!, ter = g.teams.find(y => y.id === a.terceiro)!; return (
+    <Cartao key={a.p.id} p={a.p} nota={<><TeamCrest {...de} size={18} /><Ovr v={a.p.ovr} /></>} linha={<>{a.p.idade} anos, {fmtM(a.p.salario)}<br />você manda {a.m.nome} ({a.m.pos}, {a.m.ovr}) a {ter.sigla}<br />{ter.sigla} manda {a.paga.map(y => nomeAsset(g, y)).join(' e ')} a {de.sigla}</>}>
+      <button className="btn btn-sm btn-gold" onClick={() => onTripla({ meu: a.meu, terceiro: a.terceiro, paga: a.paga, dono: a.dono, alvo: a.alvo })} aria-label={`Propor troca de três times por ${a.p.nome}`}>Propor</button>
+      <span className="text-center text-[11px] text-faint" title="Chance de os dois times aceitarem">{a.chance}%</span>
+    </Cartao>); }) }))} />;
   return <Lista nome="troca" titulo="Alvos de troca para as carências" vazio={motivo}
-    sub={prazo ? 'o prazo passou: só jogador por jogador' : <span className="inline-flex flex-wrap items-center gap-1.5">pagando com {(['escolhas', 'jogadores'] as const).map(m => <button key={m} className={`btn btn-sm ${m === moeda ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={m === moeda} onClick={() => setSel(m)}>{m === 'escolhas' ? 'Escolhas' : 'Meus reservas'}</button>)}</span>}
+    sub={sub}
     grupos={grupos.map(x => ({ pos: x.pos, motivo: x.motivo, itens: x.alvos.map(a => { const t = g.teams.find(y => y.id === a.teamId)!; return (
     <Cartao key={a.p.id} p={a.p} nota={<><TeamCrest {...t} size={18} /><Ovr v={a.p.ovr} /></>} linha={<>{a.p.idade} anos, {fmtM(a.p.salario)}{a.vende && <span className="text-grass"> ({t.sigla} está vendendo)</span>}<br />por {a.preco}</>}>
       <button className="btn btn-sm btn-ghost" onClick={() => onPropor({ teamId: a.teamId, dar: a.dar, receber: [{ kind: 'player', playerId: a.p.id }] })} aria-label={`Montar troca por ${a.p.nome}`}>Montar</button>
@@ -70,20 +78,39 @@ export function AlvosTroca({ g, onPropor }: { g: GameState; onPropor: (x: Montad
 }
 
 /** Oferecer alguém do seu elenco à liga e ver quem paga. */
-export function OferecerJogador({ g, onPropor }: { g: GameState; onPropor: (x: Montada) => void }) {
+export function OferecerJogador({ g, onPropor, onBloco }: { g: GameState; onPropor: (x: Montada) => void; onBloco: (playerId: string) => void }) {
   const [id, setId] = useState(''), meus = useMemo(() => playersOf(g, g.userTeam).filter(p => p.status !== 'PS' && p.status !== 'IR').sort((a, b) => a.pos.localeCompare(b.pos) || b.ovr - a.ovr), [g]);
   const p = meus.find(x => x.id === id), r = useMemo(() => p ? interessados(g, p.id) : null, [g, p]);
   return (
     <div className="panel px-3 py-3" data-oferecer>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px]"><b className="text-ink">Oferecer jogador</b>
         <select className="sel min-w-0 max-w-full" aria-label="Jogador a oferecer" value={p?.id ?? ''} onChange={e => setId(e.target.value)}><option value="">Escolha alguém do seu elenco</option>{meus.map(x => <option key={x.id} value={x.id}>{x.pos} {x.nome}, {x.ovr}</option>)}</select>
-        {p && <span className="text-faint">{p.idade} anos, {fmtM(p.salario)}, {p.contrato <= 1 ? 'último ano de contrato' : `${p.contrato} anos de contrato`}</span>}</div>
+        {p && <span className="text-faint">{p.idade} anos, {fmtM(p.salario)}, {p.contrato <= 1 ? 'último ano de contrato' : `${p.contrato} anos de contrato`}</span>}
+        {p && !p.tag && g.settings.fase !== 'PO' && <button className="btn btn-sm btn-ghost" title="Os interessados mandam ofertas a cada semana" onClick={() => onBloco(p.id)}>{g.blocoTrocas?.includes(p.id) ? 'Tirar do bloco' : 'Anunciar no bloco'}</button>}</div>
       {r && (r.lista.length ? <ul className="mt-2">{r.lista.map(x => { const t = g.teams.find(y => y.id === x.teamId)!; return (
         <li key={x.teamId} className="flex items-center gap-2 border-t border-line2 py-1.5 text-[12.5px]"><TeamCrest {...t} size={20} />
           <span className="min-w-0 flex-1"><b className="text-ink">{t.sigla}</b> <span className="text-dim">paga {x.paga}</span><span className="block text-[11.5px] text-faint">{x.motivo}</span></span>
           <span className="text-[11.5px] text-faint" title="Chance estimada de aceite">{x.chance}%</span>
           <button className="btn btn-sm btn-ghost" aria-label={`Montar troca com ${t.sigla}`} onClick={() => onPropor({ teamId: x.teamId, dar: [{ kind: 'player', playerId: p!.id }], receber: x.receber })}>Montar</button></li>); })}</ul>
         : <p className="mt-2 text-[12.5px] text-dim">{r.motivo}</p>)}
+    </div>
+  );
+}
+
+/** Quem você anunciou e as ofertas que chegaram. */
+export function BlocoTrocas({ g, onPropor, onTirar, onResponder }: { g: GameState; onPropor: (x: Montada) => void; onTirar: (playerId: string) => void; onResponder: (id: string, aceitar: boolean) => void }) {
+  const lista = (g.blocoTrocas ?? []).flatMap(id => g.players.find(p => p.id === id && p.teamId === g.userTeam) ?? []), ofertas = useMemo(() => ofertasBlocoAtivas(g), [g]);
+  if (!lista.length) return null;
+  return (
+    <div className="panel px-3 py-3" data-bloco>
+      <div className="mb-1 flex flex-wrap items-baseline gap-x-3 text-[13px]"><b className="text-ink">Bloco de trocas</b><span className="text-faint">{ofertas.length ? `${ofertas.length} oferta${ofertas.length > 1 ? 's' : ''} na mesa` : 'as ofertas chegam ao avançar a semana'}</span></div>
+      <ul>{lista.map(p => (
+        <li key={p.id} className="border-t border-line2 py-2 text-[12.5px]">
+          <div className="flex items-center gap-2"><PosBadge pos={p.pos} /><PlayerLink p={p} className="min-w-0 truncate" /><Ovr v={p.ovr} /><button className="btn btn-sm btn-ghost ml-auto" aria-label={`Tirar ${p.nome} do bloco`} onClick={() => onTirar(p.id)}>Tirar</button></div>
+          {ofertas.filter(o => o.playerId === p.id).map(o => { const t = g.teams.find(x => x.id === o.teamId)!; return (
+            <div key={o.id} className="mt-1.5 flex flex-wrap items-center gap-2 rounded-md bg-panel2 px-2 py-1.5" data-oferta-bloco><TeamCrest {...t} size={18} /><span className="min-w-[160px] flex-1"><b className="text-ink">{t.sigla}</b> <span className="text-dim">paga {o.receber.map(a => nomeAsset(g, a)).join(' e ')}{o.passos <= 1 && ' (última semana)'}</span></span>
+              <button className="btn btn-sm btn-gold" onClick={() => onResponder(o.id, true)}>Aceitar</button><button className="btn btn-sm btn-ghost" onClick={() => onPropor({ teamId: o.teamId, dar: [{ kind: 'player', playerId: p.id }], receber: o.receber })}>Pedir mais</button><button className="btn btn-sm btn-ghost" onClick={() => onResponder(o.id, false)}>Recusar</button></div>); })}
+        </li>))}</ul>
     </div>
   );
 }

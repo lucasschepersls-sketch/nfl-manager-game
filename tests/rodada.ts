@@ -4,12 +4,15 @@
  */
 import { avisosDaRodada, corridaPlayoffs, rivaisDiretos, situacaoPlayoffs } from '../src/game/corrida';
 import { alvosDraft, alvosTroca, interessados, simularCap } from '../src/game/alvos';
-import { assetValueFor, contraAtual, escolhasDe, escolhasFechadas, executeProposal, pickValue, playerValue, responderContra, validateProposal } from '../src/game/trades';
+import { assetValueFor, chanceFirme, pickCell, contraAtual, escolhasDe, escolhasFechadas, executeProposal, pickValue, playerValue, responderContra, validateProposal } from '../src/game/trades';
 import { rodadaPorJogador, vendaveis } from '../src/game/aitrades';
 import { Rng } from '../src/game/rng';
 import { aceitaFirme, FECHA_COM } from '../src/game/aceite';
 import { calcExpectations } from '../src/game/contracts';
 import { playerExpectations } from '../src/game/negotiations';
+import { alternarBloco, ofertasBlocoAtivas, responderBloco, semanaDoBloco } from '../src/game/bloco';
+import { alvosTriplos, proporTripla, validarTripla } from '../src/game/tripla';
+import { negociacoesCom } from '../src/game/negociacoes';
 import { aceitarContraproposta, contrapropostasAtivas } from '../src/game/agente';
 import { makeContract } from '../src/game/contracts';
 import * as S from '../src/game/season';
@@ -19,6 +22,7 @@ import type { ContractOffer, GameState } from '../src/game/types';
 import { arg, mundos, suite } from './base';
 
 const seed = +arg('seed', '1'), t = suite('rodada');
+let triplas = 0;
 function rodada(g: GameState, n: number): GameState {
   const m = S.userMatchThisWeek(g), onde = `${g.settings.fase} semana ${g.settings.semana}`;
   if (!m) return S.advance(g).state;
@@ -48,6 +52,11 @@ function rodada(g: GameState, n: number): GameState {
     const virtual = S.comPlacares(g, [{ matchId: m.id, pc: r.placarCasa, pf: r.placarFora }, ...vivo]);
     for (const x of g.teams) { const a = S.confrontoHoje(virtual, x.id), seed = S.conferenceSeeds(virtual, x.conf).find(y => y.teamId === x.id)?.seed ?? null, b = a?.adv ? S.confrontoHoje(virtual, a.adv) : null;
       t.ok((a?.seed ?? null) === seed && (!a?.adv || (b?.adv === x.id && a.seed + a.advSeed! === 9 && a.emCasa !== b.emCasa)), 'o confronto de hoje segue a chave', () => `${onde} ${x.sigla}: ${JSON.stringify(a)}`); }
+    // desempate: quem está empatado com o de cima tem critério e números diferentes; sem empate, nenhum
+    for (const conf of ['AFC', 'NFC'] as const) for (const l of [S.conferenceOrder(virtual, conf), ...[0, 1, 2, 3].map(d => S.rankDivision(virtual, conf, d))]) l.forEach((q, i) => { const d = q.desempate;
+      t.ok(!!d === q.tiedAbove && (!d || (d.acima === l[i - 1].teamId && Math.abs(l[i - 1].winPct - q.winPct) < 1e-9 && (d.key === 'coin' || !!d.meu && !!d.dele && (d.meu !== d.dele || ['h2h', 'common'].includes(d.key))))), 'todo empate mostra o critério que decidiu', () => `${onde} ${q.teamId}: ${JSON.stringify(d)}`);
+      if (d?.key === 'h2h') { const [a, b] = [d.meu, d.dele].map(v => v.split('-').map(Number)).map(([w, k, e = 0]) => (w + e / 2) / (w + k + e)); t.ok(a <= b, 'quem perde o confronto direto fica atrás', () => `${onde} ${q.teamId}: ${d.meu} contra ${d.dele}`); } });
+    for (const conf of ['AFC', 'NFC'] as const) { const e = S.explicaChave(virtual, conf); t.ok(e.length === 7 && e.every(q => q.texto.length > 10 && !/undefined|NaN/.test(q.texto)), 'a chave se explica', () => JSON.stringify(e)); }
     const placares = [{ matchId: m.id, pc: r.placarCasa, pf: r.placarFora }, ...vivo], eu = g.teams.find(x => x.id === g.userTeam)!, l = (x: { teamId: string; v: number; d: number; e: number }[]) => x.map(y => `${y.teamId} ${y.v}-${y.d}-${y.e}`).join();
     const v = S.divisaoAoVivo(g, placares, eu.conf, eu.div), real = S.divisionTable(d, eu.conf, eu.div);
     t.ok(l(v) === l(real), 'a divisão ao vivo termina igual à classificação', () => `${onde}: ${l(v)} e ${l(real)}`);
@@ -102,7 +111,8 @@ for (const [f, x] of mundos(seed)) {
       t.ok(!abriu, 'repetir o mesmo contrato não muda a resposta', () => `${f} ${p.nome}`);
       t.ok([...z.players, ...z.faPool].find(q => q.id === p.id)!.moral === moral && contrapropostasAtivas(z)[0]?.tentativas === tent, 'repetir a oferta não gasta tentativa nem moral', () => `${f} ${p.nome}`);
       t.ok(aceitaFirme(z, p.id, FECHA_COM), 'o pedido do agente sempre fecha', () => p.nome);
-      const c = contrapropostasAtivas(z)[0]; if (c) { const a = aceitarContraproposta(z, p.id); t.ok(a.ok, 'aceitar a contraproposta do agente fecha o contrato', () => `${f} ${p.nome}: ${a.msg}`); }
+      const h = negociacoesCom(z, p.id); t.ok(h.length === 1 && h[0].resposta === 'recusou' && h[0].motivos.length > 0 && h[0].motivos.every(q => !/undefined|NaN/.test(q)), 'a recusa fica no histórico, uma vez e com motivo', () => `${f} ${p.nome}: ${JSON.stringify(h)}`);
+      const c = contrapropostasAtivas(z)[0]; if (c) { const a = aceitarContraproposta(z, p.id); t.ok(a.ok && negociacoesCom(z, p.id)[0].resposta === 'aceitou', 'aceitar a contraproposta do agente fecha o contrato', () => `${f} ${p.nome}: ${a.msg}`); }
       else { const sug = /Sugestão: \$([\d,]+)M\/ano por (\d)/.exec(r.msg); if (sug) { const a = falar({ ...o, base: +sug[1].replace(',', '.'), years: +sug[2] }); t.ok(a.ok, 'a sugestão do agente fecha', () => `${f} ${p.nome}: ${r.msg} → ${a.msg}`); } }
     }
     t.ok(nao > 3 && sim > 3, 'há contratos aceitos e recusados', () => `${f}: ${sim} sim, ${nao} não`);
@@ -127,6 +137,24 @@ for (const [f, x] of mundos(seed)) {
       const outra = structuredClone(y); outra.settings.semana++; t.ok(!contraAtual(outra), 'a contraproposta expira na semana seguinte', () => alvo.nome);
       const fim = responderContra(y, true, new Rng(1)); t.ok(fim.aceita && y.players.find(p => p.id === alvo.id)!.teamId === y.userTeam && !y.contraTroca && S.capUsed(y, y.userTeam) <= y.settings.cap, 'aceitar a contraproposta fecha a troca', () => `${f} ${alvo.nome}: ${fim.msg}`);
     }
+    // três times: sempre válida, sem dar para fechar direto, e todo mundo recebe o combinado
+    const t1 = performance.now(), tri = alvosTriplos(x), ms3 = performance.now() - t1; t.ok(ms3 < 900, 'troca de três times sem demora', () => `${ms3.toFixed(0)} ms`); t.ok(tri.grupos.length > 0 || !!tri.motivo, 'troca de três sempre responde', () => f); triplas += tri.grupos.length;
+    for (const [k, a] of tri.grupos.flatMap(q => q.alvos).slice(0, 5).entries()) {
+      const tr = { meu: a.meu, terceiro: a.terceiro, paga: a.paga, dono: a.dono, alvo: a.alvo }, antes = x.teams.map(q => S.playersOf(x, q.id).length), y: GameState = structuredClone(x), de = (id: string) => y.players.find(p => p.id === id)!.teamId;
+      t.ok(a.chance >= 40 && !validarTripla(x, tr) && chanceFirme(x, { from: x.userTeam, to: a.dono, give: [{ kind: 'player', playerId: a.meu }], get: [{ kind: 'player', playerId: a.alvo }] }) < 62, 'a troca de três faz sentido', () => `${f} ${a.p.nome}`);
+      let r = proporTripla(y, tr, new Rng(k + 1)); const caiu = r.ok && !r.aceita; if (caiu) { t.ok(!proporTripla(y, tr, new Rng(k + 50)).ok, 'a troca de três recusada não se repete na semana', () => a.p.nome); y.recusasTroca = []; for (let i = 0; i < 60 && !r.aceita; i++) { y.recusasTroca = []; r = proporTripla(y, tr, new Rng(i + 77)); } }
+      const pagos = a.paga.every(q => q.kind === 'player' ? de(q.playerId!) === a.dono : pickCell(y, q)!.owner === a.dono), gente = a.paga.filter(q => q.kind === 'player').length;
+      t.ok(r.aceita && de(a.meu) === a.terceiro && de(a.alvo) === x.userTeam && pagos, 'cada time recebe o combinado', () => `${f}: ${r.msg}`);
+      t.ok(x.teams.every((q, i) => S.playersOf(y, q.id).length - antes[i] === (q.id === a.dono ? gente - 1 : q.id === a.terceiro ? 1 - gente : 0)) && [x.userTeam, a.terceiro, a.dono].every(id => S.capUsed(y, id) <= Math.max(y.settings.cap, S.capUsed(x, id)) + 0.11), 'ninguém some e o cap fecha', () => `${f} ${a.p.nome}`);
+    }
+    // bloco: ofertas chegam, valem, expiram e somem quando o jogador sai
+    { const y: GameState = structuredClone(x), alvo = meus.filter(p => !p.tag).slice(0, 5), moral = alvo[0].moral; for (const p of alvo) t.ok(alternarBloco(y, p.id).ok, 'dá para anunciar no bloco', () => p.nome);
+      t.ok(!alternarBloco(y, meus.filter(p => !p.tag)[6].id).ok, 'o bloco tem limite');
+      alternarBloco(y, alvo[0].id); alternarBloco(y, alvo[0].id); t.ok(y.players.find(p => p.id === alvo[0].id)!.moral >= moral - 3, 'anunciar de novo não derruba a moral outra vez');
+      const rg = new Rng(5); semanaDoBloco(y, rg); const l = ofertasBlocoAtivas(y); t.ok(l.length > 0 && l.length === y.ofertasBloco!.length, 'o bloco recebe ofertas válidas', () => `${f}: ${l.length} de ${y.ofertasBloco!.length}`);
+      const o = l[0]; if (o) { const z: GameState = structuredClone(y), r = responderBloco(z, o.id, true, rg); t.ok(r.ok && z.players.find(p => p.id === o.playerId)!.teamId === o.teamId && !z.blocoTrocas!.includes(o.playerId) && !z.ofertasBloco!.some(q => q.playerId === o.playerId), 'aceitar a oferta do bloco fecha a troca', () => r.msg);
+        const w: GameState = structuredClone(y), nunca = { ...rg, chance: () => false, shuffle: <T,>(a: T[]) => a } as unknown as Rng; semanaDoBloco(w, nunca); semanaDoBloco(w, nunca); t.ok(!w.ofertasBloco!.length, 'a oferta expira em duas semanas', () => f);
+        alternarBloco(y, o.playerId); t.ok(!y.ofertasBloco!.some(q => q.playerId === o.playerId), 'tirar do bloco apaga as ofertas', () => f); } }
     if (f !== 'reta') t.ok(contras > 0, 'recusas trazem contraproposta', () => f);
   }
   if (f === 'off2') {
@@ -140,4 +168,5 @@ for (const [f, x] of mundos(seed)) {
 }
 const q = quadroPosicoes(g);
 t.ok(q.length === 11 && q.every(x => x.tem === S.playersOf(g, g.userTeam).filter(p => p.pos === x.pos && p.status !== 'PS' && p.status !== 'IR').length && x.alvo > 0), 'quadro de posições conta o elenco');
+t.ok(triplas > 3, 'há trocas de três times', () => String(triplas));
 t.fim(`npm run test:rodada -- --seed ${seed}`);

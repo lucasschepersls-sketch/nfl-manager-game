@@ -225,7 +225,7 @@ export interface TradeResult { ok: boolean; msg: string; aceita: boolean; }
 const SEM_RUIDO = { f: () => 0 } as unknown as Rng;
 /** Chance sem o ruído do humor do GM: a mesma proposta dá sempre o mesmo número. */
 export const chanceFirme = (s: GameState, p: TradeProposal) => evaluateProposal(s, p, SEM_RUIDO).chance;
-const semanaDaTroca = (s: GameState) => `${s.settings.temporada}-${s.settings.fase}-${s.offPhase ?? 0}-${s.settings.semana}`;
+export const semanaDaTroca = (s: GameState) => `${s.settings.temporada}-${s.settings.fase}-${s.offPhase ?? 0}-${s.settings.semana}`;
 const idsDe = (l: TradeAsset[]) => l.map(a => a.kind === 'player' ? a.playerId! : `${a.futuro ? 'f' : ''}${a.round}.${a.slot}`).sort().join('|');
 
 /** O que falta para o outro time fechar: a menor escolha (ou jogador, depois do prazo) que, somada à sua oferta, resolve. */

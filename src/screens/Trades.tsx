@@ -18,7 +18,7 @@ import {
   TRADE_DEADLINE_WEEK,
 } from '../game/trades';
 import { Rng, newSeed } from '../game/rng';
-import { Panel, PosBadge, Ovr, Bar, TeamCrest } from '../components/ui';
+import { Panel, PosBadge, Ovr, Bar, TeamCrest, TimeSigla } from '../components/ui';
 import type { ConditionalPickCondition, Player, TradeAsset, PickOwner } from '../game/types';
 
 /* ---------- chips selecionáveis ---------- */
@@ -60,10 +60,6 @@ function PickChip({ label, value, sel, accent, onClick }: { label: string; value
       <span className="text-[11px] opacity-70">({value}pts)</span>
     </button>
   );
-}
-
-function Dot({ cor }: { cor: string }) {
-  return <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: cor }} />;
 }
 
 export function TradesScreen({ alvo }: { alvo?: { teamId: string; playerId: string; /** o que oferecer, já montado */ dar?: TradeAsset[]; receber?: TradeAsset[]; n: number } } = {}) {
@@ -374,8 +370,8 @@ export function TradesScreen({ alvo }: { alvo?: { teamId: string; playerId: stri
                   <span className={`tag shrink-0 ${tr.aceita ? 'border-grass/60 text-grass' : 'border-blood/60 text-blood'}`}>
                     {tr.aceita ? 'FECHADA' : 'RECUSADA'}
                   </span>
-                  <span className="inline-flex items-center gap-1.5"><Dot cor={a.cor} /><b>{a.sigla}</b></span>
-                  <span className="truncate text-dim">envia {tr.aGives} e recebe {tr.bGives}</span>
+                  <span className="inline-flex items-center gap-1.5"><TimeSigla t={a} className="font-bold" /><TimeSigla t={b} className="font-bold" />{tr.c && <TimeSigla t={teamById(g, tr.c)} className="font-bold" />}</span>
+                  <span className="truncate text-dim">{tr.c ? `troca de três: ${tr.aGives}; ${tr.bGives}; ${tr.cGives}` : `envia ${tr.aGives} e recebe ${tr.bGives}`}</span>
                   <span className="ml-auto shrink-0 text-faint">Sem {tr.semana}</span>
                 </div>
               );

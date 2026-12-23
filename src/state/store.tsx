@@ -50,6 +50,8 @@ import { resolverLeilao, retirarProposta } from '../game/fabid';
 import { abrirCamp, favorecer, pedirWaiver } from '../game/camp';
 import { fazerReuniao, type MetaPosicao, type Orcamento, type Pedido } from '../game/donoreuniao';
 import { alternarProtecao, rebaixarAoPS } from '../game/practicesquad';
+import { alternarBloco, responderBloco } from '../game/bloco';
+import { proporTripla, type Tripla } from '../game/tripla';
 import { aceitarContraproposta, recusarContraproposta } from '../game/agente';
 import { boardOrdenado, investigate, moverNoBoard, studyOpponent, toggleBoard, definirRegiao } from '../game/scouting';
 import { initializeOwnerGoals } from '../game/ownership';
@@ -308,6 +310,9 @@ export type Action =
   | { type: 'SIGN_OFFER'; playerId: string; offer: ContractOffer }
   | { type: 'RENEW_STAFF'; staffId: string; offer: ContractOffer }
   | { type: 'TRADE_CONTRA'; aceitar: boolean }
+  | { type: 'TRADE_TRIPLA'; troca: Tripla }
+  | { type: 'BLOCO'; playerId: string }
+  | { type: 'BLOCO_RESP'; id: string; aceitar: boolean }
   | { type: 'TRADE_PROPOSE'; to: string; give: TradeAsset[]; get: TradeAsset[] }
   | { type: 'INVESTIGATE'; playerId: string }
   | { type: 'SCOUT_REGIAO'; regiao: string }
@@ -768,6 +773,21 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       }, new Rng(newSeed()));
       return { ...st, game: r.ok ? g : st.game, toast: r.msg };
     }
+    case 'TRADE_TRIPLA': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game), r = proporTripla(g, a.troca, new Rng(newSeed()));
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
+    case 'BLOCO': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game), r = alternarBloco(g, a.playerId);
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
+    case 'BLOCO_RESP': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game), r = responderBloco(g, a.id, a.aceitar, new Rng(newSeed()));
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
     case 'TRADE_CONTRA': {
       if (!st.game) return st;
       const g = structuredClone(st.game), r = responderContra(g, a.aceitar, new Rng(newSeed()));
@@ -1001,7 +1021,7 @@ function reducerCore(st: StoreState, a: Action): StoreState {
 
 const UNDOABLE: Partial<Record<Action['type'], string>> = {
   IR: 'IR',
-  SIGN: 'contratação', SIGN_OFFER: 'contratação', RELEASE: 'corte', TRADE_PROPOSE: 'troca', TRADE_CONTRA: 'troca',
+  SIGN: 'contratação', SIGN_OFFER: 'contratação', RELEASE: 'corte', TRADE_PROPOSE: 'troca', TRADE_CONTRA: 'troca', TRADE_TRIPLA: 'troca', BLOCO_RESP: 'troca',
   RESTRUCTURE: 'reestruturação', TAG: 'franchise tag', RENEW: 'renovação',
   TAG_PENDING: 'franchise tag', RENEW_ALL: 'renovação em lote', HIRE_STAFF: 'contratação de técnico',
   RELEASE_JUNE: 'corte pós-1º de junho', TENDER_RFA: 'tender', OFFER_SHEET: 'offer sheet', OPCAO5: 'opção de 5º ano', RESPOND_TRADE: 'troca', DRAFT_TRADE_UP: 'troca no Draft', DRAFT_TRADE_DOWN: 'troca no Draft',
@@ -1024,7 +1044,7 @@ function reducer(st: StoreState, a: Action): StoreState {
       }
     }
     // recusa não se desfaz: senão bastaria repetir a oferta até o outro time dizer sim
-    const recusa = (a.type === 'TRADE_PROPOSE' && !next.game?.tradeLog[0]?.aceita) || (a.type === 'TRADE_CONTRA' && !a.aceitar)
+    const recusa = ((a.type === 'TRADE_PROPOSE' || a.type === 'TRADE_TRIPLA') && !next.game?.tradeLog[0]?.aceita) || (a.type === 'TRADE_CONTRA' && !a.aceitar)
       || ('playerId' in a && recusas(next.game, a.playerId) !== recusas(st.game, a.playerId) && !next.game?.players.some(p => p.id === a.playerId && !p.recusou));
     const label = recusa ? undefined : UNDOABLE[a.type];
     if (label && next.game !== st.game && st.game) {

@@ -12,8 +12,9 @@ import { textoIncentivo } from '../game/incentivos';
 import { FA_DIAS, FA_LEILAO_OVR, leilaoAtual, situacao } from '../game/fabid';
 import { canSign, capUsed, playersOf, faInSeason, faOpen, pendenteDoUsuario, FA_MAX_ANOS_TEMPORADA, fmtM, notaContratoFA, saldosFA, teamById } from '../game/season';
 import { marketValue, playerExpectations, playerHappiness, makeContract, STRUCT_LABEL } from '../game/negotiations';
+import { AvisoRepetida, ConversasCom } from '../components/Negociacoes';
 import { jaRecusou, msgRepetida } from '../game/aceite';
-import { Panel, PosBadge, Ovr, AttrCell, Bar } from '../components/ui';
+import { Panel, PosBadge, Ovr, AttrCell, Bar, TimeSigla } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import { ATTR_KEYS, OVR_WEIGHTS } from '../game/data';
 import { Legend, LineChart, Radar, SERIES } from '../components/charts';
@@ -258,7 +259,7 @@ export function MarketScreen() {
                       <div className="grid grid-cols-[1fr_auto_auto] gap-x-3 gap-y-0.5 text-dim">
                         <span /><span className="text-faint">oferta</span><span className="text-faint">nota</span>
                         <span>Você</span><span className="num text-ink">{fmtM(offer.base)} × {offer.years}{offer.incentivo?.valor ? ` + ${fmtM(offer.incentivo.valor)}` : ''}</span><b className={`num ${agora.lidera ? 'text-grass' : 'text-blood'}`}>{pct(agora.minha)}</b>
-                        {r && <><span>{teamById(g, r.teamId).sigla}</span><span className="num text-ink">{fmtM(r.base)} × {r.years}{r.inc?.valor ? ` + ${fmtM(r.inc.valor)}` : ''}</span><b className="num text-ink">{pct(agora.notaRival)}</b></>}
+                        {r && <><TimeSigla t={teamById(g, r.teamId)} /><span className="num text-ink">{fmtM(r.base)} × {r.years}{r.inc?.valor ? ` + ${fmtM(r.inc.valor)}` : ''}</span><b className="num text-ink">{pct(agora.notaRival)}</b></>}
                       </div>
                       <div className={`mt-1 ${agora.lidera ? 'text-grass' : 'text-blood'}`}>
                         {agora.lidera ? (antes.lidera ? 'Você continua na frente.' : 'Com esta oferta você passa a liderar.') : 'Ainda atrás: suba salário, anos ou incentivo.'} Decide no dia {prop.decideDia}.
@@ -269,7 +270,8 @@ export function MarketScreen() {
                 })()
               )}
               {!canSign(g, sel).ok && <div className="mt-3 border border-blood/50 px-2 py-1.5 font-mono text-[11.5px] text-blood">{canSign(g, sel).motivo} {canSign(g, sel).motivo.includes('53') ? 'Dispense alguém no Elenco antes de assinar.' : ''}</div>}
-              {repetida && <p data-repetida className="mt-3 text-[12.5px] text-blood">{msgRepetida(sel.nome)}</p>}
+              {repetida && <AvisoRepetida g={g} playerId={sel.id} msg={msgRepetida(sel.nome)} className="mt-3 text-[12.5px] text-blood" />}
+              <ConversasCom g={g} playerId={sel.id} />
               <button className="btn btn-gold mt-4 w-full"
                 disabled={repetida || (!marketOpen && !pendenteDoUsuario(g, sel)) || !canSign(g, sel).ok}
                 onClick={() => { dispatch({ type: 'SIGN_OFFER', playerId: sel.id, offer }); setSelId(null); setOffer(null); }}>
@@ -377,7 +379,7 @@ function LeilaoPainel({ abrir }: { abrir: (id: string) => void }) {
           <div key={pr.playerId} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line2 px-4 py-2 text-[13px] last:border-b-0">
             <span className="min-w-[150px] flex-1"><b className="text-ink">{f.nome}</b> <span className="text-faint">{f.pos} · OVR {f.ovr}</span></span>
             <span className="text-dim">Você: <b className="text-ink">{fmtM(pr.offer.base)}</b>/ano × {pr.offer.years}</span>
-            <span className="text-dim">{pr.rivais.length} rival(is){sit.melhorRival ? <> · melhor: {teamById(g, sit.melhorRival.teamId).sigla} {fmtM(sit.melhorRival.base)} × {sit.melhorRival.years}{sit.melhorRival.inc?.valor ? <span title={`Incentivo: ${textoIncentivo(g.faPool.find(x => x.id === pr.playerId)?.pos ?? 'QB', sit.melhorRival.inc.tipo)}`}> + {fmtM(sit.melhorRival.inc.valor)} incentivo</span> : null}</> : null}</span>
+            <span className="text-dim">{pr.rivais.length} rival(is){sit.melhorRival ? <> · melhor: <TimeSigla t={teamById(g, sit.melhorRival.teamId)} size={16} /> {fmtM(sit.melhorRival.base)} × {sit.melhorRival.years}{sit.melhorRival.inc?.valor ? <span title={`Incentivo: ${textoIncentivo(g.faPool.find(x => x.id === pr.playerId)?.pos ?? 'QB', sit.melhorRival.inc.tipo)}`}> + {fmtM(sit.melhorRival.inc.valor)} incentivo</span> : null}</> : null}</span>
             <b style={{ color: sit.lidera ? 'var(--color-grass)' : 'var(--color-blood)' }}>{sit.lidera ? 'Você lidera' : 'Você está atrás'}</b>
             <span className="text-faint">decide no dia {pr.decideDia}</span>
             <span className="flex gap-1">
@@ -394,7 +396,7 @@ function LeilaoPainel({ abrir }: { abrir: (id: string) => void }) {
                     return (
                       <li key={i} className="flex gap-2">
                         <span className="w-12 shrink-0 text-faint">dia {h.dia}</span>
-                        <b className={eu ? 'text-gold' : 'text-ink'}>{eu ? 'Você' : teamById(g, h.teamId).sigla}</b>
+                        <b className={eu ? 'text-gold' : 'text-ink'}>{eu ? 'Você' : <TimeSigla t={teamById(g, h.teamId)} size={16} />}</b>
                         <span>{anterior ? `sobe para ${fmtM(h.base)}` : `entra com ${fmtM(h.base)}`}/ano × {h.anos}</span>
                       </li>
                     );
@@ -439,7 +441,7 @@ function RankingFA() {
           return (
             <tr key={x.id} className={minha ? 'bg-raise' : undefined}>
               <td className="num text-faint">{i + 1}</td><td><PosBadge pos={p.pos} /></td><td><PlayerLink p={p} /></td>
-              <td className="whitespace-nowrap text-dim">{x.de ? teamById(g, x.de).sigla : 'livre'} → <b className={minha ? 'text-goldhi' : 'text-ink'}>{teamById(g, x.teamId).sigla}</b></td>
+              <td className="whitespace-nowrap text-dim">{x.de ? <TimeSigla t={teamById(g, x.de)} /> : 'livre'} → <b className={minha ? 'text-goldhi' : 'text-ink'}><TimeSigla t={teamById(g, x.teamId)} /></b></td>
               <td className="num"><Ovr v={x.ovr} /></td>
               <td className="num whitespace-nowrap text-goldhi">{fmtM(x.aav)} × {x.anos}</td>
               <td className="num text-dim">{fmtM(x.mv)}</td>
@@ -483,7 +485,7 @@ function RelatorioFAPorTime() {
           return (
             <tr key={r.t.id} className={meu ? 'bg-raise' : undefined}>
               <td className="num text-faint">{i + 1}</td>
-              <td className={`whitespace-nowrap font-bold ${meu ? 'text-goldhi' : 'text-ink'}`}>{r.t.sigla}</td>
+              <td className={`whitespace-nowrap font-bold ${meu ? 'text-goldhi' : 'text-ink'}`}><TimeSigla t={r.t} /></td>
               <td className="text-[12px] text-dim">{r.chegou.length ? nomes(r.chegou) : '—'}</td>
               <td className="text-[12px] text-dim">{r.saiu.length ? nomes(r.saiu) : '—'}</td>
               <td className={`num ${r.score >= 0 ? 'text-grass' : 'text-blood'}`}>{r.score >= 0 ? '+' : ''}{Math.round(r.score)}</td>
@@ -534,7 +536,7 @@ function TagsDaIA() {
     <Panel title="Fora do mercado pela franchise tag" right={<span className="text-[12px] text-faint">{lista.length} estrela(s) · 1 ano garantido</span>}>
       <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-[12.5px]">
         {lista.map(e => { const p = g.players.find(x => x.id === e.id); return p ? (
-          <li key={e.id} className="flex items-center gap-2"><PosBadge pos={p.pos} /><PlayerLink p={p} /><span className="text-faint">OVR {p.ovr} · {teamById(g, e.teamId).sigla} · {fmtM(e.valor)}{p.tagRisco && p.tagRisco !== 'baixo' ? ` · risco de holdout ${p.tagRisco === 'alto' ? 'alto' : 'médio'}` : ''}</span></li>
+          <li key={e.id} className="flex items-center gap-2"><PosBadge pos={p.pos} /><PlayerLink p={p} /><span className="text-faint">OVR {p.ovr} · <TimeSigla t={teamById(g, e.teamId)} size={16} /> · {fmtM(e.valor)}{p.tagRisco && p.tagRisco !== 'baixo' ? ` · risco de holdout ${p.tagRisco === 'alto' ? 'alto' : 'médio'}` : ''}</span></li>
         ) : null; })}
       </ul>
     </Panel>
@@ -556,7 +558,7 @@ function ProximaClasse() {
           <table className="tbl">
             <thead><tr><th>POS</th><th>Jogador</th><th>Time</th><th className="num">Idade</th><th className="num">OVR</th><th className="num">Salário</th></tr></thead>
             <tbody>{top.map(p => (
-              <tr key={p.id}><td><PosBadge pos={p.pos} /></td><td><PlayerLink p={p} /></td><td className="text-dim">{teamById(g, p.teamId!).sigla}</td>
+              <tr key={p.id}><td><PosBadge pos={p.pos} /></td><td><PlayerLink p={p} /></td><td className="text-dim"><TimeSigla t={teamById(g, p.teamId!)} /></td>
                 <td className="num">{p.idade}</td><td className="num"><Ovr v={p.ovr} /></td><td className="num text-goldhi">{fmtM(p.salario)}</td></tr>
             ))}</tbody>
           </table>
@@ -567,7 +569,7 @@ function ProximaClasse() {
           {ext.length === 0 ? <p className="text-[12.5px] text-faint">Ninguém estendeu ainda. A IA costuma renovar seus destaques nas semanas 6 e 13.</p> : (
             <ul className="space-y-1 text-[12.5px]">
               {ext.map(e => { const p = g.players.find(x => x.id === e.id); return p ? (
-                <li key={e.id} className="flex flex-wrap items-center gap-x-2"><PosBadge pos={p.pos} /><PlayerLink p={p} /><span className="text-faint">{teamById(g, e.teamId).sigla} · {e.anos}a · {fmtM(e.base)}/ano · sem. {e.semana}</span></li>
+                <li key={e.id} className="flex flex-wrap items-center gap-x-2"><PosBadge pos={p.pos} /><PlayerLink p={p} /><span className="text-faint"><TimeSigla t={teamById(g, e.teamId)} size={16} /> · {e.anos}a · {fmtM(e.base)}/ano · sem. {e.semana}</span></li>
               ) : null; })}
             </ul>
           )}

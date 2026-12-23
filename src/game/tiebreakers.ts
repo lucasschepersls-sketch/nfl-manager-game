@@ -34,6 +34,8 @@ export interface TeamStanding {
   isPlayoffTeam: boolean;
   tiebreakKey: string;      // chave curta do critério ('' = sem desempate)
   tiebreakNote: string | null;  // rótulo legível do critério
+  /** o critério que o deixou atrás do time de cima, com os números dos dois (só em campanhas iguais) */
+  desempate?: { acima: string; key: string; nota: string; meu: string; dele: string };
   tiedAbove: boolean;       // mesma campanha do time imediatamente acima
 }
 
@@ -243,13 +245,30 @@ function critLabel(c: Crit): string {
   return c.label;
 }
 
+/** O número que decidiu, como o torcedor leria: recorde, saldo ou aproveitamento. */
+function textoValor(c: Crit, t: TeamStanding, k: { vals: Map<string, number>; grupo: TeamStanding[] }, ctx: Ctx): string {
+  const rec = (w: number, l: number, e: number) => `${w}-${l}${e ? `-${e}` : ''}`, v = k.vals.get(t.teamId) ?? 0;
+  if (c.kind === 'h2h' || c.kind === 'common') {
+    const meus = ctx.perOpp(t.teamId) ?? new Map<string, OppRec>(), ids = new Set(k.grupo.map(x => x.teamId));
+    const contra = [...meus.keys()].filter(o => c.kind === 'h2h' ? ids.has(o) : !ids.has(o) && k.grupo.every(x => ctx.perOpp(x.teamId)?.has(o)));
+    const s = contra.reduce((a, o) => { const r = meus.get(o)!; return { w: a.w + r.w, l: a.l + r.l, t: a.t + r.t }; }, { w: 0, l: 0, t: 0 });
+    return rec(s.w, s.l, s.t);
+  }
+  if (c.kind !== 'num') return '';
+  if (c.key === 'div') return rec(t.divWins, t.divLosses, t.divTies);
+  if (c.key === 'conf') return rec(t.confWins, t.confLosses, t.confTies);
+  if (c.key === 'sov' || c.key === 'sos') return fmtPct(v);
+  return /For|Against/.test(c.key) ? String(v) : `${v > 0 ? '+' : ''}${v}`;
+}
+
 /**
  * Cascata de tiebreakers (regra NFL p/ 2+ times EMPATADOS): a cada critério,
  * quem é o melhor isolado avança; quem é o pior isolado cai para o fim; e os
  * critérios RECOMEÇAM do 1º para o subgrupo restante.
  * ⚠️ Deve receber APENAS times com o MESMO winPct (agrupados pelo rankGroup).
  */
-function cascadeTiebreaks(group: TeamStanding[], crits: Crit[], ctx: Ctx): TeamStanding[] {
+interface Corte { c: Crit; saiu: string; vals: Map<string, number>; grupo: TeamStanding[] }
+function cascadeTiebreaks(group: TeamStanding[], crits: Crit[], ctx: Ctx, cortes: Corte[]): TeamStanding[] {
   if (group.length <= 1) return [...group];
   const front: TeamStanding[] = [];
   const back: TeamStanding[] = [];
@@ -271,12 +290,14 @@ function cascadeTiebreaks(group: TeamStanding[], crits: Crit[], ctx: Ctx): TeamS
       const best = remaining.filter(t => vals.get(t.teamId) === bestV);
       const worst = remaining.filter(t => vals.get(t.teamId) === worstV);
       if (best.length === 1) {
+        cortes.push({ c, saiu: best[0].teamId, vals, grupo: remaining });
         best[0].tiedAbove = remaining.length > 1;
         best[0].tiebreakKey = critKey(c); best[0].tiebreakNote = critLabel(c);
         front.push(best[0]); remaining = remaining.filter(t => t !== best[0]);
         lastSplitCrit = c; split = true; break;
       }
       if (worst.length === 1) {
+        cortes.push({ c, saiu: worst[0].teamId, vals, grupo: remaining });
         worst[0].tiedAbove = true;
         worst[0].tiebreakKey = critKey(c); worst[0].tiebreakNote = critLabel(c);
         back.unshift(worst[0]); remaining = remaining.filter(t => t !== worst[0]);
@@ -309,12 +330,12 @@ function cascadeTiebreaks(group: TeamStanding[], crits: Crit[], ctx: Ctx): TeamS
  */
 function rankGroup(group: TeamStanding[], crits: Crit[], ctx: Ctx): TeamStanding[] {
   if (group.length <= 1) {
-    if (group.length === 1) group[0].tiedAbove = false;
+    if (group.length === 1) { group[0].tiedAbove = false; group[0].tiebreakKey = ''; group[0].tiebreakNote = ''; group[0].desempate = undefined; }
     return [...group];
   }
 
   // zera as anotações de desempate antes de recalcular
-  for (const t of group) { t.tiedAbove = false; t.tiebreakKey = ''; t.tiebreakNote = ''; }
+  for (const t of group) { t.tiedAbove = false; t.tiebreakKey = ''; t.tiebreakNote = ''; t.desempate = undefined; }
 
   // CAMADA 1 — agrupa por winPct idêntico (tolerância de ponto flutuante)
   const EPS = 1e-9;
@@ -327,9 +348,9 @@ function rankGroup(group: TeamStanding[], crits: Crit[], ctx: Ctx): TeamStanding
   }
 
   // CAMADA 2 — cascata de tiebreakers apenas dentro de cada bloco de empatados
-  const result: TeamStanding[] = [];
+  const result: TeamStanding[] = [], cortes: Corte[] = [];
   for (const block of blocks) {
-    result.push(...cascadeTiebreaks(block, crits, ctx));
+    result.push(...cascadeTiebreaks(block, crits, ctx, cortes));
   }
 
   // passada final: tiedAbove = mesma campanha do time imediatamente acima;
@@ -337,7 +358,12 @@ function rankGroup(group: TeamStanding[], crits: Crit[], ctx: Ctx): TeamStanding
   result[0].tiedAbove = false;
   for (let i = 1; i < result.length; i++) {
     result[i].tiedAbove = Math.abs(result[i].winPct - result[i - 1].winPct) <= EPS;
-    if (!result[i].tiedAbove) { result[i].tiebreakKey = ''; result[i].tiebreakNote = ''; }
+    const t = result[i], acima = result[i - 1];
+    if (!t.tiedAbove) { t.tiebreakKey = ''; t.tiebreakNote = ''; continue; }
+    // o critério que separou os dois é o primeiro corte que tirou um deles do grupo empatado
+    const k = cortes.find(x => x.saiu === t.teamId || x.saiu === acima.teamId), c: Crit = k?.c ?? { kind: 'coin' };
+    t.tiebreakKey = critKey(c); t.tiebreakNote = critLabel(c);
+    t.desempate = { acima: acima.teamId, key: critKey(c), nota: critLabel(c), meu: k ? textoValor(c, t, k, ctx) : '', dele: k ? textoValor(c, acima, k, ctx) : '' };
   }
 
   return result;

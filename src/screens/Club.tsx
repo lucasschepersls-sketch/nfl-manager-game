@@ -1,3 +1,5 @@
+import { ofertasBlocoAtivas } from '../game/bloco';
+import { nomeAsset } from '../game/trades';
 import { RelatorioDoRival } from '../components/RelatorioRival';
 import { reencontros } from '../game/magoas';
 import { chanceReuniao, reuniaoFeita } from '../game/reuniaoElenco';
@@ -453,7 +455,7 @@ function ResumoSemana({ g, erros, podeDesfazer }: { g: GameState; erros: string[
     if (lesNovos.length) linhas.push({ k: 'l', txt: `${lesNovos.length} lesionado(s): ${lesNovos.slice(0, 2).map(p => `${p.nome} (${p.lesao} sem.)`).join(', ')}${lesNovos.length > 2 ? '…' : ''}` });
     else if (r) linhas.push({ k: 'l', txt: 'Ninguém se machucou.' });
   }
-  const ofertas = g.ofertasTroca?.length ?? 0;
+  const ofertas = (g.ofertasTroca?.length ?? 0) + (g.ofertasBloco?.length ?? 0);
   if (erros.length || ofertas) linhas.push({ k: 'p', txt: erros.length ? `Pendência: ${erros[0]}` : `${ofertas} oferta(s) de troca esperando resposta.`, cor: erros.length ? 'var(--color-blood)' : undefined });
   const digest = g.digest && g.digest.temporada === g.settings.temporada ? g.digest : null;
   if (!r && !digest) return null;
@@ -581,6 +583,7 @@ function PrecisaDeVoce({ g, erros }: { g: GameState; erros: string[] }) {
     ...erros.slice(0, 3).map((e, i) => ({ k: `e${i}`, txt: e, tom: 'blood' as const, acao: () => go(g.settings.fase === 'OFF' ? 'offseason' : 'elenco'), botao: 'Resolver' })),
     ...(erros.length > 3 ? [{ k: 'emais', txt: `+${erros.length - 3} pendência(s) de elenco`, tom: 'blood' as const, acao: () => go('elenco'), botao: 'Ver' }] : []),
     ...ofertas.map(o => ({ k: o.id, txt: `${teamById(g, o.teamId).sigla} ${o.tipo === 'vender' ? 'quer um jogador seu' : 'oferece um jogador'} por uma ${o.round}ª rodada`, tom: 'gold' as const, acao: () => go('trades'), botao: 'Ver oferta' })),
+    ...ofertasBlocoAtivas(g).map(o => ({ k: o.id, txt: `${teamById(g, o.teamId).sigla} paga ${o.receber.map(a => nomeAsset(g, a)).join(' e ')} por ${g.players.find(p => p.id === o.playerId)?.nome}`, tom: 'gold' as const, acao: () => go('mercado-trocas'), botao: 'Ver' })),
     ...(reuniaoPendente(g) ? [{ k: 'dono', txt: 'O dono quer a reunião da pré-temporada', tom: 'gold' as const, acao: () => document.getElementById('reuniao-dono')?.scrollIntoView({ behavior: 'smooth' }), botao: 'Ver' }] : []),
     ...(capitaes(g).length === 0 && (g.settings.fase === 'PRE' || (g.settings.fase === 'REG' && g.settings.semana <= 3)) ? [{ k: 'cap', txt: 'O time está sem capitães: escolha até 3', tom: 'gold' as const, acao: () => go('elenco'), botao: 'Escolher' }] : []),
     ...(() => {
@@ -651,7 +654,7 @@ export function MiniStandings({ g }: { g: GameState }) {
             return (
               <tr key={r.teamId} style={me ? { background: 'rgba(36,87,214,0.07)' } : undefined}>
                 <td className="w-8 font-mono text-[11px] text-gold">{sd ? `#${sd}` : ''}</td>
-                <td title={`${rt.cidade} ${rt.nome}`}><span className="mr-2 inline-block h-[9px] w-[9px]" style={{ background: rt.cor }} /><b>{rt.nome}</b></td>
+                <td title={`${rt.cidade} ${rt.nome}`}><span className="inline-flex items-center gap-1.5"><TeamCrest {...rt} size={18} /><b>{rt.nome}</b></span></td>
                 <td className="num font-disp font-bold ">{fmtRecord(r.v, r.d, r.e)}</td>
                 <td className="num">{r.net > 0 ? `+${r.net}` : r.net}</td>
                 <td className="hidden xl:table-cell"><SeqBadge seq={r.seq.slice(-3)} /></td>

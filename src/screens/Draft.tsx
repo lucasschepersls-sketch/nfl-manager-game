@@ -7,7 +7,7 @@ import { usePersistentState } from '../state/persist';
 import { useGame } from '../state/store';
 import { teamById, playersOf } from '../game/season';
 import { estimateAspect, GRADE_MEANING } from '../game/scouting';
-import { Panel, PosBadge, Ovr, GradeBadge, Bar } from '../components/ui';
+import { Panel, PosBadge, Ovr, GradeBadge, Bar, TimeSigla } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import type { Player } from '../game/types';
 import { onClock, overallPick, projectedPicks, reacaoTexto, tradeDownOffers, tradeUpOffer } from '../game/livedraft';
@@ -95,7 +95,7 @@ export function DraftScreen() {
           </div>
           {!d.done && currentTeam && (
             <div className="flex items-center gap-2.5">
-              <TeamDotSafe cor={currentTeam.cor} />
+              <TeamCrest key={currentTeam.id} {...currentTeam} size={44} />
               <div>
                 <div className="font-disp text-[18px] font-bold leading-none">{currentTeam.cidade} {currentTeam.nome}</div>
                 {isUser
@@ -103,7 +103,7 @@ export function DraftScreen() {
                   : <span className="font-mono text-[11.5px] text-dim">sala de guerra decidindo…</span>}
                 {d.pick >= 32
                   ? <span className="ml-2 text-[11.5px] text-grass">escolha compensatória</span>
-                  : currentTeam.id !== d.order[d.pick] && <span className="ml-2 text-[11.5px] text-faint">pick via {teamById(g, d.order[d.pick]).sigla}</span>}
+                  : currentTeam.id !== d.order[d.pick] && <span className="ml-2 text-[11.5px] text-faint">pick via <TimeSigla t={teamById(g, d.order[d.pick])} size={15} /></span>}
               </div>
             </div>
           )}
@@ -135,7 +135,7 @@ export function DraftScreen() {
           <div className="panel flex flex-wrap items-center gap-3 px-5 py-3" style={{ borderLeft: '4px solid var(--color-ice)' }}>
             <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={28} />
             <div className="min-w-0 flex-1 text-[13px] text-dim">
-              <b className="text-ink">{t.sigla} aceita trocar a escolha {d.round}.{d.pick + 1}</b> pela sua {d.round}.{up.myIdx + 1} e uma pick sua de {up.extraRound}ª rodada.
+              <b className="text-ink"><TimeSigla t={t} /> aceita trocar a escolha {d.round}.{d.pick + 1}</b> pela sua {d.round}.{up.myIdx + 1} e uma pick sua de {up.extraRound}ª rodada.
             </div>
             <button className="btn btn-sm btn-ghost border-ice/60 text-ice" onClick={() => dispatch({ type: 'DRAFT_TRADE_UP' })}>Subir para a {d.round}.{d.pick + 1} »</button>
           </div>
@@ -164,7 +164,7 @@ export function DraftScreen() {
                     return (
                       <div key={o.teamId} className="flex flex-wrap items-center gap-2 text-[12.5px]">
                         <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={18} />
-                        <span className="min-w-0 flex-1 text-dim"><b className="text-ink">{t.sigla}</b> oferece a {o.round}.{o.idx + 1} + pick de {o.extraRound}ª rodada{o.futuro ? ` de ${g.settings.temporada + 2}` : ''}{o.melhorada ? ' (oferta final)' : ''}{aoVivo && <span className="ml-1 text-faint">· {relogio - vence}s</span>}</span>
+                        <span className="min-w-0 flex-1 text-dim"><b className="text-ink"><TimeSigla t={t} /></b> oferece a {o.round}.{o.idx + 1} + pick de {o.extraRound}ª rodada{o.futuro ? ` de ${g.settings.temporada + 2}` : ''}{o.melhorada ? ' (oferta final)' : ''}{aoVivo && <span className="ml-1 text-faint">· {relogio - vence}s</span>}</span>
                         <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'DRAFT_TRADE_DOWN', teamId: o.teamId })}>Aceitar</button>
                         {!o.melhorada && <button className="btn btn-sm btn-ghost" title="45% de chance de melhorar a pick extra; senão o time desliga" onClick={() => dispatch({ type: 'DRAFT_PEDIR_MAIS', teamId: o.teamId })}>Pedir mais</button>}
                       </div>
@@ -359,6 +359,3 @@ function CompararProspectos({ ids, proj, carPos, carencias, onClear, onRemove }:
   );
 }
 
-function TeamDotSafe({ cor }: { cor: string }) {
-  return <span className="inline-block h-8 w-8 border" style={{ background: cor }} />;
-}

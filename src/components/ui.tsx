@@ -66,10 +66,6 @@ export function Bar({ pct, color = 'var(--color-grass)', h }: { pct: number; col
   );
 }
 
-export function TeamDot({ cor, size = 10 }: { cor: string; size?: number }) {
-  return <span className="inline-block shrink-0" style={{ width: size, height: size, background: cor, border: '1px solid rgb(var(--ink-rgb) / 0.14)' }} />;
-}
-
 /** Contraste automático pela luminância da cor de fundo. */
 export function onColor(hex: string): string {
   const c = hex.replace('#', '');
@@ -143,6 +139,12 @@ export function TeamCrest({ cor, cor2, sigla, conf, size = 24 }: {
       style={{ width: size, height: size, objectFit: 'contain', flexShrink: 0 }}
     />
   );
+}
+
+/** Logo e sigla do time, para tabelas e linhas de texto. */
+export function TimeSigla({ t, size = 18, className = '' }: { t?: { cor: string; cor2: string; sigla: string; conf: Conf } | null; size?: number; className?: string }) {
+  if (!t) return null;
+  return <span className={`inline-flex items-center gap-1.5 whitespace-nowrap align-middle ${className}`}><TeamCrest key={t.sigla} cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={size} />{t.sigla}</span>;
 }
 
 export function AttrCell({ v }: { v: number }) {

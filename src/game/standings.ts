@@ -5,6 +5,7 @@ import { computeStandings, rankDivision, conferenceOrder, generatePlayoffBracket
 import { teamById, teamStrength } from './season';
 /* ================= classificação ================= */
 export interface TableRow {
+  desempate?: TeamStanding['desempate'];
   teamId: string; j: number; v: number; e: number; d: number;
   pf: number; pc: number; net: number; seq: string;
   /* métricas oficiais de desempate (NFL) — preenchidas via tiebreakers */
@@ -48,7 +49,7 @@ export function divisionTable(s: GameState, conf: Conf, div: number): TableRow[]
       ...b,
       winPct: t.winPct, divPct: t.divPct, confPct: t.confPct,
       sov: t.sov, sos: t.sos,
-      tiebreakNote: t.tiebreakNote ?? undefined, tiebreakKey: t.tiebreakKey,
+      tiebreakNote: t.tiebreakNote ?? undefined, tiebreakKey: t.tiebreakKey, desempate: t.desempate,
       gamesBehind: t.gamesBehind, tiedAbove: t.tiedAbove,
       divRec: `${t.divWins}-${t.divLosses}${t.divTies ? `-${t.divTies}` : ''}`,
       isChamp: t.isDivisionChampion,
@@ -87,7 +88,7 @@ export function conferenceTable(s: GameState, conf: Conf): TableRow[] {
       ...b,
       winPct: t.winPct, divPct: t.divPct, confPct: t.confPct,
       sov: t.sov, sos: t.sos,
-      tiebreakNote: t.tiebreakNote ?? undefined, tiebreakKey: t.tiebreakKey,
+      tiebreakNote: t.tiebreakNote ?? undefined, tiebreakKey: t.tiebreakKey, desempate: t.desempate,
       gamesBehind: t.gamesBehind, tiedAbove: t.tiedAbove,
       divRec: `${t.divWins}-${t.divLosses}${t.divTies ? `-${t.divTies}` : ''}`,
       isChamp: t.isDivisionChampion, seed: t.playoffSeed,
@@ -98,6 +99,19 @@ export function conferenceTable(s: GameState, conf: Conf): TableRow[] {
  * Seeds 1–7 da conferência pelos tiebreakers oficiais.
  * Regra de ouro: campeões de divisão (1–4) SEMPRE à frente dos wild cards (5–7).
  */
+/** Por que cada time da chave (e o primeiro de fora) está atrás do time de cima. */
+export function explicaChave(s: GameState, conf: Conf): { teamId: string; seed: number; texto: string }[] {
+  const o = conferenceOrder(s, conf), sig = (id: string) => s.teams.find(t => t.id === id)!.sigla, camp = (t: TeamStanding) => `${t.wins}-${t.losses}${t.ties ? `-${t.ties}` : ''}`;
+  return o.slice(1, 8).map((t, i) => {
+    const a = o[i], d = t.desempate, melhor = t.winPct > a.winPct + 1e-9;
+    const texto = i === 3 ? `atrás de ${sig(a.teamId)}, que venceu a divisão${melhor ? `, mesmo com campanha melhor (${camp(t)} contra ${camp(a)})` : ''}`
+      : d ? `mesma campanha de ${sig(d.acima)}: ${fraseDesempate(d)}` : `campanha pior que a de ${sig(a.teamId)} (${camp(t)} contra ${camp(a)})`;
+    return { teamId: t.teamId, seed: i + 2, texto: i === 6 ? `fora da chave, ${texto}` : texto };
+  });
+}
+const CRITERIO: Record<string, string> = { h2h: 'no confronto direto', div: 'nos jogos na divisão', common: 'nos jogos contra os mesmos adversários', conf: 'nos jogos na conferência', sov: 'no aproveitamento dos times que venceu', sos: 'no aproveitamento dos times que enfrentou', confPtsRank: 'no saldo de pontos na conferência', confPtsFor: 'em pontos marcados na conferência', confPtsAgainst: 'em pontos sofridos na conferência', leaguePtsRank: 'no saldo de pontos', ptsFor: 'em pontos marcados', ptsAgainst: 'em pontos sofridos', net: 'no saldo de pontos', oppNet: 'no saldo dos adversários' };
+/** "perde no confronto direto (0-1 contra 1-0)" */
+export const fraseDesempate = (d: NonNullable<TeamStanding['desempate']>) => d.key === 'coin' ? 'empate em tudo, decidido por sorteio' : `perde ${CRITERIO[d.key] ?? `em ${d.nota}`} (${d.meu} contra ${d.dele})`;
 export function conferenceSeeds(s: GameState, conf: Conf): { teamId: string; seed: number }[] {
   return conferenceOrder(s, conf)
     .filter(t => t.playoffSeed != null)

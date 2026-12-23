@@ -18,6 +18,8 @@ import { TRADE_DEADLINE_WEEK } from './trades';
 import { aiAiTrade, aiDeadlineDeals, aiDespejoContratos, aiDraftDayTrades, ofertasParaUsuario, ofertasPorHoldout, ofertasPorUltimoAno } from './aitrades';
 import { arquivarCurva } from './curvas';
 import { registrarRecusa } from './agente';
+import { anotarNegociacao, motivosRecusa } from './negociacoes';
+import { semanaDoBloco } from './bloco';
 import { aceitaFirme, anotarRecusa, FECHA_COM, jaRecusou, msgRepetida } from './aceite';
 import { resolverIncentivos } from './incentivos';
 import { aiAjustarEstilos, evoluirComissao } from './coordinators';
@@ -536,6 +538,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
       nomearCapitaesLiga(s, true);
       pushNews(s, 'TEMPORADA REGULAR', 'A pré-temporada acabou! 18 semanas valem a vaga nos playoffs. Semana 18 é 100% divisão.');
     } else s.settings.semana++;
+    semanaDoBloco(s, rng);
   } else if (fase === 'REG') {
     // 📧 um único resumo semanal reúne avaliação e pressão da diretoria.
     const perf = recordCoachEvaluation(s);
@@ -554,6 +557,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
       startPlayoffs(s);
     }
     else s.settings.semana++;
+    semanaDoBloco(s, rng);
   } else if (fase === 'PO') {
     if (semana >= 3) anunciarPremios(s);   // NFL Honors: semana do Super Bowl
     // Se não há jogos do usuário nesta semana, simula os jogos dos outros times
@@ -1388,6 +1392,11 @@ export function aiScoutingWave(s: GameState, rng: Rng) {
 }
 
 export function advanceOffPhase(s: GameState): { ok: boolean; msg: string } {
+  const r = passaFase(s);
+  if (r.ok) semanaDoBloco(s, new Rng(newSeed()));
+  return r;
+}
+function passaFase(s: GameState): { ok: boolean; msg: string } {
   const rng = new Rng(newSeed());
   const ph = s.offPhase ?? 1;
   if (s.settings.fase !== 'OFF') return { ok: false, msg: 'A offseason ainda não começou.' };
@@ -2059,15 +2068,20 @@ export function signFAWithOffer(s: GameState, p: Player, offer: ContractOffer, f
   if (!aceita && !(!renovacao && !emTemporada && s.offPhase === 2 && p.ovr >= FA_LEILAO_OVR && !p.rfa && hap.value >= 35)) {
     const sug = suggestBase(p, offer, s.settings.inflacao, team.reputacao, emTemporada, 0, FECHA_COM);
     anotarRecusa(s, p, offer);
+    const motivos = motivosRecusa(s, p, offer, renovacao ? 'renovacao' : 'mercado');
+    anotarNegociacao(s, p, offer, hap.value, 'recusou', motivos);
     if (renovacao) {
       const contra = suggestBase(p, offer, s.settings.inflacao, team.reputacao, false, extraRenov, FECHA_COM) ?? exp.aav * 1.15;
-      return registrarRecusa(s, p, { years: exp.anos, base: Math.round(contra * 10) / 10, bonus: offer.bonus, structure: exp.structure }, hap.value);
+      return registrarRecusa(s, p, { years: exp.anos, base: Math.round(contra * 10) / 10, bonus: offer.bonus, structure: exp.structure }, hap.value, motivos);
     }
-    return { ok: false, mudou: true, msg: `${p.nome} recusou (${hap.value}% de felicidade). O agente quer ${fmtM(exp.aav)}/ano por ${exp.anos} ano(s), ${STRUCT_LABEL[exp.structure].toLowerCase()}.${sug ? ` Sugestão: ${fmtM(sug)}/ano por ${emTemporada ? offer.years : exp.anos} ano(s) fecha.` : ' Hoje só dinheiro não o convence.'}` };
+    return { ok: false, mudou: true, msg: `${p.nome} recusou (${hap.value}%)${motivos.length ? `. Pesou: ${motivos.join('; ')}` : ''}. O agente quer ${fmtM(exp.aav)}/ano por ${exp.anos} ano(s), ${STRUCT_LABEL[exp.structure].toLowerCase()}.${sug ? ` Sugestão: ${fmtM(sug)}/ano por ${emTemporada ? offer.years : exp.anos} ano(s) fecha.` : ' Hoje só dinheiro não o convence.'}` };
   }
 
   // estrelas na abertura da free agency: a proposta entra no leilão contra outros times
-  if (!renovacao && !emTemporada && s.offPhase === 2 && p.ovr >= FA_LEILAO_OVR && !p.rfa) return registrarProposta(s, p, offer, hap.value);
+  if (!renovacao && !emTemporada && s.offPhase === 2 && p.ovr >= FA_LEILAO_OVR && !p.rfa) {
+    anotarNegociacao(s, p, offer, hap.value, 'disputa');
+    return registrarProposta(s, p, offer, hap.value);
+  }
   return efetivarFA(s, p, offer, hap.value);
 }
 
@@ -2079,6 +2093,7 @@ export function efetivarFA(s: GameState, p: Player, offer: ContractOffer, hapVal
   const usado = capUsed(s, s.userTeam);
   const capBefore = s.settings.cap - usado;
   const chemBefore = teamChemistry(s, s.userTeam).score;
+  anotarNegociacao(s, p, offer, hapValue, 'aceitou');
   s.faPool = s.faPool.filter(x => x.id !== p.id);
   if (!renovacao) registrarAssinatura(s, p, s.userTeam, offer.base + offer.bonus / Math.max(1, offer.years), offer.years);
   if (!renovacao && p.origem && p.origem !== s.userTeam && p.ovr >= 65 && !p.rfa && s.settings.fase === 'OFF') (s.faMov ??= []).push({ de: p.origem, para: s.userTeam, ovr: p.ovr, nome: p.nome });
@@ -2171,20 +2186,19 @@ export function negotiateContract(
     anotarRecusa(s, p, o);
     p.moral = clamp(p.moral - 4, 25, 95);
     anotarMoral(s, p, -4, 'recusou sua proposta de contrato');
-    const motivo = hap.salary < 50 ? 'salário abaixo do pedido'
-      : hap.years < 50 ? 'duração diferente da esperada'
-        : hap.structure < 50 ? 'estrutura de pagamento'
-          : 'conjunto da proposta';
-    pushNews(s, 'NEGOCIAÇÃO', `${p.nome} recusa a oferta (${hap.total}% de felicidade — pesou o ${motivo}).`);
+    const motivos = motivosRecusa(s, p, o, 'extensao');
+    anotarNegociacao(s, p, o, hap.total, 'recusou', motivos);
+    pushNews(s, 'NEGOCIAÇÃO', `${p.nome} recusa a oferta de extensão${motivos.length ? `. Pesou: ${motivos.join('; ')}` : ''}.`);
     {
       const e = calcExpectations(p, s.settings.inflacao);
       let b = Math.max(0.5, o.base);
       for (; b <= o.base * 3 + 5; b = Math.round((b * 1.04 + 0.1) * 10) / 10)
         if (nota({ ...o, years: e.anos, structure: e.structure, base: b }).total >= FECHA_COM) break;
-      return registrarRecusa(s, p, { years: e.anos, base: Math.round(b * 10) / 10, bonus: o.bonus, structure: e.structure }, hap.total);
+      return registrarRecusa(s, p, { years: e.anos, base: Math.round(b * 10) / 10, bonus: o.bonus, structure: e.structure }, hap.total, motivos);
     }
   }
 
+  anotarNegociacao(s, p, o, hap.total, 'aceitou');
   const moralBefore = p.moral;
   if (adiada && p.contract) {
     const restam = p.contract.capHits.length;

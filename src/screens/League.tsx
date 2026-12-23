@@ -10,7 +10,7 @@ import {
 import { fmtPct, DIVISION_CRITERIA_LABELS, CONFERENCE_CRITERIA_LABELS } from '../game/tiebreakers';
 import { CONF_LABEL, DIV_NAMES } from '../game/data';
 import type { Conf, Player, PowerRankingEntry } from '../game/types';
-import { Panel, TeamCrest, SeqBadge, Ovr } from '../components/ui';
+import { Panel, TeamCrest, SeqBadge, Ovr, TimeSigla } from '../components/ui';
 
 /* ============================ CALENDÁRIO ============================ */
 export function ScheduleScreen() {
@@ -127,7 +127,7 @@ export function RivalriesScreen() {
               const intensityTier = intensity >= 9 ? 'Histórica' : intensity >= 7 ? 'Intensa' : intensity >= 4 ? 'Forte' : 'Moderada';
               const intensityColor = intensity >= 9 ? 'bg-blood' : intensity >= 7 ? 'bg-gold' : intensity >= 4 ? 'bg-ice' : 'bg-grass';
               return <tr key={`${r.team1Id}-${r.team2Id}`}>
-                <td><b>{one.sigla}</b> <span className="text-gold">×</span> <b>{two.sigla}</b><span className="ml-2 text-dim">{one.nome} · {two.nome}</span></td>
+                <td><b><TimeSigla t={one} /></b> <span className="text-gold">×</span> <b><TimeSigla t={two} /></b><span className="ml-2 text-dim">{one.nome} · {two.nome}</span></td>
                 <td className="text-dim">{r.history}</td>
                 <td className="num">
                   <div className="inline-flex min-w-[132px] flex-col items-end gap-1">
@@ -275,7 +275,7 @@ export function TeamComparatorScreen() {
       </Panel>
 
       <Panel title="Matchup por posição" pad={false}>
-        <table className="tbl"><thead><tr><th>POS</th><th>{left.sigla}</th><th className="num">OVR</th><th className="text-center">VS</th><th>{right.sigla}</th><th className="num">OVR</th></tr></thead><tbody>{comparePositions.map(pos => { const lp = leftPlayers.filter(p => p.pos === pos && (p.status !== 'PS' && p.status !== 'IR')).sort((a, b) => b.ovr - a.ovr)[0]; const rp = rightPlayers.filter(p => p.pos === pos && (p.status !== 'PS' && p.status !== 'IR')).sort((a, b) => b.ovr - a.ovr)[0]; return <tr key={pos}><td><b>{pos}</b></td><td>{lp?.nome ?? '—'}</td><td className="num"><Ovr v={lp?.ovr ?? 0} /></td><td className="text-center text-gold">×</td><td>{rp?.nome ?? '—'}</td><td className="num"><Ovr v={rp?.ovr ?? 0} /></td></tr>; })}</tbody></table>
+        <table className="tbl"><thead><tr><th>POS</th><th><TimeSigla t={left} /></th><th className="num">OVR</th><th className="text-center">VS</th><th><TimeSigla t={right} /></th><th className="num">OVR</th></tr></thead><tbody>{comparePositions.map(pos => { const lp = leftPlayers.filter(p => p.pos === pos && (p.status !== 'PS' && p.status !== 'IR')).sort((a, b) => b.ovr - a.ovr)[0]; const rp = rightPlayers.filter(p => p.pos === pos && (p.status !== 'PS' && p.status !== 'IR')).sort((a, b) => b.ovr - a.ovr)[0]; return <tr key={pos}><td><b>{pos}</b></td><td>{lp?.nome ?? '—'}</td><td className="num"><Ovr v={lp?.ovr ?? 0} /></td><td className="text-center text-gold">×</td><td>{rp?.nome ?? '—'}</td><td className="num"><Ovr v={rp?.ovr ?? 0} /></td></tr>; })}</tbody></table>
       </Panel>
 
       <Panel title="Histórico do confronto">
@@ -435,17 +435,17 @@ export function StandingsScreen() {
                       {bracket.bye && (
                         <div className="flex items-center gap-2 font-mono text-[11px] text-gold/80">
                           <span className="w-5 text-center font-bold text-goldhi">1</span>
-                          <span>{teamById(g, bracket.bye.teamId).sigla}</span>
+                          <span><TimeSigla t={teamById(g, bracket.bye.teamId)} size={16} /></span>
                           <span className="ml-auto tag border-gold/50 text-gold">folga</span>
                         </div>
                       )}
                       {bracket.matchups.map(mu => (
                         <div key={mu.seedCasa} className="flex items-center gap-2 font-mono text-[11px] text-dim">
                           <span className="w-5 text-center font-bold text-ice">{mu.seedCasa}</span>
-                          <span className="font-bold text-ink">{teamById(g, mu.casaId).sigla}</span>
+                          <span className="font-bold text-ink"><TimeSigla t={teamById(g, mu.casaId)} size={16} /></span>
                           <span className="text-faint">×</span>
                           <span className="w-5 text-center font-bold text-ice">{mu.seedFora}</span>
-                          <span className="font-bold text-ink">{teamById(g, mu.foraId).sigla}</span>
+                          <span className="font-bold text-ink"><TimeSigla t={teamById(g, mu.foraId)} size={16} /></span>
                         </div>
                       ))}
                     </div>
@@ -516,7 +516,7 @@ export function FinanceScreen({ embutido = false, rolar = false }: { embutido?: 
               const opponent = teamById(g, m.fora);
               return <tr key={m.id}>
                 <td className="font-mono text-dim">Sem. {m.rodada}</td>
-                <td><b>{opponent.sigla}</b> {opponent.cidade} {opponent.nome}</td>
+                <td><b><TimeSigla t={opponent} /></b> {opponent.cidade} {opponent.nome}</td>
                 <td className="num">{m.publico ? m.publico.toLocaleString('pt-BR') : '—'}</td>
                 <td className="num text-goldhi">{m.receitaBilheteria != null ? fmtM(m.receitaBilheteria) : '—'}</td>
                 <td className="num text-ice">{m.receitaTV != null ? fmtM(m.receitaTV) : '—'}</td>

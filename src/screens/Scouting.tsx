@@ -9,7 +9,7 @@ import { useGame } from '../state/store';
 import { playersOf, projectFirstRound, teamById, timesNaFrente, userPickNumbers, SCOUT_HIRE_COST, fmtM } from '../game/season';
 import { accuracyRange, boardOrdenado, eliteConfirmado, entrevistasRestantes, MAX_ENTREVISTAS, estimateAspect, GRADE_MEANING, needGradeFor, REGIOES, regiaoDe } from '../game/scouting';
 import { COLLEGES } from '../game/generate';
-import { Panel, PosBadge, GradeBadge, Bar, Icons, TeamCrest } from '../components/ui';
+import { Panel, PosBadge, GradeBadge, Bar, Icons, TeamCrest, TimeSigla } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import { POS_DRAFT_BONUS, projectedPicks } from '../game/livedraft';
 import { ProjBadge } from '../components/ProjBadge';
@@ -410,7 +410,7 @@ function MockDraftPanel() {
             <li key={m.pick} className={`flex items-center gap-2 border-b border-line2 py-1.5 text-[12.5px] last:border-0 ${meu ? 'font-semibold text-goldhi' : ''}`}>
               <span className="w-5 text-right font-mono text-faint">{m.pick}</span>
               <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={18} />
-              <span className="w-9 text-faint">{t.sigla}</span>
+              <span className="w-14 text-faint"><TimeSigla t={t} size={16} /></span>
               <PosBadge pos={m.player.pos} />
               <PlayerLink p={m.player} className="min-w-0 flex-1 truncate" />
               <GradeBadge grade={ovr.grade} exact={ovr.exact} />

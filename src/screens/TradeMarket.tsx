@@ -6,10 +6,10 @@ import { carenciasDeTroca, modoDoTime, rodadaPorJogador, vendaveis } from '../ga
 import { TRADE_DEADLINE_WEEK } from '../game/trades';
 import { provaveisTagsIA } from '../game/holdout';
 import { computeStandings } from '../game/tiebreakers';
-import { Panel, PosBadge, Ovr, TeamCrest } from '../components/ui';
+import { Panel, PosBadge, Ovr, TeamCrest, TimeSigla } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import { DeadlineChip } from '../components/DeadlineChip';
-import { AlvosTroca, Contraproposta, OferecerJogador } from '../components/Alvos';
+import { AlvosTroca, BlocoTrocas, Contraproposta, OferecerJogador } from '../components/Alvos';
 import type { TradeAsset } from '../game/types';
 import { TradesScreen } from './Trades';
 export { DeadlineChip };
@@ -114,7 +114,7 @@ export function TradeMarketScreen() {
         </Panel>
       )}
 
-      {aba === 'propor' && <><Contraproposta g={g} onResponder={aceitar => dispatch({ type: 'TRADE_CONTRA', aceitar })} /><AlvosTroca g={g} onPropor={montar} /><OferecerJogador g={g} onPropor={montar} /></>}
+      {aba === 'propor' && <><Contraproposta g={g} onResponder={aceitar => dispatch({ type: 'TRADE_CONTRA', aceitar })} /><BlocoTrocas g={g} onPropor={montar} onTirar={playerId => dispatch({ type: 'BLOCO', playerId })} onResponder={(id, aceitar) => dispatch({ type: 'BLOCO_RESP', id, aceitar })} /><AlvosTroca g={g} onPropor={montar} onTripla={troca => dispatch({ type: 'TRADE_TRIPLA', troca })} /><OferecerJogador g={g} onPropor={montar} onBloco={playerId => dispatch({ type: 'BLOCO', playerId })} /></>}
       {aba === 'propor' && <div id="propor-troca" className="scroll-mt-4"><TradesScreen alvo={alvo} /></div>}
 
       {aba === 'postura' && (
@@ -147,8 +147,8 @@ export function TradeMarketScreen() {
         <Panel title="Trocas da temporada" pad={false}>
           {recentes.length === 0 ? <p className="px-4 py-4 text-[13px] text-faint">Nenhuma troca ainda nesta temporada.</p> : recentes.map(x => (
             <div key={x.id} className="border-b border-line2 px-4 py-2 text-[12.5px] last:border-0">
-              <div className="font-mono text-[11px] text-faint">Semana {x.semana} · {teamById(g, x.a).sigla} ↔ {teamById(g, x.b).sigla}</div>
-              <div><b>{teamById(g, x.a).sigla}</b> entrega {x.aGives}; <b>{teamById(g, x.b).sigla}</b> entrega {x.bGives}</div>
+              <div className="font-mono text-[11px] text-faint">Semana {x.semana} · <TimeSigla t={teamById(g, x.a)} /> ↔ <TimeSigla t={teamById(g, x.b)} />{x.c && <> ↔ <TimeSigla t={teamById(g, x.c)} /></>}</div>
+              <div><b>{teamById(g, x.a).sigla}</b> entrega {x.aGives}; <b>{teamById(g, x.b).sigla}</b> entrega {x.bGives}{x.c && <>; <b>{teamById(g, x.c).sigla}</b> entrega {x.cGives}</>}</div>
             </div>
           ))}
         </Panel>

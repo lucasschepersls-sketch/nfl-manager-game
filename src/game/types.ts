@@ -177,6 +177,8 @@ export interface Player {
   udfa?: number;
   testaMercado?: number;  // temporada em que desistiu de renovar e foi testar o mercado
   semExtensao?: number;   // temporada em que encerrou as conversas de extensão // dispensado e em waivers
+  /** temporada em que você anunciou este jogador no bloco de trocas */
+  anunciado?: number;
   /** última proposta sua que a pessoa recusou neste ano e fase */
   recusou?: { quando: string; oferta: ContractOffer };
   origem?: string;
@@ -752,6 +754,8 @@ export interface TradeLogItem {
   semana: number;
   fase: Phase;
   a: string; b: string;
+  /** terceiro time, nas trocas de três */
+  c?: string; cGives?: string;
   aGives: string;         // descrição legível
   bGives: string;
   aceita: boolean;
@@ -909,6 +913,11 @@ export interface GameState {
   camp?: import('./camp').Camp;        // disputas de posição do training camp
   waiverPedidos?: string[];             // seus pedidos nos waivers
   /** resposta do outro time a uma troca recusada; vale só na semana */
+  /** propostas de contrato que você fez, da mais nova para a mais antiga */
+  negociacoes?: import('./negociacoes').Negociacao[];
+  /** jogadores seus anunciados para troca e as ofertas que chegaram */
+  blocoTrocas?: string[];
+  ofertasBloco?: import('./bloco').OfertaBloco[];
   /** semente das respostas firmes nas negociações de contrato */
   sorteContrato?: number;
   contraTroca?: { quando: string; to: string; give: TradeAsset[]; get: TradeAsset[]; pede: TradeAsset[] };

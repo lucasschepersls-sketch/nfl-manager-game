@@ -1,3 +1,5 @@
+import { ListaNegociacoes } from './Negociacoes';
+import { negociacoesCom } from '../game/negociacoes';
 import { MapaTemporada, MapasLadoALado } from './MapaTemporada';
 import { marcosProximos } from '../game/premios';
 import { TagCapitao, TagFicha, TagPersonalidade, TagVisitasIA } from './Tracos';
@@ -11,7 +13,7 @@ import { useGame } from '../state/store';
 import { ATTR_FULL, ATTR_KEYS, OVR_WEIGHTS, POS_LABEL, POS_STATS } from '../game/data';
 import { deadCapIfCut } from '../game/contracts';
 import { estimateAspect } from '../game/scouting';
-import { Ovr, PosBadge, TeamCrest } from './ui';
+import { Ovr, PosBadge, TeamCrest, TimeSigla } from './ui';
 import { Portrait } from './Portrait';
 import { LineChart, Legend, SERIES } from './charts';
 import { RetiredCard } from './RetiredCard';
@@ -110,6 +112,7 @@ export function PlayerCard() {
   const proj = p.teamId || g.faPool.includes(p) ? projecaoOvr(g, p, 3) : [];
   const anos = p.contract?.capHits.length ?? p.contrato;
   const isMine = p.teamId === g.userTeam;
+  const conversas = negociacoesCom(g, p.id);
   const nTraj = (p.eventos?.length ?? 0) + (p.draft && !p.eventos?.some(e => e.txt.startsWith('Draftado')) ? 1 : 0);
 
   return (
@@ -211,6 +214,7 @@ export function PlayerCard() {
           {temPremios(g, p) && <Secao id="premios" titulo="Prêmios e marcos" resumo={`${p.careerProBowls ?? 0} Pro Bowl(s), ${p.careerChampionships ?? 0} título(s)`}><PatchesDoJogador p={p} /></Secao>}
           {p.careerStats && p.careerStats.jogos > 0 && <Secao id="carreira" titulo="Números da carreira" resumo={`${carreiraAteAgora(g, p).jogos} jogos`}><StatRow p={p} stats={carreiraAteAgora(g, p)} label="Carreira" /></Secao>}
           <CarreiraContratual p={p} />
+          {conversas.length > 0 && <Secao id="propostas" titulo="Suas propostas" resumo={`${conversas.length} proposta${conversas.length > 1 ? 's' : ''}`}><ListaNegociacoes itens={conversas.slice(0, 12)} /></Secao>}
           {nTraj > 0 && <Secao id="trajetoria" titulo="Trajetória" resumo={`${nTraj} evento(s)`}><Trajetoria g={g} p={p} /></Secao>}
           {hist.length >= 2 && (
             <Secao id="evolucao" titulo="Evolução da nota" resumo={`${hist[0][2]} em ${hist[0][0]}, ${p.ovr} hoje`}>
@@ -230,7 +234,7 @@ export function PlayerCard() {
                   {histCols(p.pos).map(k => <th key={k.i} className="num">{k.label}</th>)}</tr></thead>
                 <tbody>
                   {[...hist].reverse().map(h => (
-                    <tr key={h[0]}><td>{h[0]}</td><td>{sigla(h[1])}</td><td className="num"><Ovr v={h[2]} /></td><td className="num">{h[3]}</td>
+                    <tr key={h[0]}><td>{h[0]}</td><td><TimeSigla t={g.teams.find(t => t.id === h[1])} size={16} /></td><td className="num"><Ovr v={h[2]} /></td><td className="num">{h[3]}</td>
                       {histCols(p.pos).map(k => <td key={k.i} className="num">{h[4 + k.i]}</td>)}</tr>
                   ))}
                 </tbody>
@@ -344,7 +348,7 @@ function CompareCard({ g, a, b, onClose, onBack }: { g: GameState; a: Player; b:
           <Portrait p={p} size={48} />
           <button className="player-link font-hand text-[20px] leading-tight" onClick={() => dispatch({ type: 'OPEN_CARD', playerId: p.id })}>{p.nome}</button>
         </div>
-        <div className="mt-0.5 flex items-center gap-1.5 text-[12px] font-normal text-faint"><PosBadge pos={p.pos} />{t ? t.sigla : p.scout ? 'Prospecto' : 'Free agent'}</div>
+        <div className="mt-0.5 flex items-center gap-1.5 text-[12px] font-normal text-faint"><PosBadge pos={p.pos} />{t ? <TimeSigla t={t} size={16} /> : p.scout ? 'Prospecto' : 'Free agent'}</div>
       </th>
     );
   };

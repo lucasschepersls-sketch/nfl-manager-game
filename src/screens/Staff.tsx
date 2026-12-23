@@ -1,6 +1,6 @@
 import { arvoreAtual, cargoDe, CUSTO_TREINADOR, nivelComoCoord, podePromover, treinadores } from '../game/treinadores';
 import { useGame } from '../state/store';
-import { Panel, PosBadge } from '../components/ui';
+import { Panel, PosBadge, TimeSigla } from '../components/ui';
 import { fmtM } from '../game/season';
 import { rankTalento } from '../game/coordinators';
 import type { Staff } from '../game/types';
@@ -56,8 +56,8 @@ export function StaffScreen() {
           <div className="overflow-x-auto" data-arvore><table className="tbl">
             <thead><tr><th>Nome</th><th>Saiu daqui como</th><th>Ano</th><th>Hoje</th></tr></thead>
             <tbody>{arvoreAtual(g).map(r => (
-              <tr key={r.id}><td>{r.nome}</td><td className="text-dim">{r.cargo} ({g.teams.find(t => t.id === r.teamId)?.sigla})</td><td>{r.ano}</td>
-                <td>{r.hoje ? <>{r.hoje.cargo} do {g.teams.find(t => t.id === r.hoje!.teamId)?.sigla} <Estrelas n={r.hoje.nivel} /></> : <span className="text-faint">Sem clube</span>}</td></tr>))}</tbody>
+              <tr key={r.id}><td>{r.nome}</td><td className="text-dim">{r.cargo} <TimeSigla t={g.teams.find(t => t.id === r.teamId)} size={16} /></td><td>{r.ano}</td>
+                <td>{r.hoje ? <>{r.hoje.cargo} do <TimeSigla t={g.teams.find(t => t.id === r.hoje!.teamId)} size={16} /> <Estrelas n={r.hoje.nivel} /></> : <span className="text-faint">Sem clube</span>}</td></tr>))}</tbody>
           </table></div>
         </Panel>)}
       <div className="grid gap-5 lg:grid-cols-2">{coords.map(c => <FichaCoordenador key={c.id} c={c} />)}</div>

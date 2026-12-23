@@ -12,7 +12,7 @@ import {
 } from '../game/season';
 import { calcExpectations } from '../game/contracts';
 import { estimateAspect } from '../game/scouting';
-import { Panel, Bar, PosBadge, Ovr, TeamCrest } from '../components/ui';
+import { Panel, Bar, PosBadge, Ovr, TeamCrest, TimeSigla } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import type { GameState, Player, Screen, Staff } from '../game/types';
 
@@ -606,8 +606,8 @@ function CortesDaLiga({ g, ph, irPara }: { g: GameState; ph: number; irPara: (s:
         <div key={id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line2 px-4 py-2 text-[13px] last:border-b-0">
           <PosBadge pos={p!.pos} /><span className="min-w-[140px] flex-1"><PlayerLink p={p!} /></span>
           <Ovr v={p!.ovr} /><span className="text-faint">{p!.idade}a</span>
-          <span className="text-dim">cortado pelo {teamById(g, de).sigla} · {motivo === 'rebuild' ? 'reconstrução' : 'abrir espaço no cap'}</span>
-          <span className={p!.teamId ? 'text-faint' : 'text-grass'}>{p!.teamId ? `assinou com ${teamById(g, p!.teamId).sigla}` : 'livre'}</span>
+          <span className="text-dim">cortado pelo <TimeSigla t={teamById(g, de)} size={16} /> · {motivo === 'rebuild' ? 'reconstrução' : 'abrir espaço no cap'}</span>
+          <span className={p!.teamId ? 'text-faint' : 'text-grass'}>{p!.teamId ? <>assinou com <TimeSigla t={teamById(g, p!.teamId)} size={16} /></> : 'livre'}</span>
         </div>
       ))}
     </Panel>

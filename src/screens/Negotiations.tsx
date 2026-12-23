@@ -15,6 +15,7 @@ import { Contrapropostas } from '../components/Contrapropostas';
 import { contrapropostasAtivas } from '../game/agente';
 import { teamById, playersOf, capUsed, capHitOf, fmtM, pendentesDoUsuario } from '../game/season';
 import { playerHappiness } from '../game/negotiations';
+import { AvisoRepetida, ListaNegociacoes } from '../components/Negociacoes';
 import { jaRecusou, msgRepetida } from '../game/aceite';
 import {
   calcExpectations, negotiationHappiness, happinessVerdict, makeContract,
@@ -58,6 +59,8 @@ export function NegotiationsScreen() {
   }, [roster, g]);
 
   const [selId, setSelId] = useState<string | null>(null);
+  const [quemHist, setQuemHist] = useState<'ele' | 'todos'>('ele');
+  const conversas = g.negociacoes ?? [];
   const [position, setPosition] = useState<Pos | 'ALL'>('ALL');
   const visibleRows = rows.filter(r => position === 'ALL' || r.p.pos === position);
   const sel = visibleRows.find(r => r.p.id === selId)?.p ?? visibleRows[0]?.p ?? null;
@@ -92,6 +95,7 @@ export function NegotiationsScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selId, sel?.id, infl]);
 
+  const doHist = quemHist === 'todos' ? conversas : conversas.filter(n => n.playerId === sel?.id);
   const exp = sel ? calcExpectations(sel, infl) : null;
   const offer: ContractOffer = { years, base, bonus, structure, incentivo, saidaApos: saidaApos && saidaApos < years ? saidaApos : undefined };
   const renovando = !!sel && rows.some(r => r.p.id === sel.id && r.kind === 'renovacao');
@@ -403,6 +407,7 @@ export function NegotiationsScreen() {
                   </details>
                 </Panel>
                 <ComparaContratos p={sel} base={base} />
+                {conversas.length > 0 && <Panel title="Histórico de propostas"><div className="mb-2 flex gap-1.5">{([['ele', sel.nome], ['todos', 'Todos']] as const).map(([k, l]) => <button key={k} className={`btn btn-sm max-w-[60%] truncate ${quemHist === k ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={quemHist === k} onClick={() => setQuemHist(k)}>{l}</button>)}</div>{doHist.length ? <div className="max-h-[320px] overflow-y-auto"><ListaNegociacoes itens={doHist.slice(0, 40)} nomes={quemHist === 'todos'} /></div> : <p className="text-[12.5px] text-dim">Você ainda não fez proposta a {sel.nome}.</p>}</Panel>}
               </div>
             </div>
 
@@ -412,7 +417,7 @@ export function NegotiationsScreen() {
                 onClick={() => dispatch(renovando ? { type: 'SIGN_OFFER', playerId: sel.id, offer } : { type: 'NEGOTIATE', playerId: sel.id, offer })}>
                 Apresentar oferta de {years} ano{years > 1 ? 's' : ''} · {fmtM(base)}/ano »
               </button>
-              {repetida && <p data-repetida className="order-first basis-full text-[13px] text-blood">{msgRepetida(sel.nome)}</p>}
+              {repetida && <AvisoRepetida g={g} playerId={sel.id} msg={msgRepetida(sel.nome)} className="order-first basis-full text-[13px] text-blood" />}
               {((sel.contrato === 1 && !sel.tag) || renovando) && <TagBotao p={sel} pendente={renovando} />}
               {canRestructure && (
                 <button className="btn btn-ghost border-ice/60 text-ice"

@@ -13,7 +13,7 @@ import type { Conf } from '../game/types';
 import { TeamCrest, Panel } from '../components/ui';
 import { ChaveHoje } from '../components/ChaveHoje';
 import { calculateForecasts } from '../game/forecasts';
-import { generatePowerRankings } from '../game/season';
+import { fraseDesempate, generatePowerRankings } from '../game/season';
 
 const CONF_LABEL: Record<Conf, string> = { AFC: 'AFC', NFC: 'NFC' };
 const CONF_FULL: Record<Conf, string> = {
@@ -130,6 +130,7 @@ function DivisionCard({ conf, div, delay, extra }: { conf: Conf; div: number; de
           })}
         </tbody>
       </table>
+      {rows.some(r => r.desempate) && <ul className="border-t border-line2 px-3.5 py-2 text-[12px] text-dim" data-desempates>{rows.filter(r => r.desempate).map(r => <li key={r.teamId}><b className="text-ink">{teamById(g, r.teamId).sigla}</b> atrás de <b className="text-ink">{teamById(g, r.desempate!.acima).sigla}</b>: {fraseDesempate(r.desempate!)}</li>)}</ul>}
     </div>
   );
 }
