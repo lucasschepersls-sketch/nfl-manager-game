@@ -3,13 +3,19 @@
  * e as jogadas guardadas fecham com as estatísticas da temporada. Uso: npm run test:rodada -- --seed 1
  */
 import { avisosDaRodada, corridaPlayoffs, rivaisDiretos, situacaoPlayoffs } from '../src/game/corrida';
-import { alvosDraft, alvosTroca, simularCap } from '../src/game/alvos';
-import { validateProposal } from '../src/game/trades';
+import { alvosDraft, alvosTroca, interessados, simularCap } from '../src/game/alvos';
+import { assetValueFor, contraAtual, escolhasDe, escolhasFechadas, executeProposal, pickValue, playerValue, responderContra, validateProposal } from '../src/game/trades';
+import { rodadaPorJogador, vendaveis } from '../src/game/aitrades';
+import { Rng } from '../src/game/rng';
+import { aceitaFirme, FECHA_COM } from '../src/game/aceite';
+import { calcExpectations } from '../src/game/contracts';
+import { playerExpectations } from '../src/game/negotiations';
+import { aceitarContraproposta, contrapropostasAtivas } from '../src/game/agente';
 import { makeContract } from '../src/game/contracts';
 import * as S from '../src/game/season';
 import { jogadasDoAno, relatorioRival } from '../src/game/mapaAno';
 import { alvosFA, quadroPosicoes } from '../src/game/offseason';
-import type { GameState } from '../src/game/types';
+import type { ContractOffer, GameState } from '../src/game/types';
 import { arg, mundos, suite } from './base';
 
 const seed = +arg('seed', '1'), t = suite('rodada');
@@ -39,6 +45,9 @@ function rodada(g: GameState, n: number): GameState {
       if (c.caminhos.includes('Derrota elimina você.') && saldo < 0) t.ok(dep === 'eliminado', 'a derrota anunciada elimina', quem);
       caminhos += c.caminhos.length;
     }
+    const virtual = S.comPlacares(g, [{ matchId: m.id, pc: r.placarCasa, pf: r.placarFora }, ...vivo]);
+    for (const x of g.teams) { const a = S.confrontoHoje(virtual, x.id), seed = S.conferenceSeeds(virtual, x.conf).find(y => y.teamId === x.id)?.seed ?? null, b = a?.adv ? S.confrontoHoje(virtual, a.adv) : null;
+      t.ok((a?.seed ?? null) === seed && (!a?.adv || (b?.adv === x.id && a.seed + a.advSeed! === 9 && a.emCasa !== b.emCasa)), 'o confronto de hoje segue a chave', () => `${onde} ${x.sigla}: ${JSON.stringify(a)}`); }
     const placares = [{ matchId: m.id, pc: r.placarCasa, pf: r.placarFora }, ...vivo], eu = g.teams.find(x => x.id === g.userTeam)!, l = (x: { teamId: string; v: number; d: number; e: number }[]) => x.map(y => `${y.teamId} ${y.v}-${y.d}-${y.e}`).join();
     const v = S.divisaoAoVivo(g, placares, eu.conf, eu.div), real = S.divisionTable(d, eu.conf, eu.div);
     t.ok(l(v) === l(real), 'a divisão ao vivo termina igual à classificação', () => `${onde}: ${l(v)} e ${l(real)}`);
@@ -50,6 +59,7 @@ let g!: GameState; for (const [f, x] of mundos(seed)) if (f === 'pre') { g = x; 
 for (let n = 0; g.settings.fase !== 'OFF' && n < 40; n++) {
   const era = g.settings.fase; g = rodada(g, n);
   if (era === 'REG' && g.settings.fase === 'PO') {
+    for (const x of g.teams) { const c = S.confrontoHoje(g, x.id); if (c?.adv) t.ok(g.matches.some(y => y.fase === 'PO' && y.casa === (c.emCasa ? x.id : c.adv) && y.fora === (c.emCasa ? c.adv : x.id)), 'a chave prevista é a wild card que acontece', () => `${x.sigla} e ${c.adv}`); }
     const vagas = new Set((['AFC', 'NFC'] as const).flatMap(c => S.conferenceSeeds(g, c).map(x => x.teamId)));
     for (const [id, sit, onde] of certezas) t.ok(vagas.has(id) === (sit === 'garantido'), 'garantido joga os playoffs e eliminado não', () => `${id} ${sit} desde ${onde}`);
     t.ok(certezas.length > 40 && caminhos > 10, 'a corrida decide vagas antes do fim', () => `${certezas.length} certezas e ${caminhos} caminhos`);
@@ -75,7 +85,50 @@ for (const [f, x] of mundos(seed)) {
     t.ok(grupos.length > 0 && ms < 400, 'há alvos de troca, sem demora', () => `${f}: ${grupos.length} em ${ms.toFixed(0)} ms`);
     for (const y of grupos) for (const a of y.alvos) t.ok(a.p.pos === y.pos && a.p.teamId === a.teamId && a.teamId !== x.userTeam && a.chance >= 60 && validateProposal(x, { from: x.userTeam, to: a.teamId, give: a.dar, get: [{ kind: 'player', playerId: a.p.id }] }).ok, 'a troca sugerida é válida e tende a ser aceita', () => `${f} ${a.p.nome}: ${a.preco}, ${a.chance}%`);
   }
-  if (f === 'reta' || f === 'playoffs') t.ok(!alvosTroca(x).grupos.length && !!alvosTroca(x).motivo, 'depois do prazo não sugere trocas por escolhas', () => f);
+  if (f === 'reta' || f === 'playoffs') t.ok(!alvosTroca(x, 'escolhas').grupos.length && !!alvosTroca(x, 'escolhas').motivo, 'depois do prazo não sugere trocas por escolhas', () => f);
+  if (['regular', 'off1', 'off4'].includes(f)) {
+    // contrato recusado: repetir a mesma oferta nunca muda a resposta, e quem recusou fecha quando a oferta chega ao pedido
+    const y: GameState = structuredClone(x); y.settings.cap = 2000; for (const q of S.playersOf(y, y.userTeam).filter(q => q.status === 'RES' && q.pos !== 'QB').sort((a, b) => a.ovr - b.ovr).slice(0, 4)) q.status = 'PS'; let nao = 0, sim = 0;
+    const fas = y.faPool.filter(p => !p.waiver && (f === 'off1' ? S.pendenteDoUsuario(y, p) : p.ovr < 78 && p.origem !== y.userTeam)).slice(0, 60);
+    const casa = f === 'off4' ? [] : S.playersOf(y, y.userTeam).filter(p => p.contrato <= 2 && !p.tag && !(p.draft && y.settings.temporada - p.draft.ano < 3)).slice(0, 25);
+    for (const [k, p] of [...fas, ...casa].entries()) {
+      const dentro = !!p.teamId, z: GameState = structuredClone(y), e = f === 'regular' && !dentro ? playerExpectations(p, z.settings.inflacao, true) : calcExpectations(p, z.settings.inflacao);
+      const falar = (o: ContractOffer) => { const q = [...z.players, ...z.faPool].find(q => q.id === p.id)!; return dentro ? S.negotiateContract(z, p.id, o) : S.signFAWithOffer(z, q, o); };
+      const o: ContractOffer = { years: Math.min(f === 'regular' && !dentro ? 2 : 5, Math.max(1, e.anos)), base: Math.round(e.aav * [0.7, 0.85, 1][k % 3] * 10) / 10 || 0.8, bonus: 0, structure: 'BALANCED' };
+      if (!S.canSign(z, p).ok && !dentro) continue;
+      const r = falar(o) as { ok: boolean; msg: string; mudou?: boolean }; if (r.ok) { sim++; continue; } if (!r.mudou) continue; nao++;
+      const moral = [...z.players, ...z.faPool].find(q => q.id === p.id)!.moral, tent = contrapropostasAtivas(z)[0]?.tentativas;
+      let abriu = false; for (let i = 0; i < 12; i++) abriu ||= falar(o).ok; abriu ||= falar({ ...o, base: Math.round(o.base * 0.97 * 10) / 10 || 0.7 }).ok;
+      t.ok(!abriu, 'repetir o mesmo contrato não muda a resposta', () => `${f} ${p.nome}`);
+      t.ok([...z.players, ...z.faPool].find(q => q.id === p.id)!.moral === moral && contrapropostasAtivas(z)[0]?.tentativas === tent, 'repetir a oferta não gasta tentativa nem moral', () => `${f} ${p.nome}`);
+      t.ok(aceitaFirme(z, p.id, FECHA_COM), 'o pedido do agente sempre fecha', () => p.nome);
+      const c = contrapropostasAtivas(z)[0]; if (c) { const a = aceitarContraproposta(z, p.id); t.ok(a.ok, 'aceitar a contraproposta do agente fecha o contrato', () => `${f} ${p.nome}: ${a.msg}`); }
+      else { const sug = /Sugestão: \$([\d,]+)M\/ano por (\d)/.exec(r.msg); if (sug) { const a = falar({ ...o, base: +sug[1].replace(',', '.'), years: +sug[2] }); t.ok(a.ok, 'a sugestão do agente fecha', () => `${f} ${p.nome}: ${r.msg} → ${a.msg}`); } }
+    }
+    t.ok(nao > 3 && sim > 3, 'há contratos aceitos e recusados', () => `${f}: ${sim} sim, ${nao} não`);
+  }
+  if (f === 'playoffs') t.ok(!alvosTroca(x).grupos.length && !interessados(x, S.playersOf(x, x.userTeam)[0].id).lista.length, 'nos playoffs ninguém troca', () => f);
+  if (['pre', 'regular', 'reta', 'off2', 'off4'].includes(f)) {
+    const razoes = x.teams.flatMap(y => vendaveis(x, y.id)).map(p => playerValue(p) / pickValue(rodadaPorJogador(p))).sort((a, b) => a - b);
+    t.faixa(razoes[razoes.length >> 1], 0.9, 1.6, `preço cobrado de você contra o que os times pagam entre si (${f})`);
+    const jj = alvosTroca(x, 'jogadores'); t.ok(jj.grupos.length > 0 || !!jj.motivo, 'troca por jogadores sempre explica', () => f);
+    for (const a of jj.grupos.flatMap(y => y.alvos)) t.ok(a.dar.every(d => d.kind === 'player') && a.chance >= 60 && validateProposal(x, { from: x.userTeam, to: a.teamId, give: a.dar, get: [{ kind: 'player', playerId: a.p.id }] }).ok, 'troca por jogadores é válida, mesmo depois do prazo', () => `${f} ${a.p.nome}: ${a.preco}`);
+    let achou = 0, contras = 0; const meus = S.playersOf(x, x.userTeam).filter(p => p.status !== 'PS' && p.status !== 'IR').sort((a, b) => b.ovr - a.ovr), t0 = performance.now(); interessados(x, meus[0].id);
+    const ms = performance.now() - t0; t.ok(ms < 400, 'interessados sem demora', () => `${ms.toFixed(0)} ms`);
+    for (const p of meus.slice(0, 20)) { const r = interessados(x, p.id); achou += r.lista.length; t.ok(r.lista.length > 0 || !!r.motivo, 'oferecer jogador sempre responde', () => p.nome);
+      for (const i of r.lista) t.ok(i.chance >= 60 && validateProposal(x, { from: x.userTeam, to: i.teamId, give: [{ kind: 'player', playerId: p.id }], get: i.receber }).ok, 'o interessado pode mesmo pagar', () => `${f} ${p.nome}: ${i.teamId} ${i.paga}`); }
+    t.ok(achou > 10, 'há interessados nos seus melhores jogadores', () => `${f}: ${achou}`);
+    // recusa com contraproposta: vale na semana, fecha exatamente o combinado e a mesma oferta não se repete
+    for (const [k, alvo] of x.players.filter(p => p.teamId && p.teamId !== x.userTeam && p.ovr >= 78 && p.ovr < 86 && p.status !== 'PS' && p.status !== 'IR').slice(0, 25).entries()) {
+      const y: GameState = structuredClone(x), meio = assetValueFor(y, alvo.teamId!, { kind: 'player', playerId: alvo.id }) / 2, baixas = escolhasDe(y, y.userTeam).sort((a, b) => Math.abs(pickValue(a.round!) - meio) - Math.abs(pickValue(b.round!) - meio)), give = escolhasFechadas(y) ? [{ kind: 'player' as const, playerId: meus[30].id }] : [baixas[0]], prop = { from: y.userTeam, to: alvo.teamId!, give, get: [{ kind: 'player' as const, playerId: alvo.id }] };
+      const r = executeProposal(y, prop, new Rng(k + 1)); if (!r.ok || r.aceita) continue;
+      t.ok(!executeProposal(y, prop, new Rng(k + 99)).ok, 'a mesma oferta não é julgada duas vezes na semana', () => alvo.nome);
+      const c = contraAtual(y); if (!c) continue; contras++;
+      const outra = structuredClone(y); outra.settings.semana++; t.ok(!contraAtual(outra), 'a contraproposta expira na semana seguinte', () => alvo.nome);
+      const fim = responderContra(y, true, new Rng(1)); t.ok(fim.aceita && y.players.find(p => p.id === alvo.id)!.teamId === y.userTeam && !y.contraTroca && S.capUsed(y, y.userTeam) <= y.settings.cap, 'aceitar a contraproposta fecha a troca', () => `${f} ${alvo.nome}: ${fim.msg}`);
+    }
+    if (f !== 'reta') t.ok(contras > 0, 'recusas trazem contraproposta', () => f);
+  }
   if (f === 'off2') {
     const lista = alvosFA(x).grupos.flatMap(y => y.alvos).slice(0, 4).map(a => ({ id: a.p.id, offer: { years: a.anos, base: a.aav, bonus: 2, structure: 'BALANCED' as const } })), c = simularCap(x, lista), y: GameState = JSON.parse(JSON.stringify(x));
     for (const i of lista) { const p = y.faPool.find(z => z.id === i.id)!; p.teamId = y.userTeam; p.contract = makeContract(i.offer); p.salario = p.contract.capHits[0]; y.players.push(p); }

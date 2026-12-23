@@ -9,7 +9,7 @@ import { computeStandings } from '../game/tiebreakers';
 import { Panel, PosBadge, Ovr, TeamCrest } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import { DeadlineChip } from '../components/DeadlineChip';
-import { AlvosTroca } from '../components/Alvos';
+import { AlvosTroca, Contraproposta, OferecerJogador } from '../components/Alvos';
 import type { TradeAsset } from '../game/types';
 import { TradesScreen } from './Trades';
 export { DeadlineChip };
@@ -21,7 +21,7 @@ export function TradeMarketScreen() {
   const { st, dispatch } = useGame();
   const g = st.game!;
   const [filtro, setFiltro] = useState<'todos' | 'rebuild' | 'all_in'>('todos');
-  const [alvo, setAlvo] = useState<{ teamId: string; playerId: string; dar?: TradeAsset[]; n: number }>();
+  const [alvo, setAlvo] = useState<{ teamId: string; playerId: string; dar?: TradeAsset[]; receber?: TradeAsset[]; n: number }>();
   const [aba, setAba] = useState<'propor' | 'postura' | 'tags' | 'trocas'>('propor');
   // veio do cartão do jogador ("Trocar" ou "Propor troca")
   useEffect(() => {
@@ -31,6 +31,7 @@ export function TradeMarketScreen() {
     const t = setTimeout(() => document.getElementById('propor-troca')?.scrollIntoView({ behavior: 'smooth' }), 60);
     return () => clearTimeout(t);
   }, [st.foco?.n]); // eslint-disable-line react-hooks/exhaustive-deps
+  const montar = (x: { teamId: string; dar: TradeAsset[]; receber: TradeAsset[] }) => { setAlvo(a => ({ ...x, playerId: '', n: (a?.n ?? 0) + 1 })); setTimeout(() => document.getElementById('propor-troca')?.scrollIntoView({ behavior: 'smooth' }), 30); };
   const tags = useMemo(() => g.settings.fase === 'PRE' || g.settings.fase === 'REG' ? provaveisTagsIA(g) : [], [g]);
   const tab = useMemo(() => computeStandings(g), [g]);
   const linhas = useMemo(() => g.teams.map(t => {
@@ -113,7 +114,7 @@ export function TradeMarketScreen() {
         </Panel>
       )}
 
-      {aba === 'propor' && <AlvosTroca g={g} onPropor={x => { setAlvo(a => ({ ...x, n: (a?.n ?? 0) + 1 })); setTimeout(() => document.getElementById('propor-troca')?.scrollIntoView({ behavior: 'smooth' }), 30); }} />}
+      {aba === 'propor' && <><Contraproposta g={g} onResponder={aceitar => dispatch({ type: 'TRADE_CONTRA', aceitar })} /><AlvosTroca g={g} onPropor={montar} /><OferecerJogador g={g} onPropor={montar} /></>}
       {aba === 'propor' && <div id="propor-troca" className="scroll-mt-4"><TradesScreen alvo={alvo} /></div>}
 
       {aba === 'postura' && (

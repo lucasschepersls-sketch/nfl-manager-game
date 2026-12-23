@@ -4,6 +4,8 @@ import { createPortal } from 'react-dom';
 import { avisosDaRodada, type Aviso } from '../game/corrida';
 import type { GameState } from '../game/types';
 import { divisaoAoVivo, rodadaAoVivo, type LivePlan, type PlacarVivo } from '../game/season';
+import { SEMANA_CORRIDA } from '../game/corrida';
+import { ConfrontoHoje } from './ChaveHoje';
 import { TeamCrest } from './ui';
 
 export function PlacarRodada({ g, plan, clock, meu, fim, avisar }: { g: GameState; plan: LivePlan; clock: number; /** placar da sua partida agora */ meu: { pc: number; pf: number }; /** a sua partida acabou: vale o placar final */ fim: boolean; /** mostra os avisos dos rivais diretos (desligado no replay) */ avisar: boolean }) {
@@ -60,6 +62,7 @@ export function PlacarRodada({ g, plan, clock, meu, fim, avisar }: { g: GameStat
             {r.subiu !== 0 && <span className={r.subiu > 0 ? 'text-grass' : 'text-blood'} title={r.subiu > 0 ? 'Subiu nesta rodada' : 'Caiu nesta rodada'}>{r.subiu > 0 ? '▲' : '▼'}</span>}
             <span className="ml-auto whitespace-nowrap text-[11.5px] text-faint" title="Vaga nos playoffs da conferência">{r.vaga ? `${r.vaga}ª vaga` : 'fora'}</span>
           </li>); })}</ol>
+        {g.settings.semana >= SEMANA_CORRIDA && <div className="mt-1.5"><ConfrontoHoje g={g} placares={placares} chave={chave} /></div>}
       </div>}
     </div>
   </>);

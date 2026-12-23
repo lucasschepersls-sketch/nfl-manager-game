@@ -11,6 +11,7 @@ import { teamById, divisionTable, conferenceTable, fmtM, fmtRecord } from '../ga
 import { fmtWinPct, fmtGB, CRITERIA_SHORT, DIVISION_CRITERIA_LABELS } from '../game/tiebreakers';
 import type { Conf } from '../game/types';
 import { TeamCrest, Panel } from '../components/ui';
+import { ChaveHoje } from '../components/ChaveHoje';
 import { calculateForecasts } from '../game/forecasts';
 import { generatePowerRankings } from '../game/season';
 
@@ -264,6 +265,7 @@ export function StandingsScreen() {
       </header>
 
       <SeedStrip conf={conf} delay={40} />
+      {g.settings.fase === 'REG' && g.settings.semana > 1 && <ChaveHoje g={g} conf={conf} />}
 
       <div className="grid gap-4 lg:grid-cols-2">
         {[0, 1, 2, 3].map(div => (

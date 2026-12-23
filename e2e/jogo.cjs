@@ -77,12 +77,30 @@ async function menu(pg, nome, ...passos) { const vp = pg.viewportSize(); await p
 async function trocas(pg, nome) {
   await menu(pg, 'Contratos', /^Trocas/i); const a = pg.locator('[data-alvos=troca]'); await a.waitFor(); pg.onde = `${nome} alvos`; await conferir(pg, rel, pg.onde);
   await a.getByRole('button', { name: /^Montar troca/ }).first().click(); await pg.waitForTimeout(500); const b = pg.getByRole('button', { name: /propor|enviar/i }).last(); rel.ok(await b.isEnabled(), 'a troca sugerida abre pronta para propor', nome); pg.onde = `${nome} troca`; await conferir(pg, rel, pg.onde);
+  await a.getByRole('button', { name: 'Meus reservas' }).click(); await pg.waitForTimeout(200); pg.onde = `${nome} reservas`; await conferir(pg, rel, pg.onde);
+  const o = pg.locator('[data-oferecer]'), sel = o.locator('select'), ops = await sel.locator('option').count(); let n = 0;
+  for (let i = 1; i < ops && !n; i++) { await sel.selectOption({ index: i }); n = await o.locator('li').count(); rel.ok(n > 0 || await o.locator('p').count() === 1, 'oferecer jogador sempre responde', nome); }
+  rel.ok(n > 0, 'alguém do elenco tem interessados', nome); pg.onde = `${nome} oferecer`; await conferir(pg, rel, pg.onde); await o.getByRole('button', { name: /^Montar/ }).first().click(); await pg.waitForTimeout(400); rel.ok(await b.isEnabled(), 'a oferta do interessado abre pronta', nome);
+  // oferta baixa de propósito: tira uma escolha barata e pede um titular
+  const col = t => pg.locator('.panel', { hasText: t }).last().locator('button'); let c = 0;
+  for (let i = 0; i < 6 && !c; i++) { await a.getByRole('button', { name: 'Escolhas' }).click(); await a.getByRole('button', { name: /^Montar troca/ }).nth(i).click(); await pg.waitForTimeout(250);
+    const marcadas = col('Você oferece').filter({ hasText: 'pts' }).filter({ hasText: 'R' }); for (const x of await marcadas.all()) if (/0px 0px 0px 1px/.test(await x.evaluate(e => getComputedStyle(e).boxShadow))) { await x.click(); break; }
+    if (!await b.isVisible() || !await b.isEnabled() || !/Propor troca/.test(await b.innerText())) continue; await b.click(); await pg.waitForTimeout(300); c = await pg.locator('[data-contra]').count(); }
+  if (c) { pg.onde = `${nome} contraproposta`; await conferir(pg, rel, pg.onde); await pg.locator('[data-contra]').getByRole('button', { name: 'Fechar assim' }).click(); await pg.waitForTimeout(300); rel.ok(await pg.locator('[data-contra]').count() === 0, 'fechar a contraproposta encerra a conversa', nome); }
+}
+/** Contrato recusado: a mesma oferta fica travada e só uma melhor reabre a conversa. */
+async function contratos(pg, nome) {
+  await menu(pg, 'Contratos'); const linhas = pg.locator('main button', { hasText: 'OVR' }), bt = pg.getByRole('button', { name: /^Apresentar oferta/ }), aviso = pg.locator('[data-repetida]'), sal = pg.getByLabel('Salário base por ano'); let n = 0;
+  for (let i = 0; i < 6 && !n; i++) { await linhas.nth(i).click(); await pg.waitForTimeout(150); await sal.press('Home'); await pg.waitForTimeout(100); if (!await bt.isEnabled()) continue; await bt.click(); await pg.waitForTimeout(300); if (await bt.count()) n = await aviso.count(); }
+  rel.ok(n === 1 && await bt.isDisabled(), 'a oferta recusada não pode ser repetida', nome); if (!n) return;
+  await aviso.scrollIntoViewIfNeeded(); pg.onde = `${nome} recusa`; await conferir(pg, rel, pg.onde); if (process.env.FOTO) await pg.screenshot({ path: `${process.env.FOTO}/u-${nome.replace(/\W+/g, '-')}.png` });
+  await sal.press('End'); await pg.waitForTimeout(200); rel.ok(await aviso.count() === 0 && await bt.isEnabled(), 'uma oferta melhor reabre a conversa', nome);
 }
 async function draft(pg, nome) {
   await menu(pg, 'Draft', /^(Sala do )?Draft/i); const a = pg.locator('[data-alvos=draft]'); await a.waitFor(); await a.getByRole('button', { name: /no seu board$/ }).first().click(); rel.ok(await a.locator('[aria-pressed=true]').count() > 0, 'o alvo do draft entra no board', nome); pg.onde = `${nome} alvos`; await conferir(pg, rel, pg.onde);
 }
 async function reta(pg, nome, modo) {
-  const c = pg.locator('[data-corrida]'); await c.waitFor(); pg.onde = `${nome} corrida`; await conferir(pg, rel, pg.onde);
+  const c = pg.locator('[data-corrida]'); await c.waitFor(); await menu(pg, 'Classificação'); await pg.locator('[data-chave]').waitFor(); pg.onde = `${nome} chave`; rel.ok(await pg.locator('[data-chave] [data-time]').count() === 7, 'a chave de hoje tem os 7 classificados', nome); await conferir(pg, rel, pg.onde); await menu(pg, 'Visão Geral'); await c.waitFor(); pg.onde = `${nome} corrida`; await conferir(pg, rel, pg.onde);
   await pg.evaluate(() => { window.avisos = new Set(); setInterval(() => document.querySelectorAll('[data-avisos] > span').forEach(e => { const r = e.getBoundingClientRect(); if (r.top >= 0 && r.bottom <= innerHeight && r.width) window.avisos.add(e.textContent); }), 60); });
   await joga(pg, nome, 'assistir'); rel.ok(await pg.evaluate(() => window.avisos.size) > 0, 'rival direto gera aviso durante a partida', nome);
 }
@@ -93,7 +111,7 @@ async function mapas(pg, nome) {
 }
 (async () => {
   const server = await serve(port), browser = await chromium.launch();
-  const fila = ['assistir', 'criticos', 'completo'].flatMap(modo => [[modo, 'computador', PC], [modo, 'celular', CEL]]).concat([['assistir', 'playoffs', PC, 'playoffs'], ['criticos', 'pré-temporada', PC, 'pre'], ['elenco', 'computador', PC, 'off2', elenco], ['elenco', 'celular', CEL, 'off2', elenco], ['mapas', 'computador', PC, 'regular', mapas], ['mapas', 'celular', CEL, 'regular', mapas], ...[['trocas', 'regular', trocas], ['draft', 'draft', draft], ['reta', 'reta', reta]].flatMap(([n, f, q]) => [[n, 'computador', PC, f, q], [n, 'celular', CEL, f, q]])]);
+  const fila = ['assistir', 'criticos', 'completo'].flatMap(modo => [[modo, 'computador', PC], [modo, 'celular', CEL]]).concat([['assistir', 'playoffs', PC, 'playoffs'], ['criticos', 'pré-temporada', PC, 'pre'], ['elenco', 'computador', PC, 'off2', elenco], ['elenco', 'celular', CEL, 'off2', elenco], ['mapas', 'computador', PC, 'regular', mapas], ['mapas', 'celular', CEL, 'regular', mapas], ['contratos', 'computador', PC, 'regular', contratos], ['contratos', 'celular', CEL, 'regular', contratos], ...[['trocas', 'regular', trocas], ['draft', 'draft', draft], ['reta', 'reta', reta]].flatMap(([n, f, q]) => [[n, 'computador', PC, f, q], [n, 'celular', CEL, f, q]])]);
   try {
     await Promise.all([0, 1, 2].map(async () => { for (let c; (c = fila.shift());) { const [modo, onde, vp, fase = 'regular', faz = joga] = c, nome = `${modo} ${onde}`;
       const pg = await abrir(browser, `http://localhost:${port}/`, rel, { nome, vp, modo: faz === joga ? modo : 'assistir', save: path.join(ROOT, '.test', `saves-${seed}`, `${fase}.json`) });

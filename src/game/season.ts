@@ -18,6 +18,7 @@ import { TRADE_DEADLINE_WEEK } from './trades';
 import { aiAiTrade, aiDeadlineDeals, aiDespejoContratos, aiDraftDayTrades, ofertasParaUsuario, ofertasPorHoldout, ofertasPorUltimoAno } from './aitrades';
 import { arquivarCurva } from './curvas';
 import { registrarRecusa } from './agente';
+import { aceitaFirme, anotarRecusa, FECHA_COM, jaRecusou, msgRepetida } from './aceite';
 import { resolverIncentivos } from './incentivos';
 import { aiAjustarEstilos, evoluirComissao } from './coordinators';
 import { valorTransicao, aiFranchiseTags, aiResolverHoldouts, emImpasse, encerrarImpasse, iniciarImpasse, holdoutsDeTag, registrarTag, semanaDeHoldout, tagSeguida, valorTag } from './holdout';
@@ -65,7 +66,7 @@ import {
 } from './messaging';
 import { addChurn, adjustReputation, recalcChemistry, teamChemistry } from './franchise';
 import {
-  acceptanceRoll, calcExpectations, franchiseTagValue, happinessVerdict,
+  calcExpectations, franchiseTagValue, happinessVerdict,
   makeContract, makeTagContract, negotiationHappiness, comporExtensao, extensaoAdiada, shouldHoldout, shouldHoldin, deadCapIfCut, migrateLegacyContract,
   STRUCT_LABEL, salaryCurve, restructureContract, restructureSaving,
 } from './contracts';
@@ -2031,7 +2032,7 @@ export function releasePlayer(s: GameState, playerId: string): { ok: boolean; ms
 }
 
 /** Contrata um free agent mediante oferta estruturada (Free Agency). */
-export function signFAWithOffer(s: GameState, p: Player, offer: ContractOffer, forcar = false): { ok: boolean; msg: string } {
+export function signFAWithOffer(s: GameState, p: Player, offer: ContractOffer, forcar = false): { ok: boolean; msg: string; mudou?: boolean } {
   const renovacao = pendenteDoUsuario(s, p);
   if (!faOpen(s) && !renovacao) return { ok: false, msg: 'A Free Agency abre após a fase de renovações.' };
   const chk = canSign(s, p);
@@ -2048,19 +2049,21 @@ export function signFAWithOffer(s: GameState, p: Player, offer: ContractOffer, f
   }
 
   const team = teamById(s, s.userTeam);
-  const hap0 = playerHappiness(p, offer, s.settings.inflacao, team.reputacao, emTemporada);
   const extraRenov = lealdadeDe(p) + bonusPalavra(s, p.id);   // lealdade ao clube e o peso da sua palavra
-  const hap = renovacao ? { ...hap0, value: clamp(hap0.value + extraRenov, 0, 100) } : hap0;
-  const aceita = forcar || acceptanceRoll(hap.value, new Rng(newSeed()));
+  const nota = (o: ContractOffer) => clamp(playerHappiness(p, o, s.settings.inflacao, team.reputacao, emTemporada).value + (renovacao ? extraRenov : 0), 0, 100);
+  const hap = { value: nota(offer) };
+  if (!forcar && jaRecusou(s, p, offer, nota)) return { ok: false, msg: msgRepetida(p.nome) };
+  const aceita = forcar || aceitaFirme(s, p.id, hap.value);
   const exp = emTemporada ? { ...playerExpectations(p, s.settings.inflacao, true), structure: 'BALANCED' as const } : calcExpectations(p, s.settings.inflacao);
 
   if (!aceita && !(!renovacao && !emTemporada && s.offPhase === 2 && p.ovr >= FA_LEILAO_OVR && !p.rfa && hap.value >= 35)) {
-    const sug = suggestBase(p, offer, s.settings.inflacao, team.reputacao, emTemporada, renovacao ? extraRenov : 0);
+    const sug = suggestBase(p, offer, s.settings.inflacao, team.reputacao, emTemporada, 0, FECHA_COM);
+    anotarRecusa(s, p, offer);
     if (renovacao) {
-      const contra = suggestBase(p, offer, s.settings.inflacao, team.reputacao, false, extraRenov, 88) ?? exp.aav * 1.15;
+      const contra = suggestBase(p, offer, s.settings.inflacao, team.reputacao, false, extraRenov, FECHA_COM) ?? exp.aav * 1.15;
       return registrarRecusa(s, p, { years: exp.anos, base: Math.round(contra * 10) / 10, bonus: offer.bonus, structure: exp.structure }, hap.value);
     }
-    return { ok: false, msg: `${p.nome} recusou (${hap.value}% de felicidade). O agente quer ${fmtM(exp.aav)}/ano por ${exp.anos} ano(s), ${STRUCT_LABEL[exp.structure].toLowerCase()}.${sug ? ` Sugestão: ${fmtM(sug)}/ano por ${emTemporada ? offer.years : exp.anos} ano(s) dá cerca de 75% de chance.` : ''}` };
+    return { ok: false, mudou: true, msg: `${p.nome} recusou (${hap.value}% de felicidade). O agente quer ${fmtM(exp.aav)}/ano por ${exp.anos} ano(s), ${STRUCT_LABEL[exp.structure].toLowerCase()}.${sug ? ` Sugestão: ${fmtM(sug)}/ano por ${emTemporada ? offer.years : exp.anos} ano(s) fecha.` : ' Hoje só dinheiro não o convence.'}` };
   }
 
   // estrelas na abertura da free agency: a proposta entra no leilão contra outros times
@@ -2084,7 +2087,7 @@ export function efetivarFA(s: GameState, p: Player, offer: ContractOffer, hapVal
   p.incentivo = offer.incentivo?.valor ? { ...offer.incentivo, anos: offer.years } : undefined;
   p.contrato = offer.years;
   p.salario = offer.base;
-  encerrarImpasse(s, p, renovacao ? 'renovou' : `assinou com ${teamById(s, s.userTeam).sigla}`); p.holdout = false; p.atrito = undefined; p.multaPerdoada = undefined;
+  encerrarImpasse(s, p, renovacao ? 'renovou' : `assinou com ${teamById(s, s.userTeam).sigla}`); p.holdout = false; p.atrito = undefined; p.multaPerdoada = undefined; p.recusou = undefined;
   p.rfa = false;
   if (!renovacao) p.anosNoTime = 0;
   addEvento(p, s.settings.temporada, `${renovacao ? 'Renova com' : 'Assina com'} ${teamById(s, s.userTeam).sigla} · ${fmtM(offer.base)}/ano por ${offer.years} ano${offer.years > 1 ? 's' : ''}`);
@@ -2116,10 +2119,9 @@ export function renewStaff(s: GameState, staffId: string, offer: ContractOffer):
   if (st.contrato > 2) return { ok: false, msg: 'Renovação antecipada vale para contratos com ≤2 anos restantes.' };
   const t = teamById(s, s.userTeam);
   if (t.dinheiro < offer.bonus) return { ok: false, msg: `Caixa insuficiente para o bônus (tem ${fmtM(t.dinheiro)}).` };
-  const rng = new Rng(newSeed());
   const hap = staffHappiness(st, offer);
-  if (!acceptanceRoll(hap.value, rng))
-    return { ok: false, msg: `Recusada! ${st.nome} pede ~${fmtM(staffExpectations(st).aav)}/ano. Felicidade: ${hap.value}%.` };
+  if (!aceitaFirme(s, st.id, hap.value))
+    return { ok: false, msg: `Recusada! ${st.nome} pede ~${fmtM(staffExpectations(st).aav)}/ano. Felicidade: ${hap.value}%. Só uma oferta melhor muda a resposta.` };
   t.dinheiro = Math.round((t.dinheiro - offer.bonus) * 10) / 10;
   st.salario = offer.base; st.bonus = offer.bonus; st.contrato = offer.years;
   pushNews(s, 'COMISSÃO', `${st.nome} (${st.funcao}) renova: ${offer.years} ano(s), ${fmtM(offer.base)}/ano.`);
@@ -2158,12 +2160,15 @@ export function negotiateContract(
     };
   }
 
-  const hap = negotiationHappiness(p, o, s.settings.inflacao, { lealdade: true, palavra: bonusPalavra(s, p.id) });
+  const nota = (x: ContractOffer) => negotiationHappiness(p, x, s.settings.inflacao, { lealdade: true, palavra: bonusPalavra(s, p.id) });
+  const hap = nota(o);
   if (!forcar && p.semExtensao === s.settings.temporada) return { ok: false, msg: `${p.nome} encerrou as conversas até o fim da temporada.` };
-  const aceita = forcar || acceptanceRoll(hap.total, new Rng(newSeed()));
+  if (!forcar && jaRecusou(s, p, o, x => nota(x).total)) return { ok: false, msg: msgRepetida(p.nome) };
+  const aceita = forcar || aceitaFirme(s, p.id, hap.total);
   const veredicto = happinessVerdict(hap.total);
 
   if (!aceita) {
+    anotarRecusa(s, p, o);
     p.moral = clamp(p.moral - 4, 25, 95);
     anotarMoral(s, p, -4, 'recusou sua proposta de contrato');
     const motivo = hap.salary < 50 ? 'salário abaixo do pedido'
@@ -2175,7 +2180,7 @@ export function negotiateContract(
       const e = calcExpectations(p, s.settings.inflacao);
       let b = Math.max(0.5, o.base);
       for (; b <= o.base * 3 + 5; b = Math.round((b * 1.04 + 0.1) * 10) / 10)
-        if (negotiationHappiness(p, { ...o, years: e.anos, structure: e.structure, base: b }, s.settings.inflacao, { lealdade: true, palavra: bonusPalavra(s, p.id) }).total >= 88) break;
+        if (nota({ ...o, years: e.anos, structure: e.structure, base: b }).total >= FECHA_COM) break;
       return registrarRecusa(s, p, { years: e.anos, base: Math.round(b * 10) / 10, bonus: o.bonus, structure: e.structure }, hap.total);
     }
   }

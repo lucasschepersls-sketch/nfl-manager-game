@@ -66,7 +66,7 @@ function Dot({ cor }: { cor: string }) {
   return <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: cor }} />;
 }
 
-export function TradesScreen({ alvo }: { alvo?: { teamId: string; playerId: string; /** o que oferecer, já montado */ dar?: TradeAsset[]; n: number } } = {}) {
+export function TradesScreen({ alvo }: { alvo?: { teamId: string; playerId: string; /** o que oferecer, já montado */ dar?: TradeAsset[]; receber?: TradeAsset[]; n: number } } = {}) {
   const { st, dispatch } = useGame();
   const g = st.game!;
 
@@ -76,6 +76,7 @@ export function TradesScreen({ alvo }: { alvo?: { teamId: string; playerId: stri
   // atalho vindo de outra tela: abre a troca com o time e o jogador já escolhidos
   useEffect(() => {
     if (!alvo) return;
+    if (alvo.receber) { setToId(alvo.teamId); setGive(alvo.dar ?? []); setGet(alvo.receber); return; }
     const item: TradeAsset = { kind: 'player', playerId: alvo.playerId };
     if (alvo.teamId === g.userTeam) { setGive([item]); setGet([]); return; }
     setToId(alvo.teamId); setGive(alvo.dar ?? []); setGet([item]);

@@ -57,10 +57,21 @@ export function divisionTable(s: GameState, conf: Conf, div: number): TableRow[]
 }
 
 export interface LinhaVivo extends TableRow { /** vaga na conferência com os placares de agora (1 a 7) ou null */ vaga: number | null; /** posições ganhas (ou perdidas) na divisão desde o começo da rodada */ subiu: number }
+type Placar = { matchId: string; pc: number; pf: number };
+/** Cópia rasa do mundo com os jogos informados já encerrados nesses placares. */
+export const comPlacares = (s: GameState, placares: Placar[]): GameState => { const p = new Map(placares.map(x => [x.matchId, x]));
+  return { ...s, matches: s.matches.map(m => { const x = p.get(m.id); return x ? { ...m, jogada: true, placarCasa: x.pc, placarFora: x.pf } : m; }) }; };
+export interface Confronto { seed: number; /** null quando folga na primeira rodada */ adv: string | null; advSeed: number | null; emCasa: boolean }
+/** Quem o time enfrentaria na wild card se a temporada regular acabasse agora; null se ficaria fora. */
+export function confrontoHoje(s: GameState, teamId: string): Confronto | null {
+  const conf = s.teams.find(t => t.id === teamId)!.conf, { bye, matchups } = generatePlayoffBracket(s, conf);
+  if (bye?.teamId === teamId) return { seed: 1, adv: null, advSeed: null, emCasa: true };
+  const m = matchups.find(x => x.casaId === teamId || x.foraId === teamId); if (!m) return null;
+  const casa = m.casaId === teamId; return { seed: casa ? m.seedCasa : m.seedFora, adv: casa ? m.foraId : m.casaId, advSeed: casa ? m.seedFora : m.seedCasa, emCasa: casa };
+}
 /** A divisão como ficaria se os jogos da rodada acabassem com os placares informados. */
-export function divisaoAoVivo(s: GameState, placares: { matchId: string; pc: number; pf: number }[], conf: Conf, div: number): LinhaVivo[] {
-  const p = new Map(placares.map(x => [x.matchId, x]));
-  const agora = { ...s, matches: s.matches.map(m => { const x = p.get(m.id); return x ? { ...m, jogada: true, placarCasa: x.pc, placarFora: x.pf } : m; }) };
+export function divisaoAoVivo(s: GameState, placares: Placar[], conf: Conf, div: number): LinhaVivo[] {
+  const agora = comPlacares(s, placares);
   const antes = divisionTable(s, conf, div).map(r => r.teamId), vagas = new Map(conferenceSeeds(agora, conf).map(x => [x.teamId, x.seed]));
   return divisionTable(agora, conf, div).map((r, i) => ({ ...r, vaga: vagas.get(r.teamId) ?? null, subiu: antes.indexOf(r.teamId) - i }));
 }

@@ -177,6 +177,8 @@ export interface Player {
   udfa?: number;
   testaMercado?: number;  // temporada em que desistiu de renovar e foi testar o mercado
   semExtensao?: number;   // temporada em que encerrou as conversas de extensão // dispensado e em waivers
+  /** última proposta sua que a pessoa recusou neste ano e fase */
+  recusou?: { quando: string; oferta: ContractOffer };
   origem?: string;
   rfa?: boolean;   // Restricted FA: time de origem tem direito de match
   /** Tender de RFA aplicado nesta offseason: 1 = 1ª rodada, 2 = 2ª rodada, 0 = básico. */
@@ -906,6 +908,11 @@ export interface GameState {
   contrapropostas?: import('./agente').Contraproposta[]; // contrapropostas dos agentes
   camp?: import('./camp').Camp;        // disputas de posição do training camp
   waiverPedidos?: string[];             // seus pedidos nos waivers
+  /** resposta do outro time a uma troca recusada; vale só na semana */
+  /** semente das respostas firmes nas negociações de contrato */
+  sorteContrato?: number;
+  contraTroca?: { quando: string; to: string; give: TradeAsset[]; get: TradeAsset[]; pede: TradeAsset[] };
+  recusasTroca?: { quando: string; to: string; quer: string; chance: number }[];
   faLeilao?: import('./fabid').LeilaoFA; // propostas concorrentes por estrelas da free agency
   curvas?: import('./curvas').CurvaTemporada[]; // pontos por jogo das temporadas passadas do seu time
   scoutRegiao?: string;               // região de foco dos olheiros (uma por ciclo de draft)

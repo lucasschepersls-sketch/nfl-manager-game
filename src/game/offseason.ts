@@ -1,5 +1,6 @@
 /* Ferramentas da offseason: renovação em lote, minicamp, mercado de técnicos,
    corte pós-1º de junho e boletim da offseason. */
+import { sorteFirme } from './aceite';
 import { guardarMagoa } from './magoas';
 import { Rng, clamp, newSeed } from './rng';
 import { computeOvr, genNameUnico } from './data';
@@ -270,7 +271,7 @@ export function hireStaff(s: GameState, id: string, premium = false): { ok: bool
   const t = teamById(s, s.userTeam);
   const interesse = interesseStaff(s, c, premium);
   const rng = new Rng(newSeed());
-  if (!rng.chance(interesse / 100)) {
+  if (interesse < sorteFirme(s, c.id)) {
     s.staffMercado = s.staffMercado!.filter(x => x.id !== id);
     pushNews(s, 'COMISSÃO', `${c.nome} recusa proposta do ${t.sigla} e acerta com outra franquia.`);
     return { ok: true, msg: `${c.nome} recusou (${interesse}% de interesse) e fechou com outro time.` };

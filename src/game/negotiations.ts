@@ -116,12 +116,6 @@ export function staffHappiness(st: Staff, o: ContractOffer): Happiness {
   return { value, partes: { salario: Math.round(salario), duracao: Math.round(duracao), situacao: Math.round(situacao), moral: Math.round(moral) } };
 }
 
-/* ---------- aceite com personalidade (±10) ---------- */
-export function acceptanceRoll(value: number, rng: Rng): boolean {
-  const efetivo = clamp(value + rng.int(-10, 10), 0, 100);
-  return rng.chance(efetivo / 100);
-}
-
 export const happinessVerdict = (v: number) =>
   v >= 75 ? 'Muito inclinado a aceitar' :
     v >= 55 ? 'Proposta competitiva' :

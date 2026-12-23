@@ -12,6 +12,7 @@ import { textoIncentivo } from '../game/incentivos';
 import { FA_DIAS, FA_LEILAO_OVR, leilaoAtual, situacao } from '../game/fabid';
 import { canSign, capUsed, playersOf, faInSeason, faOpen, pendenteDoUsuario, FA_MAX_ANOS_TEMPORADA, fmtM, notaContratoFA, saldosFA, teamById } from '../game/season';
 import { marketValue, playerExpectations, playerHappiness, makeContract, STRUCT_LABEL } from '../game/negotiations';
+import { jaRecusou, msgRepetida } from '../game/aceite';
 import { Panel, PosBadge, Ovr, AttrCell, Bar } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import { ATTR_KEYS, OVR_WEIGHTS } from '../game/data';
@@ -88,6 +89,7 @@ export function MarketScreen() {
   }, [st.foco?.n]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const hap = sel && offer ? playerHappiness(sel, offer, g.settings.inflacao, teamById(g, g.userTeam).reputacao, emTemporada) : null;
+  const repetida = !!sel && !!offer && !pendenteDoUsuario(g, sel) && jaRecusou(g, sel, offer, o => playerHappiness(sel, o, g.settings.inflacao, teamById(g, g.userTeam).reputacao, emTemporada).value);
 
   return (
     <div className="space-y-4">
@@ -224,9 +226,9 @@ export function MarketScreen() {
 
               <div className="mt-4">
                 <div className="mb-1 flex justify-between font-mono text-[11.5px] text-dim">
-                  <span>Probabilidade de aceite</span><b className="text-ink">{hap.value}%</b>
+                  <span>Probabilidade de aceite</span><b className="text-ink">{repetida ? 'já recusada' : `${hap.value}%`}</b>
                 </div>
-                <Bar pct={hap.value} color={hap.value >= 70 ? 'var(--color-grass)' : hap.value >= 40 ? 'var(--color-gold)' : 'var(--color-blood)'} />
+                <Bar pct={repetida ? 0 : hap.value} color={hap.value >= 70 ? 'var(--color-grass)' : hap.value >= 40 ? 'var(--color-gold)' : 'var(--color-blood)'} />
                 <div className="mt-1 font-mono text-[11px] text-faint">
                   Salário {hap.partes.salario} · Duração {hap.partes.duracao} · Situação {hap.partes.situacao} · Moral {hap.partes.moral} · Reputação {hap.partes.reputacao! > 0 ? '+' : ''}{hap.partes.reputacao}
                 </div>
@@ -267,8 +269,9 @@ export function MarketScreen() {
                 })()
               )}
               {!canSign(g, sel).ok && <div className="mt-3 border border-blood/50 px-2 py-1.5 font-mono text-[11.5px] text-blood">{canSign(g, sel).motivo} {canSign(g, sel).motivo.includes('53') ? 'Dispense alguém no Elenco antes de assinar.' : ''}</div>}
+              {repetida && <p data-repetida className="mt-3 text-[12.5px] text-blood">{msgRepetida(sel.nome)}</p>}
               <button className="btn btn-gold mt-4 w-full"
-                disabled={(!marketOpen && !pendenteDoUsuario(g, sel)) || !canSign(g, sel).ok}
+                disabled={repetida || (!marketOpen && !pendenteDoUsuario(g, sel)) || !canSign(g, sel).ok}
                 onClick={() => { dispatch({ type: 'SIGN_OFFER', playerId: sel.id, offer }); setSelId(null); setOffer(null); }}>
                 Apresentar oferta »
               </button>

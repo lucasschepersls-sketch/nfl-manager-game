@@ -50,7 +50,7 @@ export function aiAiTrade(s: GameState, rng: Rng): string | null {
     const cands = ias.filter(b => b.id !== a.id && melhorNaPos(s, b.id, pa.pos) < pa.ovr - 2);
     for (const b of rng.shuffle([...cands])) {
       const pb = excedente(s, b.id).find(x => x.pos !== pa.pos && melhorNaPos(s, a.id, x.pos) < x.ovr - 2
-        && Math.abs(playerValue(x) - playerValue(pa)) <= Math.max(6, playerValue(pa) * 0.2));
+        && Math.abs(playerValue(x) - playerValue(pa)) <= Math.max(3, playerValue(pa) * 0.25));
       if (!pb) continue;
       const deltaA = capHitOf(pb) - capHitOf(pa);
       if (capUsed(s, a.id) + deltaA > s.settings.cap || capUsed(s, b.id) - deltaA > s.settings.cap) continue;

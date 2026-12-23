@@ -234,12 +234,6 @@ export function negotiationHappiness(
   return { salary, years, structure, situation, lealdade, total };
 }
 
-/** A negociação segue o % exibido, com variação de personalidade ±10. */
-export function acceptanceRoll(total: number, rng: Rng): boolean {
-  const chance = clamp((total + rng.f(-10, 10)) / 100, 0.02, 0.98);
-  return rng.chance(chance);
-}
-
 export function happinessVerdict(total: number): { label: string; tone: 'good' | 'mid' | 'bad' } {
   if (total >= 70) return { label: 'Provável aceite', tone: 'good' };
   if (total >= 40) return { label: 'Na corda bamba', tone: 'mid' };

@@ -15,6 +15,7 @@ import { Contrapropostas } from '../components/Contrapropostas';
 import { contrapropostasAtivas } from '../game/agente';
 import { teamById, playersOf, capUsed, capHitOf, fmtM, pendentesDoUsuario } from '../game/season';
 import { playerHappiness } from '../game/negotiations';
+import { jaRecusou, msgRepetida } from '../game/aceite';
 import {
   calcExpectations, negotiationHappiness, happinessVerdict, makeContract,
   STRUCT_DESC, STRUCT_LABEL,
@@ -99,6 +100,9 @@ export function NegotiationsScreen() {
   // renovação de contrato encerrado segue a regra do mercado (com bônus de lealdade), como no motor
   const renovMkt = sel && renovando ? playerHappiness(sel, offer, infl, t.reputacao, false) : null;
   const hap = hap0 && renovMkt ? { ...hap0, total: Math.max(0, Math.min(100, renovMkt.value + lealdadeDe(sel!) + palavra)) } : hap0;
+  const repetida = !!sel && jaRecusou(g, sel, offer, o => renovando
+    ? Math.max(0, Math.min(100, playerHappiness(sel, o, infl, t.reputacao, false).value + lealdadeDe(sel) + palavra))
+    : negotiationHappiness(sel, o, infl, { lealdade: true, palavra }).total);
   const verdict = hap ? happinessVerdict(hap.total) : null;
   const contrato = sel ? makeContract(offer) : null;
 
@@ -313,12 +317,12 @@ export function NegotiationsScreen() {
               <div className="space-y-5">
                 <Panel title="Resumo da oferta">
                   <div className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-1">
-                    <span className="row-span-2 font-disp text-[46px] font-extrabold leading-none tabular-nums" style={{ color: probColor(hap.total) }}>{hap.total}%</span>
-                    <span className={`font-disp text-[15px] font-bold ${verdict.tone === 'good' ? 'text-grass' : verdict.tone === 'mid' ? 'text-gold' : 'text-blood'}`}>{verdict.label}</span>
+                    <span className="row-span-2 font-disp text-[46px] font-extrabold leading-none tabular-nums" style={{ color: probColor(repetida ? 0 : hap.total) }}>{repetida ? 0 : hap.total}%</span>
+                    <span className={`font-disp text-[15px] font-bold ${repetida ? 'text-blood' : verdict.tone === 'good' ? 'text-grass' : verdict.tone === 'mid' ? 'text-gold' : 'text-blood'}`}>{repetida ? 'Já recusada' : verdict.label}</span>
                     <span className="text-[12.5px] text-dim">chance de ele aceitar</span>
                   </div>
                   <div className="rbar my-3" style={{ height: 10 }}>
-                    <i style={{ width: `${hap.total}%`, ['--rbar' as string]: probColor(hap.total) }} />
+                    <i style={{ width: `${repetida ? 0 : hap.total}%`, ['--rbar' as string]: probColor(hap.total) }} />
                   </div>
                   <div className="grid grid-cols-3 gap-2 text-[12px]">
                     <div><div className="text-faint">{adiada ? `Cap ${g.settings.temporada + anoInicio}` : 'Cap após assinar'}</div><b style={{ color: passaTeto ? 'var(--color-blood)' : 'var(--color-grass)' }}>{fmtM(capDepois)}</b><span className="text-faint"> / {fmtM(tetoInicio)}</span></div>
@@ -358,7 +362,7 @@ export function NegotiationsScreen() {
                   {(sel.atrito ?? 0) >= 4 && <div className="flex justify-between font-mono text-[11px]" title="Multas de holdout azedam a relação com o agente"><span className="text-blood">Atrito com o agente</span><b className="text-blood">−{Math.round((sel.atrito ?? 0) / 4)}</b></div>}
                   {renovMkt && renovMkt.partes.reputacao ? <div className="flex justify-between font-mono text-[11px]"><span className="text-dim">Reputação do clube</span><b className={renovMkt.partes.reputacao > 0 ? 'text-grass' : 'text-blood'}>{renovMkt.partes.reputacao > 0 ? '+' : ''}{renovMkt.partes.reputacao}</b></div> : null}
                   <p className="mt-2 font-mono text-[11.5px] leading-relaxed text-faint">
-                    A decisão final tem ±10 de personalidade — uma oferta na corda bamba pode surpreender.
+                    A resposta é firme: repetir a mesma oferta não muda nada. Só uma proposta melhor reabre a conversa.
                   </p>
                     </div>
                   </details>
@@ -404,10 +408,11 @@ export function NegotiationsScreen() {
 
             <div className="flex flex-wrap items-center gap-3">
               <button className="btn btn-gold btn-pulse text-[17px]"
-                disabled={estoura}
+                disabled={estoura || repetida}
                 onClick={() => dispatch(renovando ? { type: 'SIGN_OFFER', playerId: sel.id, offer } : { type: 'NEGOTIATE', playerId: sel.id, offer })}>
                 Apresentar oferta de {years} ano{years > 1 ? 's' : ''} · {fmtM(base)}/ano »
               </button>
+              {repetida && <p data-repetida className="order-first basis-full text-[13px] text-blood">{msgRepetida(sel.nome)}</p>}
               {((sel.contrato === 1 && !sel.tag) || renovando) && <TagBotao p={sel} pendente={renovando} />}
               {canRestructure && (
                 <button className="btn btn-ghost border-ice/60 text-ice"

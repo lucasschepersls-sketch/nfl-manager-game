@@ -9,6 +9,7 @@
  * A IA dos outros GMs avalia valor + necessidade posicional.
  * ============================================================ */
 
+import { TITULARES_POS } from './valor';
 import { guardarMagoa } from './magoas';
 import { addEvento } from './eventos';
 import type { GameState, PickOwner, Player, Pos, TradeAsset, TradeProposal } from './types';
@@ -23,28 +24,27 @@ export const ROUNDS = 7;
 export const SLOTS_PER_ROUND = 32;
 
 /* ---------- valor de picks (tabela decrescente, em pontos) ---------- */
-const PICK_VALUE: number[] = [100, 80, 65, 52, 42, 33, 25];
-export const pickValue = (round: number): number => PICK_VALUE[round - 1] ?? 25;
+const PICK_VALUE: number[] = [100, 56, 34, 20, 12, 7, 4];
+export const pickValue = (round: number): number => PICK_VALUE[round - 1] ?? 4;
 
 /** Posições premium para a IA (QB vale mais). */
 const POS_MULT: Record<Pos, number> = {
-  QB: 1.35, RB: 1.0, WR: 1.08, TE: 0.95, OL: 1.05,
-  DL: 1.0, LB: 0.95, CB: 1.0, S: 0.9, K: 0.6, P: 0.6,
+  QB: 1.6, RB: 0.9, WR: 1.08, TE: 0.95, OL: 1.05,
+  DL: 1.08, LB: 0.95, CB: 1.05, S: 0.95, K: 0.2, P: 0.2,
 };
 
 /* ---------- valor de um jogador ---------- */
+/**
+ * Mesma régua que os times usam entre si (rodadaPorJogador): 88 vale uma 1ª, 83 uma 2ª, 79 uma 3ª e 75 uma 4ª;
+ * último ano de contrato e 31 anos ou mais custam uma rodada cada. Jovem vale mais pelo que ainda pode virar.
+ */
 export function playerValue(p: Player): number {
-  // crescimento quadrático com OVR acima de 55
-  const base = Math.pow(Math.max(0, p.ovr - 50), 2) / 6;
-  // juventude vale mais (potencial de revenda / desenvolvimento)
-  const ageFactor = p.idade <= 25 ? 1.2 : p.idade <= 28 ? 1.05 : p.idade <= 31 ? 0.9 : 0.7;
-  // potencial pesa para novatos
-  const potBonus = p.rookie ? (p.pot - p.ovr) * 0.4 : 0;
-  // contrato longo é mais atrativo
-  const contractBonus = p.contrato >= 3 ? 4 : p.contrato === 2 ? 2 : 0;
-  // lesão reduz drasticamente
-  const injuryPenalty = p.lesao > 0 ? 12 : 0;
-  return Math.round((base * POS_MULT[p.pos] * ageFactor + potBonus + contractBonus - injuryPenalty) * 10) / 10;
+  const ovr = p.idade <= 25 ? p.ovr + Math.max(0, p.pot - p.ovr) * 0.6 : p.ovr;
+  let v = 100 * Math.exp((ovr - 88) * 0.116) * POS_MULT[p.pos];
+  v *= p.idade <= 23 ? 1.5 : p.idade <= 25 ? 1.35 : p.idade <= 27 ? 1.15 : p.idade < 31 ? 1 : p.idade < 34 ? 0.58 : 0.35;
+  if (p.contrato <= 1) v *= 0.58; else if (p.contrato >= 3) v *= 1.08;
+  if (p.lesao > 0) v *= p.lesao > 6 ? 0.6 : 0.8;
+  return Math.round(v * 10) / 10;
 }
 
 /** Necessidade posicional de um time (0 = suprido, >0 = carente). */
@@ -58,13 +58,41 @@ export function positionalNeed(s: GameState, teamId: string, pos: Pos): number {
   return count >= 5 ? 0 : count >= 3 ? 1 : 2; // RB/WR/TE
 }
 
-/** Valor de um asset na perspectiva de um time (jogador ganha bônus de necessidade). */
+/** Valor de um asset na perspectiva de um time: carência vale mais; quem chega para ser reserva vale menos. */
 export function assetValueFor(s: GameState, teamId: string, a: TradeAsset): number {
   if (a.kind === 'pick') return pickValue(a.round ?? 7) * (a.futuro ? 0.82 : 1);
   const p = s.players.find(x => x.id === a.playerId);
   if (!p) return 0;
-  const need = positionalNeed(s, teamId, p.pos);
-  return playerValue(p) + need * 10;
+  const naFrente = playersOf(s, teamId).filter(x => x.pos === p.pos && x.id !== p.id && x.ovr >= p.ovr && x.status !== 'PS').length, titular = naFrente < TITULARES_POS[p.pos];
+  // quem não está vendendo cobra mais para abrir mão de um titular
+  const ajuste = p.teamId === teamId ? titular && !vendendo(s, teamId) ? 1.3 : 1 : titular ? 1 : 0.65;
+  return playerValue(p) * (1 + positionalNeed(s, teamId, p.pos) * 0.1) * ajuste;
+}
+/** Campanha ruim (até 35% com 4 jogos ou mais): o mesmo corte de "rebuild" do mercado de trocas. */
+function vendendo(s: GameState, teamId: string): boolean {
+  let j = 0, v = 0;
+  for (const m of s.matches) if (m.fase === 'REG' && m.jogada && (m.casa === teamId || m.fora === teamId)) { j++; const d = ((m.placarCasa ?? 0) - (m.placarFora ?? 0)) * (m.casa === teamId ? 1 : -1); v += d > 0 ? 1 : d === 0 ? 0.5 : 0; }
+  return j >= 4 && v / j <= 0.35;
+}
+
+/** Escolhas que um time ainda tem para negociar: o próximo draft e, até a 4ª rodada, o seguinte. */
+export function escolhasDe(s: GameState, teamId: string): TradeAsset[] {
+  const out: TradeAsset[] = [];
+  for (let r = 1; r <= ROUNDS; r++) s.teams.forEach((_, slot) => { const c = s.pickOwners[r - 1]?.[slot]; if (c?.owner === teamId && !c.consumed) out.push({ kind: 'pick', round: r, slot, ...(c.conditional ? { conditional: c.conditional } : {}) }); });
+  for (let r = 1; r <= 4; r++) s.teams.forEach((_, slot) => { const a: TradeAsset = { kind: 'pick', round: r, slot, futuro: true }; if (pickCell(s, a)?.owner === teamId) out.push(a); });
+  return out;
+}
+export const escolhasFechadas = (s: GameState) => s.settings.fase === 'PO' || (s.settings.fase === 'REG' && s.settings.semana > TRADE_DEADLINE_WEEK);
+/** Cada item sozinho e cada par, do menor valor para o maior. */
+export function combinacoes(itens: TradeAsset[], valor: (a: TradeAsset) => number): { l: TradeAsset[]; v: number }[] {
+  const vs = itens.map(valor), out = itens.map((a, i) => ({ l: [a], v: vs[i] }));
+  itens.forEach((a, i) => { for (let k = i + 1; k < itens.length; k++) out.push({ l: [a, itens[k]], v: vs[i] + vs[k] }); });
+  return out.sort((a, b) => a.v - b.v || a.l.length - b.l.length);
+}
+/** "2ª de 2027", "WR Fulano" */
+export function nomeAsset(s: GameState, a: TradeAsset): string {
+  if (a.kind === 'pick') return `${a.round}ª de ${s.settings.temporada + (a.futuro ? 2 : 1)}`;
+  const p = s.players.find(x => x.id === a.playerId); return p ? `${p.nome} (${p.pos}, ${p.ovr})` : '?';
 }
 
 /** Célula de posse da pick (draft atual ou do ano seguinte). */
@@ -137,6 +165,10 @@ export function validateProposal(s: GameState, p: TradeProposal): TradeValidatio
   if (capDepois > s.settings.cap)
     erros.push(`Seu cap ficaria em $${capDepois}M, acima do teto de $${s.settings.cap}M.`);
 
+  const eles = teamById(s, p.to), capDeles = Math.round((capUsed(s, p.to) + capSaindo - capEntrando) * 10) / 10;
+  if (capDeles > s.settings.cap && capSaindo > capEntrando)
+    erros.push(`${eles.sigla} não tem espaço no cap: faltariam $${Math.round((capDeles - s.settings.cap) * 10) / 10}M.`);
+
   // elenco mínimo de 44: só com a temporada montada (na offseason todo elenco está incompleto) e só para quem perde gente
   const minimo = s.settings.fase !== 'OFF';
   const outPlayers = p.give.filter(a => a.kind === 'player').length;
@@ -167,8 +199,8 @@ export function evaluateProposal(s: GameState, p: TradeProposal, rng: Rng): Trad
   const valueGet = p.get.reduce((sum, a) => sum + assetValueFor(s, partner, a), 0);
   const net = Math.round((valueGive - valueGet) * 10) / 10;
 
-  // GM quer receber MAIS do que entrega. Margem de segurança ~ 8 pontos.
-  let chance = clamp(50 + (net - 8) * 2.2, 2, 96);
+  // preço justo tende a sair; cada 10% abaixo do valor derruba uns 15 pontos
+  let chance = clamp(62 + net / Math.max(12, valueGet) * 150, 2, 96);
   // times em rebuild valorizam picks; contenders valorizam veteranos prontos
   const rebuild = teamById(s, partner).moral < 55;
   const pickInGive = p.give.some(a => a.kind === 'pick');
@@ -190,12 +222,45 @@ export function evaluateProposal(s: GameState, p: TradeProposal, rng: Rng): Trad
 /* ---------- execução ---------- */
 export interface TradeResult { ok: boolean; msg: string; aceita: boolean; }
 
-export function executeProposal(s: GameState, p: TradeProposal, rng: Rng): TradeResult {
+const SEM_RUIDO = { f: () => 0 } as unknown as Rng;
+/** Chance sem o ruído do humor do GM: a mesma proposta dá sempre o mesmo número. */
+export const chanceFirme = (s: GameState, p: TradeProposal) => evaluateProposal(s, p, SEM_RUIDO).chance;
+const semanaDaTroca = (s: GameState) => `${s.settings.temporada}-${s.settings.fase}-${s.offPhase ?? 0}-${s.settings.semana}`;
+const idsDe = (l: TradeAsset[]) => l.map(a => a.kind === 'player' ? a.playerId! : `${a.futuro ? 'f' : ''}${a.round}.${a.slot}`).sort().join('|');
+
+/** O que falta para o outro time fechar: a menor escolha (ou jogador, depois do prazo) que, somada à sua oferta, resolve. */
+export function pedidoParaFechar(s: GameState, p: TradeProposal): TradeAsset[] | null {
+  const ja = new Set(p.give.map(a => idsDe([a])));
+  const itens: TradeAsset[] = escolhasFechadas(s)
+    ? playersOf(s, s.userTeam).filter(x => x.status !== 'PS' && x.status !== 'IR' && !x.lesao && !x.holdout && !x.tag && x.pos !== 'K' && x.pos !== 'P').sort((a, b) => playerValue(a) - playerValue(b)).slice(0, 34).map(x => ({ kind: 'player', playerId: x.id }))
+    : escolhasDe(s, s.userTeam);
+  const lista = combinacoes(itens.filter(a => !ja.has(idsDe([a]))), a => assetValueFor(s, p.to, a));
+  const falta = p.get.reduce((x, a) => x + assetValueFor(s, p.to, a), 0) - p.give.reduce((x, a) => x + assetValueFor(s, p.to, a), 0);
+  for (const { l, v } of lista) { if (v < falta) continue; const nova = { ...p, give: [...p.give, ...l] }; if (chanceFirme(s, nova) >= 62 && validateProposal(s, nova).ok) return l; }
+  return null;
+}
+/** "a 2ª de 2027 e WR Fulano" */
+export const nomePedido = (s: GameState, l: TradeAsset[]) => l.map(a => `${a.kind === 'pick' ? 'a ' : ''}${nomeAsset(s, a)}`).join(' e ');
+/** A resposta do outro time que ainda vale nesta semana. */
+export const contraAtual = (s: GameState) => { const c = s.contraTroca; return c && c.quando === semanaDaTroca(s) && validateProposal(s, { from: s.userTeam, to: c.to, give: [...c.give, ...c.pede], get: c.get }).ok ? c : null; };
+export function responderContra(s: GameState, aceitar: boolean, rng: Rng): TradeResult {
+  const c = contraAtual(s); s.contraTroca = undefined;
+  if (!c) return { ok: false, aceita: false, msg: 'Essa resposta não vale mais.' };
+  if (!aceitar) return { ok: true, aceita: false, msg: 'Conversa encerrada.' };
+  return executeProposal(s, { from: s.userTeam, to: c.to, give: [...c.give, ...c.pede], get: c.get }, rng, true);
+}
+
+export function executeProposal(s: GameState, p: TradeProposal, rng: Rng, combinada = false): TradeResult {
   const val = validateProposal(s, p);
   if (!val.ok) return { ok: false, aceita: false, msg: val.erros[0] };
 
   const ev = evaluateProposal(s, p, rng);
-  const aceita = rng.chance(ev.chance / 100);
+  // na mesma semana, repetir uma oferta já recusada não muda a resposta
+  const quando = semanaDaTroca(s), quer = idsDe(p.get), firme = chanceFirme(s, p);
+  s.recusasTroca = (s.recusasTroca ?? []).filter(r => r.quando === quando);
+  if (!combinada && s.recusasTroca.some(r => r.to === p.to && r.quer === quer && firme < r.chance + 4))
+    return { ok: false, aceita: false, msg: `${teamById(s, p.to).sigla} já recusou essa oferta nesta semana. Melhore a proposta ou espere a próxima.` };
+  const aceita = combinada || rng.chance(ev.chance / 100);
 
   const describe = (assets: TradeAsset[], ownerSide: string): string => assets.map(a => {
     if (a.kind === 'pick') {
@@ -218,9 +283,14 @@ export function executeProposal(s: GameState, p: TradeProposal, rng: Rng): Trade
       aGives: describe(p.give, p.from), bGives: describe(p.get, p.to),
       aceita: false,
     });
-    return { ok: true, aceita: false, msg: `Recusada! ${teamById(s, p.to).sigla} quer mais valor (chance era ${ev.chance}%).` };
+    s.recusasTroca.push({ quando, to: p.to, quer, chance: firme });
+    // oferta muito longe nem abre conversa
+    const pede = ev.valueGive >= ev.valueGet * 0.25 ? pedidoParaFechar(s, p) : null, sigla = teamById(s, p.to).sigla;
+    s.contraTroca = pede ? { quando, to: p.to, give: p.give, get: p.get, pede } : undefined;
+    return { ok: true, aceita: false, msg: pede ? `${sigla} recusou, mas fecha se você incluir ${nomePedido(s, pede)}.` : `Recusada! ${sigla} quer bem mais valor (chance era ${ev.chance}%).` };
   }
 
+  s.contraTroca = undefined;
   // --- executa a troca ---
   // jogadores (chegam sem entrosamento; a rotatividade derruba a química dos dois lados)
   let movidos = 0;

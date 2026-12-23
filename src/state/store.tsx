@@ -44,7 +44,7 @@ import { cotacaoDespejo, despejarContrato, responderOferta } from '../game/aitra
 import { ensureStaffMarket, hireStaff, releaseJune, renewAllPending, resolveOfferSheet, exerceOpcao5, runMinicamp, tenderRfa, type Intensidade } from '../game/offseason';
 import { checkAchievements } from '../game/achievements';
 import { simTargetReached, type SimTarget } from '../game/checks';
-import { executeProposal } from '../game/trades';
+import { responderContra, executeProposal } from '../game/trades';
 import { castCoachVote, castFanVote, recalculateWeightedVotes } from '../game/probowl';
 import { resolverLeilao, retirarProposta } from '../game/fabid';
 import { abrirCamp, favorecer, pedirWaiver } from '../game/camp';
@@ -307,6 +307,7 @@ export type Action =
   | { type: 'NEGOTIATE'; playerId: string; offer: ContractOffer }
   | { type: 'SIGN_OFFER'; playerId: string; offer: ContractOffer }
   | { type: 'RENEW_STAFF'; staffId: string; offer: ContractOffer }
+  | { type: 'TRADE_CONTRA'; aceitar: boolean }
   | { type: 'TRADE_PROPOSE'; to: string; give: TradeAsset[]; get: TradeAsset[] }
   | { type: 'INVESTIGATE'; playerId: string }
   | { type: 'SCOUT_REGIAO'; regiao: string }
@@ -495,8 +496,8 @@ function reducerCore(st: StoreState, a: Action): StoreState {
     case 'RENEW': {
       if (!st.game) return st;
       const g = structuredClone(st.game);
-      const r = renewPlayer(g, a.playerId);
-      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+      const r: { ok: boolean; msg: string; mudou?: boolean } = renewPlayer(g, a.playerId);
+      return { ...st, game: r.ok || r.mudou ? g : st.game, toast: r.msg };
     }
     case 'RESTRUCTURE': {
       if (!st.game) return st;
@@ -767,6 +768,11 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       }, new Rng(newSeed()));
       return { ...st, game: r.ok ? g : st.game, toast: r.msg };
     }
+    case 'TRADE_CONTRA': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game), r = responderContra(g, a.aceitar, new Rng(newSeed()));
+      return { ...st, game: g, toast: r.msg };
+    }
     case 'SCOUT_REGIAO': {
       if (!st.game) return st;
       const g = structuredClone(st.game);
@@ -995,13 +1001,16 @@ function reducerCore(st: StoreState, a: Action): StoreState {
 
 const UNDOABLE: Partial<Record<Action['type'], string>> = {
   IR: 'IR',
-  SIGN: 'contratação', SIGN_OFFER: 'contratação', RELEASE: 'corte', TRADE_PROPOSE: 'troca',
+  SIGN: 'contratação', SIGN_OFFER: 'contratação', RELEASE: 'corte', TRADE_PROPOSE: 'troca', TRADE_CONTRA: 'troca',
   RESTRUCTURE: 'reestruturação', TAG: 'franchise tag', RENEW: 'renovação',
   TAG_PENDING: 'franchise tag', RENEW_ALL: 'renovação em lote', HIRE_STAFF: 'contratação de técnico',
   RELEASE_JUNE: 'corte pós-1º de junho', TENDER_RFA: 'tender', OFFER_SHEET: 'offer sheet', OPCAO5: 'opção de 5º ano', RESPOND_TRADE: 'troca', DRAFT_TRADE_UP: 'troca no Draft', DRAFT_TRADE_DOWN: 'troca no Draft',
 };
 /** Ações que não mexem no jogo e por isso não apagam o "desfazer". */
 const KEEPS_UNDO = new Set<Action['type']>(['SEARCH', 'SCREEN', 'ABRIR_COM', 'TOAST_CLEAR', 'OPEN_CARD', 'CLOSE_CARD', 'COMPARE', 'SAVE_STATUS', 'UNDO', 'MODO_JOGO', 'PERGUNTA']);
+
+/** Contrato recusado por esta pessoa: serve para notar uma recusa nova. */
+const recusas = (g: GameState | null, id: string | null | undefined) => JSON.stringify((g?.players.find(p => p.id === id) ?? g?.faPool.find(p => p.id === id))?.recusou ?? null);
 
 function reducer(st: StoreState, a: Action): StoreState {
   try {
@@ -1014,7 +1023,10 @@ function reducer(st: StoreState, a: Action): StoreState {
         next = { ...next, toast: `Conquista desbloqueada: ${txt}!${next.toast ? ` ${next.toast}` : ''}` };
       }
     }
-    const label = UNDOABLE[a.type];
+    // recusa não se desfaz: senão bastaria repetir a oferta até o outro time dizer sim
+    const recusa = (a.type === 'TRADE_PROPOSE' && !next.game?.tradeLog[0]?.aceita) || (a.type === 'TRADE_CONTRA' && !a.aceitar)
+      || ('playerId' in a && recusas(next.game, a.playerId) !== recusas(st.game, a.playerId) && !next.game?.players.some(p => p.id === a.playerId && !p.recusou));
+    const label = recusa ? undefined : UNDOABLE[a.type];
     if (label && next.game !== st.game && st.game) {
       const id = 'playerId' in a ? a.playerId : null;
       const nome = id ? (st.game.players.find(p => p.id === id) ?? st.game.faPool.find(p => p.id === id))?.nome : null;

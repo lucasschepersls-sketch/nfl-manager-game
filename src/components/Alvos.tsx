@@ -2,9 +2,10 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import type { GameState, Player, Pos, TradeAsset } from '../game/types';
 import { alvosFA } from '../game/offseason';
-import { alvosDraft, alvosTroca, resumoOferta, simularCap, type ItemSim } from '../game/alvos';
+import { alvosDraft, alvosTroca, interessados, resumoOferta, simularCap, type ItemSim, type Moeda } from '../game/alvos';
+import { contraAtual, escolhasFechadas, nomeAsset, nomePedido } from '../game/trades';
 import { estimateAspect } from '../game/scouting';
-import { fmtM } from '../game/season';
+import { fmtM, playersOf } from '../game/season';
 import { PlayerLink } from './PlayerCard';
 import { GradeBadge, Ovr, PosBadge, TeamCrest } from './ui';
 
@@ -54,14 +55,50 @@ export function AlvosDraft({ g, sel, onDraftar, onBoard }: { g: GameState; sel: 
     </Cartao>)) }))} />;
 }
 
+type Montada = { teamId: string; dar: TradeAsset[]; receber: TradeAsset[] };
 /** Quem os outros times topariam ceder, com a oferta mais barata que tende a ser aceita. */
-export function AlvosTroca({ g, onPropor }: { g: GameState; onPropor: (x: { teamId: string; playerId: string; dar: TradeAsset[] }) => void }) {
-  const { grupos, motivo } = useMemo(() => alvosTroca(g), [g]);
-  return <Lista nome="troca" titulo="Alvos de troca para as carências" sub={grupos.length ? 'a oferta mais barata que o outro time tende a aceitar' : ''} vazio={motivo} grupos={grupos.map(x => ({ pos: x.pos, motivo: x.motivo, itens: x.alvos.map(a => { const t = g.teams.find(y => y.id === a.teamId)!; return (
+export function AlvosTroca({ g, onPropor }: { g: GameState; onPropor: (x: Montada) => void }) {
+  const prazo = escolhasFechadas(g), [sel, setSel] = useState<Moeda | null>(null), moeda = prazo ? 'jogadores' : sel ?? 'escolhas';
+  const { grupos, motivo } = useMemo(() => alvosTroca(g, moeda), [g, moeda]);
+  return <Lista nome="troca" titulo="Alvos de troca para as carências" vazio={motivo}
+    sub={prazo ? 'o prazo passou: só jogador por jogador' : <span className="inline-flex flex-wrap items-center gap-1.5">pagando com {(['escolhas', 'jogadores'] as const).map(m => <button key={m} className={`btn btn-sm ${m === moeda ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={m === moeda} onClick={() => setSel(m)}>{m === 'escolhas' ? 'Escolhas' : 'Meus reservas'}</button>)}</span>}
+    grupos={grupos.map(x => ({ pos: x.pos, motivo: x.motivo, itens: x.alvos.map(a => { const t = g.teams.find(y => y.id === a.teamId)!; return (
     <Cartao key={a.p.id} p={a.p} nota={<><TeamCrest {...t} size={18} /><Ovr v={a.p.ovr} /></>} linha={<>{a.p.idade} anos, {fmtM(a.p.salario)}{a.vende && <span className="text-grass"> ({t.sigla} está vendendo)</span>}<br />por {a.preco}</>}>
-      <button className="btn btn-sm btn-ghost" onClick={() => onPropor({ teamId: a.teamId, playerId: a.p.id, dar: a.dar })} aria-label={`Montar troca por ${a.p.nome}`}>Montar</button>
+      <button className="btn btn-sm btn-ghost" onClick={() => onPropor({ teamId: a.teamId, dar: a.dar, receber: [{ kind: 'player', playerId: a.p.id }] })} aria-label={`Montar troca por ${a.p.nome}`}>Montar</button>
       <span className="text-center text-[11px] text-faint" title="Chance estimada de aceite">{a.chance}%</span>
     </Cartao>); }) }))} />;
+}
+
+/** Oferecer alguém do seu elenco à liga e ver quem paga. */
+export function OferecerJogador({ g, onPropor }: { g: GameState; onPropor: (x: Montada) => void }) {
+  const [id, setId] = useState(''), meus = useMemo(() => playersOf(g, g.userTeam).filter(p => p.status !== 'PS' && p.status !== 'IR').sort((a, b) => a.pos.localeCompare(b.pos) || b.ovr - a.ovr), [g]);
+  const p = meus.find(x => x.id === id), r = useMemo(() => p ? interessados(g, p.id) : null, [g, p]);
+  return (
+    <div className="panel px-3 py-3" data-oferecer>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px]"><b className="text-ink">Oferecer jogador</b>
+        <select className="sel min-w-0 max-w-full" aria-label="Jogador a oferecer" value={p?.id ?? ''} onChange={e => setId(e.target.value)}><option value="">Escolha alguém do seu elenco</option>{meus.map(x => <option key={x.id} value={x.id}>{x.pos} {x.nome}, {x.ovr}</option>)}</select>
+        {p && <span className="text-faint">{p.idade} anos, {fmtM(p.salario)}, {p.contrato <= 1 ? 'último ano de contrato' : `${p.contrato} anos de contrato`}</span>}</div>
+      {r && (r.lista.length ? <ul className="mt-2">{r.lista.map(x => { const t = g.teams.find(y => y.id === x.teamId)!; return (
+        <li key={x.teamId} className="flex items-center gap-2 border-t border-line2 py-1.5 text-[12.5px]"><TeamCrest {...t} size={20} />
+          <span className="min-w-0 flex-1"><b className="text-ink">{t.sigla}</b> <span className="text-dim">paga {x.paga}</span><span className="block text-[11.5px] text-faint">{x.motivo}</span></span>
+          <span className="text-[11.5px] text-faint" title="Chance estimada de aceite">{x.chance}%</span>
+          <button className="btn btn-sm btn-ghost" aria-label={`Montar troca com ${t.sigla}`} onClick={() => onPropor({ teamId: x.teamId, dar: [{ kind: 'player', playerId: p!.id }], receber: x.receber })}>Montar</button></li>); })}</ul>
+        : <p className="mt-2 text-[12.5px] text-dim">{r.motivo}</p>)}
+    </div>
+  );
+}
+
+/** O outro time recusou, mas disse o que falta. */
+export function Contraproposta({ g, onResponder }: { g: GameState; onResponder: (aceitar: boolean) => void }) {
+  const c = contraAtual(g); if (!c) return null;
+  const t = g.teams.find(x => x.id === c.to)!, nomes = (l: TradeAsset[]) => l.map(a => nomeAsset(g, a)).join(', ');
+  return (
+    <div className="panel border-l-2 border-l-gold px-4 py-3 text-[13px]" role="status" data-contra>
+      <div className="flex items-center gap-2"><TeamCrest {...t} size={22} /><b className="text-ink">{t.sigla} fecha se você incluir {nomePedido(g, c.pede)}</b></div>
+      <p className="mt-1 text-dim">Você entrega {nomes([...c.give, ...c.pede])} e recebe {nomes(c.get)}.</p>
+      <div className="mt-2 flex flex-wrap items-center gap-2"><button className="btn btn-sm btn-gold" onClick={() => onResponder(true)}>Fechar assim</button><button className="btn btn-sm btn-ghost" onClick={() => onResponder(false)}>Recusar</button><span className="text-[11.5px] text-faint">vale só nesta semana</span></div>
+    </div>
+  );
 }
 
 /** Lista de contratações imaginárias: quanto sobra no cap se todas assinarem. */
