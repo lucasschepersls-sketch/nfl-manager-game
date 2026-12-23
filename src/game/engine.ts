@@ -3,14 +3,16 @@
  * Lógica: DOWNS & YARDS, drive a drive, com eventos ao vivo.
  * ============================================================ */
 
+import { emFisio, RISCO_FISIO } from './fisio';
+import { magoados } from './magoas';
 import type {
-  AttrKey, GameResult, InjuryReport, LineTipo, LiveEvent, PlayLine, Player,
+  AttrKey, GameResult, InjuryReport, LanceCampo, LineTipo, LiveEvent, PlayLine, Player,
   PlayerLine, PlayerStats, Pos, RichBox, Rivalry, Staff, Team, TeamBox,
 } from './types';
 import { Rng, clamp } from './rng';
-import { INJ_TYPES, STARTER_SLOTS } from './data';
+import { INJ_TYPES, startersFor } from './data';
 
-export interface Side { team: Team; players: Player[]; staff: Staff[]; pressao: number; }
+export interface Side { team: Team; players: Player[]; staff: Staff[]; pressao: number; focos?: import('./gameplan').FocoPlano[]; capitaes?: import('./unidades').CapitaesUnidade; discurso?: { unidade: Unidade; efeito: number } }
 
 interface ScrimRes {
   yds: number; ball: number; secs: number; turnover: boolean; td: boolean;
@@ -18,16 +20,21 @@ interface ScrimRes {
   gain: { p: Player; tipo: 'run' | 'pass'; yds: number } | null;
   safety?: boolean; safetyPlayer?: Player;
   faltaTeam?: 'off' | 'def';
+  tipo?: 'run' | 'pass';
+  /** turnover que um replay pode anular: desfaz as estatísticas e devolve as jardas do lance */
+  desfaz?: { lance: 'fumble' | 'int'; f: () => number };
 }
 interface DriveOutcome { pts: number; secs: number; net: number; passY: number; rushY: number; tos: number; firstDowns: number; safety?: boolean; kickoff?: boolean; nextStart?: number; }
 
-interface ClimaDef { nome: string; icon: string; pass: number; run: number; fg: number; }
+import { CLIMA, type ClimaDef } from './weather';
+import { forcaCapitao, UNIDADE_INFO, UNIDADES, type Unidade } from './unidades';
+import { encaixeEstilo, styleOf } from './coordinators';
+import { chanceVitoria, leituraIntervalo, melhorAjuste, perguntaDe, pontosEsperados, quartaDecisiva, resumirDecisoes, tendencias, type LanceRival, type Pergunta, type Tendencias, type AjusteIntervalo, type DecisaoFeita, type MeioTempo } from './decisoes';
+import { DEF_PLAYS, OFF_PLAYS, confronto, defPlay, iaAtaque, iaDefesa, isDefPlay, isOffPlay, offPlay, type DefPlayId, type OffPlayId } from './playbook';
+import { unitChemistry } from './unitchem';
+import { FOCOS, type FocoPlano } from './gameplan';
 const CLIMAS: { c: ClimaDef; w: number }[] = [
-  { c: { nome: 'Ensolarado', icon: '☀', pass: 0, run: 0, fg: 0 }, w: 50 },
-  { c: { nome: 'Nublado', icon: '☁', pass: -2, run: -1, fg: -1 }, w: 20 },
-  { c: { nome: 'Chuva', icon: '🌧', pass: -7, run: -2, fg: -3 }, w: 13 },
-  { c: { nome: 'Vento forte', icon: '🌬', pass: -5, run: -1, fg: -6 }, w: 9 },
-  { c: { nome: 'Neve', icon: '❄', pass: -9, run: -4, fg: -5 }, w: 8 },
+  { c: CLIMA.sol, w: 50 }, { c: CLIMA.nublado, w: 20 }, { c: CLIMA.chuva, w: 13 }, { c: CLIMA.vento, w: 9 }, { c: CLIMA.neve, w: 8 },
 ];
 
 const INJ_POS_MULT: Record<Pos, number> = {
@@ -36,6 +43,7 @@ const INJ_POS_MULT: Record<Pos, number> = {
 };
 
 interface Unit {
+  especial?: number;   // força do capitão dos especialistas
   team: Team;
   qb: Player | null; qbBackup: boolean; qbs: Player[];
   rbs: Player[]; wrs: Player[]; te: Player | null; ol: Player[];
@@ -60,9 +68,10 @@ const ORD = ['1ª', '2ª', '3ª', '4ª'];
 function buildUnit(side: Side): Unit {
   const pickPos = (pos: Pos): Player[] =>
     side.players
-      .filter(p => p.pos === pos && p.lesao === 0 && p.status !== 'PS')
+      .filter(p => p.pos === pos && p.lesao === 0 && (p.status !== 'PS' && p.status !== 'IR'))
       .sort((a, b) => (a.status === b.status ? b.ovr - a.ovr : a.status === 'TIT' ? -1 : 1));
-  const slots = (pos: Pos) => pickPos(pos).slice(0, STARTER_SLOTS[pos] ?? 1);
+  const SL = startersFor(side.team.tactics);
+  const slots = (pos: Pos) => pickPos(pos).slice(0, SL[pos] ?? 1);
   const all = (pos: Pos) => pickPos(pos);
 
   const qbs = all('QB');
@@ -81,8 +90,8 @@ function buildUnit(side: Side): Unit {
   const qbBackup = !!qb && qb.status !== 'TIT';
   const te = tes[0] ?? null;
   const olBlo = avg(ol, 'bloqueio');
-  const wrRec = avg(wrs, 'recepcao', 3);
-  const teRec = te ? te.attrs.recepcao : 55;
+  const wrRec = avg(wrs, 'recepcao', SL.WR ?? 3);
+  const teRec = te ? avg(tes, 'recepcao', SL.TE ?? 1) : 55;
   const rbCor = avg(rbs, 'corrida', 2);
   const rbBlo = avg(rbs, 'bloqueio', 2);
   const db = (ps: Player[]) => ps.map(x => x.attrs.tackle * 0.45 + x.attrs.velocidade * 0.3 + x.attrs.recepcao * 0.25);
@@ -91,7 +100,7 @@ function buildUnit(side: Side): Unit {
     team: side.team, qb, qbBackup, qbs, rbs, wrs, te, ol, k, p, dl, lb, cb, s,
     passOff: qb ? qb.attrs.passe * 0.5 + wrRec * 0.22 + teRec * 0.1 + olBlo * 0.18 : 25,
     runOff: rbCor * 0.55 + olBlo * 0.35 + (qb ? qb.attrs.corrida * 0.1 : 0),
-    passProt: olBlo * 0.62 + (te ? te.attrs.bloqueio * 0.18 : 10) + rbBlo * 0.2,
+    passProt: olBlo * 0.62 + (te ? avg(tes, 'bloqueio', SL.TE ?? 1) * 0.18 : 10) + rbBlo * 0.2,
     runDef: avg(dl, 'tackle') * 0.5 + avg(lb, 'tackle') * 0.5,
     passRush: avg(dl, 'tackle') * 0.6 + avg(lb, 'tackle') * 0.4,
     coverage: (cb.length ? db(cb.slice(0, 3)).reduce((a, b) => a + b, 0) / Math.min(3, cb.length) : 45) * 0.6
@@ -100,7 +109,45 @@ function buildUnit(side: Side): Unit {
   };
 }
 
+/* ---------- lance a lance: o técnico decide nos momentos decisivos ---------- */
+export type PlayCall = 'auto' | 'run' | 'short' | 'deep' | 'go_run' | 'go_pass' | 'fg' | 'punt' | 'fake_punt' | 'onside' | 'kick' | 'receber' | 'chutar' | 'dois' | 'um' | 'timeout' | 'guardar' | 'mais_uma' | 'desafiar' | 'aceitar' | 'manter' | 'volta' | 'poupa' | FocoPlano | OffPlayId | DefPlayId;
+export type ModoPartida = 'assistir' | 'criticos' | 'completo';
+export interface DecisionPoint {
+  k: number;
+  /** 4th e two_min: momentos críticos · play: jogada de ataque · def: chamada de defesa (controle completo) */
+  tipo: '4th' | 'two_min' | 'play' | 'def' | 'onside' | 'sorteio' | 'dois' | 'timeout' | 'ultimo' | 'intervalo' | 'desafio' | 'lesao';
+  down: number; toGo: number; ball: number; clock: number;
+  meu: number; deles: number;
+  fgDist: number;
+  options: PlayCall[];
+  /** tempos que você ainda tem e segundos até o fim do período */
+  tempos: number; resta: number;
+  /** a bola está com você */
+  comBola: boolean;
+  /** desafio: o que está em jogo e o que o replay mostra */
+  lance?: string; replay?: string;
+  /** intervalo: números do 1º tempo e a sugestão do coordenador */
+  meio?: { meu: MeioTempo; deles: MeioTempo; sugere: FocoPlano; rival: Tendencias };
+  /** lesão em jogo: quem é, quem entra e o risco de agravar */
+  machucado?: { id: string; nome: string; pos: Pos; ovr: number; tipo: string; semanas: number; risco: number; reserva?: { nome: string; ovr: number } };
+}
+export interface PlaybookLance { lado: 'atq' | 'def'; off: OffPlayId; def: DefPlayId; yds: number; td: boolean; to: boolean; ensaiada?: boolean }
+/** Lançada quando a partida chega a um momento em que o usuário ainda não escolheu a jogada. */
+export class NeedDecision extends Error {
+  constructor(public point: DecisionPoint, public partial: LiveEvent[], public placar: { casa: number; fora: number }) {
+    super('decisão pendente');
+  }
+}
+
 export class NFLMatchEngine {
+  private decIdx = 0;
+  private forced: PlayCall | null = null;
+  /** chamada do snap atual no controle completo (a outra metade é da IA) */
+  private chamada: { off?: OffPlayId; def?: DefPlayId; m: number } | null = null;
+  private recentesUser: OffPlayId[] = [];
+  /** cada snap chamado no controle completo, para o relatório pós-jogo */
+  private playbookLog: PlaybookLance[] = [];
+  private get completo() { return this.opts?.control?.modo === 'completo'; }
   private lines: PlayLine[] = [];
   private events: LiveEvent[] = [];
   private deltas: Record<string, Partial<PlayerStats>> = {};
@@ -115,6 +162,20 @@ export class NFLMatchEngine {
   private momentum = { casa: 50, fora: 50 };
   private lastMomentumResult = 'kickoff';
   private timeouts = { casa: 3, fora: 3 };
+  /** Fim do período em jogo: a campanha para quando o relógio chega aqui (na prorrogação, só depois das posses garantidas). */
+  private limite = 3600;
+  private prorroga = false;
+  /** segunda posse da prorrogação em diante: ficar na frente encerra o jogo */
+  private morteSubita = false;
+  private desafios = { casa: 0, fora: 0 };
+  /** decisões suas ainda sem desfecho e as já medidas */
+  private abertas: { d: DecisaoFeita; antes: number; ev: number }[] = [];
+  private feitas: DecisaoFeita[] = [];
+  private intervalo?: GameResult['intervalo'];
+  private lances: Record<'casa' | 'fora', LanceRival[]> = { casa: [], fora: [] };
+  /** lesões do lance que acabou, à espera de troca ou decisão, e quem voltou a campo machucado */
+  private machucados: { p: Player; u: Unit; inj: InjuryReport }[] = [];
+  private voltaram: { p: Player; inj: InjuryReport; risco: number }[] = [];
   private snaps = new Map<string, number>();
   /* ----- box score rico ----- */
   private gameLines: Record<string, PlayerLine> = {};
@@ -130,7 +191,9 @@ export class NFLMatchEngine {
     private casa: Side,
     private fora: Side,
     private rng: Rng,
-    private opts?: { neutro?: boolean; clima?: ClimaDef; rivalry?: Rivalry; attendanceBoost?: number; opponentScouted?: boolean; postseason?: boolean },
+    private opts?: { neutro?: boolean; clima?: ClimaDef; rivalry?: Rivalry; attendanceBoost?: number; opponentScouted?: boolean; postseason?: boolean;
+      /** Time controlado lance a lance e as escolhas já feitas, na ordem. */
+      control?: { teamId: string; decisions: PlayCall[]; /** sem escolha registrada, decide o coordenador */ fillAuto?: boolean; modo?: ModoPartida; mudos?: Pergunta[]; /** jogadas ensaiadas na semana (rendem mais) */ ensaiadas?: OffPlayId[] } },
   ) {
     if (opts?.clima) this.clima = opts.clima;
   }
@@ -158,6 +221,14 @@ export class NFLMatchEngine {
     this.say(`Pressão da torcida: ${pressao}/100 — ${quente}.`, pressao >= 80 ? 'big' : 'info');
     const moralDesc = (m: number) => m >= 75 ? 'em alta — vestiário confiante' : m >= 55 ? 'estável' : m >= 40 ? 'abalada — clima tenso' : 'em crise';
     this.say(`Moral: ${t.sigla} ${Math.round(t.moral)} (${moralDesc(t.moral)}) × ${o.sigla} ${Math.round(o.moral)} (${moralDesc(o.moral)}).`, 'info');
+    for (const [a, b] of [[this.casa, this.fora], [this.fora, this.casa]]) {
+      const m = magoados(a.players, a.staff, b.team.id), l = [...m.jogadores, ...m.staff];
+      if (l.length) this.say(`Reencontro: ${l.map(x => x.nome).join(', ')} (${a.team.sigla}) ${l.length > 1 ? 'têm' : 'tem'} contas a acertar com o ${b.team.sigla}.`, 'info');
+    }
+    for (const sd of [this.casa, this.fora]) {
+      const l = UNIDADES.map(u => ({ u, p: sd.capitaes?.[u] })).filter(x => forcaCapitao(x.p) !== 0);
+      if (l.length) this.say(`Capitães do ${sd.team.sigla}: ${l.map(x => `${x.p!.nome} ${forcaCapitao(x.p) > 0 ? 'puxa' : 'desanima'} ${UNIDADE_INFO[x.u].artigo}`).join(', ')}.`, 'info');
+    }
     // Fator de nervosismo do time visitante (Away Game Pressure)
     {
       const vqb = this.uf.qb;
@@ -175,6 +246,8 @@ export class NFLMatchEngine {
         this.say(`Nervosismo do ${o.sigla}: ${nivel} (${Math.round(nerv * 100)}%)${fatores.length ? ' — ' + fatores.join(', ') : ''}.`, nerv >= 0.45 ? 'big' : 'info');
       }
     }
+    for (const [sd, u] of [[this.casa, this.uc], [this.fora, this.uf]] as const) if (sd.focos?.length)
+      this.say(`Plano de jogo do ${u.team.sigla}: ${sd.focos.map(f => FOCOS[f].label).join(' + ')}.`, 'info');
     for (const u of [this.uc, this.uf]) for (const g of u.gaps)
       this.say(`Desfalque no ${u.team.sigla}: ${g}!`, 'pen');
     if (this.uc.qbBackup) this.say(`${t.sigla}: QB reserva em campo — ataque limitado.`, 'pen');
@@ -193,7 +266,9 @@ export class NFLMatchEngine {
     let clock = 0; let quarter = 0;
     let poss: 'casa' | 'fora' = this.rng.chance(0.5) ? 'casa' : 'fora';
 
+    const abriu = poss;
     let nextStart = this.kickoffReturn(poss === 'casa' ? this.uc : this.uf);
+    this.limite = 1800;
     while (clock < 3600) {
       const off = poss === 'casa' ? this.uc : this.uf;
       const def = poss === 'casa' ? this.uf : this.uc;
@@ -208,8 +283,24 @@ export class NFLMatchEngine {
         else { this.scoreF += res.pts; qF[quarter] += res.pts; }
         this.emit({ kind: 'score', texto: '', placarCasa: this.scoreC, placarFora: this.scoreF, clock });
       }
+      // intervalo: a campanha não atravessa os tempos; quem chutou no começo agora recebe
+      const intervalo = this.limite === 1800 && clock >= 1800;
+      const chutou = poss === 'casa' ? this.uc : this.uf;
       poss = poss === 'casa' ? 'fora' : 'casa';
-      nextStart = res.kickoff
+      // onside kick: o técnico que marcou e segue atrás no fim do jogo pode tentar recuperar a bola
+      const atras = chutou === this.uc ? this.scoreF - this.scoreC : this.scoreC - this.scoreF;
+      const onside = res.kickoff && !res.safety && clock >= 3240 && clock < 3600 && atras > 0 && atras <= 16
+        && this.ask(chutou, 'onside', 0, 0, 35) === 'onside';
+      if (onside) {
+        if (this.rng.chance(0.14)) {
+          poss = poss === 'casa' ? 'fora' : 'casa';
+          nextStart = 47;
+          this.say(`ONSIDE KICK RECUPERADO! O ${chutou.team.sigla} fica com a bola na própria linha de 47!`, 'big');
+        } else {
+          nextStart = 53;
+          this.say(`Onside kick tentado, mas o ${poss === 'casa' ? this.casa.team.sigla : this.fora.team.sigla} cobre a bola na linha de 47 do adversário.`, 'turn');
+        }
+      } else if (clock < 3600 && !intervalo) nextStart = res.kickoff
         ? this.kickoffReturn(poss === 'casa' ? this.uc : this.uf)
         : res.nextStart ?? 25;
       while (clock >= (quarter + 1) * 900 && quarter < 3) {
@@ -217,6 +308,12 @@ export class NFLMatchEngine {
         const txt = `— Fim do ${quarter}º quarto: ${t.sigla} ${this.scoreC} × ${this.scoreF} ${o.sigla} —`;
         this.log(txt, 'info');
         this.emit({ kind: 'quarter', texto: txt, quarter: quarter + 1, clock });
+      }
+      if (intervalo) {
+        this.clock = clock; this.limite = 3600; this.timeouts = { casa: 3, fora: 3 };
+        this.ajustesDoIntervalo(tot);
+        poss = abriu === 'casa' ? 'fora' : 'casa';
+        nextStart = this.kickoffReturn(poss === 'casa' ? this.uc : this.uf);
       }
       if (quarter === 3 && clock >= 3600) break;
     }
@@ -227,10 +324,17 @@ export class NFLMatchEngine {
       this.say(`Tempo esgotado com empate — PRORROGAÇÃO${postseason ? ' dos playoffs' : ''}!`, 'info');
       let elapsed = 0;
       let period = 0;
-      let nextSide: 'casa' | 'fora' = this.rng.chance(0.5) ? 'casa' : 'fora';
+      // sorteio: quem ganha escolhe; com a posse garantida, muita gente prefere chutar e saber do que precisa
+      const ganhou: 'casa' | 'fora' = this.rng.chance(0.5) ? 'casa' : 'fora';
+      const iaRecebe = this.rng.chance(0.45), uG = ganhou === 'casa' ? this.uc : this.uf;
+      this.prorroga = true; this.timeouts = { casa: 2, fora: 2 }; this.clock = 3600;
+      const esc = this.ask(uG, 'sorteio', 0, 0, 35), recebe = esc === 'receber' || (esc !== 'chutar' && iaRecebe);
+      this.say(`O ${uG.team.sigla} vence o sorteio e escolhe ${recebe ? 'receber' : 'chutar'}.`, 'info');
+      let nextSide: 'casa' | 'fora' = recebe === (ganhou === 'casa') ? 'casa' : 'fora';
       let possessionsInOpeningPeriod = 0;
       let suddenDeath = false;
       let periodsStarted = 0;
+      nextStart = this.kickoffReturn(nextSide === 'casa' ? this.uc : this.uf);   // novo chute inicial: nada da última campanha vale
 
       // Cada equipe recebe uma posse inicial, mesmo que a primeira marque.
       // Depois dessas duas posses, qualquer pontuação encerra o jogo.
@@ -239,10 +343,7 @@ export class NFLMatchEngine {
         while (period < periodNow) {
           period++;
           qC.push(0); qF.push(0);
-          // Um novo período de playoffs também exige uma oportunidade de posse
-          // para cada lado; se a segunda posse ainda não ocorreu, ela continua pendente.
-          if (possessionsInOpeningPeriod >= 2) possessionsInOpeningPeriod = 0;
-          suddenDeath = possessionsInOpeningPeriod >= 2;
+          // As duas posses garantidas valem uma vez só: no período seguinte o jogo continua em morte súbita.
           this.say(`Início da ${period + 1}ª prorrogação.`, 'info');
         }
         if (periodsStarted === 0) { qC.push(0); qF.push(0); periodsStarted++; }
@@ -251,6 +352,8 @@ export class NFLMatchEngine {
         const defense = nextSide === 'casa' ? this.uf : this.uc;
         const beforeC = this.scoreC;
         const beforeF = this.scoreF;
+        this.morteSubita = possessionsInOpeningPeriod >= 1;
+        this.limite = !postseason && possessionsInOpeningPeriod >= 2 ? 3600 + periodLength : Infinity;
         const res = this.drive(offense, defense, nextStart);
         elapsed += res.secs;
         // A prorrogação também faz parte das estatísticas finais da partida.
@@ -272,7 +375,7 @@ export class NFLMatchEngine {
         const scored = this.scoreC !== beforeC || this.scoreF !== beforeF;
         const openingSafety = res.safety && possessionsInOpeningPeriod === 1;
         nextSide = nextSide === 'casa' ? 'fora' : 'casa';
-        nextStart = res.kickoff
+        if (!((possessionsInOpeningPeriod >= 2 || res.safety) && this.scoreC !== this.scoreF)) nextStart = res.kickoff
           ? this.kickoffReturn(nextSide === 'casa' ? this.uc : this.uf)
           : res.nextStart ?? 25;
 
@@ -285,6 +388,8 @@ export class NFLMatchEngine {
       if (this.scoreC === this.scoreF && !postseason) this.say('Prorrogação encerrada sem desempate — partida termina EMPATADA.', 'info');
     }
 
+    this.fechaDecisoes();
+    this.contaDoSacrificio();
     const possessionBonus = (side: 'casa' | 'fora') => {
       const team = side === 'casa' ? this.casa.team : this.fora.team;
       return team.tactics.playbook === 'run_heavy' ? 120 : 0;
@@ -309,7 +414,164 @@ export class NFLMatchEngine {
       publico, log: this.lines, live: this.events,
       box: this.buildBox(qC, qF, tot), rich: this.buildRichBox(tot), lesoes: this.lesoes,
       statDeltas: this.deltas, participantes: [...this.partes],
+      ...(this.playbookLog.length ? { playbook: this.playbookLog } : {}),
+      ...(this.feitas.length ? { decisoes: resumirDecisoes(this.feitas) } : {}), intervalo: this.intervalo,
     };
+  }
+
+  /** Devolve a escolha do usuário para este momento, ou para a partida pedindo uma. Sem controle, null. */
+  private ask(off: Unit, tipo: DecisionPoint['tipo'], down: number, toGo: number, ball: number, quem: Unit = off, extra?: Partial<DecisionPoint>): PlayCall | null {
+    const c = this.opts?.control;
+    if (!c || quem.team.id !== c.teamId) return null;
+    if (c.mudos?.length) { const g = perguntaDe(tipo); if (g && c.mudos.includes(g)) return 'auto'; }
+    if (tipo === '4th' && c.modo === 'criticos' && !quartaDecisiva(toGo, ball, this.clock, quem === this.uc ? this.scoreC - this.scoreF : this.scoreF - this.scoreC)) return 'auto';
+    const meu = quem === this.uc ? this.scoreC : this.scoreF;
+    const deles = quem === this.uc ? this.scoreF : this.scoreC;
+    const fgDist = 100 - ball + 17;
+    const options: PlayCall[] = tipo === '4th'
+      ? ['go_run', 'go_pass', ...(off.k && off.k.lesao === 0 && fgDist <= 62 ? ['fg' as const] : []), ...(off.p && off.p.lesao === 0 && ball < 65 ? ['punt' as const] : []), ...(off.p && off.p.lesao === 0 && ball < 65 && toGo <= 10 ? ['fake_punt' as const] : []), 'auto']
+      : tipo === 'onside' ? ['onside', 'kick', 'auto']
+      : tipo === 'sorteio' ? ['receber', 'chutar', 'auto']
+      : tipo === 'dois' ? ['dois', 'um', 'auto']
+      : tipo === 'timeout' ? ['timeout', 'guardar', 'auto']
+      : tipo === 'ultimo' ? ['fg', 'mais_uma', 'auto']
+      : tipo === 'lesao' ? ['volta', 'poupa', 'auto']
+      : tipo === 'desafio' ? ['desafiar', 'aceitar', 'auto']
+      : tipo === 'intervalo' ? [...(Object.keys(FOCOS) as FocoPlano[]), 'manter', 'auto']
+      : tipo === 'play' ? [...OFF_PLAYS.map(p => p.id), 'auto']
+        : tipo === 'def' ? [...DEF_PLAYS.map(p => p.id), 'auto']
+          : ['run', 'short', 'deep', 'auto'];
+    const call = c.decisions[this.decIdx];
+    if (call === undefined) {
+      if (c.fillAuto) { this.decIdx++; return 'auto'; }
+      throw new NeedDecision({ k: this.decIdx, tipo, down, toGo, ball, clock: this.clock, meu, deles, fgDist, options,
+        tempos: this.timeouts[quem === this.uc ? 'casa' : 'fora'], resta: Math.max(0, this.limite - this.clock), comBola: quem === off, ...extra },
+        [...this.events], { casa: this.scoreC, fora: this.scoreF });
+    }
+    this.decIdx++;
+    if (!options.includes(call)) return 'auto';
+    if (call !== 'auto' && call !== 'aceitar' && tipo !== 'sorteio' && tipo !== 'timeout' && tipo !== 'intervalo' && tipo !== 'lesao') {
+      const saldo = meu - deles, resta = this.restaJogo();
+      const antes = tipo === 'dois' ? chanceVitoria(saldo + 6.95 - pontosEsperados(27, 1, 10), resta)
+        : tipo === 'onside' ? chanceVitoria(saldo - pontosEsperados(27, 1, 10), resta)
+        : chanceVitoria(saldo + (quem === off ? 1 : -1) * pontosEsperados(ball, down, toGo), resta);
+      this.abertas.push({ d: { tipo, call, clock: this.clock, meu, deles, down, toGo, ball, fgDist, delta: 0 }, antes, ev: this.events.length });
+    }
+    return call;
+  }
+  private restaJogo() { return this.prorroga ? 240 : 3600 - this.clock; }
+  /** Um novo lance (ou o fim do jogo) mostra no que deram as decisões em aberto. */
+  private fechaDecisoes(off?: Unit, ball = 0, down = 1, toGo = 10) {
+    if (!this.abertas.length) return;
+    const casa = this.casa.team.id === this.opts?.control?.teamId, saldo = casa ? this.scoreC - this.scoreF : this.scoreF - this.scoreC;
+    const depois = off ? chanceVitoria(saldo + (off === (casa ? this.uc : this.uf) ? 1 : -1) * pontosEsperados(ball, down, toGo), this.restaJogo()) : saldo > 0 ? 100 : saldo < 0 ? 0 : 50;
+    for (const { d, antes, ev } of this.abertas) {
+      const l = this.events.slice(ev).find(e => (e.kind === 'play' || e.kind === 'turnover') && e.texto)?.texto.split('\n');
+      this.feitas.push({ ...d, delta: Math.round(depois - antes), ...(l && d.tipo !== 'desafio' ? { lance: d.tipo === 'dois' ? l[l.length - 1] : l[0] } : {}) });
+    }
+    this.abertas = [];
+  }
+
+  /** Intervalo: os dois técnicos leem o 1º tempo e fazem um ajuste para o 2º. */
+  private ajustesDoIntervalo(tot: { rC: number; rF: number; pC: number; pF: number; toC: number; toF: number }) {
+    const sacks = (teamId: string) => Object.values(this.gameLines).reduce((t, l) => t + (l.teamId === teamId ? l.sacks ?? 0 : 0), 0);
+    const casa: MeioTempo = { passe: tot.pC, corrida: tot.rC, tos: tot.toC, sacksSofridos: sacks(this.fora.team.id) };
+    const fora: MeioTempo = { passe: tot.pF, corrida: tot.rF, tos: tot.toF, sacksSofridos: sacks(this.casa.team.id) };
+    const nada = (): AjusteIntervalo => ({ foco: null, certo: false });
+    this.intervalo = { casa, fora, ajuste: { casa: nada(), fora: nada() } };
+    for (const lado of ['casa', 'fora'] as const) {
+      const u = lado === 'casa' ? this.uc : this.uf, sd = this[lado], meu = lado === 'casa' ? casa : fora, deles = lado === 'casa' ? fora : casa;
+      const l = leituraIntervalo(meu, deles), melhor = melhorAjuste(l);
+      const nivel = sd.staff.filter(x => x.funcao === 'Coordenador Ofensivo' || x.funcao === 'Coordenador Defensivo').reduce((t, x) => t + x.nivel, 0) / 2;
+      const sugere = this.rng.chance(clamp(0.3 + nivel * 0.09, 0.3, 0.8)) ? melhor : this.rng.pick(Object.keys(FOCOS) as FocoPlano[]);
+      const c = this.ask(u, 'intervalo', 0, 0, 25, u, { meio: { meu, deles, sugere, rival: tendencias(this.lances[lado === 'casa' ? 'fora' : 'casa']) } });
+      if (c === 'manter') { this.say(`O ${u.team.sigla} volta do intervalo com o mesmo plano.`, 'info'); continue; }
+      const foco = c && c !== 'auto' ? c as FocoPlano : sugere, certo = foco === melhor || l[foco] >= 1;
+      this.aplicaFoco(u, foco, certo ? 1.2 : 0.4);
+      this.intervalo.ajuste[lado] = { foco, certo };
+      this.say(`Ajuste do ${u.team.sigla} no intervalo: ${FOCOS[foco].label.replace(/^./, c => c.toLowerCase())}.`, 'info');
+    }
+  }
+
+  /** Depois do lance: o reserva entra no lugar de quem se machucou, ou o titular volta no sacrifício. */
+  private tratarLesoes(off: Unit, down: number, toGo: number, ball: number) {
+    while (this.machucados.length) {
+      const { p, u, inj } = this.machucados[0], sd = u === this.uc ? this.casa : this.fora;
+      const grupo = (['rbs', 'wrs', 'ol', 'dl', 'lb', 'cb', 's'] as const).find(k => u[k].includes(p));
+      const titular = p === u.qb || p === u.te || (!!grupo && u[grupo].indexOf(p) < (grupo === 'rbs' ? 2 : grupo === 'wrs' ? 3 : 9));
+      const emCampo = new Set([u.qb, u.te, ...u.rbs.slice(0, 2), ...u.wrs.slice(0, 3), ...u.ol, ...u.dl, ...u.lb, ...u.cb, ...u.s]);
+      const reserva = sd.players.filter(x => x.pos === p.pos && x !== p && x.lesao === 0 && x.status !== 'PS' && x.status !== 'IR' && !emCampo.has(x)).sort((a, b) => b.ovr - a.ovr)[0];
+      const queda = titular ? clamp(p.ovr - (reserva?.ovr ?? 50), 0, 30) : 0;
+      const medico = sd.staff.find(x => x.funcao === 'Médico')?.nivel ?? 3, risco = clamp(0.12 + inj.semanas * 0.1 + (3 - medico) * 0.04, 0.1, 0.6);
+      // concussão tem protocolo, e lesão longa não tem conversa
+      const c = titular && inj.semanas <= 3 && !inj.tipo.startsWith('Concussão')
+        ? this.ask(off, 'lesao', down, toGo, ball, u, { machucado: { id: p.id, nome: p.nome, pos: p.pos, ovr: p.ovr, tipo: inj.tipo, semanas: inj.semanas, risco: Math.round(risco * 100), ...(reserva ? { reserva: { nome: reserva.nome, ovr: reserva.ovr } } : {}) } }) : null;
+      this.machucados.shift();
+      const volta = c === 'volta', d = volta ? Math.min(queda, 8) * 0.4 : queda;
+      if (volta) { p.lesao = 0; this.voltaram.push({ p, inj, risco }); this.say(`${shortName(p.nome)} volta a campo no sacrifício.`, 'inj'); }
+      else {
+        if (grupo && u[grupo].includes(p)) { if (reserva && !u[grupo].includes(reserva)) u[grupo].splice(u[grupo].indexOf(p), 1, reserva); else if (u[grupo].length > 1) u[grupo] = u[grupo].filter(x => x !== p); }
+        if (p === u.te) u.te = reserva ?? null;
+        if (p === u.qb) { u.qb = reserva ?? null; u.qbBackup = true; this.emit({ kind: 'qb', texto: `${u.team.sigla}: entra ${reserva ? shortName(reserva.nome) : '—'} no lugar de ${shortName(p.nome)}.`, clock: this.clock }); }
+      }
+      if (!d) continue;
+      if (p.pos === 'QB') u.passOff -= d * 0.45;
+      else if (p.pos === 'RB') u.runOff -= d * 0.28;
+      else if (p.pos === 'WR') u.passOff -= d * 0.075;
+      else if (p.pos === 'TE') { u.passOff -= d * 0.1; u.passProt -= d * 0.15; }
+      else if (p.pos === 'OL') { u.passProt -= d * 0.12; u.runOff -= d * 0.07; u.passOff -= d * 0.035; }
+      else if (p.pos === 'DL') { u.runDef -= d * 0.12; u.passRush -= d * 0.15; }
+      else if (p.pos === 'LB') { u.runDef -= d * 0.16; u.passRush -= d * 0.13; }
+      else if (p.pos === 'CB' || p.pos === 'S') u.coverage -= d * 0.2;
+    }
+  }
+  /** Fim de jogo: a conta de quem jogou machucado. */
+  private contaDoSacrificio() {
+    for (const { p, inj, risco } of this.voltaram) {
+      const agravou = this.rng.chance(risco);
+      if (agravou) { inj.semanas += this.rng.int(2, 5); p.moral = clamp(p.moral - 4, 25, 95); }
+      inj.voltou = agravou ? 'agravou' : 'bem';
+      p.lesao = inj.semanas; p.lesaoTotal = inj.semanas; p.lesaoTipo = inj.tipo;
+      this.say(agravou ? `${p.nome} agravou a lesão ao voltar: fora por ~${inj.semanas} semanas.` : `${p.nome} aguentou até o fim sem agravar a lesão: fora por ~${inj.semanas} semana(s).`, 'inj');
+    }
+  }
+
+  /** Cada foco ganha de um lado e cede do outro; k regula a força. */
+  private aplicaFoco(u: Unit, f: FocoPlano, k = 1) {
+    const m = (v: number) => 1 + (v - 1) * k;
+    if (f === 'parar_corrida') { u.runDef *= m(1.05); u.coverage *= m(0.98); }
+    if (f === 'parar_passe') { u.coverage *= m(1.04); u.runDef *= m(0.97); }
+    if (f === 'pressao') { u.passRush *= m(1.06); u.coverage *= m(0.97); }
+    if (f === 'impor_corrida') { u.runOff *= m(1.05); u.passOff *= m(0.98); }
+    if (f === 'atacar_alto') { u.passOff *= m(1.05); u.passProt *= m(0.98); }
+    if (f === 'proteger_qb') { u.passProt *= m(1.06); u.passOff *= m(0.98); }
+  }
+
+  /**
+   * Marcação duvidosa: o lado prejudicado pode gastar um timeout para contestar (2 por jogo).
+   * Nos 2 minutos finais e na prorrogação, a cabine revisa sozinha. Devolve true se a marcação mudou.
+   */
+  private revisao(off: Unit, def: Unit, tipo: 'curta' | 'converteu' | 'linha' | 'td' | 'fumble' | 'int', down: number, toGo: number, ball: number, mostra: () => void): boolean {
+    if (!this.rng.chance(0.35)) return false;
+    const posse = tipo === 'fumble' || tipo === 'int';
+    const quem = posse || tipo === 'curta' || tipo === 'linha' ? off : def, lado = quem === this.uc ? 'casa' : 'fora';
+    const x = this.rng.next(), nivel = x < 0.2 ? 0 : x < 0.55 ? 1 : 2, errada = this.rng.chance([0.85, 0.45, 0.12][nivel]);
+    const LANCE = { curta: 'a bola foi marcada a centímetros da primeira descida', converteu: 'a primeira descida saiu por centímetros', linha: 'a jogada parou em cima da linha do gol', td: 'a bola mal cruzou a linha do gol', fumble: 'o joelho pode ter tocado o chão antes do fumble', int: 'a bola pode ter tocado o gramado na interceptação' };
+    const lance = LANCE[tipo], cabine = this.prorroga || this.limite - this.clock <= 120;
+    if (cabine) {
+      if (nivel === 2) return false;
+      mostra(); this.say(`Revisão da cabine: ${lance}. ${errada ? 'A marcação é revertida!' : 'A marcação é mantida.'}`, errada ? 'big' : 'info');
+      return errada;
+    }
+    if (this.timeouts[lado] <= 0 || this.desafios[lado] >= 2) return false;
+    mostra();
+    const replay = ['O replay mostra com clareza que a marcação está errada.', 'O replay não é conclusivo: dá para ver dos dois jeitos.', 'O replay parece confirmar a marcação.'][nivel];
+    const c = this.ask(posse ? def : off, 'desafio', down, toGo, ball, quem, { lance, replay });
+    if (c === 'aceitar' || (c !== 'desafiar' && !(nivel === 0 || (nivel === 1 && this.timeouts[lado] >= 2 && (posse || tipo === 'td' || tipo === 'linha'))))) return false;
+    this.desafios[lado]++;
+    if (!errada) this.timeouts[lado]--;
+    this.say(`Desafio do ${quem.team.sigla}: ${lance}. ${errada ? 'Marcação revertida!' : `Marcação mantida, e o time perde um timeout (resta${this.timeouts[lado] === 1 ? '' : 'm'} ${this.timeouts[lado]}).`}`, errada ? 'big' : 'pen');
+    return errada;
   }
 
   private applyMods(u: Unit, side: Side, isCasa: boolean) {
@@ -320,18 +582,50 @@ export class NFLMatchEngine {
     const home = isCasa && !this.opts?.neutro ? clamp(1.0 + side.pressao / 85, 1.0, 2.2) : 0;
     // química de vestiário: elencos estáveis executam melhor (±1.6 de rating)
     const chem = ((side.team.quimica ?? 65) - 60) / 25;
-    const oc = (staffLvl('Coordenador Ofensivo') - 3) * 1.4;
-    const dc = (staffLvl('Coordenador Defensivo') - 3) * 1.2;
+    const fit = encaixeEstilo(side.players, side.staff);   // estilo que combina com o elenco rende mais
+    const oc = (staffLvl('Coordenador Ofensivo') - 3) * 1.4 + fit.oc;
+    const dc = (staffLvl('Coordenador Defensivo') - 3) * 1.2 + fit.dc;
     u.passOff += home + moral + chem + this.clima.pass + oc;
     u.runOff += home + moral + chem + this.clima.run + oc * 0.7;
     u.runDef += home + moral * 0.6 + chem * 0.8 + this.clima.run * 0.4 + dc;
     u.passRush += home + moral * 0.6 + chem * 0.8 + dc;
     u.coverage += home + moral * 0.6 + chem * 0.8 + this.clima.pass * 0.3 + dc;
+    const uc = unitChemistry(side.players.filter(p => p.teamId === side.team.id));
+    const bonus = (k: string) => uc.find(x => x.k === k)?.bonus ?? 0;
+    u.passProt += bonus('ol'); u.runOff += bonus('ol') * 0.6;
+    u.passOff += bonus('passe');
+    u.coverage += bonus('secundaria');
+    // plano de jogo da semana: cada foco ganha de um lado e cede do outro
+    for (const f of side.focos ?? []) this.aplicaFoco(u, f);
+    u.runDef += bonus('frente');
+    // capitães: cada um puxa a sua unidade, para cima ou para baixo
+    const fala = (un: Unidade) => side.discurso?.unidade === un ? side.discurso.efeito : 0;   // discurso do capitão antes do jogo
+    const ca = forcaCapitao(side.capitaes?.ataque) + fala('ataque'), cd = forcaCapitao(side.capitaes?.defesa) + fala('defesa');
+    u.passOff += ca; u.runOff += ca; u.passProt += ca;
+    u.runDef += cd; u.passRush += cd; u.coverage += cd;
+    u.especial = forcaCapitao(side.capitaes?.especialistas) + fala('especialistas');
+    // contas a acertar com o ex-time
+    const mag = magoados(side.players, side.staff, (isCasa ? this.fora : this.casa).team.id);
+    for (const p of mag.jogadores) {
+      if (p.pos === 'RB') u.runOff += 1.5; else if (p.pos === 'OL') u.passProt += 1.5; else if (p.pos === 'DL') u.passRush += 1.5; else if (p.pos === 'LB') u.runDef += 1.5;
+      else if (p.pos === 'CB' || p.pos === 'S') u.coverage += 1.5; else u.passOff += 1.5;
+    }
+    for (const x of mag.staff) { if (x.funcao !== 'Coordenador Defensivo') { u.passOff += 0.8; u.runOff += 0.8; } if (x.funcao !== 'Coordenador Ofensivo') { u.runDef += 0.8; u.coverage += 0.8; } }
+    const dcs = styleOf(side.staff, 'Coordenador Defensivo');
+    if (dcs === 'blitz') { u.passRush += 2.5; u.coverage -= 1.8; }
+    if (dcs === 'cobertura') { u.passRush -= 1.8; u.coverage += 2.2; }
 
     const playbook = side.team.tactics.playbook ?? 'balanced';
     if (playbook === 'pass_heavy') { u.passOff *= 1.10; u.runOff *= 0.95; }
     if (playbook === 'run_heavy') { u.runOff *= 1.10; u.passOff *= 0.95; }
     if (playbook === 'west_coast') { u.passOff *= 1.05; u.passProt *= 1.03; }
+    // formações base (11 e 4-3 são o padrão neutro): trocam um ponto forte por outro
+    const ataque = side.team.tactics.ataque ?? '11';
+    if (ataque === '12') { u.passProt *= 1.04; u.runOff *= 1.02; u.passOff *= 0.98; }
+    if (ataque === '21') { u.runOff *= 1.05; u.passProt *= 1.02; u.passOff *= 0.95; }
+    const defesa = side.team.tactics.defesa ?? '43';
+    if (defesa === '34') { u.passRush *= 1.03; u.runDef *= 0.98; }
+    if (defesa === 'nickel') { u.coverage *= 1.04; u.runDef *= 0.95; }
     if (this.opts?.rivalry && side.players.some(p => p.idade >= 28 && p.lesao === 0)) {
       u.passOff *= 1.03; u.runOff *= 1.03; u.passProt *= 1.03;
       u.runDef *= 1.03; u.passRush *= 1.03; u.coverage *= 1.03;
@@ -342,7 +636,7 @@ export class NFLMatchEngine {
       u.coverage *= 1.03;
     }
 
-    const ativos = side.players.filter(p => p.lesao === 0 && p.status !== 'PS');
+    const ativos = side.players.filter(p => p.lesao === 0 && (p.status !== 'PS' && p.status !== 'IR'));
     const moralMedia = ativos.length
       ? ativos.reduce((sum, p) => sum + p.moral, 0) / ativos.length
       : side.team.moral;
@@ -438,8 +732,10 @@ export class NFLMatchEngine {
     }
     const aggr = t.tactics.agressividade;
     const side: 'casa' | 'fora' = off === this.uc ? 'casa' : 'fora';
+    // prorrogação: sem huddle e com tempos na mão, ninguém deixa o relógio correr
+    const prorrogacao = this.clock >= 3600, ritmo = prorrogacao && !this.opts?.postseason ? 0.65 : 1;
     let ball = clamp(startBall, 1, 99);
-    let down = 1; let toGo = 10;
+    let down = 1; let toGo = Math.min(10, 100 - ball);
     const start = ball;
     const out: DriveOutcome = { pts: 0, secs: 0, net: 0, passY: 0, rushY: 0, tos: 0, firstDowns: 0 };
     let lastGain: ScrimRes['gain'] = null;
@@ -448,11 +744,16 @@ export class NFLMatchEngine {
     let driveThirdAtt = 0; let driveThirdConv = 0;
     let driveFourthAtt = 0; let driveFourthConv = 0;
     let fieldGoalAttempted = false;
+    let esgotou = false;
     let rzEntered = false;
 
     // acumulação por segmento: narração completa, frames só em momentos relevantes
     let segTextos: string[] = [];
     let segTipo: LineTipo = 'ok';
+    let segLances: LanceCampo[] = [];
+    const pegaLances = () => { const l = segLances; segLances = []; return l.length ? { lances: l } : {}; };
+    const desenha = (r: ScrimRes, de: number, d: number, tg: number) => segLances.push({ ln: segTextos.length, de, d, tg, ate: r.turnover ? de : clamp(r.ball, 0, 100),
+      t: r.faltaTeam || !r.tipo ? 'pen' : r.turnover ? (r.desfaz?.lance ?? 'fumble') : r.tipo === 'run' ? 'run' : r.gain ? 'pass' : r.yds < 0 ? 'sack' : 'inc' });
     let segRun = 0; let segPass = 0; let segPen = 0;
     let segStartDown = down; let segStartToGo = toGo; let segStartBall = ball;
     const flush = () => {
@@ -463,13 +764,16 @@ export class NFLMatchEngine {
         posse: off === this.uc ? 'casa' : 'fora', clock: this.clock,
         downBefore: segStartDown, toGoBefore: segStartToGo, ballBefore: segStartBall,
         offenseSide: off === this.uc ? 'casa' : 'fora',
-        runYds: segRun, passYds: segPass, penalties: segPen,
+        runYds: segRun, passYds: segPass, penalties: segPen, ...pegaLances(),
       });
       segTextos = []; segTipo = 'ok'; segRun = 0; segPass = 0; segPen = 0;
       segStartDown = down; segStartToGo = toGo; segStartBall = ball;
     };
 
+    const primeiro = this.limite === 1800;
     while (true) {
+      this.fechaDecisoes(off, ball, down, toGo);
+      this.tratarLesoes(off, down, toGo, ball);
       if (!rzEntered && ball >= 80) { this.rz[side].att++; rzEntered = true; }
       if (ball >= 100) {
         const beforeTd = this.lines.length;
@@ -480,13 +784,57 @@ export class NFLMatchEngine {
         flush();
         break;
       }
+      // o relógio zerou no meio da campanha
+      if (this.clock >= this.limite) { esgotou = true; this.log(primeiro ? 'Fim do 1º tempo.' : 'Tempo esgotado.', 'info'); flush(); break; }
+      // últimos segundos: chuta agora o field goal que empata ou vence (ou fecha o 1º tempo), sem esperar a 4ª descida
+      let chutaJa = false;
+      {
+        const sd = side === 'casa' ? this.scoreC - this.scoreF : this.scoreF - this.scoreC, resta = this.limite - this.clock;
+        if (down < 4 && (primeiro || (sd <= 0 && sd >= -3)) && resta <= (this.timeouts[side] > 0 ? 16 : 32) && off.k && off.k.lesao === 0 && 100 - ball + 17 <= 58)
+          { const c = this.ask(off, 'ultimo', down, toGo, ball); chutaJa = c === 'fg' || (c !== 'mais_uma' && (100 - ball + 17 <= 50 || resta <= 15)); }
+      }
       if (plays > 24) { this.log('Drive longo se esgota no relógio.', 'info'); flush(); break; }
 
-      if (down === 4) {
+      if (down === 4 || chutaJa) {
         const fgDist = 100 - ball + 17;
-        const goLimit = aggr >= 70 ? 4 : aggr >= 45 ? 2 : 1;
+        const ocs4 = styleOf(off === this.uc ? this.casa.staff : this.fora.staff, 'Coordenador Ofensivo');
+        const goLimit = (aggr >= 70 ? 4 : aggr >= 45 ? 2 : 1) + (ocs4 === 'agressivo' ? 1 : ocs4 === 'conservador' ? -1 : 0);
         const situationGo = toGo <= 2 && ball >= 50;
-        if (situationGo || (toGo <= goLimit && (aggr >= 45 || toGo <= 1))) {
+        const call = chutaJa ? 'fg' : this.ask(off, '4th', down, toGo, ball);
+        if (chutaJa) { const s5 = Math.min(5, this.limite - this.clock); out.secs += s5; this.clock += s5; }
+        if (call === 'fake_punt') {
+          drivePlays++;
+          if (!segTextos.length) { segStartDown = down; segStartToGo = toGo; segStartBall = ball; }
+          const attemptBall = ball; const attemptToGo = toGo;
+          const ok = this.rng.chance(clamp(0.62 - toGo * 0.04, 0.22, 0.58));
+          const gain = ok ? Math.min(99 - ball, toGo + this.rng.int(0, 9)) : this.rng.int(-3, Math.max(0, toGo - 1));
+          segLances.push({ ln: segTextos.length, t: 'run', de: ball, ate: clamp(ball + gain, 1, 99), d: 4, tg: toGo });
+          ball = clamp(ball + gain, 1, 99); { const s9 = Math.min(9, Math.max(0, this.limite - this.clock)); out.secs += s9; this.clock += s9; } out.rushY += Math.max(0, gain);
+          this.fourth[side].att++; driveFourthAtt++;
+          if (ok) {
+            this.fourth[side].conv++; driveFourthConv++;
+            down = 1; toGo = Math.min(10, 100 - ball); this.fd[side]++; out.firstDowns++;
+            const txt = `FAKE PUNT! O ${t.sigla} finge o chute e ganha ${gain} jardas: primeira descida!`;
+            this.log(txt, 'big'); segTextos.push(txt); segTipo = 'big'; flush();
+            plays++; continue;
+          }
+          out.tos++;
+          this.log(`Fake punt descoberto! ${def.team.sigla} assume a bola na linha de ${100 - ball}.`, 'turn');
+          this.emit({ kind: 'turnover', texto: 'Fake punt falha! Turnover on downs.', tipo: 'turn', posse: off === this.uc ? 'fora' : 'casa', ball: 100 - ball, down: 1, toGo: 10, clock: this.clock,
+            downBefore: 4, toGoBefore: attemptToGo, ballBefore: attemptBall, offenseSide: side, ...pegaLances() });
+          break;
+        }
+        const userGo = call === 'go_run' || call === 'go_pass';
+        // Atrás na prorrogação ou nos 2 minutos finais, devolver a bola é perder: só chuta o field goal que empata ou vira.
+        const saldo = side === 'casa' ? this.scoreC - this.scoreF : this.scoreF - this.scoreC;
+        const noAlcance = !!off.k && off.k.lesao === 0 && fgDist <= 58;
+        const ultimaChance = saldo < 0 && this.clock >= 3480;
+        // Empatado na prorrogação, qualquer ponto pode decidir: no alcance, chuta.
+        const chutaParaVencer = noAlcance && ((saldo === 0 && this.clock >= 3600) || (primeiro && this.limite - this.clock <= 12));
+        const autoGo = (call === null || call === 'auto') && (ultimaChance ? !(saldo >= -3 && noAlcance)
+          : !chutaParaVencer && (situationGo || (prorrogacao && toGo <= 3 && ball >= 45) || (toGo <= goLimit && (aggr >= 45 || toGo <= 1))));
+        if (userGo || autoGo) {
+          if (userGo) this.forced = call === 'go_run' ? 'run' : 'short';
           this.fourth[side].att++;
           driveFourthAtt++;
           this.log(`4ª descida e ${toGo}: ${t.sigla} vai para a conversão!`, 'info');
@@ -495,7 +843,11 @@ export class NFLMatchEngine {
           const attemptBall = ball; const attemptToGo = toGo;
           if (!segTextos.length) { segStartDown = down; segStartToGo = toGo; segStartBall = ball; }
           const r = this.scrimmage(off, def, ball, down, toGo);
-          r.secs = Math.round(r.secs * 1.1);
+          this.anota(side, down, r); desenha(r, attemptBall, 4, attemptToGo);
+          this.forced = null;
+          r.secs = Math.round(r.secs * 1.1 * ritmo);
+          if (this.limite - this.clock <= 120 && (off === this.uc ? this.scoreC < this.scoreF : this.scoreF < this.scoreC)) r.secs = Math.min(r.secs, 12);   // sem huddle
+          r.secs = Math.min(r.secs, Math.max(0, this.limite - this.clock));
           ball = clamp(r.ball, 1, 100); out.secs += r.secs; this.clock += r.secs; out.passY += r.passY; out.rushY += r.rushY;
           if (r.safety) {
             out.pts = 2; out.safety = true;
@@ -507,14 +859,20 @@ export class NFLMatchEngine {
             out.tos++;
             this.log(`Conversão falha! ${def.team.sigla} assume a bola na linha de ${100 - ball}.`, 'turn');
             this.emit({ kind: 'turnover', texto: 'Conversão falha! Turnover on downs.', tipo: 'turn', posse: off === this.uc ? 'fora' : 'casa', ball: 100 - ball, down: 1, toGo: 10, clock: this.clock,
-              downBefore: 4, toGoBefore: attemptToGo, ballBefore: attemptBall, offenseSide: side });
+              downBefore: 4, toGoBefore: attemptToGo, ballBefore: attemptBall, offenseSide: side, ...pegaLances() });
             break;
           }
           toGo -= r.yds;
+          if (ball < 100 && toGo <= 1 && toGo >= -1) {
+            const curta = toGo === 1;
+            if (this.revisao(off, def, curta ? 'curta' : 'converteu', curta ? 4 : 1, curta ? 1 : 10, ball, () => { const x = this.since(beforePlay).texto; if (x) segTextos.push(x); flush(); })) {
+              const d = curta ? 1 : toGo - 1; toGo -= d; ball = clamp(ball + d, 1, 99);
+            }
+          }
           if (toGo <= 0) {
             this.fourth[side].conv++;
             driveFourthConv++;
-            down = 1; toGo = 10; lastGain = r.gain ?? lastGain;
+            down = 1; toGo = ball < 100 ? Math.min(10, 100 - ball) : 10; lastGain = r.gain ?? lastGain;
             this.fd[side]++;
             out.firstDowns++;
             this.log(`CONVERTIDO! Primeira descida do ${t.sigla}.`, 'big');
@@ -525,17 +883,18 @@ export class NFLMatchEngine {
             out.tos++;
             this.log(`Conversão falha! ${def.team.sigla} assume a bola na linha de ${100 - ball}.`, 'turn');
             this.emit({ kind: 'turnover', texto: 'Conversão falha! Turnover on downs.', tipo: 'turn', posse: off === this.uc ? 'fora' : 'casa', ball: 100 - ball, down: 1, toGo: 10, clock: this.clock,
-              downBefore: 4, toGoBefore: attemptToGo, ballBefore: attemptBall, offenseSide: side });
+              downBefore: 4, toGoBefore: attemptToGo, ballBefore: attemptBall, offenseSide: side, ...pegaLances() });
             break;
           }
           plays++; continue;
         }
-        if (fgDist <= 55 && off.k && off.k.lesao === 0) {
+        if ((call === 'fg' || (call !== 'punt' && (fgDist <= 55 || ((ultimaChance || chutaParaVencer) && noAlcance)))) && off.k && off.k.lesao === 0) {
           drivePlays++;
           const beforeFg = this.lines.length;
-          fieldGoalAttempted = true;
+          fieldGoalAttempted = true; const linhaFg = segTextos.length;
           if (this.fieldGoal(off, fgDist)) { out.pts = 3; out.nextStart = 25; }
           else out.nextStart = clamp(100 - ball, 1, 99);
+          segLances.push({ ln: linhaFg, t: 'fg', de: ball, ate: 100, d: down, tg: toGo, ok: out.pts === 3 });
           const fg = this.since(beforeFg);
           if (fg.texto) { segTextos.push(fg.texto); segTipo = 'score'; }
           flush();
@@ -545,6 +904,7 @@ export class NFLMatchEngine {
           drivePlays++;
           const beforeP = this.lines.length;
           out.nextStart = this.punt(off, def, ball);
+          segLances.push({ ln: segTextos.length, t: 'punt', de: ball, ate: 100 - out.nextStart, d: 4, tg: toGo });
           const pu = this.since(beforeP);
           if (pu.texto) segTextos.push(pu.texto);
           flush();
@@ -556,25 +916,51 @@ export class NFLMatchEngine {
         break;
       }
 
-      if (down === 3 && toGo >= 5 && 3600 - this.clock < 120) {
-        const timeoutSide = off === this.uc ? 'casa' : 'fora';
-        if (this.timeouts[timeoutSide] > 0) {
-          this.timeouts[timeoutSide]--;
-          this.say(`${t.sigla} usa timeout para organizar a 3ª descida e preservar o relógio.`, 'info');
-        }
-      }
       const before = this.lines.length;
       drivePlays++;
       const wasThird = down === 3;
       const snapDown = down; const snapToGo = toGo; const snapBall = ball;
       if (!segTextos.length) { segStartDown = snapDown; segStartToGo = snapToGo; segStartBall = snapBall; }
       if (wasThird) { this.third[side].att++; driveThirdAtt++; }
+      const diff = (side === 'casa' ? this.scoreC - this.scoreF : this.scoreF - this.scoreC);
+      if (this.completo) {
+        const user = this.opts!.control!.teamId;
+        if (off.team.id === user) { const c = this.ask(off, 'play', down, toGo, ball); if (c && isOffPlay(c)) this.chamada = { off: c, m: 0 }; }
+        else if (def.team.id === user) { const c = this.ask(off, 'def', down, toGo, ball, def); if (c && isDefPlay(c)) this.chamada = { def: c, m: 0 }; }
+      } else if ((this.clock >= 3480 && this.clock < 3600 && Math.abs(diff) <= 8) || (primeiro && this.clock >= 1765 && ball >= 35)) {
+        const call = this.ask(off, 'two_min', down, toGo, ball);
+        if (call && call !== 'auto') this.forced = call;
+      }
       const r = this.scrimmage(off, def, ball, down, toGo);
-      r.secs = Math.round(r.secs * 1.1);
+      if (this.chamada?.off && this.chamada.def) {
+        const user = this.opts!.control!.teamId;
+        this.playbookLog.push({ lado: off.team.id === user ? 'atq' : 'def', off: this.chamada.off, def: this.chamada.def, yds: r.yds, td: !!r.td, to: !!r.turnover,
+          ...(off.team.id === user && this.opts!.control!.ensaiadas?.includes(this.chamada.off) ? { ensaiada: true } : {}) });
+      }
+      this.anota(side, down, r); desenha(r, snapBall, snapDown, snapToGo);
+      this.forced = null; this.chamada = null;
+      const correu = r.secs >= 25;   // passe incompleto ou saída de campo param o relógio
+      r.secs = Math.round(r.secs * 1.1 * ritmo);
+      // 2 minutos finais: a jogada leva uns 8 segundos e o resto é relógio correndo, que um timeout salva
+      const noFim = this.limite - this.clock <= 120;
+      let correndo = 0;
+      if (noFim) {
+        const jogada = Math.min(r.secs, 8);
+        correndo = correu ? Math.round((r.secs - jogada) * (primeiro ? (ball >= 35 ? 0.55 : 1) : diff < 0 ? 0.55 : diff === 0 && ball >= 30 ? 0.75 : 1)) : 0;
+        r.secs = jogada;
+      }
+      r.secs = Math.min(r.secs, Math.max(0, this.limite - this.clock));
       ball = clamp(r.ball, 1, 100);
       out.secs += r.secs; this.clock += r.secs; out.passY += r.passY; out.rushY += r.rushY;
-      if (r.gain) lastGain = r.gain;
       const desc = this.since(before);
+      let mostrado = false;
+      if (r.turnover && r.desfaz && this.revisao(off, def, r.desfaz.lance, 1, 10, clamp(100 - ball, 1, 99), () => { if (desc.texto) segTextos.push(desc.texto); segTipo = 'turn'; flush(); mostrado = true; })) {
+        r.yds = r.desfaz.f(); r.turnover = false; ball = clamp(snapBall + r.yds, 1, 99); r.yds = ball - snapBall;
+        out.passY += r.passY; out.rushY += r.rushY;
+        this.adjustMomentum(side, 20, 'turnover');
+        const u = this.playbookLog[this.playbookLog.length - 1]; if (this.completo && u) { u.to = false; u.yds = r.yds; }
+      }
+      if (r.gain) lastGain = r.gain;
 
       if (r.safety) {
         out.pts = 2;
@@ -589,25 +975,32 @@ export class NFLMatchEngine {
       if (r.turnover) {
         out.tos++;
         out.nextStart = clamp(100 - ball, 1, 99);
-        segTextos.push(desc.texto || 'Turnover!');
+        segTextos.push(mostrado ? `Posse confirmada para o ${def.team.sigla}.` : desc.texto || 'Turnover!');
             segRun += r.rushY; segPass += r.passY;
         this.emit({ kind: 'turnover', texto: segTextos.join('\n'), tipo: 'turn', posse: off === this.uc ? 'fora' : 'casa', ball: 100 - ball, down: 1, toGo: 10, clock: this.clock,
-          downBefore: segStartDown, toGoBefore: segStartToGo, ballBefore: segStartBall, offenseSide: side, runYds: segRun, passYds: segPass, penalties: segPen });
+          downBefore: segStartDown, toGoBefore: segStartToGo, ballBefore: segStartBall, offenseSide: side, runYds: segRun, passYds: segPass, penalties: segPen, ...pegaLances() });
         segTextos = []; segRun = 0; segPass = 0; segPen = 0;
         break;
       }
       if (r.fgMade) { out.pts = 3; out.nextStart = 25; flush(); break; }
 
-      if (desc.texto) segTextos.push(desc.texto);
+      if (desc.texto && !mostrado) segTextos.push(desc.texto);
       if (desc.tipo === 'big' || desc.tipo === 'turn' || desc.tipo === 'pen' || desc.tipo === 'inj' || desc.tipo === 'score') segTipo = desc.tipo;
       segRun += r.rushY;
       segPass += r.passY;
       if (r.faltaTeam) segPen++;
 
+      if (!r.faltaTeam && r.yds > 0) {
+        const tipo = ball >= 100 ? 'td' : ball === 99 && r.gain ? 'linha' : down === 3 && toGo - r.yds === 1 ? 'curta' : down === 3 && toGo - r.yds <= 0 && toGo - r.yds >= -1 ? 'converteu' : null;
+        if (tipo && (tipo !== 'td' || snapBall >= 80) && this.revisao(off, def, tipo, tipo === 'converteu' ? 1 : down + (tipo === 'td' ? 0 : 1), tipo === 'converteu' ? 10 : Math.max(1, toGo - r.yds), ball, flush)) {
+          const d = tipo === 'curta' || tipo === 'linha' ? 1 : tipo === 'td' ? -1 : toGo - r.yds - 1;
+          r.yds += d; ball = clamp(ball + d, 1, 100); r.td = ball >= 100;
+        }
+      }
       toGo -= r.yds;
       let firstDown = false;
       if (toGo <= 0 && ball < 100) {
-        down = 1; toGo = 10; firstDown = true;
+        down = 1; toGo = Math.min(10, 100 - ball); firstDown = true;
         this.fd[side]++;
         out.firstDowns++;
         if (wasThird) this.adjustMomentum(side, 5, 'third_down_conversion');
@@ -628,7 +1021,14 @@ export class NFLMatchEngine {
         (r.gain !== null && r.gain.yds >= 12) ||
         ball >= 75 || down === 3 || down === 4 ||
         desc.tipo === 'big' || desc.tipo === 'inj';
-      if (relevante) flush();
+      // no controle completo cada snap vira um lance na tela
+      if (relevante || this.completo || noFim) flush();
+      if (correndo > 0 && ball < 100 && this.clock < this.limite) {
+        if (!this.pedeTempo(off, def, down, toGo, ball, diff)) {
+          const c = Math.min(correndo, this.limite - this.clock);
+          out.secs += c; this.clock += c;
+        }
+      }
     }
 
     flush();
@@ -640,7 +1040,7 @@ export class NFLMatchEngine {
     else if (out.nextStart === undefined) out.nextStart = 25;
     if (out.firstDowns === 0 && out.pts === 0 && out.tos === 0) this.adjustMomentum(side, -8, 'three_and_out');
     const driveResult: NonNullable<LiveEvent['driveData']>['result'] = out.safety ? 'Safety'
-      : out.pts >= 6 ? 'TD' : out.pts === 3 ? 'FG' : fieldGoalAttempted ? 'FG perdido' : out.tos > 0 ? 'Turnover' : 'Punt';
+      : out.pts >= 6 ? 'TD' : out.pts === 3 ? 'FG' : esgotou ? 'Fim do tempo' : fieldGoalAttempted ? 'FG perdido' : out.tos > 0 ? 'Turnover' : 'Punt';
     this.emit({
       kind: 'drive_end', texto: `${t.sigla}: campanha encerrada — ${driveResult}.`, posse: side,
       ball: out.nextStart, clock: this.clock,
@@ -675,7 +1075,10 @@ export class NFLMatchEngine {
       return res;
     }
 
-    let runProb = t.tactics.corrida / 100;
+    let runProb = t.tactics.corrida / 100 + 0.03;
+    const ocs = styleOf(off === this.uc ? this.casa.staff : this.fora.staff, 'Coordenador Ofensivo');
+    if (ocs === 'agressivo') runProb -= 0.06;
+    if (ocs === 'conservador') runProb += 0.07;
     const script = this.gameScript(off);
     if (script === 'conservative') runProb += 0.18;
     if (script === 'aggressive') runProb -= 0.18;
@@ -690,8 +1093,25 @@ export class NFLMatchEngine {
     const myScore = off === this.uc ? this.scoreC : this.scoreF;
     const opScore = off === this.uc ? this.scoreF : this.scoreC;
     if (myScore > opScore && toGo <= 6) runProb += 0.1;
-    const chooseRun = this.rng.chance(clamp(runProb, 0.08, 0.92));
-    const dn = `${ORD[down - 1]} descida, ${toGo > 0 ? `${toGo} jardas` : 'goal'}`;
+    const sorteioRun = this.rng.chance(clamp(runProb, 0.08, 0.92));
+    let chooseRun = this.forced === 'run' ? true : this.forced === 'short' || this.forced === 'deep' ? false : sorteioRun;
+    if (this.chamada) {
+      const sit = { down, toGo, ball, clock: this.clock, diff: myScore - opScore };
+      if (this.chamada.off) {
+        const dc = styleOf(def === this.uc ? this.casa.staff : this.fora.staff, 'Coordenador Defensivo');
+        this.chamada.def = iaDefesa(this.rng, sit, dc, this.recentesUser);
+        this.recentesUser = [...this.recentesUser, this.chamada.off].slice(-8);
+      } else this.chamada.off = iaAtaque(this.rng, sorteioRun, sit);
+      const op = offPlay(this.chamada.off!)!; const dp = defPlay(this.chamada.def!)!;
+      chooseRun = op.tipo === 'run';
+      this.forced = op.tipo === 'run' ? 'run' : op.passe === 'short' ? 'short' : op.passe === 'deep' ? 'deep' : null;
+      const ensaiada = off.team.id === this.opts?.control?.teamId && !!this.opts.control.ensaiadas?.includes(op.id);
+      const m = confronto(op.id, dp.id) + (ensaiada ? 0.12 : 0);
+      this.chamada.m = m;
+      if (ensaiada) this.log(`⭐ Jogada ensaiada na semana: ${op.nome}.`, 'info');
+      this.log(`📋 ${t.sigla}: ${op.formacao} · ${op.nome}  ×  ${def.team.sigla}: ${dp.formacao} · ${dp.nome}${m >= 0.4 ? ' — o ataque pegou a defesa no contrapé!' : m <= -0.4 ? ' — a defesa leu a jogada.' : ''}`, 'info');
+    }
+    const dn = `${ORD[down - 1]} descida, ${toGo > 0 && ball + toGo < 100 ? `${toGo} ${toGo === 1 ? 'jarda' : 'jardas'}` : 'goal'}`;
     const spot = ball >= 50 ? `linha de ${100 - ball} do ${def.team.sigla}` : `linha de ${ball} do ${t.sigla}`;
 
     if (chooseRun) this.playRun(off, def, dn, spot, res, nerv);
@@ -732,17 +1152,30 @@ export class NFLMatchEngine {
     return res;
   }
 
+  private anota(lado: 'casa' | 'fora', down: number, r: ScrimRes) {
+    if (!r.tipo || r.faltaTeam) return;
+    this.lances[lado].push({ down, tipo: r.tipo, yds: r.turnover ? 0 : r.yds, ...(r.gain ? { quem: r.gain.p.nome } : {}), ...(this.chamada?.off ? { jogada: this.chamada.off } : {}) });
+  }
+
   private playRun(off: Unit, def: Unit, dn: string, spot: string, res: ScrimRes, nerv: number) {
+    res.tipo = 'run';
     const t = off.team;
     const fresh = off.rbs.filter(p => p.lesao === 0);
-    const rb = this.rng.chance(0.7) ? (fresh[0] ?? off.qb) : (fresh[1] ?? fresh[0] ?? off.qb);
+    const sneak = this.chamada?.off === 'qb_sneak' && !!off.qb;
+    const rb0 = this.rng.chance(0.7) ? (fresh[0] ?? off.qb) : (fresh[1] ?? fresh[0] ?? off.qb);
+    const rb = sneak ? off.qb : rb0;
     if (!rb) { res.yds = 0; res.secs = 25; return; }
     this.snap(rb); this.snap(off.qb);
-    const qn = clamp((off.runOff - def.runDef) / 35, -1, 1);
+    const qn = clamp((off.runOff - def.runDef) / 35 + (this.chamada?.m ?? 0) * 0.45, -1, 1);
     const weights = [12 - qn * 5, 20 - qn * 4, 26, 20 + qn * 4, 12 + qn * 4, 6 + qn * 3, 3 + qn * 2, 1 + qn];
+    if (this.chamada?.off === 'hb_toss') { weights[0] += 4; weights[6] += 3; weights[7] += 2; }
+    if (this.chamada?.off === 'hb_dive') { weights[0] -= 4; weights[7] *= 0.5; }
     const gains = [-3, 0, 3, 5, 8, 11, 16, 25];
     let yds = this.rng.weighted(gains, weights.map(w => Math.max(0.5, w)));
     yds = Math.round((yds + this.rng.int(-1, 1)) * this.clutchMultiplier(rb) * this.momentumMultiplier(off));
+    // QB sneak: o QB mergulha atrás do center; quase sempre 0 a 3 jardas
+    if (sneak) yds = this.rng.weighted([0, 1, 2, 3, 5], [Math.max(4, 16 - qn * 10), 34, 28 + qn * 6, 14, 5]);
+    yds = Math.min(yds, 100 - res.ball);   // o ganho acaba na linha do gol
 
     const tackler = this.rng.pick([...def.lb, ...def.dl, ...def.s]);
     res.safetyPlayer = tackler ?? undefined;
@@ -769,13 +1202,21 @@ export class NFLMatchEngine {
         tackleLine.tackles = (tackleLine.tackles ?? 0) + 1;
         if (yds >= 8) this.addStat(tackler.id, 'tackles', 1);
       }
+      res.desfaz = { lance: 'fumble', f: () => {
+        if (tackler) { const l = this.line(tackler); l.ff = (l.ff ?? 1) - 1; this.addStat(tackler.id, 'ff', -1); }
+        if (rec) { const l = this.line(rec); l.fumbleRec = (l.fumbleRec ?? 1) - 1; this.addStat(rec.id, 'fumbleRec', -1); }
+        const g = Math.max(0, yds), l = this.line(rb);
+        this.addStat(rb.id, 'ry', g); this.addStat(rb.id, 'car', 1); l.rAtt = (l.rAtt ?? 0) + 1; l.ry = (l.ry ?? 0) + g; l.longRush = Math.max(l.longRush ?? 0, g);
+        res.rushY = g; res.gain = { p: rb, tipo: 'run', yds: Math.max(1, g) };
+        return g;
+      } };
       this.maybeInjury(off, def);
       return;
     }
 
     if (yds >= 12) this.log(`${dn}, ${spot} — ${shortName(rb.nome)} rompe o tackle de ${tackler ? shortName(tackler.nome) : 'um defensor'} e DISPARA ${yds} jardas!`, 'big');
     else if (yds <= 0) this.log(`${dn}, ${spot} — ${shortName(rb.nome)} é parado no backfield (${yds} jd). A defesa do ${def.team.sigla} segura.`, 'ok');
-    else this.log(`${dn}, ${spot} — ${shortName(rb.nome)} corre pelo meio e ganha ${yds} jardas.`, 'ok');
+    else this.log(`${dn}, ${spot} — ${shortName(rb.nome)} corre pelo meio e ganha ${yds} ${yds === 1 ? 'jarda' : 'jardas'}.`, 'ok');
     this.addStat(rb.id, 'ry', Math.max(0, yds));
     this.addStat(rb.id, 'car', 1);
     const rl = this.line(rb);
@@ -794,18 +1235,26 @@ export class NFLMatchEngine {
   private playPass(off: Unit, def: Unit, dn: string, spot: string, res: ScrimRes, nerv: number) {
     const qb = off.qb;
     if (!qb) { this.playRun(off, def, dn, spot, res, nerv); return; }
+    res.tipo = 'pass';
     this.snap(qb);
-    this.line(qb).att = (this.line(qb).att ?? 0) + 1;
-    this.addStat(qb.id, 'att', 1);
-    const qn = clamp((off.passOff - def.coverage) / 35, -1, 1);
+    const cm = this.chamada?.m ?? 0;
+    const qn = clamp((off.passOff - def.coverage) / 35 + cm * 0.25, -1, 1);
     const pressure = clamp((def.passRush - off.passProt) / 10, -2, 2.7);
     const script = this.gameScript(off);
     const clutch = this.clutchMultiplier(qb);
     const comebackBoost = script === 'aggressive' ? 0.06 : 0;
-    const complP = clamp(0.60 + qn * 0.08 - pressure * 0.04 + this.clima.pass * 0.004 - nerv * 0.06 + (clutch - 1) * 0.15 + comebackBoost, 0.34, 0.74);
-    const sackP = clamp(0.06 + pressure * 0.025 - qn * 0.008 - qb.attrs.velocidade * 0.0003, 0.02, 0.15);
+    // passe curto: mais certo e ganho menor; bomba: arrisca mais por jardas grandes
+    const callAdj = this.forced === 'short' ? 0.09 : this.forced === 'deep' ? -0.17 : 0;
+    const complP = clamp(0.645 + qn * 0.08 - pressure * 0.04 + this.clima.pass * 0.004 - nerv * 0.06 + (clutch - 1) * 0.15 + comebackBoost + callAdj + cm * 0.09, 0.3, 0.85);
+    let sackP = clamp(0.075 + pressure * 0.025 - qn * 0.008 - qb.attrs.velocidade * 0.0003, 0.02, 0.15);
+    if (this.chamada) {
+      if (this.chamada.def === 'blitz') sackP += this.chamada.off === 'pa_boot' ? 0.08 : 0.05;
+      if (this.chamada.def === 'prevent') sackP = Math.max(0.01, sackP - 0.03);
+      if (this.chamada.off === 'hb_screen') sackP *= 0.3;
+    }
     const intP = clamp(0.015 + pressure * 0.0045 - qn * 0.005 + nerv * 0.007
-      + (script === 'aggressive' ? 0.004 : script === 'conservative' ? -0.006 : 0), 0.006, 0.12);
+      + (script === 'aggressive' ? 0.004 : script === 'conservative' ? -0.006 : 0)
+      + (this.forced === 'deep' ? 0.02 : this.forced === 'short' ? -0.005 : 0) - cm * 0.006, 0.004, 0.14);
     const rusher = this.rng.pick([...def.dl, ...def.lb]);
 
     if (this.rng.chance(sackP)) {
@@ -825,6 +1274,9 @@ export class NFLMatchEngine {
       this.maybeInjury(off, def, 0.02);
       return;
     }
+    // Sack não conta como tentativa de passe (como na NFL).
+    this.line(qb).att = (this.line(qb).att ?? 0) + 1;
+    this.addStat(qb.id, 'att', 1);
     if (this.rng.chance(intP)) {
       const db = this.rng.chance(0.65) ? this.rng.pick(def.cb) : this.rng.pick(def.s);
       this.log(`${dn}, ${spot} — ${shortName(qb.nome)} força o passe e ${db ? shortName(db.nome) : 'o defensor'} INTERCEPTA! Bola do ${def.team.sigla}.`, 'turn');
@@ -842,6 +1294,11 @@ export class NFLMatchEngine {
         dl.tackles = (dl.tackles ?? 0) + 1;
       }
       res.turnover = true; res.yds = 0; res.secs = 33;
+      res.desfaz = { lance: 'int', f: () => {
+        this.addStat(qb.id, 'int', -1); this.line(qb).int = (this.line(qb).int ?? 1) - 1;
+        if (db) { const l = this.line(db); l.intDef = (l.intDef ?? 1) - 1; l.tackles = (l.tackles ?? 1) - 1; this.addStat(db.id, 'tackles', -1); this.addStat(db.id, 'intDef', -1); }
+        return 0;
+      } };
       this.adjustMomentum(def === this.uc ? 'casa' : 'fora', 20, 'interception');
       return;
     }
@@ -865,14 +1322,24 @@ export class NFLMatchEngine {
       const tackleLine = this.line(tackler);
       tackleLine.tackles = (tackleLine.tackles ?? 0) + 1;
     }
-    const weights = [14, 24, 26, 18 + qn * 4, 10 + qn * 4, 5 + qn * 3, 2 + qn * 2, 1 + qn];
+    const weights = [16, 26, 26, 17 + qn * 4, 9 + qn * 4, 4.5 + qn * 3, 2 + qn * 2, 1 + qn];
     if (script === 'aggressive') {
       weights[5] += 8; weights[6] += 5; weights[7] += 3;
     }
+    const ocp = styleOf(off === this.uc ? this.casa.staff : this.fora.staff, 'Coordenador Ofensivo');
+    if (ocp === 'agressivo') { weights[5] += 1.5; weights[6] += 0.8; weights[7] += 0.5; }
+    if (ocp === 'conservador') { weights[0] += 4; weights[1] += 3; weights[6] *= 0.6; weights[7] *= 0.6; }
+    const dcp = styleOf(def === this.uc ? this.casa.staff : this.fora.staff, 'Coordenador Defensivo');
+    if (dcp === 'blitz') { weights[5] += 0.8; weights[6] += 0.5; weights[7] += 0.4; }
+    if (dcp === 'cobertura') { weights[6] *= 0.6; weights[7] *= 0.5; weights[1] += 3; }
+    if (this.forced === 'short') { weights[0] += 14; weights[1] += 14; weights[5] = 1; weights[6] = 0.5; weights[7] = 0.5; }
+    if (this.forced === 'deep' && this.chamada) { weights[0] = 2; weights[1] = 4; weights[2] = 10; weights[4] += 5; weights[5] += 6; weights[6] += 4; weights[7] += 3; }
+    else if (this.forced === 'deep') { weights[0] = 0.5; weights[1] = 1; weights[2] = 3; weights[4] += 10; weights[5] += 16; weights[6] += 12; weights[7] += 9; }
     const gains = [4, 6, 8, 12, 16, 22, 30, 42];
     let yds = this.rng.weighted(gains, weights.map(w => Math.max(0.5, w)));
     const yac = clamp(Math.round((alvo.attrs.velocidade - 72) * 0.06 + this.rng.int(0, 2)), 0, 5);
     yds = Math.max(2, Math.round((yds + yac) * clutch * this.momentumMultiplier(off)));
+    yds = Math.min(yds, 100 - res.ball);
 
     this.addStat(qb.id, 'py', yds);
     this.addStat(qb.id, 'cmp', 1);
@@ -890,7 +1357,7 @@ export class NFLMatchEngine {
     res.passY += yds;
     res.gain = { p: alvo, tipo: 'pass', yds };
     if (yds >= 20) this.log(`${dn}, ${spot} — BOMBA! ${shortName(qb.nome)} conecta passe de ${yds} jardas para ${shortName(alvo.nome)}!`, 'big');
-    else this.log(`${dn}, ${spot} — ${shortName(qb.nome)} completa passe de ${yds} jardas para ${shortName(alvo.nome)}.`, 'ok');
+    else this.log(`${dn}, ${spot} — ${shortName(qb.nome)} completa passe de ${yds} ${yds === 1 ? 'jarda' : 'jardas'} para ${shortName(alvo.nome)}.`, 'ok');
     res.yds = yds;
     res.secs = this.rng.chance(0.25) ? 20 : 30 + this.rng.int(0, 4);
     this.maybeInjury(off, def, 0.004);
@@ -907,11 +1374,30 @@ export class NFLMatchEngine {
     return this.rng.weighted(opts, w);
   }
 
+  /** Relógio correndo nos 2 minutos finais: alguém para com um timeout? */
+  private pedeTempo(off: Unit, def: Unit, down: number, toGo: number, ball: number, saldoAtaque: number): boolean {
+    for (const u of [off, def]) {
+      const lado = u === this.uc ? 'casa' : 'fora', saldo = u === off ? saldoAtaque : -saldoAtaque;
+      const primeiro = this.limite === 1800, resta = this.limite - this.clock;
+      if (this.timeouts[lado] <= 0) continue;
+      // antes do intervalo: o ataque que já saiu do buraco quer pontuar; a defesa quer a bola de volta
+      if (primeiro ? (u === off ? ball < 45 || resta > 75 : ball > 25 || resta < 45 || down < 3) : saldo > 0 || saldo < -16) continue;
+      const c = this.ask(off, 'timeout', down, toGo, ball, u);
+      const usa = c === 'timeout' || (c !== 'guardar' && (primeiro || saldo < 0 || (u === off && ball >= 40)));
+      if (!usa) continue;
+      this.timeouts[lado]--;
+      const txt = `Timeout do ${u.team.sigla}: o relógio para com ${this.limite - this.clock} segundos. Resta${this.timeouts[lado] === 1 ? '' : 'm'} ${this.timeouts[lado]}.`;
+      this.say(txt, 'info');
+      return true;
+    }
+    return false;
+  }
+
   private touchdown(off: Unit, gain: ScrimRes['gain']): number {
     const t = off.team;
     this.adjustMomentum(off === this.uc ? 'casa' : 'fora', 15, 'td');
     const scoreDiff = off === this.uc ? this.scoreC - this.scoreF : this.scoreF - this.scoreC;
-    const triesTwo = scoreDiff === -8;
+    const depois = scoreDiff + 6;
     if (gain && gain.tipo === 'pass' && off.qb) {
       this.log(`TOUCHDOWN do ${t.sigla}! ${shortName(off.qb.nome)} encontra ${shortName(gain.p.nome)} na end zone (${gain.yds} jd).`, 'score');
       this.addStat(off.qb.id, 'ptd', 1);
@@ -929,9 +1415,15 @@ export class NFLMatchEngine {
         if (gain) this.considerBest(gain.yds, `Corrida de ${gain.yds} jardas de ${shortName(rb.nome)} — TOUCHDOWN`, t.id, true);
       }
     }
+    // na frente com o jogo encerrado (morte súbita ou relógio zerado), não há conversão
+    if (depois > 0 && this.limite !== 1800 && (this.morteSubita || this.clock >= this.limite)) { this.log('O jogo acaba no touchdown!', 'score'); return 6; }
+    const fimDeJogo = this.morteSubita || (!this.prorroga && this.clock >= 3150);
+    const cabe = depois === -2 || (fimDeJogo && [-1, 1, 5, -5].includes(depois));
+    const c2 = cabe && (fimDeJogo || this.clock >= 2700) ? this.ask(off, 'dois', 0, 0, 98) : null;
+    const triesTwo = c2 === 'dois' || (c2 !== 'um' && (depois === -2 || (fimDeJogo && [1, 5, -5].includes(depois)) || (this.morteSubita && depois === -1 && t.tactics.agressividade >= 65)));
     if (triesTwo) {
       if (this.rng.chance(0.48)) {
-        this.log(`${t.sigla} converte a tentativa de 2 pontos após o touchdown e empata!`, 'score');
+        this.log(`${t.sigla} converte a tentativa de 2 pontos${depois === -2 ? ' e empata!' : depois === -1 ? ' e passa à frente!' : '!'}`, 'score');
         return 8;
       }
       this.log(`${t.sigla} não converte a tentativa de 2 pontos.`, 'turn');
@@ -958,7 +1450,7 @@ export class NFLMatchEngine {
 
   private fieldGoal(off: Unit, dist: number): boolean {
     const k = off.k!;
-    const prob = clamp(0.96 - (dist - 20) * 0.009 + this.clima.fg * 0.012 + (k.attrs.chute - 70) * 0.003, 0.2, 0.98);
+    const prob = clamp(0.96 - (dist - 20) * 0.009 + this.clima.fg * 0.012 + (k.attrs.chute - 70) * 0.003 + (off.especial ?? 0) * 0.025, 0.2, 0.98);
     this.addStat(k.id, 'fgT', 1);
     const kl = this.line(k);
     kl.fgT = (kl.fgT ?? 0) + 1;
@@ -978,8 +1470,8 @@ export class NFLMatchEngine {
       this.say(`${receiving.team.sigla} recebe o kickoff na linha de 35 (touchback).`, 'info');
       return 35;
     }
-    const returnYds = 20 + this.rng.int(0, 15);
-    const start = clamp(returnYds, 20, 35);
+    const returnYds = Math.round(20 + this.rng.int(0, 15) + (receiving.especial ?? 0) * 2);
+    const start = clamp(returnYds, 18, 38);
     this.addStat(returner.id, 'kickReturns', 1);
     this.addStat(returner.id, 'kickReturnYds', returnYds);
     const line = this.line(returner);
@@ -991,7 +1483,7 @@ export class NFLMatchEngine {
 
   private punt(off: Unit, def: Unit, ball: number): number {
     const p = off.p!;
-    const yds = 36 + Math.round(p.attrs.chute * 0.16) + this.rng.int(0, 12);
+    const yds = 36 + Math.round(p.attrs.chute * 0.16 + (off.especial ?? 0) * 2) + this.rng.int(0, 12);
     const landingSpot = ball + yds;
     const touchback = landingSpot >= 100;
     const returner = [...def.wrs, ...def.rbs].filter(player => player.lesao === 0)[0];
@@ -1031,17 +1523,19 @@ export class NFLMatchEngine {
     }
     if (!pool.length) return;
     const p = this.rng.pick(pool);
-    if (p.lesao > 0) return;
+    if (p.lesao > 0 || this.voltaram.some(x => x.p === p)) return;
+    const u = offense ? off : def, sg = u.team.sigla;
     const fadiga = 1 + Math.min(0.9, (this.snaps.get(p.id) ?? 0) / 45);
-    const prob = clamp(baseP * INJ_POS_MULT[p.pos] * fadiga * this.injFactor, 0.001, 0.09);
+    const prob = clamp(baseP * INJ_POS_MULT[p.pos] * fadiga * this.injFactor * (p.recaida ? 1.6 : 1) * (p.ficha === 'lesao' ? 1.35 : 1) * (emFisio(p) ? RISCO_FISIO : 1), 0.001, 0.09);
     if (!this.rng.chance(prob)) return;
     const inj = this.rng.pick(INJ_TYPES);
     const semanas = this.rng.int(inj.min, inj.max);
     p.lesao = semanas; p.lesaoTotal = semanas; p.lesaoTipo = inj.tipo;
     if (semanas >= 4) p.moral = clamp(p.moral - 5, 25, 95);
-    this.lesoes.push({ playerId: p.id, nome: p.nome, pos: p.pos, semanas, tipo: inj.tipo, teamId: off.team.id });
-    this.log(`⚕ LESÃO: ${p.nome} (${p.pos}, ${off.team.sigla}) — ${inj.tipo}. Fora por ~${semanas} semana(s).`, 'inj');
-    if (p.pos === 'QB') this.emit({ kind: 'qbinj', texto: `${off.team.sigla}: QB ${shortName(p.nome)} lesionado!`, clock: this.clock });
+    const rel: InjuryReport = { playerId: p.id, nome: p.nome, pos: p.pos, semanas, tipo: inj.tipo, teamId: u.team.id };
+    this.lesoes.push(rel); this.machucados.push({ p, u, inj: rel });
+    this.log(`⚕ LESÃO: ${p.nome} (${p.pos}, ${sg}) — ${inj.tipo}. Fora por ~${semanas} semana(s).`, 'inj');
+    if (p.pos === 'QB') this.emit({ kind: 'qbinj', texto: `${sg}: QB ${shortName(p.nome)} lesionado!`, clock: this.clock });
   }
 
   private addStat(id: string, key: keyof PlayerStats, v: number) {

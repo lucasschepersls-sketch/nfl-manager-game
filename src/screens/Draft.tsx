@@ -1,19 +1,53 @@
-import { useMemo, useState } from 'react';
+import { fichaConhecida } from '../game/ficha';
+import { eliteConfirmado } from '../game/scouting';
+import { TagEncaixe, TagFicha, TagPersonalidade } from '../components/Tracos';
+import { personalidade, PERSONALIDADE_INFO } from '../game/personalidade';
+import { useEffect, useMemo, useState } from 'react';
+import { usePersistentState } from '../state/persist';
 import { useGame } from '../state/store';
 import { teamById, playersOf } from '../game/season';
 import { estimateAspect, GRADE_MEANING } from '../game/scouting';
 import { Panel, PosBadge, Ovr, GradeBadge, Bar } from '../components/ui';
+import { PlayerLink } from '../components/PlayerCard';
 import type { Player } from '../game/types';
+import { onClock, overallPick, projectedPicks, reacaoTexto, tradeDownOffers, tradeUpOffer } from '../game/livedraft';
+import { ProjBadge } from '../components/ProjBadge';
+import { TeamCrest } from '../components/ui';
+import { carenciasElenco } from '../game/valor';
+import { BoardPanel } from './Scouting';
 
 export function DraftScreen() {
   const { st, dispatch } = useGame();
   const g = st.game!;
   const d = g.draftState;
-  const [ord, setOrd] = useState<'pot' | 'ovr'>('pot');
+  const [ord, setOrd] = usePersistentState<'proj' | 'pot' | 'ovr'>('draft.ord', 'proj');
+  const [aoVivo, setAoVivo] = usePersistentState('draft.live', true);
+  const [relogio, setRelogio] = useState(90);
+  const [cmp, setCmp] = useState<string[]>([]);
+  const alternarCmp = (id: string) => setCmp(c => c.includes(id) ? c.filter(x => x !== id) : [...c.slice(-1), id]);
+  const clockTeam = g.draftState && !g.draftState.done ? onClock(g) : null;
+  const pickKey = g.draftState ? `${g.draftState.round}-${g.draftState.pick}` : '';
+  const minhaVez = clockTeam === g.userTeam;
+  // IA escolhe uma por vez, com pausa para acompanhar o ticker
+  useEffect(() => {
+    if (!aoVivo || !clockTeam || minhaVez) return;
+    const t = setTimeout(() => dispatch({ type: 'DRAFT_STEP' }), 1100);
+    return () => clearTimeout(t);
+  }, [aoVivo, clockTeam, minhaVez, pickKey, dispatch]);
+  // relógio da sua escolha
+  useEffect(() => { setRelogio(90); }, [pickKey]);
+  useEffect(() => {
+    if (!aoVivo || !minhaVez) return;
+    if (relogio <= 0) { dispatch({ type: 'DRAFT_TIMEOUT' }); return; }
+    const t = setTimeout(() => setRelogio(r => r - 1), 1000);
+    return () => clearTimeout(t);
+  }, [aoVivo, minhaVez, relogio, dispatch]);
 
+  const proj = useMemo(() => projectedPicks(g), [g.draftClass, g.draftState?.projecao]); // eslint-disable-line react-hooks/exhaustive-deps
   const prospects = useMemo(() =>
-    [...g.draftClass].sort((a, b) => (ord === 'pot' ? b.pot - a.pot || b.ovr - a.ovr : b.ovr - a.ovr)),
-    [g.draftClass, ord]);
+    [...g.draftClass].sort((a, b) => ord === 'proj' ? (proj.get(a.id) ?? 999) - (proj.get(b.id) ?? 999)
+      : ord === 'pot' ? b.pot - a.pot || b.ovr - a.ovr : b.ovr - a.ovr),
+    [g.draftClass, ord, proj]);
 
   if (!d) {
     return (
@@ -26,13 +60,15 @@ export function DraftScreen() {
     );
   }
 
-  const current = d.order[d.pick];
+  const current = clockTeam ?? d.order[d.pick];
   const isUser = current === g.userTeam;
   const currentTeam = current ? teamById(g, current) : null;
-  const total = 7 * 32;
-  const done = (d.round - 1) * 32 + d.pick;
+  const total = 7 * 32 + Object.values(d.comp ?? {}).reduce((a, l) => a + l.length, 0);
+  const done = overallPick(d) - 1;
   const mine = playersOf(g, g.userTeam).filter(p => p.rookie && p.contrato === 4);
   const userPosInRound = d.order.indexOf(g.userTeam) + 1;
+  const carencias = carenciasElenco(g, g.userTeam).slice(0, 5);
+  const carPos = new Map(carencias.map((c, i) => [c.pos, i]));
 
   return (
     <div className="space-y-5">
@@ -49,8 +85,8 @@ export function DraftScreen() {
       <div className="panel px-5 py-4">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           <div>
-            <div className="font-disp text-[13px] font-semibold uppercase tracking-[0.25em] text-faint">No relógio</div>
-            <div className="font-disp text-[26px] font-bold uppercase leading-tight">
+            <div className="font-disp text-[13px] font-semibold text-faint">No relógio</div>
+            <div className="font-disp text-[26px] font-bold leading-tight">
               {d.done ? 'Draft encerrado' : <>Rodada {d.round}/7 — escolha {d.pick + 1}/32</>}
             </div>
           </div>
@@ -58,10 +94,13 @@ export function DraftScreen() {
             <div className="flex items-center gap-2.5">
               <TeamDotSafe cor={currentTeam.cor} />
               <div>
-                <div className="font-disp text-[18px] font-bold uppercase leading-none">{currentTeam.cidade} {currentTeam.nome}</div>
+                <div className="font-disp text-[18px] font-bold leading-none">{currentTeam.cidade} {currentTeam.nome}</div>
                 {isUser
                   ? <span className="tag border-gold/60 text-gold blink">SUA ESCOLHA — selecione abaixo</span>
                   : <span className="font-mono text-[11.5px] text-dim">sala de guerra decidindo…</span>}
+                {d.pick >= 32
+                  ? <span className="ml-2 text-[11.5px] text-grass">escolha compensatória</span>
+                  : currentTeam.id !== d.order[d.pick] && <span className="ml-2 text-[11.5px] text-faint">pick via {teamById(g, d.order[d.pick]).sigla}</span>}
               </div>
             </div>
           )}
@@ -73,64 +112,126 @@ export function DraftScreen() {
               <Bar pct={(done / total) * 100} color="var(--color-gold)" />
             </div>
             {!d.done && (
-              <div className="flex gap-2">
-                {!isUser && <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'DRAFT_AUTO' })}>Avançar até minha escolha »</button>}
-                <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'DRAFT_ALL' })}>Deixar a IA draftar tudo</button>
+              <div className="flex flex-wrap justify-end gap-2">
+                <button className={`btn btn-sm ${aoVivo ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={aoVivo} onClick={() => setAoVivo(v => !v)}>
+                  {aoVivo ? '⏸ Pausar draft ao vivo' : '▶ Draft ao vivo'}
+                </button>
+                {!isUser && <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'DRAFT_AUTO' })}>Pular até minha escolha »</button>}
+                <button className="btn btn-sm btn-ghost" title="Nas suas escolhas, a IA pega primeiro quem estiver no seu board" onClick={() => dispatch({ type: 'DRAFT_ALL' })}>Deixar a IA draftar tudo</button>
               </div>
             )}
           </div>
         </div>
       </div>
 
+      {!isUser && !d.done && (() => {
+        const up = tradeUpOffer(g);
+        if (!up) return null;
+        const t = teamById(g, up.teamId);
+        return (
+          <div className="panel flex flex-wrap items-center gap-3 px-5 py-3" style={{ borderLeft: '4px solid var(--color-ice)' }}>
+            <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={28} />
+            <div className="min-w-0 flex-1 text-[13px] text-dim">
+              <b className="text-ink">{t.sigla} aceita trocar a escolha {d.round}.{d.pick + 1}</b> pela sua {d.round}.{up.myIdx + 1} e uma pick sua de {up.extraRound}ª rodada.
+            </div>
+            <button className="btn btn-sm btn-ghost border-ice/60 text-ice" onClick={() => dispatch({ type: 'DRAFT_TRADE_UP' })}>Subir para a {d.round}.{d.pick + 1} »</button>
+          </div>
+        );
+      })()}
+
+      {isUser && !d.done && (
+        <div className="panel flex flex-wrap items-center gap-4 px-5 py-3" style={{ borderLeft: '4px solid var(--color-gold)' }}>
+          {aoVivo && (
+            <div className="text-center" aria-live="polite">
+              <div className={`font-hand text-[34px] leading-none ${relogio <= 15 ? 'text-blood' : 'text-ink'}`}>{Math.floor(relogio / 60)}:{String(relogio % 60).padStart(2, '0')}</div>
+              <div className="text-[11px] text-faint">no relógio</div>
+            </div>
+          )}
+          <div className="min-w-0 flex-1">
+            <div className="text-[13.5px] font-semibold text-ink">Telefone tocando na sala de guerra</div>
+            {(() => {
+              // ao vivo, as ligações chegam ao longo do relógio e cada uma vale por 35 segundos
+              const todas = tradeDownOffers(g).map((o, i) => ({ o, chega: 85 - i * 14, vence: 85 - i * 14 - 35 }));
+              const visiveis = aoVivo ? todas.filter(x => relogio <= x.chega && relogio > x.vence) : todas;
+              if (!visiveis.length) return <div className="text-[12.5px] text-dim">{todas.length && aoVivo && relogio > todas[todas.length - 1].vence ? 'Aguardando ligações…' : 'Nenhuma oferta para descer nesta escolha.'}{aoVivo ? ' Se o relógio zerar, o scout escolhe por você.' : ''}</div>;
+              return (
+                <div className="mt-1.5 grid gap-2">
+                  {visiveis.map(({ o, vence }) => {
+                    const t = teamById(g, o.teamId);
+                    return (
+                      <div key={o.teamId} className="flex flex-wrap items-center gap-2 text-[12.5px]">
+                        <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={18} />
+                        <span className="min-w-0 flex-1 text-dim"><b className="text-ink">{t.sigla}</b> oferece a {o.round}.{o.idx + 1} + pick de {o.extraRound}ª rodada{o.futuro ? ` de ${g.settings.temporada + 2}` : ''}{o.melhorada ? ' (oferta final)' : ''}{aoVivo && <span className="ml-1 text-faint">· {relogio - vence}s</span>}</span>
+                        <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'DRAFT_TRADE_DOWN', teamId: o.teamId })}>Aceitar</button>
+                        {!o.melhorada && <button className="btn btn-sm btn-ghost" title="45% de chance de melhorar a pick extra; senão o time desliga" onClick={() => dispatch({ type: 'DRAFT_PEDIR_MAIS', teamId: o.teamId })}>Pedir mais</button>}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+          </div>
+        </div>
+      )}
+
+      {cmp.length > 0 && <CompararProspectos ids={cmp} proj={proj} carPos={carPos} carencias={carencias} onClear={() => setCmp([])} onRemove={alternarCmp} />}
+
       <div className="grid gap-5 lg:grid-cols-[1fr_290px]">
         <Panel title={`Prospectos universitários — ${g.draftClass.length} disponíveis`} pad={false}
           right={
             <div className="flex gap-2">
-              {(['pot', 'ovr'] as const).map(o => (
+              {(['proj', 'pot', 'ovr'] as const).map(o => (
                 <button key={o} className={`btn btn-sm ${ord === o ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setOrd(o)}>
-                  {o === 'pot' ? 'Potencial' : 'OVR atual'}
+                  {o === 'proj' ? 'Projeção' : o === 'pot' ? 'Potencial' : 'OVR atual'}
                 </button>
               ))}
             </div>
           }>
           <div className="max-h-[560px] overflow-y-auto">
             <table className="tbl">
-              <thead><tr><th>POS</th><th>Prospecto</th><th>College</th><th className="num">Idade</th><th className="num">Overall</th><th className="num">Potencial</th><th className="num">Rel.</th><th /></tr></thead>
+              <thead><tr><th className="num" title="Escolha geral projetada pelo consenso, com peso de posição tirado dos drafts reais">Proj.</th><th>POS</th><th>Prospecto</th><th>College</th><th className="num">Idade</th><th className="num">Overall</th><th className="num">Potencial</th><th className="num">Rel.</th><th /></tr></thead>
               <tbody>
                 {prospects.slice(0, 120).map((p: Player) => {
                   const ovr = estimateAspect(p, 'ovr');
                   const pot = estimateAspect(p, 'pot');
-                  const isElite = p.ovr >= 90;
+                  const isElite = eliteConfirmado(p);
                   return (
                     <tr key={p.id} style={isElite ? { boxShadow: 'inset 3px 0 0 var(--color-goldhi)' } : undefined}>
+                      <td className="num"><ProjBadge proj={proj.get(p.id)} atual={d.done ? undefined : (d.round - 1) * 32 + d.pick + 1} /></td>
                       <td><PosBadge pos={p.pos} /></td>
                       <td>
-                        {p.nome}
+                        <PlayerLink p={p} face />
+                        {p.scout?.entrevista && <span className="ml-1.5"><TagPersonalidade p={p} sempre /></span>}
+                        <span className="ml-1"><TagFicha p={p} /> <TagEncaixe p={p} /></span>
                         {isElite && <span className="tag ml-2 border-goldhi/70 text-goldhi">★ A+</span>}
-                        {p.scout?.onBoard && <span className="ml-1.5 text-grass" title="No seu board">📌</span>}
+                        {carPos.has(p.pos) && carPos.get(p.pos)! < 3 && <span className="tag ml-1.5 border-blood/60 text-blood" title={carencias[carPos.get(p.pos)!].motivos.join('; ')}>carência</span>}
+                        <button type="button" className={`ml-1.5 text-[11px] ${p.scout?.onBoard ? '' : 'opacity-30 grayscale hover:opacity-80'}`} aria-pressed={!!p.scout?.onBoard}
+                          title={p.scout?.onBoard ? 'No seu board (clique para tirar)' : 'Pôr no seu board'} onClick={() => dispatch({ type: 'TOGGLE_BOARD', playerId: p.id })}>📌</button>
+                        <button type="button" className={`ml-1.5 text-[11px] ${cmp.includes(p.id) ? 'font-bold text-gold' : 'text-faint hover:text-ink'}`} aria-pressed={cmp.includes(p.id)}
+                          title="Comparar com outro prospecto" onClick={() => alternarCmp(p.id)}>⇄</button>
                         {(p.scout?.aiHeat ?? 0) > 0 && <span className="ml-1.5 text-goldhi" title={`${p.scout?.aiHeat} GM(s) da IA investigaram`}>🔥{p.scout?.aiHeat}</span>}
                       </td>
                       <td className="text-dim">{p.scout?.college ?? '—'}</td>
                       <td className="num">{p.idade}</td>
                       <td className="num" title={ovr.exact ? `OVR exato: ${ovr.center}` : 'Estimativa do scout — investigue para refinar'}>
                         <GradeBadge grade={ovr.grade} exact={ovr.exact} title={GRADE_MEANING[ovr.grade]} />
-                        <span className="ml-1.5 font-mono text-[10.5px] text-faint">{ovr.label}</span>
+                        <span className="ml-1.5 font-mono text-[11.5px] text-faint">{ovr.label}</span>
                       </td>
                       <td className="num" title={pot.exact ? `Potencial exato: ${pot.center}` : 'Estimativa do scout — investigue para refinar'}>
                         <GradeBadge grade={pot.grade} exact={pot.exact} title={GRADE_MEANING[pot.grade]} />
-                        <span className="ml-1.5 font-mono text-[10.5px] text-faint">{pot.label}</span>
+                        <span className="ml-1.5 font-mono text-[11.5px] text-faint">{pot.label}</span>
                       </td>
                       <td className="num">
                         <span className="inline-flex gap-[3px]" title={`${p.scout?.reports ?? 0}/3 relatórios`}>
                           {[...Array(p.scout?.maxReports ?? 3)].map((_, i) => (
                             <span key={i} className="inline-block h-[8px] w-[8px] rounded-full"
-                              style={{ background: i < (p.scout?.reports ?? 0) ? 'var(--color-goldhi)' : 'rgba(255,255,255,0.12)' }} />
+                              style={{ background: i < (p.scout?.reports ?? 0) ? 'var(--color-goldhi)' : 'var(--color-line2)' }} />
                           ))}
                         </span>
                       </td>
                       <td>
                         {isUser && !d.done && (
-                          <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'DRAFT_PICK', playerId: p.id })}>Draftar</button>
+                          <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'DRAFT_PICK', playerId: p.id, live: aoVivo })}>Draftar</button>
                         )}
                       </td>
                     </tr>
@@ -142,6 +243,44 @@ export function DraftScreen() {
         </Panel>
 
         <div className="space-y-5">
+          <BoardPanel />
+          <Panel title="Carências do elenco" pad={false}>
+            {carencias.length === 0 ? <p className="px-4 py-4 text-[12.5px] text-faint">Nenhuma posição abaixo da liga: escolha o melhor disponível.</p> : (
+              <ul>
+                {carencias.map((c, i) => (
+                  <li key={c.pos} className="border-b border-line2 px-3.5 py-2 text-[12.5px]">
+                    <div className="flex items-center gap-2">
+                      <PosBadge pos={c.pos} />
+                      <span className={`font-semibold ${i < 3 ? 'text-ink' : 'text-dim'}`}>{i < 3 ? 'Prioridade' : 'Atenção'}</span>
+                      <span className="ml-auto h-[6px] w-16 overflow-hidden rounded-full bg-line2"><span className="block h-full bg-blood" style={{ width: `${Math.min(100, c.nota * 10)}%` }} /></span>
+                    </div>
+                    <div className="mt-0.5 text-[11.5px] text-faint">{c.motivos.join('; ')}</div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+          <Panel title="Últimas escolhas" pad={false}>
+            {(d.log ?? []).length === 0 ? <p className="px-4 py-4 text-[12.5px] text-faint">O ticker mostra cada escolha e a reação da torcida.</p> : (
+              <ul aria-live="polite">
+                {[...(d.log ?? [])].slice(-8).reverse().map(e => {
+                  const t = teamById(g, e.teamId);
+                  const cor = e.reacao === 'roubo' ? 'text-grass' : e.reacao === 'reach' ? 'text-blood' : 'text-faint';
+                  return (
+                    <li key={`${e.round}-${e.pick}`} className={`border-b border-line2 px-3.5 py-2 text-[12.5px] ${e.teamId === g.userTeam ? 'bg-raise' : ''}`}>
+                      <div className="flex items-center gap-2">
+                        <span className="w-9 text-[11px] text-faint">{e.round}.{e.pick}</span>
+                        <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={18} />
+                        <PosBadge pos={e.pos} />
+                        <span className="truncate font-semibold">{e.nome}</span>
+                      </div>
+                      <div className={`ml-11 text-[11.5px] ${cor}`}>{reacaoTexto(e)}</div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Panel>
           <Panel title="Minhas escolhas" pad={false}>
             {mine.length === 0 ? (
               <p className="px-4 py-4 font-mono text-[12px] text-faint">
@@ -161,6 +300,57 @@ export function DraftScreen() {
         </div>
       </div>
     </div>
+  );
+}
+
+function CompararProspectos({ ids, proj, carPos, carencias, onClear, onRemove }: {
+  ids: string[]; proj: Map<string, number>; carPos: Map<Player['pos'], number>; carencias: ReturnType<typeof carenciasElenco>;
+  onClear: () => void; onRemove: (id: string) => void;
+}) {
+  const { st } = useGame();
+  const g = st.game!;
+  const ps = ids.map(id => g.draftClass.find(p => p.id === id)).filter((p): p is Player => !!p);
+  if (!ps.length) return null;
+  if (ps.length === 1) return (
+    <div className="panel px-4 py-2.5 text-[12.5px] text-dim">Comparando <b className="text-ink">{ps[0].nome}</b>: clique em ⇄ em outro prospecto. <button className="btn btn-sm btn-ghost ml-2" onClick={onClear}>Limpar</button></div>
+  );
+  const [a, b] = ps;
+  type Linha = { k: string; v: (p: Player) => number | null; fmt: (n: number, p: Player) => string; menor?: boolean };
+  const est = (p: Player, k: 'ovr' | 'pot') => estimateAspect(p, k);
+  const linhas: Linha[] = [
+    { k: 'Projeção (escolha geral)', v: p => proj.get(p.id) ?? null, fmt: n => `#${n}`, menor: true },
+    { k: 'Overall estimado', v: p => est(p, 'ovr').center, fmt: (_, p) => est(p, 'ovr').label },
+    { k: 'Potencial estimado', v: p => est(p, 'pot').center, fmt: (_, p) => est(p, 'pot').label },
+    { k: 'Idade', v: p => p.idade, fmt: n => `${n}`, menor: true },
+    { k: '40 jardas', v: p => p.scout?.combine?.quarenta ?? null, fmt: n => `${n.toFixed(2)}s`, menor: true },
+    { k: 'Supino (reps)', v: p => p.scout?.combine?.supino ?? null, fmt: n => `${n}` },
+    { k: 'Salto vertical', v: p => p.scout?.combine?.salto ?? null, fmt: n => `${n}` },
+    { k: '3-cone', v: p => p.scout?.combine?.cone ?? null, fmt: n => `${n.toFixed(2)}s`, menor: true },
+    { k: 'Relatórios', v: p => p.scout?.reports ?? 0, fmt: n => `${n}/3` },
+  ];
+  const enc = (p: Player) => carPos.has(p.pos) ? `carência nº ${carPos.get(p.pos)! + 1}: ${carencias[carPos.get(p.pos)!].motivos[0]}` : 'posição sem carência';
+  return (
+    <Panel title="Comparar prospectos" right={<button className="btn btn-sm btn-ghost" onClick={onClear}>Limpar</button>} pad={false}>
+      <div className="overflow-x-auto">
+        <table className="tbl">
+          <thead><tr><th />{[a, b].map(p => (
+            <th key={p.id} className="num"><span className="inline-flex items-center gap-1.5"><PosBadge pos={p.pos} /><PlayerLink p={p} /><button className="text-faint hover:text-blood" aria-label={`Tirar ${p.nome} da comparação`} onClick={() => onRemove(p.id)}>✕</button></span></th>))}</tr></thead>
+          <tbody>
+            <tr><td className="text-dim">College</td>{[a, b].map(p => <td key={p.id} className="num">{p.scout?.college ?? '–'}</td>)}</tr>
+            {linhas.map(l => {
+              const va = l.v(a), vb = l.v(b);
+              const melhor = va == null || vb == null || va === vb ? null : (l.menor ? va < vb : va > vb) ? a.id : b.id;
+              return <tr key={l.k}><td className="text-dim">{l.k}</td>{[a, b].map(p => { const v = l.v(p); return <td key={p.id} className={`num ${melhor === p.id ? 'font-semibold text-grass' : ''}`}>{v == null ? '–' : l.fmt(v, p)}</td>; })}</tr>;
+            })}
+            <tr><td className="text-dim">Personalidade</td>{[a, b].map(p => <td key={p.id} className="num">{p.scout?.entrevista ? PERSONALIDADE_INFO[personalidade(p)].label : <span className="text-faint">sem entrevista</span>}</td>)}</tr>
+            <tr><td className="text-dim">Histórico</td>{[a, b].map(p => <td key={p.id} className="num">{!fichaConhecida(p) ? <span className="text-faint">sem entrevista</span> : p.ficha ? <TagFicha p={p} /> : 'Limpo'}</td>)}</tr>
+            <tr><td className="text-dim">Visita ao CT</td>{[a, b].map(p => <td key={p.id} className="num">{p.scout?.visita ? <TagEncaixe p={p} /> : <span className="text-faint">sem visita</span>}</td>)}</tr>
+            <tr><td className="text-dim">Encaixe no elenco</td>{[a, b].map(p => <td key={p.id} className={`num text-[12px] ${carPos.has(p.pos) ? 'text-blood' : 'text-faint'}`}>{enc(p)}</td>)}</tr>
+          </tbody>
+        </table>
+      </div>
+      <p className="px-4 py-2 text-[11.5px] text-faint">Notas são estimativas do seu scouting; mais relatórios estreitam a faixa. Verde marca o melhor dos dois em cada linha.</p>
+    </Panel>
   );
 }
 

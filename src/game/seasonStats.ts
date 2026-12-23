@@ -5,7 +5,8 @@
  * Pura: recebe GameState, devolve dados prontos para as tabelas.
  * ============================================================ */
 
-import type { Conf, GameState, Player, Team, TeamSeasonStats } from './types';
+import type { Conf, GameState, Player, PlayerStats, Team, TeamSeasonStats } from './types';
+import { zeroStats } from './types';
 import { clamp } from './rng';
 
 /* ---------- fórmula oficial do Passer Rating da NFL (0–158.3) ---------- */
@@ -77,4 +78,16 @@ export function teamRankRows(s: GameState, conf: Conf | 'ALL', div: number): Tea
           turnovers: 0, thirdAtt: 0, thirdConv: 0, pointsAllowed: 0, sacks: 0, interceptions: 0,
         },
     }));
+}
+
+/**
+ * Totais de carreira até agora. No fim da temporada o ano já é somado à carreira, mas as
+ * estatísticas da temporada só zeram na pré-temporada: na offseason não se soma de novo.
+ */
+export function carreiraAteAgora(s: Pick<GameState, 'settings'>, p: Pick<Player, 'careerStats' | 'stats'>): PlayerStats {
+  const c = p.careerStats ?? zeroStats();
+  if (s.settings.fase === 'OFF') return { ...c };
+  const out = { ...c };
+  for (const k of Object.keys(p.stats) as (keyof PlayerStats)[]) out[k] = (c[k] ?? 0) + (p.stats[k] ?? 0);
+  return out;
 }

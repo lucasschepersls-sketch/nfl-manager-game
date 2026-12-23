@@ -33,7 +33,7 @@ export default function ForecastsScreen() {
 
   const pctTile = (label: string, value: number, color: string, detail: string) => (
     <article className="border border-line2 bg-panel2 p-3">
-      <div className="font-mono text-[10px] uppercase tracking-wider text-faint">{label}</div>
+      <div className="font-mono text-[11.5px] text-faint">{label}</div>
       <div className="mt-1 font-disp text-[32px] font-extrabold leading-none tabular-nums" style={{ color }}>{pctText(value)}</div>
       <div className="mt-2"><Bar pct={value} color={color} h={5} /></div>
       <div className="mt-1.5 font-body text-[11px] text-dim">{detail}</div>
@@ -44,11 +44,11 @@ export default function ForecastsScreen() {
     <header className="panel flex flex-wrap items-center justify-between gap-4 border-l-2 border-l-gold px-4 py-3">
       <div className="flex items-center gap-3">
         <TeamCrest cor={team.cor} cor2={team.cor2} sigla={team.sigla} conf={team.conf} size={42} />
-        <div><div className="font-mono text-[10px] uppercase tracking-[0.2em] text-faint">Previsões da liga · temporada {g.settings.temporada}</div>
-          <h1 className="font-disp text-[26px] font-extrabold uppercase leading-tight">{team.cidade} {team.nome}</h1></div>
+        <div><div className="font-mono text-[11.5px] text-faint">Previsões da liga · temporada {g.settings.temporada}</div>
+          <h1 className="font-disp text-[26px] font-extrabold leading-tight">{team.cidade} {team.nome}</h1></div>
       </div>
-      <div className="text-right"><div className="font-disp text-[18px] font-bold uppercase text-goldhi">{phaseLabel}</div>
-        <div className="font-mono text-[10px] text-faint">{report.iterations.toLocaleString('pt-BR')} simulações · projeção aproximada</div></div>
+      <div className="text-right"><div className="font-disp text-[18px] font-bold text-goldhi">{phaseLabel}</div>
+        <div className="font-mono text-[11.5px] text-faint">{report.iterations.toLocaleString('pt-BR')} simulações · projeção aproximada</div></div>
     </header>
 
     {noUpcomingSeason ? <Panel title="Temporada encerrada">
@@ -63,7 +63,7 @@ export default function ForecastsScreen() {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[0.9fr_1.1fr]">
-        <Panel title="Faixa projetada no Draft" right={<span className="font-mono text-[10px] text-faint">20º–80º percentil</span>}>
+        <Panel title="Faixa projetada no Draft" right={<span className="font-mono text-[11.5px] text-faint">20º–80º percentil</span>}>
           <div className="flex items-end gap-3">
             <div className="font-disp text-[44px] font-extrabold leading-none text-goldhi">#{teamOdds.draftPick.median}</div>
             <div className="pb-1 font-mono text-[12px] text-dim">mediana<br /><b className="text-ink">#{teamOdds.draftPick.low}–#{teamOdds.draftPick.high}</b> faixa provável</div>
@@ -77,7 +77,7 @@ export default function ForecastsScreen() {
         </Panel>
 
         <Panel title={`Corrida pela divisão · ${team.conf} ${['Leste', 'Norte', 'Sul', 'Oeste'][team.div]}`} pad={false}>
-          <div className="grid grid-cols-[1fr_58px_125px] gap-2 border-b border-line2 px-3 py-2 font-mono text-[9px] uppercase tracking-wider text-faint"><span>Franquia</span><span className="text-right">Vit. proj.</span><span className="text-right">Título da divisão</span></div>
+          <div className="grid grid-cols-[1fr_58px_125px] gap-2 border-b border-line2 px-3 py-2 font-mono text-[11px] text-faint"><span>Franquia</span><span className="text-right">Vit. proj.</span><span className="text-right">Título da divisão</span></div>
           {divisionTeams.map(member => {
             const odds = report.byTeam.get(member.id)!; const standing = standings.get(member.id)!;
             return <div key={member.id} className={`grid grid-cols-[1fr_58px_125px] items-center gap-2 border-b border-line2 px-3 py-2 ${member.id === team.id ? 'bg-gold/5' : ''}`}>
@@ -93,7 +93,7 @@ export default function ForecastsScreen() {
           {confTeams.map((member, index) => {
             const odds = report.byTeam.get(member.id)!;
             const bestSeed = odds.seed.slice(1).reduce((best, chance, i, values) => chance > values[best - 1] ? i + 1 : best, 1);
-            return <tr key={member.id} style={member.id === team.id ? { background: 'rgba(240,180,41,0.07)' } : undefined}>
+            return <tr key={member.id} style={member.id === team.id ? { background: 'rgba(36,87,214,0.07)' } : undefined}>
               <td className={`num font-disp text-[18px] font-bold ${index < 7 ? 'text-grass' : 'text-faint'}`}>{index < 7 ? `#${index + 1}` : '—'}</td>
               <td><span className="inline-flex items-center gap-2"><TeamCrest cor={member.cor} cor2={member.cor2} sigla={member.sigla} conf={member.conf} size={22} /><b>{member.sigla}</b><span className="text-dim">{member.cidade} {member.nome}</span></span></td>
               <td className="num font-mono">{odds.projectedWins.toFixed(1)}</td>
@@ -103,7 +103,7 @@ export default function ForecastsScreen() {
             </tr>;
           })}
         </tbody></table></div>
-        <div className="border-t border-line2 px-3 py-2 font-body text-[10.5px] text-faint">Estimativas usam campanha atual, forma recente, força do elenco, comissão técnica, mando de campo, calendário restante e simulações de playoffs. Empates e critérios de desempate raros podem alterar a ordem projetada.</div>
+        <div className="border-t border-line2 px-3 py-2 font-body text-[11.5px] text-faint">Estimativas usam campanha atual, forma recente, força do elenco, comissão técnica, mando de campo, calendário restante e simulações de playoffs. Empates e critérios de desempate raros podem alterar a ordem projetada.</div>
       </Panel>
     </>}
   </div>;

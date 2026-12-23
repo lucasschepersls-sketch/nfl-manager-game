@@ -8,7 +8,7 @@ import { zeroStats } from './types';
 import { Rng, clamp } from './rng';
 import {
   CAP_BASE, HOSTILITY, PS_MAX, ROSTER_COUNTS, STARTER_SLOTS, TEAMS_DEF,
-  genName, rookieSalary, salaryFor, computeOvr,
+  genName, genNameUnico, rookieSalary, salaryFor, computeOvr,
 } from './data';
 import {
   generateNFLSchedule, initialRanks, type RankMap, type SchedTeam,
@@ -18,6 +18,8 @@ import { createWelcomeMessage } from './messaging';
 import { initialPickOwners } from './trades';
 import { balanceElite } from './scouting';
 import { initializeOwnerGoals } from './ownership';
+import { autoStarters, bestFormations } from './formations';
+import { buildRealFreeAgents, buildRealRoster, hasRealRosters, realHeadCoach } from './realRosters';
 
 export function buildRivalries(teams: Team[]): Rivalry[] {
   const rivalries: Rivalry[] = [];
@@ -89,10 +91,11 @@ function buildRoster(team: Team, forca: number, rng: Rng): Player[] {
 }
 
 const STAFF_FUNCS: StaffRole[] = ['Técnico Principal', 'Coordenador Ofensivo', 'Coordenador Defensivo', 'Médico', 'Preparador Físico', 'Olheiro'];
+const NOMES_STAFF = new Set<string>();
 function buildStaff(team: Team, rng: Rng): Staff[] {
   return STAFF_FUNCS.map(f => ({
     id: nid('st'), teamId: team.id,
-    nome: genName(rng), funcao: f,
+    nome: genNameUnico(rng, NOMES_STAFF), funcao: f,
     nivel: Math.min(5, Math.max(1, rng.int(2, 3) + (team.estadio >= 4 ? 1 : 0))),
     experiencia: rng.int(4, 25),
     salario: Math.round(rng.f(0.8, 2.6) * 10) / 10,
@@ -107,9 +110,10 @@ export const COLLEGES = [
 ];
 
 export function buildDraftClass(rng: Rng): Player[] {
+  // proporção média das classes reais (drafts de 2015 a 2024), com ~240 prospectos para 224 escolhas
   const dist: [Pos, number][] = [
-    ['QB', 14], ['RB', 18], ['WR', 32], ['TE', 12], ['OL', 45],
-    ['DL', 38], ['LB', 20], ['CB', 24], ['S', 16], ['K', 3], ['P', 2],
+    ['QB', 13], ['RB', 21], ['WR', 32], ['TE', 18], ['OL', 36],
+    ['DL', 43], ['LB', 20], ['CB', 30], ['S', 21], ['K', 3], ['P', 3],
   ];
   const out: Player[] = [];
   for (const [pos, n] of dist) {
@@ -122,7 +126,7 @@ export function buildDraftClass(rng: Rng): Player[] {
         id: nid('d'), teamId: null, nome: genName(rng), pos,
         idade: pos === 'K' || pos === 'P' ? rng.int(22, 23) : rng.int(21, 22),
         attrs, ovr,
-        pot: Math.min(97, ovr + rng.int(8, 26)),
+        pot: Math.min(97, ovr + Math.round(4 + Math.pow(rng.next(), 2.6) * 22)),   // poucos com potencial de elite
         salario: rookieSalary(ovr), contrato: 4,
         status: 'RES', lesao: 0, lesaoTipo: null, lesaoTotal: 0, anosNoTime: 0,
         moral: 70, clutchRating: clamp(70 + (ovr > 85 ? 10 : 0) + rng.int(-5, 5), 0, 100), tag: false, rookie: true, jogosCarreira: 0,
@@ -188,9 +192,16 @@ export function newGame(userTeamId: string, seed: number): GameState {
 
   const players: Player[] = [];
   const staff: Staff[] = [];
+  const real = hasRealRosters();
+  NOMES_STAFF.clear();
   TEAMS_DEF.forEach((d, i) => {
-    players.push(...buildRoster(teams[i], d.forca, rng));
-    staff.push(...buildStaff(teams[i], rng));
+    players.push(...((real && buildRealRoster(d.sigla, teams[i].id, rng)) || buildRoster(teams[i], d.forca, rng)));
+    const st = buildStaff(teams[i], rng);
+    // técnico principal real (a comissão auxiliar segue gerada: não há fonte pública de coordenadores)
+    const hc = real ? realHeadCoach(d.sigla) : null;
+    const chefe = st.find(m => m.funcao === 'Técnico Principal');
+    if (hc && chefe) { chefe.nome = hc.nome; chefe.nivel = hc.nivel; chefe.experiencia = Math.max(chefe.experiencia, hc.experiencia); }
+    staff.push(...st);
   });
   const humanCoach = staff.find(member => member.teamId === userTeamId && member.funcao === 'Técnico Principal');
   if (humanCoach) {
@@ -206,7 +217,18 @@ export function newGame(userTeamId: string, seed: number): GameState {
     const total = roster.reduce((s, p) => s + p.salario, 0);
     if (total > CAP_BASE * TARGET) {
       const f = (CAP_BASE * TARGET) / total;
-      for (const p of roster) p.salario = Math.max(0.6, Math.round(p.salario * f * 10) / 10);
+      const r1 = (v: number) => Math.round(v * f * 10) / 10;
+      for (const p of roster) {
+        p.salario = Math.max(0.6, r1(p.salario));
+        const c = p.contract;
+        if (c) {  // contrato real acompanha a escala: cap hits, bônus e garantias
+          c.capHits = c.capHits.map(() => p.salario);
+          c.total = Math.round(p.salario * c.capHits.length * 10) / 10;
+          c.bonus = r1(c.bonus); c.bonusPerYear = r1(c.bonusPerYear ?? 0); c.bonusRemaining = r1(c.bonusRemaining ?? 0);
+          c.guaranteedSalaryByYear = (c.guaranteedSalaryByYear ?? []).map(r1);
+          c.guaranteed = r1(c.guaranteed);
+        }
+      }
     }
   }
 
@@ -223,7 +245,8 @@ export function newGame(userTeamId: string, seed: number): GameState {
     },
     teams, staff, players,
     rivalries: buildRivalries(teams),
-    faPool: buildFaPool(rng),
+    faPool: real ? buildRealFreeAgents(rng) : buildFaPool(rng),
+    faReal2: real,
     draftClass: buildDraftClass(rng),
     draftState: null,
     matches,
@@ -257,5 +280,6 @@ export function newGame(userTeamId: string, seed: number): GameState {
     probowl: emptyProBowl(2026),
   };
   initializeOwnerGoals(game, rng);
+  for (const t of game.teams) { t.tactics = { ...t.tactics, ...bestFormations(game, t.id) }; autoStarters(game, t.id); }
   return game;
 }

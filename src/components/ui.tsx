@@ -1,17 +1,18 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { applyTheme, currentTheme, followSystemTheme, type Theme } from '../theme';
 import type { Conf, Pos } from '../game/types';
 import { UNIT_OF } from '../game/data';
 
-export function Panel({ title, right, children, className = '', pad = true }: {
+export function Panel({ title, right, children, className = '', pad = true, id }: {
   title?: React.ReactNode; right?: React.ReactNode; children: React.ReactNode;
-  className?: string; pad?: boolean;
+  className?: string; pad?: boolean; id?: string;
 }) {
   return (
-    <section className={`panel ${className}`}>
+    <section id={id} className={`panel scroll-mt-20 ${className}`}>
       {title != null && (
         <header className="panel-hd">
           <h2>{title}</h2>
-          {right && <div className="ml-auto flex items-center gap-2">{right}</div>}
+          {right && <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">{right}</div>}
         </header>
       )}
       <div className={pad ? 'p-3.5' : ''}>{children}</div>
@@ -66,7 +67,7 @@ export function Bar({ pct, color = 'var(--color-grass)', h }: { pct: number; col
 }
 
 export function TeamDot({ cor, size = 10 }: { cor: string; size?: number }) {
-  return <span className="inline-block shrink-0" style={{ width: size, height: size, background: cor, border: '1px solid rgba(0,0,0,.4)' }} />;
+  return <span className="inline-block shrink-0" style={{ width: size, height: size, background: cor, border: '1px solid rgb(var(--ink-rgb) / 0.14)' }} />;
 }
 
 /** Contraste automático pela luminância da cor de fundo. */
@@ -110,8 +111,8 @@ function LegacyTeamCrest({ cor, cor2, sigla, conf, size = 24 }: {
       {isAFC
         ? <path d="M24 3 L43 9 V24 C43 35 35 43 24 46 C13 43 5 35 5 24 V9 Z" fill="none" stroke={cor2} strokeWidth="2" />
         : <path d="M24 3 L42 13 V35 L24 45 L6 35 V13 Z" fill="none" stroke={cor2} strokeWidth="2" />}
-      <text x="24" y={isAFC ? 29 : 30} textAnchor="middle" fontFamily="Barlow Condensed, sans-serif"
-        fontWeight="800" fontSize={sigla.length > 2 ? 13 : 15} fill={fg} stroke="rgba(0,0,0,0.35)" strokeWidth="0.6">
+      <text x="24" y={isAFC ? 29 : 30} textAnchor="middle" fontFamily="Rubik, sans-serif" style={{ letterSpacing: '-0.02em' }}
+        fontWeight="800" fontSize={sigla.length > 2 ? 13 : 15} fill={fg} stroke="rgba(0,0,0,0.3)" strokeWidth="0.6">
         {sigla}
       </text>
       {isAFC
@@ -121,7 +122,7 @@ function LegacyTeamCrest({ cor, cor2, sigla, conf, size = 24 }: {
   );
 }
 
-const NFL_LOGO_SLUG: Record<string, string> = { WAS: 'wsh' };
+export const NFL_LOGO_SLUG: Record<string, string> = { WAS: 'wsh' };
 
 export function TeamCrest({ cor, cor2, sigla, conf, size = 24 }: {
   cor: string; cor2: string; sigla: string; conf: Conf; size?: number;
@@ -131,13 +132,14 @@ export function TeamCrest({ cor, cor2, sigla, conf, size = 24 }: {
   if (failed) return <LegacyTeamCrest cor={cor} cor2={cor2} sigla={sigla} conf={conf} size={size} />;
   return (
     <img
-      src={`https://a.espncdn.com/i/teamlogos/nfl/500/${slug}.png`}
+      src={`${import.meta.env.BASE_URL}logos/${slug}.png`}
       alt={`${sigla} logo oficial`}
       width={size}
       height={size}
       loading="lazy"
       decoding="async"
       onError={() => setFailed(true)}
+      className="crest-img"
       style={{ width: size, height: size, objectFit: 'contain', flexShrink: 0 }}
     />
   );
@@ -155,8 +157,8 @@ export function SeqBadge({ seq }: { seq: string }) {
       {seq.split(' ').map((c, i) => (
         <span key={i} className="inline-block w-[16px] text-center text-[11px] font-bold"
           style={{
-            color: c === 'V' ? '#0a1a12' : c === 'D' ? '#ffd9d3' : 'var(--color-dim)',
-            background: c === 'V' ? 'var(--color-grass)' : c === 'D' ? '#7e2c23' : 'transparent',
+            color: c === 'V' || c === 'D' ? '#ffffff' : 'var(--color-dim)',
+            background: c === 'V' ? 'var(--color-grass)' : c === 'D' ? 'var(--color-blood)' : 'transparent',
             border: c === 'E' ? '1px solid var(--color-line)' : 'none',
           }}>{c}</span>
       ))}
@@ -192,3 +194,21 @@ export const Icons = {
   offseason: ic('M20 12 a8 8 0 1 1 -2.3 -5.7 M20 3 V9 H14'),
   out: ic('M14 4 H5 V20 H14 M10 12 H21 M18 8 L22 12 L18 16'),
 };
+
+/** Alterna entre prancheta clara e escura; a escolha fica salva no navegador. */
+export function ThemeToggle({ className = '' }: { className?: string }) {
+  const [t, setT] = useState<Theme>(currentTheme);
+  useEffect(() => followSystemTheme(setT), []);
+  const next: Theme = t === 'dark' ? 'light' : 'dark';
+  return (
+    <button type="button" className={`btn btn-ghost btn-sm theme-toggle ${className}`}
+      onClick={() => { applyTheme(next); setT(next); }}
+      aria-label={next === 'dark' ? 'Usar tema escuro' : 'Usar tema claro'}
+      title={next === 'dark' ? 'Tema escuro' : 'Tema claro'}>
+      {t === 'dark'
+        ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5" /><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" /></svg>
+        : <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" /></svg>}
+      <span className="hidden lg:inline">{next === 'dark' ? 'Escuro' : 'Claro'}</span>
+    </button>
+  );
+}

@@ -1,14 +1,16 @@
+import { DecisoesTemporada } from '../components/DecisoesTemporada';
 /* ============================================================
  * 📧 Inbox centralizado — mensagens persistentes, avaliação da
  * diretoria, demissão/recolocação e resultados Pro Bowl/Super Bowl.
  * ============================================================ */
 
+import { PressActions } from '../components/PressActions';
 import { useEffect, useMemo, useState } from 'react';
 import { useGame } from '../state/store';
 import { teamById, fmtM } from '../game/season';
 import { activeOwnerGoal, OWNER_STYLE_LABEL } from '../game/ownership';
-import { CATEGORY_META, PRIORITY_META, unreadByCategory, ROSTER_QUALITY_LABEL } from '../game/messaging';
-import type { CoachPerformance, JobInterviewResponse, JobOpening, Message, MessageCategory, PressResponse } from '../game/types';
+import { CATEGORY_META, PRIORITY_META, coletivaPendente, soNaMidia, unreadByCategory, ROSTER_QUALITY_LABEL, chanceEntrevista, opcoesContrato } from '../game/messaging';
+import type { CoachPerformance, JobInterviewResponse, JobOpening, Message, MessageCategory } from '../game/types';
 import { Panel, TeamCrest, Bar } from '../components/ui';
 
 const CATS = Object.keys(CATEGORY_META) as MessageCategory[];
@@ -36,7 +38,7 @@ function ScoreRow({ label, value }: { label: string; value: number }) {
 function PerfPayload({ perf }: { perf: CoachPerformance }) {
   return (
     <div className="mt-3 border border-line2 bg-pitcho/60 p-3">
-      <div className="mb-2 font-disp text-[13px] font-bold uppercase tracking-wider text-goldhi">Boletim de avaliação</div>
+      <div className="mb-2 font-disp text-[13px] font-bold text-goldhi">Boletim de avaliação</div>
       <ScoreRow label="Campanha (vitórias)" value={perf.winPctScore} />
       <ScoreRow label="Progresso nos playoffs" value={perf.playoffProgressScore} />
       <ScoreRow label="Desenvolvimento de jogadores" value={perf.playerDevelopmentScore} />
@@ -44,7 +46,7 @@ function PerfPayload({ perf }: { perf: CoachPerformance }) {
       <ScoreRow label="Relação com a mídia" value={perf.mediaRelationsScore} />
       <ScoreRow label="Meta da diretoria" value={perf.ownerGoalScore ?? 50} />
       <div className="mt-2 flex items-center justify-between border-t border-line2 pt-2">
-        <span className="font-disp text-[14px] font-bold uppercase text-dim">Nota geral</span>
+        <span className="font-disp text-[14px] font-bold text-dim">Nota geral</span>
         <span className="font-disp text-[22px] font-extrabold" style={{ color: securityZone(perf.overallRating).color }}>
           {perf.overallRating}/100
         </span>
@@ -71,23 +73,18 @@ function ProBowlPayload({ msg }: { msg: Message }) {
 
 /* ---------- payload: relatório de treino ---------- */
 function TrainingPayload({ msg }: { msg: Message }) {
-  const results = (msg.dataPayload?.results ?? []) as { nome: string; improvements: Record<string, number>; total?: number }[];
-  if (!results.length) return null;
+  const results = (msg.dataPayload?.results ?? []) as { nome: string; attrs?: string; ovrDe?: number; ovrPara?: number }[];
+  if (!results.length || results[0].attrs === undefined) return null;
   return (
-    <div className="mt-3 border border-line2 bg-pitcho/60 p-3">
-      <div className="mb-1.5 font-disp text-[12.5px] font-bold uppercase tracking-wider text-grass">Destaques da sessão</div>
-      {results.map((r, i) => {
-        const total = r.total ?? Object.values(r.improvements).reduce((a, b) => a + b, 0);
-        return (
-          <div key={i} className="flex items-baseline gap-2 py-[3px] font-mono text-[11.5px]">
-            <span className="text-ink">{r.nome}</span>
-            <span className="truncate text-[10.5px] text-dim">
-              {Object.entries(r.improvements).map(([k, v]) => `${k} +${v}`).join(' · ')}
-            </span>
-            <span className="ml-auto shrink-0 font-bold text-grass">+{total}</span>
-          </div>
-        );
-      })}
+    <div className="mt-3 border border-line2 p-3">
+      <div className="mb-1.5 text-[12.5px] font-semibold text-dim">Quem evoluiu na semana</div>
+      {results.map((r, i) => (
+        <div key={i} className="flex items-baseline gap-2 py-[3px] text-[12.5px]">
+          <span className="shrink-0">{r.nome}</span>
+          <span className="truncate text-dim">{r.attrs}</span>
+          <span className={`ml-auto shrink-0 tabular-nums ${r.ovrPara! > r.ovrDe! ? 'font-bold text-grass' : 'text-faint'}`}>{r.ovrPara! > r.ovrDe! ? `${r.ovrDe} → ${r.ovrPara}` : `OVR ${r.ovrPara}`}</span>
+        </div>
+      ))}
     </div>
   );
 }
@@ -100,7 +97,7 @@ function SuperBowlPayload({ msg }: { msg: Message }) {
   if (!mvp && !jogada && !placar) return null;
   return (
     <div className="mt-3 border border-gold/40 bg-gold/[0.06] p-3">
-      <div className="mb-1.5 font-disp text-[12.5px] font-bold uppercase tracking-wider text-goldhi">Resumo do Super Bowl</div>
+      <div className="mb-1.5 font-disp text-[12.5px] font-bold text-goldhi">Resumo do Super Bowl</div>
       {placar && (
         <div className="py-[3px] font-mono text-[12px]">
           <span className="text-dim">Placar final: </span><b className="text-ink">{placar}</b>
@@ -126,6 +123,7 @@ export function InboxScreen() {
   const g = st.game!;
   const [cat, setCat] = useState<MessageCategory | 'all'>('all');
   const [showArchived, setShowArchived] = useState(false);
+  const [boletim, setBoletim] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
 
   const byCat = unreadByCategory(g);
@@ -138,14 +136,17 @@ export function InboxScreen() {
     return g.messages
       .filter(m => (showArchived ? m.isArchived : !m.isArchived))
       .filter(m => cat === 'all' || m.category === cat)
+      // coletiva encerrada mora na tela Mídia; a que você acabou de responder fica até trocar de mensagem
+      .filter(m => !soNaMidia(m) || m.id === selectedId)
       .sort((a, b) => b.createdAt - a.createdAt);
-  }, [g.messages, cat, showArchived]);
+  }, [g.messages, cat, showArchived, selectedId]);
 
   const selected = filtered.find(m => m.id === selectedId) ?? filtered[0] ?? null;
   
   // marca como lida automaticamente quando a mensagem é exibida no painel
   // (resolve o caso da primeira mensagem auto-selecionada nunca ser marcada)
   useEffect(() => {
+    if (selected && coletivaPendente(selected) && selectedId !== selected.id) setSelectedId(selected.id);
     if (selected && !selected.isRead) dispatch({ type: 'MSG_READ', id: selected.id });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected?.id, selected?.isRead]);
@@ -155,10 +156,16 @@ export function InboxScreen() {
     if (!m.isRead) dispatch({ type: 'MSG_READ', id: m.id });
   };
 
-  const runAction = (a: NonNullable<Message['availableActions']>[number], messageId: number) => {
-    if (a.kind === 'goto' && a.screen) dispatch({ type: 'SCREEN', screen: a.screen });
+  const runAction = (a: NonNullable<Message['availableActions']>[number]) => {
+    if (a.kind === 'goto' && a.screen) {
+      if (a.filtroStaff) try { localStorage.setItem('tagm-ui:off.staffFuncao', JSON.stringify(a.filtroStaff)); } catch { /* sem storage */ }
+      dispatch({ type: 'SCREEN', screen: a.screen });
+    }
     else if (a.kind === 'apply_job' && a.jobId != null) dispatch({ type: 'APPLY_JOB', jobId: a.jobId });
-    else if (a.kind === 'press_response' && a.response) dispatch({ type: 'PRESS_RESPONSE', messageId, response: a.response as PressResponse });
+    else if (a.kind === 'conversar' && a.playerId && a.opcao) dispatch({ type: 'CONVERSAR', playerId: a.playerId, opcao: a.opcao });
+    else if (a.kind === 'treinador' && a.playerId) dispatch({ type: 'TREINADOR', playerId: a.playerId, acao: a.id === 'tr_prom' ? 'promover' : a.id === 'tr_lib' ? 'liberar' : a.segurar ? 'contratar' : 'recusar' });
+    else if (a.kind === 'conflito' && a.lado) dispatch({ type: 'CONFLITO', lado: a.lado });
+    else if (a.kind === 'assedio') dispatch({ type: 'ASSEDIO', segurar: !!a.segurar });
     else if (a.kind === 'job_interview' && a.jobId != null && a.response) dispatch({ type: 'JOB_INTERVIEW', jobId: a.jobId, response: a.response as JobInterviewResponse });
   };
 
@@ -170,7 +177,7 @@ export function InboxScreen() {
       {lastPerf && (
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border border-line bg-panel px-4 py-3">
           <div>
-            <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-faint">Avaliação da diretoria</div>
+            <div className="font-mono text-[11.5px] text-faint">Avaliação da diretoria</div>
             <div className="flex items-baseline gap-2">
               <span className="font-disp text-[30px] font-extrabold leading-none" style={{ color: zone!.color }}>
                 {lastPerf.overallRating}
@@ -190,11 +197,14 @@ export function InboxScreen() {
             </div>
             <Bar pct={lastPerf.overallRating} color={zone!.color} />
           </div>
+          <button className="btn btn-sm btn-ghost" aria-expanded={boletim} onClick={() => setBoletim(v => !v)}>{boletim ? 'Fechar boletim' : 'Ver boletim'}</button>
           {g.coachFired && (
             <span className="tag border-blood/60 bg-blood/10 px-2 py-1 text-blood">DEMITIDO — procure um novo clube</span>
           )}
         </div>
       )}
+
+      {lastPerf && boletim && <PerfPayload perf={lastPerf} />}
 
       <div className="grid gap-4 lg:grid-cols-[220px_1fr_1fr]">
         {/* trilho de categorias */}
@@ -203,7 +213,7 @@ export function InboxScreen() {
             onClick={() => { setCat('all'); setShowArchived(false); }}
             className={`flex w-full items-center justify-between border px-3 py-2 text-left transition-colors ${cat === 'all' && !showArchived ? 'border-gold bg-panel' : 'border-line2 bg-panel2 hover:border-line'}`}
           >
-            <span className="font-disp text-[14px] font-bold uppercase tracking-wider text-ink">📥 Todas</span>
+            <span className="font-disp text-[14px] font-bold text-ink">📥 Todas</span>
             {totalUnread > 0 && <span className="rounded-full bg-gold px-1.5 font-mono text-[11px] font-bold text-pitcho">{totalUnread}</span>}
           </button>
           {CATS.map(c => {
@@ -216,7 +226,7 @@ export function InboxScreen() {
                 className={`flex w-full items-center justify-between border px-3 py-1.5 text-left transition-colors ${cat === c && !showArchived ? 'border-gold bg-panel' : 'border-line2 bg-panel2 hover:border-line'}`}
               >
                 <span className="font-mono text-[12px] text-dim">{meta.icon} {meta.label}</span>
-                {n > 0 && <span className="rounded-full bg-gold px-1.5 font-mono text-[10px] font-bold text-pitcho">{n}</span>}
+                {n > 0 && <span className="rounded-full bg-gold px-1.5 font-mono text-[11.5px] font-bold text-pitcho">{n}</span>}
               </button>
             );
           })}
@@ -232,6 +242,10 @@ export function InboxScreen() {
           >
             Marcar todas como lidas
           </button>
+          <button onClick={() => dispatch({ type: 'MSG_ARCHIVE_INFO' })} className="btn btn-ghost mt-1 w-full text-[12px]" title="Arquiva tudo que não pede ação (sem estrela e não urgente)">
+            Arquivar informativas
+          </button>
+          <p className="mt-2 text-[11px] leading-snug text-faint">Informativas lidas são arquivadas sozinhas após 2 semanas.</p>
         </div>
 
         {/* lista de mensagens */}
@@ -258,10 +272,10 @@ export function InboxScreen() {
                   </span>
                   {m.isStarred && <span className="shrink-0 text-goldhi">★</span>}
                   {m.priority === 'urgent' && (
-                    <span className="ml-auto shrink-0 font-mono text-[9px] font-bold uppercase" style={{ color: pri.color }}>● {pri.label}</span>
+                    <span className="ml-auto shrink-0 font-mono text-[11px] font-bold " style={{ color: pri.color }}>● {pri.label}</span>
                   )}
                 </div>
-                <div className="mt-0.5 flex items-center gap-2 pl-6 font-mono text-[10.5px] text-faint">
+                <div className="mt-0.5 flex items-center gap-2 pl-6 font-mono text-[11.5px] text-faint">
                   <span>{m.sender}</span>
                   <span>·</span>
                   <span>T{m.season} S{m.week}</span>
@@ -279,7 +293,7 @@ export function InboxScreen() {
             <div className="p-4">
               <div className="mb-3 border-b border-line2 pb-3">
                 <div className="flex items-start justify-between gap-3">
-                  <h3 className="font-disp text-[20px] font-bold uppercase leading-tight text-ink">{selected.subject}</h3>
+                  <h3 className="font-disp text-[20px] font-bold leading-tight text-ink">{selected.subject}</h3>
                   <span className="tag shrink-0 px-2 py-0.5" style={{ borderColor: PRIORITY_META[selected.priority].color, color: PRIORITY_META[selected.priority].color }}>
                     {PRIORITY_META[selected.priority].label}
                   </span>
@@ -294,6 +308,9 @@ export function InboxScreen() {
 
               <p className="whitespace-pre-line font-mono text-[13px] leading-relaxed text-ink/90">{selected.body}</p>
 
+              {soNaMidia(selected) && (
+                <button className="btn btn-ghost btn-sm mt-3" onClick={() => dispatch({ type: 'SCREEN', screen: 'midia' })}>Ver na tela Mídia</button>
+              )}
               {selected.category === 'front_office' && selected.dataPayload?.perf ? (
                 <PerfPayload perf={selected.dataPayload.perf as CoachPerformance} />
               ) : null}
@@ -302,13 +319,15 @@ export function InboxScreen() {
               {selected.category === 'super_bowl' && <SuperBowlPayload msg={selected} />}
 
               {selected.availableActions && selected.availableActions.length > 0 && (
+                coletivaPendente(selected) ? <PressActions msg={selected} /> : (
                 <div className="mt-4 flex flex-wrap gap-2">
                   {selected.availableActions.map(a => (
-                    <button key={a.id} onClick={() => runAction(a, selected.id)} className="btn btn-gold text-[13px]">
+                    <button key={a.id} onClick={() => runAction(a)} className="btn btn-gold text-[13px]">
                       {a.label} »
                     </button>
                   ))}
                 </div>
+                )
               )}
 
               <div className="mt-4 flex gap-2 border-t border-line2 pt-3">
@@ -350,10 +369,20 @@ export function JobsScreen() {
   const g = st.game!;
   const open = g.jobOpenings.filter(j => !j.isFilled);
   const lastPerf = g.coachHistory[g.coachHistory.length - 1];
-  const pendingInterview = g.messages.find(message => message.availableActions?.some(action => action.kind === 'job_interview'));
+  const pendingInterview = g.messages.find(message => message.availableActions?.some(action => action.kind === 'job_interview'))
+    ?? (g.entrevista && g.entrevista.resultado !== 'recusado'
+      ? g.messages.find(m => m.dataPayload?.jobInterviewJobId === g.entrevista!.jobId) : undefined);
 
   return (
     <div className="space-y-4">
+      <EntrevistaPainel />
+      {g.contratoTecnico && !g.coachFired && (
+        <div className="border border-line2 bg-panel2 px-3 py-2 font-mono text-[12px] text-dim">
+          Seu contrato: <b className="text-ink">{g.contratoTecnico.rotulo}</b> até {g.contratoTecnico.ate}
+          {' · '}paciência da diretoria {g.contratoTecnico.paciencia >= 0 ? '+' : ''}{g.contratoTecnico.paciencia} na nota mínima para demissão
+        </div>
+      )}
+      <Panel title="Suas decisões em campo"><DecisoesTemporada /></Panel>
       <Panel
         title="💼 Mercado de técnicos"
         right={<span className="font-mono text-[11px] text-dim">{open.length} vaga(s) aberta(s)</span>}
@@ -380,7 +409,8 @@ export function JobsScreen() {
             const q = QUALITY_LABEL[j.teamQuality];
             const ownerGoal = activeOwnerGoal(g, j.teamId);
             const priorInterview = g.messages.find(message => message.dataPayload?.jobInterviewJobId === j.id);
-            const hasPendingInterview = !!priorInterview?.availableActions?.some(action => action.kind === 'job_interview');
+            const hasPendingInterview = !!priorInterview?.availableActions?.some(action => action.kind === 'job_interview')
+              || (g.entrevista?.jobId === j.id && g.entrevista.resultado !== 'recusado');
             const wasRejected = priorInterview?.dataPayload?.decision === 'rejected';
             const applicationBlocked = hasPendingInterview || wasRejected || (!!pendingInterview && pendingInterview.dataPayload?.jobInterviewJobId !== j.id);
             return (
@@ -388,8 +418,8 @@ export function JobsScreen() {
                 <div className="flex items-center gap-3">
                   <TeamCrest cor={team.cor} cor2={team.cor2} sigla={team.sigla} conf={team.conf} size={40} />
                   <div className="flex-1">
-                    <div className="font-disp text-[16px] font-bold uppercase text-ink">{team.cidade} {team.nome}</div>
-                    <div className="font-mono text-[10.5px] text-faint">{team.estadioNome}</div>
+                    <div className="font-disp text-[16px] font-bold text-ink">{team.cidade} {team.nome}</div>
+                    <div className="font-mono text-[11.5px] text-faint">{team.estadioNome}</div>
                   </div>
                   <span className="tag px-2 py-0.5" style={{ borderColor: q.color, color: q.color }}>{q.label}</span>
                 </div>
@@ -406,9 +436,9 @@ export function JobsScreen() {
                   onClick={() => dispatch({ type: 'APPLY_JOB', jobId: j.id })}
                   className="btn btn-gold mt-3 w-full text-[13px]"
                 >
-                  {hasPendingInterview ? 'ENTREVISTA PENDENTE · VER MENSAGENS' : wasRejected ? 'PROCESSO ENCERRADO' : pendingInterview ? 'CONCLUA A ENTREVISTA ATUAL' : 'SOLICITAR ENTREVISTA »'}
+                  {hasPendingInterview ? 'ENTREVISTA EM ANDAMENTO ↑' : wasRejected ? 'PROCESSO ENCERRADO' : pendingInterview ? 'CONCLUA A ENTREVISTA ATUAL' : 'SOLICITAR ENTREVISTA »'}
                 </button>
-                <p className="mt-2 border-t border-line2 pt-2 font-mono text-[10.5px] text-faint">
+                <p className="mt-2 border-t border-line2 pt-2 font-mono text-[11.5px] text-faint">
                   Se você não se candidatar, a franquia promoverá alguém da própria comissão após uma semana. Se não houver um candidato interno, buscará um nome na liga.
                 </p>
               </div>
@@ -417,5 +447,90 @@ export function JobsScreen() {
         </div>
       </Panel>
     </div>
+  );
+}
+
+function EntrevistaPainel() {
+  const { st, dispatch } = useGame();
+  const g = st.game!;
+  const e = g.entrevista;
+  if (!e) return null;
+  const team = teamById(g, e.teamId);
+  const chance = chanceEntrevista(e);
+  const atual = e.perguntas[e.etapa];
+  const corChance = chance >= 60 ? 'var(--color-grass)' : chance >= 35 ? 'var(--color-goldhi)' : 'var(--color-blood)';
+  return (
+    <Panel
+      title={`Entrevista: ${team.cidade} ${team.nome}`}
+      right={<button className="btn text-[11px]" onClick={() => dispatch({ type: 'ENTREVISTA_SAIR' })}>{e.resultado === 'oferta' ? 'Recusar proposta' : e.resultado ? 'Fechar' : 'Desistir'}</button>}
+    >
+      <div className="flex flex-wrap items-start gap-4">
+        <div className="min-w-[220px] flex-1 space-y-3">
+          <ol className="flex gap-1.5" aria-label="Etapas">
+            {e.perguntas.map((p, i) => (
+              <li key={p.tema} className={`flex-1 border-b-2 pb-1 font-mono text-[11px] ${i < e.etapa ? 'border-grass text-dim' : i === e.etapa && !e.resultado ? 'border-gold text-ink' : 'border-line2 text-faint'}`}>
+                {i + 1}. {p.tema}
+              </li>
+            ))}
+          </ol>
+          {e.respostas.map((r, i) => {
+            const p = e.perguntas[i];
+            const o = p.opcoes.find(x => x.id === r.opcaoId);
+            return (
+              <div key={i} className="border-l-2 pl-2 text-[12.5px]" style={{ borderColor: r.fit >= 3 ? 'var(--color-grass)' : r.fit >= -2 ? 'var(--color-line2)' : 'var(--color-blood)' }}>
+                <div className="text-faint">{p.texto}</div>
+                <div className="text-ink">“{o?.label}”</div>
+                <div className="font-mono text-[11px] text-dim">{r.reacao} <b style={{ color: r.fit >= 0 ? 'var(--color-grass)' : 'var(--color-blood)' }}>{r.fit >= 0 ? '+' : ''}{r.fit}</b></div>
+              </div>
+            );
+          })}
+          {atual && !e.resultado && (
+            <div>
+              <div className="mb-2 font-disp text-[16px] font-bold text-ink">“{atual.texto}”</div>
+              <div className="grid gap-2">
+                {atual.opcoes.map(o => (
+                  <button key={o.id} className="btn justify-start text-left text-[12.5px]" onClick={() => dispatch({ type: 'ENTREVISTA_RESP', opcaoId: o.id })}>{o.label}</button>
+                ))}
+              </div>
+            </div>
+          )}
+          {e.resultado === 'oferta' && (
+            <div>
+              <div className="mb-2 font-disp text-[16px] font-bold text-grass">Proposta recebida. Escolha o contrato:</div>
+              <div className="grid gap-2 sm:grid-cols-3">
+                {opcoesContrato(e).map(o => (
+                  <button key={o.id} className="btn flex-col items-start text-left" onClick={() => dispatch({ type: 'ENTREVISTA_CONTRATO', id: o.id })}>
+                    <b className="text-[13px] text-ink">{o.rotulo}</b>
+                    <span className="text-[11.5px] font-normal text-dim">{o.desc}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {e.resultado === 'recusado' && (
+            <div className="border border-blood/50 bg-blood/10 px-3 py-2 text-[12.5px] text-blood">
+              A diretoria escolheu {e.rivais[0]?.nome ?? 'outro candidato'}. Chance final: {e.chanceFinal}%.
+            </div>
+          )}
+        </div>
+        <div className="w-full space-y-3 sm:w-56">
+          <div>
+            <div className="font-mono text-[11px] text-faint">Chance de contratação</div>
+            <div className="font-disp text-[30px] font-extrabold leading-none" style={{ color: corChance }}>{e.chanceFinal ?? chance}%</div>
+            <div className="font-mono text-[11px] text-dim">base {Math.max(8, Math.min(92, e.base))}% · respostas {chance - Math.max(8, Math.min(92, e.base)) >= 0 ? '+' : ''}{chance - Math.max(8, Math.min(92, e.base))}</div>
+          </div>
+          <div>
+            <div className="mb-1 font-mono text-[11px] text-faint">Concorrentes</div>
+            {e.rivais.length === 0 && <div className="text-[12px] text-dim">Só você.</div>}
+            {e.rivais.map(r => (
+              <div key={r.nome} className="flex justify-between gap-2 border-b border-line2 py-1 text-[12px]">
+                <span className="truncate text-ink">{r.nome}</span>
+                <span className="shrink-0 font-mono text-[11px] text-dim">{r.sigla} · {'★'.repeat(Math.max(1, Math.min(5, r.nivel)))}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </Panel>
   );
 }

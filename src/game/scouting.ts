@@ -7,6 +7,9 @@
  * - Apenas 3-5 prospectos A+ por classe
  * ============================================================ */
 
+import { acertarBlefes } from './blefe';
+import { FICHA_INFO } from './ficha';
+import { personalidade, PERSONALIDADE_INFO } from './personalidade';
 import type { Attrs, GameState, GradeLetter, OpponentScoutingReport, Player, Pos, Staff } from './types';
 import { Rng, clamp } from './rng';
 import { computeOvr, STARTER_SLOTS } from './data';
@@ -72,7 +75,7 @@ export function estimateAspect(p: Player, aspect: 'ovr' | 'pot'): Estimate {
 /* ---------- necessidade do time por posição ---------- */
 export function needScore(pos: Pos, roster: Player[]): number {
   const starters = STARTER_SLOTS[pos] ?? 1;
-  const count = roster.filter(p => p.pos === pos && p.status !== 'PS').length;
+  const count = roster.filter(p => p.pos === pos && (p.status !== 'PS' && p.status !== 'IR')).length;
   const deficit = starters + 2 - count;
   return clamp(50 + deficit * 14, 5, 99);
 }
@@ -92,8 +95,62 @@ export function resetScouting(s: GameState): void {
   s.scoutBudgetMax = scoutBudgetMaxFor(s.staff.filter(x => x.teamId === s.userTeam));
   s.scoutBudget = s.scoutBudgetMax;
   for (const p of s.draftClass) {
-    if (p.scout) { p.scout.reports = 0; p.scout.onBoard = false; }
+    if (p.scout) { p.scout.reports = 0; p.scout.onBoard = false; p.scout.regional = false; p.scout.entrevista = undefined; p.scout.visita = undefined; }
   }
+  s.entrevistasDraft = 0; s.visitasDraft = 0; acertarBlefes(s); s.rumores = undefined;
+  s.scoutRegiao = undefined;   // novo ciclo: escolha a região de novo
+}
+
+/* ---------- foco regional dos olheiros ---------- */
+export const REGIOES: Record<string, string[]> = {
+  SEC: ['Alabama', 'Georgia', 'LSU', 'Tennessee', 'Ole Miss', 'Texas', 'Oklahoma'],
+  'Big Ten': ['Ohio State', 'Michigan', 'Penn State', 'Wisconsin', 'Iowa'],
+  Oeste: ['Oregon', 'Washington', 'USC', 'Utah', 'Stanford'],
+  'ACC e independentes': ['Clemson', 'Florida State', 'Notre Dame'],
+};
+export function regiaoDe(college?: string): string | undefined {
+  return Object.keys(REGIOES).find(r => college && REGIOES[r].includes(college));
+}
+/** Prospectos da região de foco ganham o 1º relatório de graça (os olheiros já os acompanham). */
+export function aplicarRegiao(s: GameState): void {
+  if (!s.scoutRegiao) return;
+  for (const p of s.draftClass) {
+    if (!p.scout || p.scout.regional) continue;
+    if (regiaoDe(p.scout.college) === s.scoutRegiao) { p.scout.regional = true; p.scout.reports = Math.max(p.scout.reports, 1); }
+  }
+}
+export function definirRegiao(s: GameState, regiao: string): { ok: boolean; msg: string } {
+  if (!REGIOES[regiao]) return { ok: false, msg: 'Região inválida.' };
+  if (s.scoutRegiao) return { ok: false, msg: `Seus olheiros já estão na região ${s.scoutRegiao} neste ciclo.` };
+  s.scoutRegiao = regiao;
+  aplicarRegiao(s);
+  const n = s.draftClass.filter(p => p.scout?.regional).length;
+  return { ok: true, msg: `Olheiros focados em ${regiao}: ${n} prospecto(s) ganharam um relatório.` };
+}
+
+/** Craque confirmado: só com os relatórios completos. */
+export const eliteConfirmado = (p: Player) => p.ovr >= 90 && estimateAspect(p, 'ovr').exact;
+
+/* ---------- entrevistas no combine ---------- */
+export const MAX_ENTREVISTAS = 12;
+export const entrevistasRestantes = (s: GameState) => Math.max(0, MAX_ENTREVISTAS - (s.entrevistasDraft ?? 0));
+/** Uma conversa formal revela a personalidade. Só depois do combine, e poucas por ciclo. */
+export function entrevistarProspecto(s: GameState, playerId: string): { ok: boolean; msg: string } {
+  const p = s.draftClass.find(x => x.id === playerId);
+  if (!p?.scout) return { ok: false, msg: 'Prospecto não está mais disponível.' };
+  if (!p.scout.combine) return { ok: false, msg: 'As entrevistas acontecem no combine, quando a free agency abre.' };
+  if (p.scout.entrevista) return { ok: false, msg: `Você já entrevistou ${p.nome}.` };
+  if (!entrevistasRestantes(s)) return { ok: false, msg: `Você já usou as ${MAX_ENTREVISTAS} entrevistas deste ciclo.` };
+  s.entrevistasDraft = (s.entrevistasDraft ?? 0) + 1;
+  p.scout.entrevista = true;
+  const i = PERSONALIDADE_INFO[personalidade(p)];
+  return { ok: true, msg: `${p.nome}: ${i.label.toLowerCase()}. ${i.desc}${p.ficha ? ` Histórico: ${FICHA_INFO[p.ficha].label.toLowerCase()}.` : ' Nada no histórico.'} Restam ${entrevistasRestantes(s)} entrevista(s).` };
+}
+/** Entrevista, na ordem do board, quem ainda falta. */
+export function entrevistarBoard(s: GameState): { ok: boolean; msg: string } {
+  let n = 0;
+  for (const p of boardOrdenado(s)) if (!p.scout?.entrevista && entrevistarProspecto(s, p.id).ok) n++;
+  return n ? { ok: true, msg: `${n} prospecto(s) do board entrevistado(s). Restam ${entrevistasRestantes(s)} entrevista(s).` } : { ok: false, msg: 'Ninguém do board para entrevistar agora.' };
 }
 
 /* ---------- investigação ---------- */
@@ -121,7 +178,7 @@ export function studyOpponent(s: GameState, teamId: string): { ok: boolean; msg:
   if (s.scoutBudget < 1) return { ok: false, msg: 'Sem pontos de scouting para estudar o adversário.' };
   const team = s.teams.find(t => t.id === teamId);
   if (!team) return { ok: false, msg: 'Adversário não encontrado.' };
-  const roster = s.players.filter(p => p.teamId === teamId && p.status !== 'PS');
+  const roster = s.players.filter(p => p.teamId === teamId && (p.status !== 'PS' && p.status !== 'IR'));
   const qb = roster.filter(p => p.pos === 'QB').sort((a, b) => b.ovr - a.ovr)[0];
   const passRate = 100 - team.tactics.corrida;
   const report: OpponentScoutingReport = {
@@ -142,10 +199,29 @@ function teamStrengthLabel(roster: Player[]): string {
   return average >= 78 ? 'Elenco profundo' : average >= 70 ? 'Núcleo competitivo' : 'Elenco inconsistente';
 }
 
+/** Prospectos do seu board ainda disponíveis, na ordem que você definiu. */
+export function boardOrdenado(s: GameState): Player[] {
+  const ordem = s.boardOrdem ?? [];
+  const pos = (id: string) => { const i = ordem.indexOf(id); return i < 0 ? 9999 : i; };
+  return s.draftClass.filter(p => p.scout?.onBoard).sort((a, b) => pos(a.id) - pos(b.id) || b.pot - a.pot);
+}
+
+/** Sobe ou desce um prospecto no board. */
+export function moverNoBoard(s: GameState, playerId: string, dir: -1 | 1) {
+  const lista = boardOrdenado(s).map(p => p.id);
+  const i = lista.indexOf(playerId), j = i + dir;
+  if (i < 0 || j < 0 || j >= lista.length) return;
+  [lista[i], lista[j]] = [lista[j], lista[i]];
+  s.boardOrdem = lista;
+}
+
 export function toggleBoard(s: GameState, playerId: string): { ok: boolean; msg: string } {
   const p = s.draftClass.find(x => x.id === playerId);
   if (!p || !p.scout) return { ok: false, msg: 'Prospecto indisponível.' };
   p.scout.onBoard = !p.scout.onBoard;
+  const ordem = (s.boardOrdem ??= []).filter(id => id !== playerId);
+  if (p.scout.onBoard) ordem.push(playerId);
+  s.boardOrdem = ordem;
   return { ok: true, msg: p.scout.onBoard ? `📌 ${p.nome} marcado como alvo no board.` : `${p.nome} removido do board.` };
 }
 

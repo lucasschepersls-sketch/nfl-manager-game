@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { usePersistentState } from '../state/persist';
 import { useGame } from '../state/store';
 import { teamById } from '../game/season';
 import {
@@ -6,6 +7,7 @@ import {
   topBy, applyTeamFilter, minGamesToRank, passerRating, ypc, ypr, fgPct, puntAvg, thirdPct, perGame,
 } from '../game/seasonStats';
 import { Panel, PosBadge, TeamDot } from '../components/ui';
+import { PlayerLink } from '../components/PlayerCard';
 import type { StatsTab } from '../game/types';
 import type { Pos } from '../game/types';
 
@@ -15,11 +17,11 @@ function TeamFilter({ conf, div, setConf, setDiv }: {
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <span className="font-mono text-[11px] uppercase tracking-wider text-faint">Conferência:</span>
+      <span className="font-mono text-[11px] text-faint">Conferência:</span>
       {(['ALL', 'AFC', 'NFC'] as const).map(c => (
         <button key={c} className={`btn btn-sm ${conf === c ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setConf(c)}>{c}</button>
       ))}
-      <span className="ml-3 font-mono text-[11px] uppercase tracking-wider text-faint">Divisão:</span>
+      <span className="ml-3 font-mono text-[11px] text-faint">Divisão:</span>
       {[-1, 0, 1, 2, 3].map(d => (
         <button key={d} className={`btn btn-sm ${div === d ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setDiv(d)}>
           {d < 0 ? 'Todas' : ['Leste', 'Norte', 'Sul', 'Oeste'][d]}
@@ -37,10 +39,10 @@ export default function StatsScreen({ tab }: { tab: StatsTab }) {
   const { st } = useGame();
   const g = st.game!;
   const [activeTab, setActiveTab] = useState<StatsTab>(tab);
-  const [conf, setConf] = useState<'ALL' | 'AFC' | 'NFC'>('ALL');
+  const [conf, setConf] = usePersistentState<'ALL' | 'AFC' | 'NFC'>('stats.conf', 'ALL');
   const [div, setDiv] = useState(-1);
-  const [n, setN] = useState(20);
-  const [position, setPosition] = useState<Pos | 'ALL'>('ALL');
+  const [n, setN] = usePersistentState('stats.n', 20);
+  const [position, setPosition] = usePersistentState<Pos | 'ALL'>('stats.pos', 'ALL');
   const positionOptions: Pos[] = activeTab === 'off' ? ['QB', 'RB', 'WR', 'TE']
     : activeTab === 'def' ? ['DL', 'LB', 'CB', 'S'] : activeTab === 'st' ? ['K', 'P', 'WR', 'RB'] : [];
   const selectedPosition: Pos | 'ALL' = position === 'ALL' || positionOptions.includes(position) ? position : 'ALL';
@@ -70,7 +72,7 @@ export default function StatsScreen({ tab }: { tab: StatsTab }) {
   const playerRow = (r: { p: typeof qbs[number]['p']; t: typeof qbs[number]['t'] }, i: number, cells: React.ReactNode) => (
     <tr key={r.p.id}>
       <td className="num text-faint">{i + 1}</td>
-      <td><PosBadge pos={r.p.pos} /> <span className="ml-1.5">{r.p.nome}</span>{r.p.stats.jogos < minG && <span className="tag ml-2 border-line text-faint" title={`Abaixo do mínimo de ${minG} jogos`}>*</span>}</td>
+      <td><PosBadge pos={r.p.pos} /> <PlayerLink p={r.p} className="ml-1.5" />{r.p.stats.jogos < minG && <span className="tag ml-2 border-line text-faint" title={`Abaixo do mínimo de ${minG} jogos`}>*</span>}</td>
       <td><span className="inline-flex items-center gap-1.5"><TeamDot cor={r.t.cor} />{r.t.sigla}</span></td>
       <td className="num">{r.p.stats.jogos}</td>
       {cells}
@@ -89,7 +91,7 @@ export default function StatsScreen({ tab }: { tab: StatsTab }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <TeamFilter conf={conf} div={div} setConf={setConf} setDiv={setDiv} />
-          {positionOptions.length > 0 && <label className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-faint">
+          {positionOptions.length > 0 && <label className="flex items-center gap-2 font-mono text-[11px] text-faint">
             Posição:
             <select className="sel" value={selectedPosition} onChange={e => setPosition(e.target.value as Pos | 'ALL')}>
               <option value="ALL">Todas</option>
@@ -98,7 +100,7 @@ export default function StatsScreen({ tab }: { tab: StatsTab }) {
           </label>}
         </div>
         <div className="flex items-center gap-2">
-          <span className="font-mono text-[11px] uppercase tracking-wider text-faint">Top:</span>
+          <span className="font-mono text-[11px] text-faint">Top:</span>
           {[10, 20, 50].map(v => (
             <button key={v} className={`btn btn-sm ${n === v ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setN(v)}>{v}</button>
           ))}

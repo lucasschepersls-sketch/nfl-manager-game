@@ -1,4 +1,4 @@
-import type { AttrKey, Attrs, Conf, Pos, Unit } from './types';
+import type { AttrKey, Attrs, Conf, DefForm, OffForm, PlayerStats, Pos, Unit } from './types';
 import { Rng, clamp } from './rng';
 
 export const POS_ORDER: Pos[] = ['QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'CB', 'S', 'K', 'P'];
@@ -68,6 +68,14 @@ export const LAST_NAMES = [
 export function genName(rng: Rng): string {
   return `${rng.pick(FIRST_NAMES)} ${rng.pick(LAST_NAMES)}`;
 }
+/** Nome que ainda não está em uso (comissões técnicas: o ranking e a ficha do técnico agrupam pelo nome). */
+export function genNameUnico(rng: Rng, usados: Set<string>): string {
+  let n = genName(rng);
+  for (let i = 0; i < 40 && usados.has(n); i++) n = genName(rng);
+  if (usados.has(n)) n = `${n} Jr.`;
+  usados.add(n);
+  return n;
+}
 
 export interface TeamDef {
   cidade: string; nome: string; sigla: string;
@@ -76,8 +84,8 @@ export interface TeamDef {
 }
 export const DIV_NAMES = ['Leste', 'Norte', 'Sul', 'Oeste'];
 export const CONF_LABEL: Record<Conf, string> = {
-  AFC: 'AFC — American Football Conference',
-  NFC: 'NFC — National Football Conference',
+  AFC: 'American Football Conference',
+  NFC: 'National Football Conference',
 };
 
 export const TEAMS_DEF: TeamDef[] = [
@@ -88,31 +96,31 @@ export const TEAMS_DEF: TeamDef[] = [
   { cidade: 'Baltimore', nome: 'Ravens', sigla: 'BAL', cor: '#241773', cor2: '#9E7C0C', conf: 'AFC', div: 1, forca: 5, camp: 0.78, estadio: 'M&T Bank Stadium' },
   { cidade: 'Cincinnati', nome: 'Bengals', sigla: 'CIN', cor: '#FB4F14', cor2: '#000000', conf: 'AFC', div: 1, forca: 2, camp: 0.44, estadio: 'Paycor Stadium' },
   { cidade: 'Cleveland', nome: 'Browns', sigla: 'CLE', cor: '#311D00', cor2: '#FF3C00', conf: 'AFC', div: 1, forca: 1, camp: 0.25, estadio: 'Huntington Bank Field' },
-  { cidade: 'Pittsburgh', nome: 'Steelers', sigla: 'PIT', cor: '#FFB612', cor2: '#101820', conf: 'AFC', div: 1, forca: 3, camp: 0.59, estadio: 'Acrisure Stadium' },
+  { cidade: 'Pittsburgh', nome: 'Steelers', sigla: 'PIT', cor: '#101820', cor2: '#FFB612', conf: 'AFC', div: 1, forca: 3, camp: 0.59, estadio: 'Acrisure Stadium' },
   { cidade: 'Houston', nome: 'Texans', sigla: 'HOU', cor: '#03202F', cor2: '#A71930', conf: 'AFC', div: 2, forca: 4, camp: 0.71, estadio: 'NRG Stadium' },
   { cidade: 'Indianapolis', nome: 'Colts', sigla: 'IND', cor: '#002C5F', cor2: '#A2AAAD', conf: 'AFC', div: 2, forca: 3, camp: 0.50, estadio: 'Lucas Oil Stadium' },
   { cidade: 'Jacksonville', nome: 'Jaguars', sigla: 'JAX', cor: '#006778', cor2: '#D7A22A', conf: 'AFC', div: 2, forca: 2, camp: 0.38, estadio: 'EverBank Stadium' },
-  { cidade: 'Tennessee', nome: 'Titans', sigla: 'TEN', cor: '#4B92DB', cor2: '#0C2340', conf: 'AFC', div: 2, forca: 1, camp: 0.25, estadio: 'Nissan Stadium' },
+  { cidade: 'Tennessee', nome: 'Titans', sigla: 'TEN', cor: '#0C2340', cor2: '#4B92DB', conf: 'AFC', div: 2, forca: 1, camp: 0.25, estadio: 'Nissan Stadium' },
   { cidade: 'Denver', nome: 'Broncos', sigla: 'DEN', cor: '#FB4F14', cor2: '#002244', conf: 'AFC', div: 3, forca: 5, camp: 0.80, estadio: 'Empower Field' },
   { cidade: 'Kansas City', nome: 'Chiefs', sigla: 'KC', cor: '#E31837', cor2: '#FFB81C', conf: 'AFC', div: 3, forca: 5, camp: 0.83, estadio: 'Arrowhead Stadium' },
-  { cidade: 'Las Vegas', nome: 'Raiders', sigla: 'LV', cor: '#A5ACAF', cor2: '#000000', conf: 'AFC', div: 3, forca: 1, camp: 0.25, estadio: 'Allegiant Stadium' },
+  { cidade: 'Las Vegas', nome: 'Raiders', sigla: 'LV', cor: '#000000', cor2: '#A5ACAF', conf: 'AFC', div: 3, forca: 1, camp: 0.25, estadio: 'Allegiant Stadium' },
   { cidade: 'Los Angeles', nome: 'Chargers', sigla: 'LAC', cor: '#0080C6', cor2: '#FFC20E', conf: 'AFC', div: 3, forca: 4, camp: 0.68, estadio: 'SoFi Stadium' },
   { cidade: 'Dallas', nome: 'Cowboys', sigla: 'DAL', cor: '#003594', cor2: '#869397', conf: 'NFC', div: 0, forca: 2, camp: 0.44, estadio: 'AT&T Stadium' },
   { cidade: 'New York', nome: 'Giants', sigla: 'NYG', cor: '#0B2265', cor2: '#A71930', conf: 'NFC', div: 0, forca: 1, camp: 0.31, estadio: 'MetLife Stadium' },
   { cidade: 'Philadelphia', nome: 'Eagles', sigla: 'PHI', cor: '#004C54', cor2: '#A5ACAF', conf: 'NFC', div: 0, forca: 5, camp: 0.85, estadio: 'Lincoln Financial Field' },
   { cidade: 'Washington', nome: 'Commanders', sigla: 'WAS', cor: '#773141', cor2: '#FFB612', conf: 'NFC', div: 0, forca: 3, camp: 0.56, estadio: 'Northwest Stadium' },
-  { cidade: 'Chicago', nome: 'Bears', sigla: 'CHI', cor: '#C83803', cor2: '#0B162A', conf: 'NFC', div: 1, forca: 3, camp: 0.56, estadio: 'Soldier Field' },
+  { cidade: 'Chicago', nome: 'Bears', sigla: 'CHI', cor: '#0B162A', cor2: '#C83803', conf: 'NFC', div: 1, forca: 3, camp: 0.56, estadio: 'Soldier Field' },
   { cidade: 'Detroit', nome: 'Lions', sigla: 'DET', cor: '#0076B6', cor2: '#B0B7BC', conf: 'NFC', div: 1, forca: 5, camp: 0.82, estadio: 'Ford Field' },
   { cidade: 'Green Bay', nome: 'Packers', sigla: 'GB', cor: '#203731', cor2: '#FFB612', conf: 'NFC', div: 1, forca: 4, camp: 0.72, estadio: 'Lambeau Field' },
   { cidade: 'Minnesota', nome: 'Vikings', sigla: 'MIN', cor: '#4F2683', cor2: '#FFC62F', conf: 'NFC', div: 1, forca: 4, camp: 0.69, estadio: 'U.S. Bank Stadium' },
   { cidade: 'Atlanta', nome: 'Falcons', sigla: 'ATL', cor: '#A71930', cor2: '#000000', conf: 'NFC', div: 2, forca: 2, camp: 0.47, estadio: 'Mercedes-Benz Stadium' },
   { cidade: 'Carolina', nome: 'Panthers', sigla: 'CAR', cor: '#0085CA', cor2: '#101820', conf: 'NFC', div: 2, forca: 1, camp: 0.31, estadio: 'Bank of America Stadium' },
-  { cidade: 'New Orleans', nome: 'Saints', sigla: 'NO', cor: '#D3BC8D', cor2: '#101820', conf: 'NFC', div: 2, forca: 1, camp: 0.25, estadio: 'Caesars Superdome' },
+  { cidade: 'New Orleans', nome: 'Saints', sigla: 'NO', cor: '#101820', cor2: '#D3BC8D', conf: 'NFC', div: 2, forca: 1, camp: 0.25, estadio: 'Caesars Superdome' },
   { cidade: 'Tampa Bay', nome: 'Buccaneers', sigla: 'TB', cor: '#D50A0A', cor2: '#34302B', conf: 'NFC', div: 2, forca: 4, camp: 0.63, estadio: 'Raymond James Stadium' },
   { cidade: 'Arizona', nome: 'Cardinals', sigla: 'ARI', cor: '#97233F', cor2: '#000000', conf: 'NFC', div: 3, forca: 2, camp: 0.44, estadio: 'State Farm Stadium' },
   { cidade: 'Los Angeles', nome: 'Rams', sigla: 'LAR', cor: '#003594', cor2: '#FFA300', conf: 'NFC', div: 3, forca: 5, camp: 0.76, estadio: 'SoFi Stadium' },
   { cidade: 'San Francisco', nome: '49ers', sigla: 'SF', cor: '#AA0000', cor2: '#B3995D', conf: 'NFC', div: 3, forca: 3, camp: 0.59, estadio: "Levi's Stadium" },
-  { cidade: 'Seattle', nome: 'Seahawks', sigla: 'SEA', cor: '#69BE28', cor2: '#002244', conf: 'NFC', div: 3, forca: 3, camp: 0.63, estadio: 'Lumen Field' },
+  { cidade: 'Seattle', nome: 'Seahawks', sigla: 'SEA', cor: '#002244', cor2: '#69BE28', conf: 'NFC', div: 3, forca: 3, camp: 0.63, estadio: 'Lumen Field' },
 ];
 
 export const HOSTILITY: Record<string, number> = {
@@ -128,6 +136,12 @@ export function salaryFor(ovr: number, rng: Rng): number {
 }
 export const rookieSalary = (ovr: number) => Math.round((0.72 + Math.max(0, ovr - 45) * 0.055) * 10) / 10;
 
+/** Escala de novato pela escolha geral (NFL 2024, valor anual): #1 ~$10M, #32 ~$3,3M, 2ª rodada ~$1,6–2,6M, depois ~$1M. */
+export function rookieScale(pick: number): number {
+  const v = pick <= 32 ? 10.1 * Math.pow(pick, -0.33) : Math.max(0.9, 3.0 * Math.pow(pick / 33, -0.75));
+  return Math.round(v * 10) / 10;
+}
+
 export const CAP_BASE = 220;
 export const ROSTER_MAX = 53;
 export const PS_MAX = 10;
@@ -138,4 +152,34 @@ export const ROSTER_COUNTS: [Pos, number][] = [
 ];
 export const STARTER_SLOTS: Partial<Record<Pos, number>> = {
   QB: 1, RB: 1, WR: 3, TE: 1, OL: 5, DL: 4, LB: 3, CB: 2, S: 2, K: 1, P: 1,
+};
+
+/** Formações base: definem quantos titulares cada posição tem no depth chart. */
+export const OFF_FORMS: Record<OffForm, { label: string; desc: string; slots: Partial<Record<Pos, number>> }> = {
+  '11': { label: '11 personnel', desc: '1 RB, 1 TE, 3 WR. Espaça o campo para o passe.', slots: { RB: 1, TE: 1, WR: 3 } },
+  '12': { label: '12 personnel', desc: '1 RB, 2 TE, 2 WR. Mais proteção, ainda ameaça no passe.', slots: { RB: 1, TE: 2, WR: 2 } },
+  '21': { label: '21 personnel', desc: '2 RB (com fullback), 1 TE, 2 WR. Feita para correr.', slots: { RB: 2, TE: 1, WR: 2 } },
+};
+export const DEF_FORMS: Record<DefForm, { label: string; desc: string; slots: Partial<Record<Pos, number>> }> = {
+  '43': { label: '4-3', desc: '4 DL, 3 LB, 2 CB. Equilíbrio contra corrida e passe.', slots: { DL: 4, LB: 3, CB: 2 } },
+  '34': { label: '3-4', desc: '3 DL, 4 LB, 2 CB. Pressão vinda dos linebackers.', slots: { DL: 3, LB: 4, CB: 2 } },
+  nickel: { label: 'Nickel', desc: '4 DL, 2 LB, 3 CB. Fecha o passe, cede na corrida.', slots: { DL: 4, LB: 2, CB: 3 } },
+};
+export function startersFor(t?: { ataque?: OffForm; defesa?: DefForm }): Partial<Record<Pos, number>> {
+  return { ...STARTER_SLOTS, ...OFF_FORMS[t?.ataque ?? '11'].slots, ...DEF_FORMS[t?.defesa ?? '43'].slots };
+}
+
+/** As três estatísticas que definem a temporada de cada posição (cartão do jogador e histórico). */
+export const POS_STATS: Record<Pos, { k: keyof PlayerStats; label: string }[]> = {
+  QB: [{ k: 'py', label: 'Jardas passe' }, { k: 'ptd', label: 'TD passe' }, { k: 'int', label: 'INT' }],
+  RB: [{ k: 'ry', label: 'Jardas corrida' }, { k: 'rtd', label: 'TD corrida' }, { k: 'recYds', label: 'Jardas recepção' }],
+  WR: [{ k: 'rec', label: 'Recepções' }, { k: 'recYds', label: 'Jardas' }, { k: 'recTD', label: 'TD' }],
+  TE: [{ k: 'rec', label: 'Recepções' }, { k: 'recYds', label: 'Jardas' }, { k: 'recTD', label: 'TD' }],
+  OL: [{ k: 'jogos', label: 'Jogos' }, { k: 'jogos', label: 'Jogos' }, { k: 'jogos', label: 'Jogos' }],
+  DL: [{ k: 'tackles', label: 'Tackles' }, { k: 'sacks', label: 'Sacks' }, { k: 'ff', label: 'Fumbles forçados' }],
+  LB: [{ k: 'tackles', label: 'Tackles' }, { k: 'sacks', label: 'Sacks' }, { k: 'intDef', label: 'INT' }],
+  CB: [{ k: 'tackles', label: 'Tackles' }, { k: 'intDef', label: 'INT' }, { k: 'passesDefended', label: 'Passes defendidos' }],
+  S: [{ k: 'tackles', label: 'Tackles' }, { k: 'intDef', label: 'INT' }, { k: 'passesDefended', label: 'Passes defendidos' }],
+  K: [{ k: 'fgM', label: 'FG certos' }, { k: 'fgT', label: 'FG tentados' }, { k: 'extraPointsMade', label: 'Extra points' }],
+  P: [{ k: 'punts', label: 'Punts' }, { k: 'puntYds', label: 'Jardas' }, { k: 'jogos', label: 'Jogos' }],
 };

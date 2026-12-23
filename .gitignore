@@ -2,3 +2,5 @@
 node_modules/
 server.log
 ```
+scripts/.cache/
+.e2e-dist

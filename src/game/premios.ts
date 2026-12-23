@@ -1,0 +1,359 @@
+/**
+ * NFL Honors: prêmios individuais, All-Pro e líderes estatísticos da temporada regular.
+ * Calculados no fim da semana 18 (antes dos playoffs, como na NFL) e anunciados na
+ * semana do Super Bowl. Cada conquista vira um patch no cartão do jogador.
+ */
+import { anotarMoral } from './termometro';
+import type { GameState, Player, PlayerStats, Pos } from './types';
+import { computeStandings } from './tiebreakers';
+import { addEvento } from './eventos';
+import { notify } from './messaging';
+import { pushNews, teamById } from './season';
+import { clamp } from './rng';
+import { carreiraAteAgora } from './seasonStats';
+
+export type PremioId = 'mvp' | 'opoy' | 'dpoy' | 'oroy' | 'droy' | 'cpoy' | 'coy';
+export type LiderId = 'py' | 'ptd' | 'ry' | 'rtd' | 'rec' | 'recYds' | 'recTD' | 'sacks' | 'intDef' | 'tackles';
+export type MarcoId = 'passe' | 'tdpasse' | 'corrida' | 'recepcao' | 'sacks' | 'int';
+export type PatchId = PremioId | 'allpro1' | 'allpro2' | 'probowl' | 'campeao' | `lider_${LiderId}` | `marco_${MarcoId}`;
+
+/** Marcos de carreira (totais históricos que a NFL celebra). */
+export const MARCOS: Record<MarcoId, { k: keyof PlayerStats; v: number; nome: string; curto: string }> = {
+  passe: { k: 'py', v: 40000, nome: '40.000 jardas de passe na carreira', curto: '40K PASSE' },
+  tdpasse: { k: 'ptd', v: 300, nome: '300 TDs de passe na carreira', curto: '300 TD' },
+  corrida: { k: 'ry', v: 10000, nome: '10.000 jardas corridas na carreira', curto: '10K CORRIDA' },
+  recepcao: { k: 'recYds', v: 10000, nome: '10.000 jardas recebidas na carreira', curto: '10K RECEP.' },
+  sacks: { k: 'sacks', v: 100, nome: '100 sacks na carreira', curto: '100 SACKS' },
+  int: { k: 'intDef', v: 50, nome: '50 interceptações na carreira', curto: '50 INT' },
+};
+
+export interface Finalista { playerId: string; nome: string; pos: Pos; teamId: string; linha: string; pontos: number }
+export interface PremioTemporada {
+  id: PremioId;
+  vencedor: Finalista | null;
+  /** técnico do ano: nome do técnico e time (vencedor fica nulo) */
+  tecnico?: { nome: string; teamId: string; linha: string; usuario: boolean };
+  finalistas: Finalista[];
+}
+export interface LiderTemporada { id: LiderId; playerId: string; nome: string; pos: Pos; teamId: string; valor: number }
+export interface AllProVaga { pos: Pos; time: 1 | 2; playerId: string; nome: string; teamId: string }
+export interface PremiosTemporada {
+  temporada: number;
+  anunciado: boolean;
+  premios: PremioTemporada[];
+  lideres: LiderTemporada[];
+  allPro: AllProVaga[];
+}
+
+export const PREMIO_INFO: Record<PremioId, { nome: string; sigla: string; desc: string }> = {
+  mvp: { nome: 'Jogador Mais Valioso', sigla: 'MVP', desc: 'Melhor jogador da temporada regular' },
+  opoy: { nome: 'Jogador Ofensivo do Ano', sigla: 'OPOY', desc: 'Melhor jogador de ataque' },
+  dpoy: { nome: 'Jogador Defensivo do Ano', sigla: 'DPOY', desc: 'Melhor jogador de defesa' },
+  oroy: { nome: 'Calouro Ofensivo do Ano', sigla: 'OROY', desc: 'Melhor novato de ataque' },
+  droy: { nome: 'Calouro Defensivo do Ano', sigla: 'DROY', desc: 'Melhor novato de defesa' },
+  cpoy: { nome: 'Retorno do Ano', sigla: 'CPOY', desc: 'Volta por cima depois de lesão ou temporada ruim' },
+  coy: { nome: 'Técnico do Ano', sigla: 'COY', desc: 'Maior salto do time em relação ao ano anterior' },
+};
+
+export const LIDER_INFO: Record<LiderId, { nome: string; curto: string; un: string }> = {
+  py: { nome: 'Jardas de passe', curto: 'Passe', un: 'jds' },
+  ptd: { nome: 'TDs de passe', curto: 'TD passe', un: 'TD' },
+  ry: { nome: 'Jardas corridas', curto: 'Corrida', un: 'jds' },
+  rtd: { nome: 'TDs corridos', curto: 'TD corrida', un: 'TD' },
+  rec: { nome: 'Recepções', curto: 'Recepções', un: 'rec' },
+  recYds: { nome: 'Jardas recebidas', curto: 'Recepção', un: 'jds' },
+  recTD: { nome: 'TDs recebidos', curto: 'TD recepção', un: 'TD' },
+  sacks: { nome: 'Sacks', curto: 'Sacks', un: 'sacks' },
+  intDef: { nome: 'Interceptações', curto: 'INT', un: 'INT' },
+  tackles: { nome: 'Tackles', curto: 'Tackles', un: 'tkl' },
+};
+export const LIDERES: LiderId[] = ['py', 'ptd', 'ry', 'rtd', 'rec', 'recYds', 'recTD', 'sacks', 'intDef', 'tackles'];
+
+/** Vagas do All-Pro (1º e 2º times), como a AP: 3 WR, 5 OL, 4 DL, 3 LB, 2 CB, 2 S. */
+const VAGAS: Record<Pos, number> = { QB: 1, RB: 1, WR: 3, TE: 1, OL: 5, DL: 4, LB: 3, CB: 2, S: 2, K: 1, P: 1 };
+const ATAQUE: Pos[] = ['QB', 'RB', 'WR', 'TE'];
+const DEFESA: Pos[] = ['DL', 'LB', 'CB', 'S'];
+
+/* ---------- pontuação ---------- */
+
+export function pontosAtaque(st: PlayerStats): number {
+  return st.py / 25 + st.ptd * 4 - st.int * 2 + st.ry / 10 + st.rtd * 6 + st.recYds / 10 + st.recTD * 6 + st.rec * 0.5;
+}
+export function pontosDefesa(st: PlayerStats): number {
+  return st.sacks * 4 + st.intDef * 5 + st.ff * 3 + st.fumbleRec * 2 + st.passesDefended * 1.2 + st.tackles * 0.35 + st.safeties * 4;
+}
+
+export function linhaStats(p: Player): string {
+  const st = p.stats;
+  const n = (v: number) => v.toLocaleString('pt-BR');
+  if (p.pos === 'QB') return `${n(st.py)} jds, ${st.ptd} TD, ${st.int} INT`;
+  if (p.pos === 'RB') return `${n(st.ry)} jds corridas, ${st.rtd + st.recTD} TD`;
+  if (p.pos === 'WR' || p.pos === 'TE') return `${st.rec} rec, ${n(st.recYds)} jds, ${st.recTD} TD`;
+  if (p.pos === 'K') return `${st.fgM}/${st.fgT} FG`;
+  if (p.pos === 'P') return `${st.punts} punts, média ${st.punts ? (st.puntYds / st.punts).toFixed(1) : '0'}`;
+  if (p.pos === 'OL') return `${st.jogos} jogos, OVR ${p.ovr}`;
+  return `${st.tackles} tkl, ${st.sacks} sacks, ${st.intDef} INT`;
+}
+
+const fin = (p: Player, pontos: number): Finalista => ({ playerId: p.id, nome: p.nome, pos: p.pos, teamId: p.teamId!, linha: linhaStats(p), pontos: Math.round(pontos * 10) / 10 });
+
+/** Nota para o All-Pro: OVR + produção relativa (OL, K e P pesam mais o OVR). */
+function notaAllPro(p: Player): number {
+  const st = p.stats;
+  if (ATAQUE.includes(p.pos)) return p.ovr + pontosAtaque(st) / (p.pos === 'QB' ? 12 : 7);
+  if (DEFESA.includes(p.pos)) return p.ovr + pontosDefesa(st) / 3;
+  if (p.pos === 'K') return p.ovr + (st.fgT ? (st.fgM / st.fgT) * 20 : 0) + st.fgM * 0.3;
+  if (p.pos === 'P') return p.ovr + (st.punts ? st.puntYds / st.punts - 40 : 0);
+  return p.ovr + st.jogos * 0.4;
+}
+
+/* ---------- cálculo ---------- */
+
+const notaMvp = (st: Player['stats'], wp: number, pos: Pos) => pontosAtaque(st) * (0.55 + wp) * (pos === 'QB' ? 1.12 : 0.95);
+
+export type CorridaId = 'mvp' | 'dpoy' | 'oroy' | 'droy';
+/** Corrida a um prêmio: ranking completo com a mesma fórmula da votação final. */
+export function corrida(s: GameState, id: CorridaId, minJogos: number): Finalista[] {
+  const tab = computeStandings(s);
+  const wp = (p: Player) => tab.get(p.teamId!)?.winPct ?? 0.5;
+  const ataque = id === 'mvp' || id === 'oroy';
+  const nota = (p: Player) => id === 'mvp' ? notaMvp(p.stats, wp(p), p.pos)
+    : id === 'dpoy' ? pontosDefesa(p.stats) * (0.85 + wp(p) * 0.3)
+    : id === 'oroy' ? pontosAtaque(p.stats) * (p.pos === 'QB' ? 0.8 : 1)
+    : pontosDefesa(p.stats);
+  return s.players
+    .filter(p => p.teamId && p.stats.jogos >= minJogos && (ataque ? ATAQUE : DEFESA).includes(p.pos) && (id === 'oroy' || id === 'droy' ? p.rookie : true))
+    .map(p => ({ p, v: nota(p) })).filter(x => x.v > 0).sort((a, b) => b.v - a.v).map(x => fin(x.p, x.v));
+}
+export const corridaMvp = (s: GameState, minJogos: number) => corrida(s, 'mvp', minJogos);
+
+export function calcularPremios(s: GameState, minJogos = 10): PremiosTemporada {
+  const tab = computeStandings(s);
+  const min = minJogos;
+  const ativos = s.players.filter(p => p.teamId && p.stats.jogos >= min);
+  const winPct = (p: Player) => tab.get(p.teamId!)?.winPct ?? 0.5;
+  const top = (lista: Player[], nota: (p: Player) => number, n = 5) =>
+    lista.map(p => ({ p, v: nota(p) })).filter(x => x.v > 0).sort((a, b) => b.v - a.v).slice(0, n).map(x => fin(x.p, x.v));
+  const atq = ativos.filter(p => ATAQUE.includes(p.pos));
+  const def = ativos.filter(p => DEFESA.includes(p.pos));
+
+  // MVP: produção × campanha, com o peso histórico do QB (quase todo MVP da NFL é QB)
+  const mvp = top(atq, p => notaMvp(p.stats, winPct(p), p.pos));
+  // OPOY: só produção; o QB entra com desconto (o prêmio costuma ir para RB/WR)
+  const opoy = top(atq, p => pontosAtaque(p.stats) * (p.pos === 'QB' ? 0.62 : 1));
+  const dpoy = top(def, p => pontosDefesa(p.stats) * (0.85 + winPct(p) * 0.3));
+  const oroy = top(atq.filter(p => p.rookie), p => pontosAtaque(p.stats) * (p.pos === 'QB' ? 0.8 : 1));
+  const droy = top(def.filter(p => p.rookie), p => pontosDefesa(p.stats));
+  // Retorno do ano: temporada anterior curta ou fraca, agora em alto nível
+  const cpoy = top(ativos.filter(p => {
+    const ant = p.hist?.[p.hist.length - 1];
+    return !p.rookie && p.id !== mvp[0]?.playerId && !!ant && ant[0] === s.settings.temporada - 1 && ant[3] <= 8 && p.stats.jogos >= Math.round(min * 1.3) && p.ovr >= 76;
+  }), p => (ATAQUE.includes(p.pos) ? pontosAtaque(p.stats) : DEFESA.includes(p.pos) ? pontosDefesa(p.stats) * 2.2 : p.ovr) + (8 - (p.hist![p.hist!.length - 1][3])) * 6);
+
+  // Técnico do ano: salto em relação à campanha anterior + campanha atual
+  const coyRank = s.teams.map(t => {
+    const r = tab.get(t.id); const antes = t.histCampanha?.[0] ?? 0.5;
+    return { t, r, v: ((r?.winPct ?? 0.5) - antes) * 100 + (r?.winPct ?? 0.5) * 40 };
+  }).sort((a, b) => b.v - a.v);
+  const hcDe = (id: string) => s.staff.find(x => x.teamId === id && x.funcao === 'Técnico Principal')?.nome ?? 'Técnico';
+  const coyT = coyRank[0];
+
+  const premio = (id: PremioId, lista: Finalista[]): PremioTemporada => ({ id, vencedor: lista[0] ?? null, finalistas: lista });
+  const premios: PremioTemporada[] = [
+    premio('mvp', mvp), premio('opoy', opoy), premio('dpoy', dpoy), premio('oroy', oroy), premio('droy', droy), premio('cpoy', cpoy),
+    {
+      id: 'coy', vencedor: null, finalistas: [],
+      tecnico: coyT ? { nome: hcDe(coyT.t.id), teamId: coyT.t.id, usuario: coyT.t.id === s.userTeam, linha: `${coyT.r?.wins ?? 0}-${coyT.r?.losses ?? 0}${coyT.r?.ties ? `-${coyT.r.ties}` : ''} (antes: ${Math.round((coyT.t.histCampanha?.[0] ?? 0.5) * 17)} vitórias)` } : undefined,
+    },
+  ];
+
+  // líderes (mínimo de jogos não se aplica: total acumulado, como no ranking oficial)
+  const comTime = s.players.filter(p => p.teamId);
+  const lideres: LiderTemporada[] = [];
+  for (const id of LIDERES) {
+    const p = [...comTime].sort((a, b) => b.stats[id] - a.stats[id])[0];
+    if (p && p.stats[id] > 0) lideres.push({ id, playerId: p.id, nome: p.nome, pos: p.pos, teamId: p.teamId!, valor: Math.round(p.stats[id] * 10) / 10 });
+  }
+
+  // All-Pro: 1º e 2º times por posição
+  const allPro: AllProVaga[] = [];
+  for (const pos of Object.keys(VAGAS) as Pos[]) {
+    const lista = s.players.filter(p => p.teamId && p.pos === pos && p.stats.jogos >= min).sort((a, b) => notaAllPro(b) - notaAllPro(a));
+    lista.slice(0, VAGAS[pos] * 2).forEach((p, i) => allPro.push({ pos, time: i < VAGAS[pos] ? 1 : 2, playerId: p.id, nome: p.nome, teamId: p.teamId! }));
+  }
+  return { temporada: s.settings.temporada, anunciado: false, premios, lideres, allPro };
+}
+
+/* ---------- patches ---------- */
+
+export interface PatchInfo { label: string; titulo: string; cor: string; tipo: 'premio' | 'allpro' | 'lider' | 'honra' }
+export function patchInfo(id: PatchId): PatchInfo {
+  if (id === 'campeao') return { label: 'SUPER BOWL', titulo: 'Campeão do Super Bowl (anel)', cor: '#7a5a12', tipo: 'honra' };
+  if (id === 'probowl') return { label: 'PRO BOWL', titulo: 'Pro Bowl', cor: '#1d4f91', tipo: 'honra' };
+  if (id === 'allpro1') return { label: 'ALL-PRO', titulo: 'All-Pro · 1º time', cor: '#c8a028', tipo: 'allpro' };
+  if (id === 'allpro2') return { label: 'ALL-PRO 2', titulo: 'All-Pro · 2º time', cor: '#8c97a8', tipo: 'allpro' };
+  if (id.startsWith('marco_')) {
+    const m = MARCOS[id.slice(6) as MarcoId];
+    return { label: m.curto, titulo: `Marco: ${m.nome}`, cor: '#5b4636', tipo: 'honra' };
+  }
+  if (id.startsWith('lider_')) {
+    const l = LIDER_INFO[id.slice(6) as LiderId];
+    return { label: l.curto.toUpperCase(), titulo: `Líder da NFL em ${l.nome.toLowerCase().replace('tds', 'TDs')}`, cor: '#2f7d5b', tipo: 'lider' };
+  }
+  const cores: Record<PremioId, string> = { mvp: '#c8a028', opoy: '#2563c9', dpoy: '#b3263a', oroy: '#3a8fb7', droy: '#c2552b', cpoy: '#6c4fb3', coy: '#444' };
+  const p = PREMIO_INFO[id as PremioId];
+  return { label: p.sigla, titulo: p.nome, cor: cores[id as PremioId], tipo: 'premio' };
+}
+
+/** Ordem de exibição: prêmios, All-Pro, líderes. */
+export function ordemPatch(id: PatchId): number {
+  const prem: PatchId[] = ['campeao', 'mvp', 'opoy', 'dpoy', 'oroy', 'droy', 'cpoy'];
+  if (prem.includes(id)) return prem.indexOf(id);
+  if (id === 'allpro1') return 10;
+  if (id === 'allpro2') return 11;
+  if (id === 'probowl') return 12;
+  if (id.startsWith('marco_')) return 15;
+  return 20;
+}
+
+/** Todas as conquistas do jogador: prêmios guardados + Pro Bowls e títulos lidos da trajetória. */
+export function patchesDe(p: Pick<Player, 'patches' | 'eventos'>): { ano: number; id: PatchId }[] {
+  const out = [...(p.patches ?? [])];
+  for (const e of p.eventos ?? []) {
+    if (e.txt === 'Selecionado ao Pro Bowl') out.push({ ano: e.ano, id: 'probowl' });
+    else if (e.txt.startsWith('Campeão do Super Bowl')) out.push({ ano: e.ano, id: 'campeao' });
+  }
+  return out;
+}
+
+/** Conquistas agrupadas por tipo, na ordem de exibição. */
+export function patchesAgrupados(p: Pick<Player, 'patches' | 'eventos'>): [PatchId, number[]][] {
+  const g = new Map<PatchId, number[]>();
+  for (const x of patchesDe(p)) g.set(x.id, [...(g.get(x.id) ?? []), x.ano]);
+  return [...g.entries()].map(([k, v]) => [k, v.sort((a, b) => a - b)] as [PatchId, number[]])
+    .sort((a, b) => ordemPatch(a[0]) - ordemPatch(b[0]) || b[1].length - a[1].length);
+}
+
+/** Prêmio recente (última temporada ou a anterior) valoriza o jogador no mercado. */
+export function bonusPremio(p: Pick<Player, 'patches' | 'hist'>): { mult: number; motivo: string } | null {
+  if (!p.patches?.length) return null;
+  const ref = p.hist?.[p.hist.length - 1]?.[0] ?? Math.max(...p.patches.map(x => x.ano));
+  const recentes = p.patches.filter(x => x.ano >= ref - 1);
+  const tabela: [PatchId, number, string][] = [['mvp', 1.12, 'MVP'], ['opoy', 1.08, 'Jogador Ofensivo do Ano'], ['dpoy', 1.08, 'Jogador Defensivo do Ano'], ['allpro1', 1.05, 'All-Pro 1º time'], ['allpro2', 1.02, 'All-Pro 2º time']];
+  for (const [id, mult, motivo] of tabela) {
+    const x = recentes.find(r => r.id === id);
+    if (x) return { mult, motivo: `${motivo} ${x.ano}` };
+  }
+  return null;
+}
+
+function darPatch(s: GameState, playerId: string, id: PatchId) {
+  const p = s.players.find(x => x.id === playerId);
+  if (!p) return;
+  (p.patches ??= []).push({ ano: s.settings.temporada, id });
+  registrarGaleria(s, p, id);
+}
+
+/* ---------- galeria da franquia ---------- */
+
+/** [ano, patch, playerId, nome, pos, time] — guarda a conquista com o time da época, mesmo depois que o jogador sai ou se aposenta. */
+export type ItemGaleria = [number, PatchId, string, string, Pos, string];
+export function registrarGaleria(s: GameState, p: Player, id: PatchId) {
+  if (!p.teamId) return;
+  (s.galeria ??= []).push([s.settings.temporada, id, p.id, p.nome, p.pos, p.teamId]);
+}
+
+/** Conquistas de jogadores enquanto vestiam a camisa do time (inclui saves antigos, lendo a trajetória). */
+export function galeriaDoTime(s: GameState, teamId: string): ItemGaleria[] {
+  const out = (s.galeria ?? []).filter(x => x[5] === teamId);
+  const visto = new Set(out.map(x => `${x[0]}|${x[1]}|${x[2]}`));
+  for (const p of [...s.players, ...s.faPool]) {
+    for (const x of patchesDe(p)) {
+      const timeAno = p.hist?.find(h => h[0] === x.ano)?.[1] ?? (x.ano === s.settings.temporada ? p.teamId : null);
+      const k = `${x.ano}|${x.id}|${p.id}`;
+      if (timeAno === teamId && !visto.has(k)) { visto.add(k); out.push([x.ano, x.id, p.id, p.nome, p.pos, teamId]); }
+    }
+  }
+  return out.sort((a, b) => b[0] - a[0] || ordemPatch(a[1]) - ordemPatch(b[1]));
+}
+
+/** Marcos de carreira à vista: total (carreira + temporada atual) a até 15% do número redondo. */
+export function marcosProximos(s: Pick<GameState, 'settings'>, p: Pick<Player, 'careerStats' | 'stats' | 'patches'>): { id: MarcoId; nome: string; falta: number; total: number; meta: number }[] {
+  const out: { id: MarcoId; nome: string; falta: number; total: number; meta: number }[] = [];
+  for (const [mid, m] of Object.entries(MARCOS) as [MarcoId, typeof MARCOS[MarcoId]][]) {
+    if (p.patches?.some(x => x.id === `marco_${mid}`)) continue;
+    const total = carreiraAteAgora(s, p)[m.k];
+    const falta = m.v - total;
+    if (falta > 0 && falta <= m.v * 0.15) out.push({ id: mid, nome: m.nome, falta: Math.ceil(falta), total, meta: m.v });
+  }
+  return out;
+}
+
+/** Fim de temporada (carreira já somada): entrega patches de marcos de carreira. */
+export function checarMarcos(s: GameState, p: Player) {
+  const c = p.careerStats; if (!c) return;
+  for (const [mid, m] of Object.entries(MARCOS) as [MarcoId, typeof MARCOS[MarcoId]][]) {
+    const id = `marco_${mid}` as PatchId;
+    if (c[m.k] < m.v || p.patches?.some(x => x.id === id)) continue;
+    (p.patches ??= []).push({ ano: s.settings.temporada, id });
+    registrarGaleria(s, p, id);
+    addEvento(p, s.settings.temporada, `Marco: ${m.nome}`);
+    if (p.teamId) pushNews(s, 'MARCO', `${p.nome} (${p.pos}, ${teamById(s, p.teamId).sigla}) alcança ${m.nome}.`);
+  }
+}
+
+/** Semana 18: calcula e guarda (ainda sem anunciar). */
+export function registrarPremios(s: GameState) {
+  s.premios ??= [];
+  if (s.premios.some(x => x.temporada === s.settings.temporada)) return;
+  s.premios.push(calcularPremios(s));
+}
+
+/** Semana do Super Bowl: NFL Honors. Entrega os patches e avisa. */
+export function anunciarPremios(s: GameState) {
+  const pr = s.premios?.find(x => x.temporada === s.settings.temporada);
+  if (!pr || pr.anunciado) return;
+  pr.anunciado = true;
+  const ano = s.settings.temporada;
+  for (const x of pr.premios) {
+    if (!x.vencedor) continue;
+    darPatch(s, x.vencedor.playerId, x.id);
+    const p = s.players.find(y => y.id === x.vencedor!.playerId);
+    if (p) { addEvento(p, ano, `${PREMIO_INFO[x.id].nome} (${PREMIO_INFO[x.id].sigla})`); p.moral = clamp(p.moral + 6, 15, 99); anotarMoral(s, p, 6, `ganhou o ${PREMIO_INFO[x.id].sigla}`); }
+  }
+  for (const v of pr.allPro) {
+    darPatch(s, v.playerId, v.time === 1 ? 'allpro1' : 'allpro2');
+    const p = s.players.find(y => y.id === v.playerId);
+    if (p) addEvento(p, ano, `All-Pro (${v.time}º time)`);
+  }
+  for (const l of pr.lideres) darPatch(s, l.playerId, `lider_${l.id}`);
+
+  const sig = (id: string) => teamById(s, id).sigla;
+  const mvp = pr.premios.find(x => x.id === 'mvp')?.vencedor;
+  const coy = pr.premios.find(x => x.id === 'coy')?.tecnico;
+  if (coy?.usuario) {
+    // Técnico do Ano para você: a franquia ganha prestígio e a diretoria, paciência
+    const t = teamById(s, s.userTeam);
+    t.reputacao = Math.min(100, t.reputacao + 4);
+    if (s.contratoTecnico) s.contratoTecnico.paciencia = Math.min(12, s.contratoTecnico.paciencia + 3);
+    (s.tecnicoDoAno ??= []).push(ano);
+  }
+  pushNews(s, 'NFL HONORS', `${mvp ? `${mvp.nome} (${mvp.pos}, ${sig(mvp.teamId)}) é o MVP de ${ano}: ${mvp.linha}.` : 'Sem MVP nesta temporada.'}${coy ? ` Técnico do ano: ${coy.nome} (${sig(coy.teamId)}).` : ''}`);
+  const meus = [
+    ...pr.premios.filter(x => x.vencedor?.teamId === s.userTeam).map(x => `${PREMIO_INFO[x.id].sigla}: ${x.vencedor!.nome}`),
+    ...(coy?.usuario ? ['Técnico do ano: você (+4 de reputação da franquia, +3 de paciência da diretoria)'] : []),
+    ...pr.allPro.filter(v => v.teamId === s.userTeam).map(v => `All-Pro ${v.time}º time: ${v.nome} (${v.pos})`),
+    ...pr.lideres.filter(l => l.teamId === s.userTeam).map(l => `Líder em ${LIDER_INFO[l.id].nome.toLowerCase()}: ${l.nome}`),
+  ];
+  notify(s, {
+    category: 'pro_bowl', sender: 'NFL Honors', senderIcon: '🏆', priority: meus.length ? 'urgent' : 'normal',
+    subject: meus.length ? `NFL Honors ${ano}: ${meus.length} conquista(s) do seu time` : `NFL Honors ${ano}`,
+    body: [
+      ...pr.premios.map(x => x.id === 'coy'
+        ? `${PREMIO_INFO.coy.sigla}: ${x.tecnico ? `${x.tecnico.nome} (${sig(x.tecnico.teamId)})` : '—'}`
+        : `${PREMIO_INFO[x.id].sigla}: ${x.vencedor ? `${x.vencedor.nome} (${x.vencedor.pos}, ${sig(x.vencedor.teamId)}) · ${x.vencedor.linha}` : '—'}`),
+      ...(meus.length ? ['', 'Do seu time:', ...meus] : []),
+    ].join('\n'),
+    availableActions: [{ id: 'goto-premios', label: 'Ver premiação', kind: 'goto', screen: 'premios' }],
+  });
+}

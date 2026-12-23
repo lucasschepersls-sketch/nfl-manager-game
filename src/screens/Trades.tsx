@@ -9,7 +9,8 @@
  * A IA dos outros GMs avalia valor + necessidade posicional.
  * ============================================================ */
 
-import { useMemo, useState } from 'react';
+import { TagCapitao } from '../components/Tracos';
+import { useEffect, useMemo, useState } from 'react';
 import { useGame } from '../state/store';
 import { teamById, playersOf, fmtM } from '../game/season';
 import {
@@ -29,13 +30,13 @@ function PlayerChip({ p, sel, accent, onClick }: { p: Player; sel: boolean; acce
       className="flex items-center gap-2 border px-2.5 py-1.5 text-left transition-all duration-150 hover:-translate-y-0.5"
       style={{
         borderColor: sel ? accent : 'var(--color-line2)',
-        background: sel ? 'rgba(255,255,255,0.06)' : 'transparent',
-        boxShadow: sel ? `0 0 0 1px ${accent}, 0 4px 12px rgba(0,0,0,0.35)` : undefined,
+        background: sel ? 'rgba(36,87,214,0.06)' : 'transparent',
+        boxShadow: sel ? `0 0 0 1px ${accent}, 0 4px 12px rgb(var(--ink-rgb) / 0.14)` : undefined,
       }}
     >
       <PosBadge pos={p.pos} />
-      <span className="max-w-[130px] truncate font-mono text-[12px] text-ink">{p.nome}</span>
-      <span className="font-mono text-[10px] text-faint">{p.idade}a</span>
+      <span className="max-w-[130px] truncate font-mono text-[12px] text-ink">{p.nome}</span><TagCapitao p={p} />
+      <span className="font-mono text-[11.5px] text-faint">{p.idade}a</span>
       <Ovr v={p.ovr} />
       <span className="font-disp text-[12px] font-bold transition-opacity" style={{ color: accent, opacity: sel ? 1 : 0 }}>✓</span>
     </button>
@@ -51,12 +52,12 @@ function PickChip({ label, value, sel, accent, onClick }: { label: string; value
       style={{
         borderColor: sel ? accent : 'var(--color-line2)',
         color: sel ? accent : 'var(--color-dim)',
-        background: sel ? 'rgba(255,255,255,0.06)' : 'transparent',
-        boxShadow: sel ? `0 0 0 1px ${accent}, 0 4px 12px rgba(0,0,0,0.35)` : undefined,
+        background: sel ? 'rgba(36,87,214,0.06)' : 'transparent',
+        boxShadow: sel ? `0 0 0 1px ${accent}, 0 4px 12px rgb(var(--ink-rgb) / 0.14)` : undefined,
       }}
     >
       🏈 {label}
-      <span className="text-[9.5px] opacity-70">({value}pts)</span>
+      <span className="text-[11px] opacity-70">({value}pts)</span>
     </button>
   );
 }
@@ -65,13 +66,20 @@ function Dot({ cor }: { cor: string }) {
   return <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: cor }} />;
 }
 
-export function TradesScreen() {
+export function TradesScreen({ alvo }: { alvo?: { teamId: string; playerId: string; n: number } } = {}) {
   const { st, dispatch } = useGame();
   const g = st.game!;
 
   const [toId, setToId] = useState(() => g.teams.find(t => t.id !== g.userTeam)!.id);
   const [give, setGive] = useState<TradeAsset[]>([]);
   const [get, setGet] = useState<TradeAsset[]>([]);
+  // atalho vindo de outra tela: abre a troca com o time e o jogador já escolhidos
+  useEffect(() => {
+    if (!alvo) return;
+    const item: TradeAsset = { kind: 'player', playerId: alvo.playerId };
+    if (alvo.teamId === g.userTeam) { setGive([item]); setGet([]); return; }
+    setToId(alvo.teamId); setGive([]); setGet([item]);
+  }, [alvo?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   const [conditionalMode, setConditionalMode] = useState(false);
   const [condition, setCondition] = useState<ConditionalPickCondition>('team_makes_playoffs');
   const [upgradedRound, setUpgradedRound] = useState(3);
@@ -80,8 +88,8 @@ export function TradesScreen() {
   const me = teamById(g, g.userTeam);
   const them = teamById(g, toId);
 
-  const myPlayers = useMemo(() => playersOf(g, g.userTeam).filter(p => p.status !== 'PS').sort((a, b) => b.ovr - a.ovr), [g]);
-  const theirPlayers = useMemo(() => playersOf(g, toId).filter(p => p.status !== 'PS').sort((a, b) => b.ovr - a.ovr), [g, toId]);
+  const myPlayers = useMemo(() => playersOf(g, g.userTeam).filter(p => (p.status !== 'PS' && p.status !== 'IR')).sort((a, b) => b.ovr - a.ovr), [g]);
+  const theirPlayers = useMemo(() => playersOf(g, toId).filter(p => (p.status !== 'PS' && p.status !== 'IR')).sort((a, b) => b.ovr - a.ovr), [g, toId]);
 
   const afterDeadline = g.settings.fase === 'REG' && g.settings.semana > TRADE_DEADLINE_WEEK;
   const inPlayoffs = g.settings.fase === 'PO';
@@ -103,6 +111,21 @@ export function TradesScreen() {
     return out;
   }, [g, toId]);
 
+  /* picks do draft do ano seguinte (rodadas 1–4) */
+  const futuras = (team: string) => {
+    const out: { round: number; slot: number; cell: PickOwner; futuro: true }[] = [];
+    for (let r = 1; r <= 4; r++) for (let si = 0; si < g.teams.length; si++) {
+      const cell = g.pickOwnersFuturo?.[r - 1]?.[si] ?? { owner: g.teams[si].id, from: null };
+      if (cell.owner === team) out.push({ round: r, slot: si, cell, futuro: true });
+    }
+    return out;
+  };
+  const myFut = useMemo(() => futuras(g.userTeam), [g]); // eslint-disable-line react-hooks/exhaustive-deps
+  const theirFut = useMemo(() => futuras(toId), [g, toId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const anoFut = g.settings.temporada + 2;
+  const futLabel = (pk: { round: number; slot: number; cell: PickOwner }) => `R${pk.round} ${anoFut}${g.teams[pk.slot].id !== pk.cell.owner ? ` (${g.teams[pk.slot].sigla})` : ''}`;
+  const futAsset = (pk: { round: number; slot: number }): TradeAsset => ({ kind: 'pick', round: pk.round, slot: pk.slot, futuro: true });
+
   const proposal = { from: g.userTeam, to: toId, give, get };
   const val = validateProposal(g, proposal);
   const ev = useMemo(
@@ -115,7 +138,7 @@ export function TradesScreen() {
   const key = (a: TradeAsset) =>
     a.kind === 'player'
       ? `p:${a.playerId}`
-      : `k:${a.round}:${a.slot}:${a.conditional?.condition ?? ''}:${a.conditional?.upgradedRound ?? ''}`;
+      : `k:${a.futuro ? 'f' : ''}${a.round}:${a.slot}:${a.conditional?.condition ?? ''}:${a.conditional?.upgradedRound ?? ''}`;
 
   const toggle = (side: 'give' | 'get', asset: TradeAsset) => {
     const set = side === 'give' ? give : get;
@@ -148,7 +171,7 @@ export function TradesScreen() {
     <div className="space-y-4">
       {/* aviso de bloqueio */}
       {(afterDeadline || inPlayoffs) && (
-        <div className="border border-blood/50 bg-[rgba(226,87,75,0.08)] px-4 py-3 font-mono text-[12.5px] text-blood">
+        <div className="border border-blood/50 bg-[rgba(210,31,60,0.08)] px-4 py-3 font-mono text-[12.5px] text-blood">
           {inPlayoffs
             ? '⛔ Trades fechados durante os playoffs.'
             : `⛔ Trade Deadline (semana ${TRADE_DEADLINE_WEEK}) ultrapassado — apenas jogador↔jogador, sem picks.`}
@@ -157,16 +180,15 @@ export function TradesScreen() {
 
       {/* cabeçalho da negociação */}
       <header className="relative overflow-hidden border border-line bg-panel">
-        <div className="absolute inset-0 opacity-[0.07]" style={{ background: `repeating-linear-gradient(90deg, ${me.cor} 0 2px, transparent 2px 110px)` }} />
         <div className="relative flex flex-wrap items-center gap-4 px-5 py-4">
           <TeamCrest cor={me.cor} cor2={me.cor2} sigla={me.sigla} conf={me.conf} size={50} />
           <span className="font-disp text-[26px] font-extrabold text-faint">×</span>
           <TeamCrest cor={them.cor} cor2={them.cor2} sigla={them.sigla} conf={them.conf} size={50} />
           <div>
-            <h1 className="font-disp text-[26px] font-extrabold uppercase leading-none">
-              Central de <span className="text-goldhi">Trades</span>
+            <h1 className="font-disp text-[26px] font-extrabold leading-none">
+              Central de trades
             </h1>
-            <p className="mt-1 font-mono text-[11px] uppercase tracking-[0.2em] text-faint">
+            <p className="mt-1 font-mono text-[11px] text-faint">
               Semana {g.settings.semana} · {g.settings.fase === 'REG' ? 'Temporada Regular' : g.settings.fase === 'PRE' ? 'Pré-temporada' : 'Offseason'}
             </p>
           </div>
@@ -226,7 +248,7 @@ export function TradesScreen() {
           right={<span className="tag border-blood/50 text-blood">{give.length} item(ns)</span>}
         >
           <div className="max-h-[400px] overflow-y-auto">
-            <div className="px-3.5 pt-2 font-disp text-[12px] font-bold uppercase tracking-widest text-faint">Jogadores</div>
+            <div className="px-3.5 pt-2 font-disp text-[12px] font-bold text-faint">Jogadores</div>
             <div className="flex flex-wrap gap-1.5 px-3.5 py-2">
               {myPlayers.map(p => (
                 <PlayerChip key={p.id} p={p} sel={isSelected('give', { kind: 'player', playerId: p.id })} accent="var(--color-blood)" onClick={() => toggle('give', { kind: 'player', playerId: p.id })} />
@@ -234,11 +256,17 @@ export function TradesScreen() {
             </div>
             {!picksLocked && (
               <>
-                <div className="px-3.5 pt-1 font-disp text-[12px] font-bold uppercase tracking-widest text-faint">Picks de draft</div>
+                <div className="px-3.5 pt-1 font-disp text-[12px] font-bold text-faint">Picks de draft</div>
                 <div className="flex flex-wrap gap-1.5 px-3.5 pb-3 pt-2">
                   {myPicks.length === 0 && <span className="font-mono text-[11px] text-faint">Nenhuma pick disponível.</span>}
                   {myPicks.map(pk => (
                     <PickChip key={`${pk.round}-${pk.slot}`} label={pickLabel(pk)} value={pickValue(pk.round)} sel={isSelected('give', pickAsset(pk))} accent="var(--color-blood)" onClick={() => toggle('give', pickAsset(pk))} />
+                  ))}
+                </div>
+                <div className="px-3.5 pt-1 font-disp text-[12px] font-bold text-faint">Picks de {anoFut} <span className="font-normal">(valem ~18% menos)</span></div>
+                <div className="flex flex-wrap gap-1.5 px-3.5 pb-3 pt-2">
+                  {myFut.map(pk => (
+                    <PickChip key={`f${pk.round}-${pk.slot}`} label={futLabel(pk)} value={Math.round(pickValue(pk.round) * 0.82)} sel={isSelected('give', futAsset(pk))} accent="var(--color-blood)" onClick={() => toggle('give', futAsset(pk))} />
                   ))}
                 </div>
               </>
@@ -256,7 +284,7 @@ export function TradesScreen() {
           right={<span className="tag border-grass/50 text-grass">{get.length} item(ns)</span>}
         >
           <div className="max-h-[400px] overflow-y-auto">
-            <div className="px-3.5 pt-2 font-disp text-[12px] font-bold uppercase tracking-widest text-faint">Jogadores</div>
+            <div className="px-3.5 pt-2 font-disp text-[12px] font-bold text-faint">Jogadores</div>
             <div className="flex flex-wrap gap-1.5 px-3.5 py-2">
               {theirPlayers.map(p => (
                 <PlayerChip key={p.id} p={p} sel={isSelected('get', { kind: 'player', playerId: p.id })} accent="var(--color-grass)" onClick={() => toggle('get', { kind: 'player', playerId: p.id })} />
@@ -264,11 +292,17 @@ export function TradesScreen() {
             </div>
             {!picksLocked && (
               <>
-                <div className="px-3.5 pt-1 font-disp text-[12px] font-bold uppercase tracking-widest text-faint">Picks de draft</div>
+                <div className="px-3.5 pt-1 font-disp text-[12px] font-bold text-faint">Picks de draft</div>
                 <div className="flex flex-wrap gap-1.5 px-3.5 pb-3 pt-2">
                   {theirPicks.length === 0 && <span className="font-mono text-[11px] text-faint">Nenhuma pick disponível.</span>}
                   {theirPicks.map(pk => (
                     <PickChip key={`${pk.round}-${pk.slot}`} label={pickLabel(pk)} value={pickValue(pk.round)} sel={isSelected('get', pickAsset(pk))} accent="var(--color-grass)" onClick={() => toggle('get', pickAsset(pk))} />
+                  ))}
+                </div>
+                <div className="px-3.5 pt-1 font-disp text-[12px] font-bold text-faint">Picks de {anoFut} <span className="font-normal">(valem ~18% menos)</span></div>
+                <div className="flex flex-wrap gap-1.5 px-3.5 pb-3 pt-2">
+                  {theirFut.map(pk => (
+                    <PickChip key={`f${pk.round}-${pk.slot}`} label={futLabel(pk)} value={Math.round(pickValue(pk.round) * 0.82)} sel={isSelected('get', futAsset(pk))} accent="var(--color-grass)" onClick={() => toggle('get', futAsset(pk))} />
                   ))}
                 </div>
               </>
