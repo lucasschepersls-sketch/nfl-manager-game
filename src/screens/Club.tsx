@@ -14,7 +14,7 @@ import { contrapropostasAtivas } from '../game/agente';
 import { riscoHoldout } from '../game/contracts';
 import { useGame } from '../state/store';
 import { LOCKER_INFO, weekKey, type LockerTalk } from '../game/locker';
-import { climaDaPartida, mesDaRodada } from '../game/weather';
+import { climaDaPartida, jogoNoturno, mesDaRodada } from '../game/weather';
 import { unitChemistry } from '../game/unitchem';
 import {
   teamById, playersOf, capUsed, teamStrength, standings, validateRoster, fmtM,
@@ -129,7 +129,7 @@ export function ClubHomeScreen() {
                       const casaT = g.teams.find(x => x.id === proximo.casa)!;
                       const c = climaDaPartida(casaT.sigla, mesDaRodada(fase, semana), proximo.id, fase === 'PO' && semana === 4);
                       const efeito = c.pass <= -5 ? 'atrapalha o passe e os chutes' : c.fg <= -4 ? 'atrapalha os chutes' : c.run <= -2 ? 'pesa na corrida' : 'sem efeito';
-                      return <div className="mt-0.5 text-[12.5px] text-dim" title="Previsão para o dia do jogo">{c.icon} {c.nome} <span className="text-faint">({efeito})</span></div>;
+                      return <div className="mt-0.5 text-[12.5px] text-dim" title="Previsão para o dia do jogo">{c.icon} {c.nome}{jogoNoturno(proximo.id, c.nome) ? ', à noite' : ''} <span className="text-faint">({efeito})</span></div>;
                     })()}
                   </div>
                   <TeamCrest cor={opp.cor} cor2={opp.cor2} sigla={opp.sigla} conf={opp.conf} size={48} />

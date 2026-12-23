@@ -276,8 +276,10 @@ export interface PlayLine { t: string; tipo: LineTipo; }
 
 /** Um snap para desenhar no campo; jardas contadas do gol de quem ataca. ln = linha da narração em que ele aparece. */
 export interface LanceCampo {
-  ln: number; t: 'run' | 'pass' | 'inc' | 'sack' | 'pen' | 'punt' | 'fg' | 'int' | 'fumble';
+  ln: number; t: 'run' | 'pass' | 'inc' | 'sack' | 'pen' | 'punt' | 'fg' | 'int' | 'fumble' | 'kick' | 'xp' | 'dois';
   de: number; ate: number; d: number; tg: number; ok?: boolean;
+  /** quem corre, recebe ou chuta; quem passa; o defensor do lance */
+  q?: string; qb?: string; df?: string;
 }
 export interface LiveEvent {
   lances?: LanceCampo[];

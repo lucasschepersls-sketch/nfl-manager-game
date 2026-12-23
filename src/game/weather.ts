@@ -36,6 +36,9 @@ const hash = (t: string) => {
   return ((h >>> 0) % 100000) / 100000;
 };
 
+/** Um em cada quatro jogos a céu aberto é à noite, e o Super Bowl fica sob o teto. Só muda o visual. */
+export const jogoNoturno = (matchId: string, clima: string) => clima !== CLIMA.coberto.nome && hash(`noite:${matchId}`) < 0.25;
+
 /** Determinístico por partida: a mesma previsão aparece antes do jogo e vale na partida. */
 export function climaDaPartida(siglaCasa: string, mes: number, matchId: string, neutro = false): ClimaDef {
   if (neutro || COBERTOS.has(siglaCasa)) return CLIMA.coberto;
