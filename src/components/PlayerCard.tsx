@@ -1,3 +1,4 @@
+import { MapaTemporada } from './MapaTemporada';
 import { marcosProximos } from '../game/premios';
 import { TagCapitao, TagFicha, TagPersonalidade, TagVisitasIA } from './Tracos';
 import { Insignias, PatchesDoJogador } from './Patches';
@@ -206,6 +207,7 @@ export function PlayerCard() {
             : <p className="text-[13px] text-faint">Ainda não entrou em campo na temporada {g.settings.temporada}.</p>}
           <div className="space-y-2">
           <AnoAnterior g={g} p={p} />
+          {!!g.mapaAno?.jog[p.id] && <Secao id="mapa" titulo={`Mapa de ${g.mapaAno.ano}`} resumo={`${g.mapaAno.jog[p.id].length / 3} jogadas`}><MapaTemporada g={g} p={p} /></Secao>}
           {temPremios(g, p) && <Secao id="premios" titulo="Prêmios e marcos" resumo={`${p.careerProBowls ?? 0} Pro Bowl(s), ${p.careerChampionships ?? 0} título(s)`}><PatchesDoJogador p={p} /></Secao>}
           {p.careerStats && p.careerStats.jogos > 0 && <Secao id="carreira" titulo="Números da carreira" resumo={`${carreiraAteAgora(g, p).jogos} jogos`}><StatRow p={p} stats={carreiraAteAgora(g, p)} label="Carreira" /></Secao>}
           <CarreiraContratual p={p} />

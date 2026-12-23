@@ -17,7 +17,7 @@ export interface Side { team: Team; players: Player[]; staff: Staff[]; pressao: 
 interface ScrimRes {
   yds: number; ball: number; secs: number; turnover: boolean; td: boolean;
   fgMade: boolean; passY: number; rushY: number;
-  gain: { p: Player; tipo: 'run' | 'pass'; yds: number } | null;
+  gain: { p: Player; tipo: 'run' | 'pass'; yds: number; /** quem passou: pode sair machucado no próprio lance */ qb?: Player } | null;
   safety?: boolean; safetyPlayer?: Player;
   faltaTeam?: 'off' | 'def';
   tipo?: 'run' | 'pass';
@@ -1189,7 +1189,8 @@ export class NFLMatchEngine {
     if (!rb) { res.yds = 0; res.secs = 25; return; }
     this.snap(rb); this.snap(off.qb); res.q = rb.id;
     const qn = clamp((off.runOff - def.runDef) / 35 + (this.chamada?.m ?? 0) * 0.45, -1, 1);
-    const weights = [12 - qn * 5, 20 - qn * 4, 26, 20 + qn * 4, 12 + qn * 4, 6 + qn * 3, 3 + qn * 2, 1 + qn];
+    // média da NFL: 4,3 jardas por corrida, 1 em 8 perde jardas, 1 em 9 passa de 10
+    const weights = [6.5 - qn * 4, 19 - qn * 4, 28, 21 + qn * 4, 12.5 + qn * 4, 7 + qn * 3, 4 + qn * 2, 1.8 + qn];
     if (this.chamada?.off === 'hb_toss') { weights[0] += 4; weights[6] += 3; weights[7] += 2; }
     if (this.chamada?.off === 'hb_dive') { weights[0] -= 4; weights[7] *= 0.5; }
     const gains = [-3, 0, 3, 5, 8, 11, 16, 25];
@@ -1377,7 +1378,7 @@ export class NFLMatchEngine {
     al.longRec = Math.max(al.longRec ?? 0, yds);
     if (yds >= 25) this.considerBest(yds, `Passe de ${yds} jardas de ${shortName(qb.nome)} para ${shortName(alvo.nome)}`, off.team.id, false);
     res.passY += yds;
-    res.gain = { p: alvo, tipo: 'pass', yds };
+    res.gain = { p: alvo, tipo: 'pass', yds, qb };
     if (yds >= 20) this.log(`${dn}, ${spot} — BOMBA! ${shortName(qb.nome)} conecta passe de ${yds} jardas para ${shortName(alvo.nome)}!`, 'big');
     else this.log(`${dn}, ${spot} — ${shortName(qb.nome)} completa passe de ${yds} ${yds === 1 ? 'jarda' : 'jardas'} para ${shortName(alvo.nome)}.`, 'ok');
     res.yds = yds;
@@ -1422,14 +1423,15 @@ export class NFLMatchEngine {
     this.adjustMomentum(off === this.uc ? 'casa' : 'fora', 15, 'td');
     const scoreDiff = off === this.uc ? this.scoreC - this.scoreF : this.scoreF - this.scoreC;
     const depois = scoreDiff + 6;
-    if (gain && gain.tipo === 'pass' && off.qb) {
-      this.log(`TOUCHDOWN do ${t.sigla}! ${shortName(off.qb.nome)} encontra ${shortName(gain.p.nome)} na end zone (${gain.yds} jd).`, 'score');
-      this.addStat(off.qb.id, 'ptd', 1);
+    const qb = gain?.qb ?? off.qb;
+    if (gain && gain.tipo === 'pass' && qb) {
+      this.log(`TOUCHDOWN do ${t.sigla}! ${shortName(qb.nome)} encontra ${shortName(gain.p.nome)} na end zone (${gain.yds} jd).`, 'score');
+      this.addStat(qb.id, 'ptd', 1);
       this.addStat(gain.p.id, 'recTD', 1);
-      this.line(off.qb).ptd = (this.line(off.qb).ptd ?? 0) + 1;
+      this.line(qb).ptd = (this.line(qb).ptd ?? 0) + 1;
       const gl = this.line(gain.p);
       gl.recTD = (gl.recTD ?? 0) + 1;
-      this.considerBest(gain.yds, `Passe de ${gain.yds} jardas de ${shortName(off.qb.nome)} para ${shortName(gain.p.nome)} — TOUCHDOWN`, t.id, true);
+      this.considerBest(gain.yds, `Passe de ${gain.yds} jardas de ${shortName(qb.nome)} para ${shortName(gain.p.nome)} — TOUCHDOWN`, t.id, true);
     } else {
       const rb = gain?.p ?? off.rbs[0] ?? off.qb;
       this.log(`TOUCHDOWN do ${t.sigla}! ${rb ? shortName(rb.nome) : t.sigla} invade a end zone.`, 'score');

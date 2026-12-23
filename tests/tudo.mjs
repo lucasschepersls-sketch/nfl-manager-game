@@ -10,6 +10,7 @@ const ETAPAS = [
   ['build', 'npm run test:build'],
   ['saves', 'npm run test:saves'],
   ['partida', 'npm run test:partida'],
+  ['rodada', 'npm run test:rodada'],
   ['temporadas-1', 'npm run sim -- --seeds 1 --seasons 3'],
   ['temporadas-2', 'npm run sim -- --seeds 2 --team buf --seasons 3'],
   ['telas-a', 'npm run test:telas -- --fases pre,regular,playoffs,ano2 --porta 4201', ['build', 'saves'], 2],

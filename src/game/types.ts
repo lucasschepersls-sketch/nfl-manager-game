@@ -758,6 +758,8 @@ export interface TradeLogItem {
 export type OffPhase = 1 | 2 | 3 | 4;
 
 export interface GameState {
+  /** jogadas da temporada por jogador e somas por time */
+  mapaAno?: import('./mapaAno').MapaAno;
   /** base de free agents reais ampliada já aplicada */
   faReal2?: boolean;
   /** o técnico garantiu vitória sobre este time na coletiva */

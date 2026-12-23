@@ -26,6 +26,14 @@ export function carencias(s: GameState, teamId = s.userTeam) {
     .sort((a, b) => (b.alvo - b.tem) - (a.alvo - a.tem));
 }
 
+/** Todas as posições, com quantos você tem, o ideal, a melhor nota e as propostas suas em aberto. */
+export function quadroPosicoes(s: GameState) {
+  const ativos = playersOf(s, s.userTeam).filter(p => p.status !== 'PS' && p.status !== 'IR'), abertas = new Set((s.faLeilao?.propostas ?? []).map(x => x.playerId));
+  const alvo = s.faPool.filter(p => abertas.has(p.id));
+  return (Object.keys(ALVO_POS) as Pos[]).map(pos => { const l = ativos.filter(p => p.pos === pos);
+    return { pos, tem: l.length, alvo: ALVO_POS[pos], melhor: l.reduce((a, p) => Math.max(a, p.ovr), 0), propostas: alvo.filter(p => p.pos === pos).length }; });
+}
+
 /* ---------- boletim: registro do que aconteceu ---------- */
 export interface OffLogItem { nome: string; pos: Pos; ovr: number; pot?: number; round?: number }
 export interface OffLog {

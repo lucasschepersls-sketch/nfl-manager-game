@@ -53,6 +53,8 @@ async function abrir(browser, url, rel, { nome, vp, tema = 'light', save, modo =
 
 /** Regras de qualquer tela: nada quebrado, nada vazando, nada sem nome. */
 async function conferir(pg, rel, onde) {
+  // máquina ocupada: a tela pode ainda estar carregando; se nunca abrir, a regra da tela vazia acusa
+  await pg.waitForFunction(() => !/^\s*Abrindo…\s*$/.test(document.querySelector('main')?.innerText ?? ''), null, { timeout: 8000 }).catch(() => {});
   const r = await pg.evaluate(() => {
     const main = document.querySelector('main') ?? document.body, txt = document.body.innerText;
     const ruim = /(?:^|[^\w])(undefined|NaN|\[object \w+\]|Infinity|null)(?:[^\w]|$)/.exec(txt);

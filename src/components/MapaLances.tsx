@@ -4,12 +4,12 @@ import type { LiveEvent, PlayerLine, Team } from '../game/types';
 import { mapaDeLances, type JogadaMapa } from '../game/momentos';
 import { TeamCrest } from './ui';
 
-const PAPEL = { passe: 'Passes', corrida: 'Corridas', recepcao: 'Recepções' } as const;
-const COR = { ok: '#ffffff', td: '#ffd400', inc: '#ff8d7a', int: '#ff4d3d', fumble: '#ff4d3d' } as const;
+export const PAPEL = { passe: 'Passes', corrida: 'Corridas', recepcao: 'Recepções' } as const;
+export const COR = { ok: '#ffffff', td: '#ffd400', inc: '#ff8d7a', int: '#ff4d3d', fumble: '#ff4d3d' } as const;
 const NOME = { ok: 'Ganho', td: 'Touchdown', inc: 'Incompleto', int: 'Interceptação', fumble: 'Fumble' } as const;
 const L = 640, X = (jd: number) => 24 + jd * (L - 48) / 100;
 
-export function MapaDeLances({ live, linhas, casa, fora, meu }: { live: LiveEvent[]; linhas: PlayerLine[]; casa: Team; fora: Team; meu: string }) {
+export function MapaDeLances({ live, linhas, casa, fora, meu, onVer }: { live: LiveEvent[]; linhas: PlayerLine[]; casa: Team; fora: Team; meu: string; onVer?: (ev: number, ln: number) => void }) {
   const mapa = useMemo(() => mapaDeLances(live), [live]);
   const lista = useMemo(() => linhas.filter(l => mapa.has(l.id)).map(l => { const js = mapa.get(l.id)!; return { l, js, jd: js.reduce((a, j) => a + j.jd, 0) }; })
     .sort((a, b) => (b.l.teamId === meu ? 1 : 0) - (a.l.teamId === meu ? 1 : 0) || b.jd - a.jd), [linhas, mapa, meu]);
@@ -39,7 +39,7 @@ export function MapaDeLances({ live, linhas, casa, fora, meu }: { live: LiveEven
           <rect width={L} height={H} fill="#235c36" /><rect x={X(100)} width={L - X(100)} height={H} fill={(t === casa ? fora : casa).cor} /><rect width={X(0)} height={H} fill={t.cor} />
           {[10, 20, 30, 40, 50, 60, 70, 80, 90].map(j => <g key={j}><line x1={X(j)} x2={X(j)} y1="16" y2={H} stroke="#fff" strokeOpacity=".22" /><text x={X(j)} y="12" textAnchor="middle" fontSize="10" fill="#fff" fillOpacity=".8">{j > 50 ? 100 - j : j}</text></g>)}
           {js.map((j, i) => { const y = 24 + i * 11, c = COR[j.res], a = X(j.de), b = X(j.ate);
-            return <g key={i} opacity={hov == null || hov === i ? 1 : 0.35} onPointerEnter={() => setHov(i)}>
+            return <g key={i} opacity={hov == null || hov === i ? 1 : 0.35} onPointerEnter={() => setHov(i)} onClick={() => j.ev != null && onVer?.(j.ev, j.ln ?? 0)} style={{ cursor: onVer ? 'pointer' : undefined }}>
               <rect x="0" y={y - 5.5} width={L} height="11" fill="transparent" />
               {j.res === 'inc' || j.res === 'int' ? <path d={`M${a - 3} ${y - 3}l6 6m0 -6l-6 6`} stroke={c} strokeWidth={j.res === 'int' ? 3 : 1.6} />
                 : <><line x1={a} x2={b} y1={y} y2={y} stroke={c} strokeWidth="3" strokeLinecap="round" strokeDasharray={j.jd < 0 ? '2 5' : undefined} /><circle cx={b} cy={y} r={j.res === 'td' ? 4.5 : 3} fill={c} /></>}
@@ -47,7 +47,7 @@ export function MapaDeLances({ live, linhas, casa, fora, meu }: { live: LiveEven
         </svg>
       </div>
       <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-faint">
-        <span className="min-h-[18px] text-ink">{hov != null && js[hov] ? rel(js[hov]) : 'O ataque vai para a direita, um lance por linha, na ordem do jogo.'}</span>
+        <span className="min-h-[18px] text-ink">{hov != null && js[hov] ? rel(js[hov]) : `O ataque vai para a direita, um lance por linha, na ordem do jogo.${onVer ? ' Toque em um para rever.' : ''}`}</span>
         <span className="ml-auto flex flex-wrap gap-3">{(papel === 'passe' ? ['ok', 'td', 'inc', 'int'] as const : ['ok', 'td'] as const).map(k => <span key={k}><i className="mr-1 inline-block h-2.5 w-2.5 rounded-full border border-line align-middle" style={{ background: COR[k] }} />{papel === 'passe' && k === 'ok' ? 'Completo' : NOME[k]}</span>)}</span>
       </div>
       <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { nomeBate, usePersistentState } from '../state/persist';
 import { useGame } from '../state/store';
 import { carencias } from '../game/offseason';
+import { QuadroPosicoes } from '../components/QuadroPosicoes';
 import { IncentivoEditor } from '../components/IncentivoEditor';
 import { SaidaEditor } from '../components/SaidaEditor';
 import { textoIncentivo } from '../game/incentivos';
@@ -101,6 +102,7 @@ export function MarketScreen() {
       <RankingFA />
       <RelatorioFAPorTime />
       {cmp.length > 0 && <Comparador ids={cmp} limpar={() => setCmp([])} remover={togCmp} ofertar={id => { const p = g.faPool.find(x => x.id === id); if (p) openOffer(p); }} space={space} emTemporada={emTemporada} />}
+      <QuadroPosicoes g={g} sel={position} onSel={setPosition} />
       <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
         <Panel title={<span className="whitespace-nowrap">Agentes livres</span>} pad={false}
           right={

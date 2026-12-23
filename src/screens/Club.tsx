@@ -1,3 +1,4 @@
+import { RelatorioDoRival } from '../components/RelatorioRival';
 import { reencontros } from '../game/magoas';
 import { chanceReuniao, reuniaoFeita } from '../game/reuniaoElenco';
 import { GraficoTemporada } from '../components/GraficoTemporada';
@@ -152,6 +153,7 @@ export function ClubHomeScreen() {
                   )}
                 </div>
 
+                <RelatorioDoRival g={g} oppId={opp.id} />
                 <PlanoDeJogo g={g} oppId={opp.id} />
 
                 <div className="mt-3 border-t border-line2 pt-3">

@@ -26,6 +26,7 @@ import { abrirCamp, aoDispensar, resolverWaivers, semanaDeCamp } from './camp';
 import { FA_LEILAO_OVR, registrarProposta, resolverLeilao } from './fabid';
 import { computeCompPicks, draftValue, freezeProjection, logPick, overallPick, pickOwnerAt, POS_DRAFT_BONUS, roundSize } from './livedraft';
 import { buildDigest } from './weekly';
+import { registrarMapa } from './mapaAno';
 import { tickInjuries } from './injuries';
 import { focosAtivos } from './gameplan';
 import { addEvento, assinouAgora, aiCortesJunho, aiCorteParaEspaco, aiExtensoes, aiOpcao5, avisoHoldout, autoResolveOfferSheets, ensureStaffMarket, logOff, registrarCarreiraCoordenadores, avaliacaoCoordenadores, offseasonGrades, rollOfferSheets, suggestBase } from './offseason';
@@ -380,6 +381,39 @@ function gameRevenue(s: GameState, m: Match, attendance: number): { total: numbe
 /** Partida do usuário jogada lance a lance: semente e escolhas feitas na tela de partida. */
 export interface LivePlan { matchId: string; seed: number; decisions: PlayCall[]; /** o resto da partida fica com o coordenador */ auto?: boolean; modo?: ModoPartida; /** perguntas desligadas: o coordenador decide */ mudos?: Pergunta[] }
 
+/** A liga da semana sai da semente da sua partida: dá para mostrar os outros jogos ao vivo e registrar os mesmos placares. */
+const sementeLiga = (plan: LivePlan) => (plan.seed ^ 0x5bd1e995) >>> 0;
+/** Cada jogo tem o próprio sorteio: o resultado não depende da ordem nem das suas decisões. */
+const sementeDoJogo = (liga: number, id: string) => { let h = liga >>> 0; for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619) >>> 0; return h; };
+
+/** O que acontece antes dos jogos da semana e pode mexer nos elencos: volta de lesão e trocas da IA. */
+function prepararRodada(s: GameState, rng: Rng) {
+  const { fase, semana } = s.settings;
+  tickInjuries(s);
+  autoArchiveInfo(s);
+  if (fase === 'REG' && rng.chance(0.3)) aiAiTrade(s, rng);
+  if (fase === 'REG') { aiDeadlineDeals(s, rng); aiDespejoContratos(s, rng); ofertasParaUsuario(s, rng); }
+  if (fase === 'REG' && semana >= 6 && semana <= TRADE_DEADLINE_WEEK) {
+    const faltam = TRADE_DEADLINE_WEEK - semana;
+    pushNews(s, 'TRADE DEADLINE', faltam === 0 ? 'Hoje é o trade deadline: depois desta semana, só trocas de jogador por jogador.' : `Faltam ${faltam} semana${faltam > 1 ? 's' : ''} para o trade deadline (semana ${TRADE_DEADLINE_WEEK}).`);
+  }
+}
+
+const rivalidadeDe = (s: GameState, m: Match) => s.rivalries.find(r =>
+  (r.team1Id === m.casa && r.team2Id === m.fora) || (r.team1Id === m.fora && r.team2Id === m.casa));
+/** O motor de uma partida da semana, igual na prévia e no registro. */
+function motorDaPartida(s: GameState, m: Match, rng: Rng, plan?: LivePlan, fillAuto = true) {
+  const { fase, semana } = s.settings, rivalry = rivalidadeDe(s, m), neutro = fase === 'PO' && semana === 4;
+  const homeRow = standings(s).find(row => row.teamId === m.casa);
+  return new NFLMatchEngine(sideOf(s, m.casa), sideOf(s, m.fora), rng, {
+    neutro, rivalry, postseason: fase === 'PO',
+    attendanceBoost: ((homeRow?.v ?? 0) >= 10 ? 0.10 : 0) + (rivalry ? 0.15 : 0) + (teamStrength(s, m.fora) >= 84 ? 0.05 : 0),
+    opponentScouted: s.opponentScouting.some(r => r.teamId === (m.casa === s.userTeam ? m.fora : m.casa) && r.season === s.settings.temporada),
+    clima: climaDaPartida(teamById(s, m.casa).sigla, mesDaRodada(fase, semana), m.id, neutro),
+    ...(plan ? { control: { teamId: s.userTeam, decisions: plan.decisions, fillAuto, modo: plan.modo, mudos: plan.mudos, ensaiadas: teamById(s, s.userTeam).ensaiadas } } : {}),
+  });
+}
+
 export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out: AdvanceOutcome; trainingResults?: ResultadoTreino[] } {
   const s = structuredClone(s0);
   const out: AdvanceOutcome = {};
@@ -393,17 +427,8 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
 
   const weekMatches = s.matches.filter(m => m.fase === fase && m.rodada === semana && !m.jogada);
 
-  const foto = fotoSemana(s);
-  tickInjuries(s);
-
-  autoArchiveInfo(s);
-  const rng = new Rng(newSeed());
-  if (fase === 'REG' && rng.chance(0.3)) aiAiTrade(s, rng);
-  if (fase === 'REG') { aiDeadlineDeals(s, rng); aiDespejoContratos(s, rng); ofertasParaUsuario(s, rng); }
-  if (fase === 'REG' && semana >= 6 && semana <= TRADE_DEADLINE_WEEK) {
-    const faltam = TRADE_DEADLINE_WEEK - semana;
-    pushNews(s, 'TRADE DEADLINE', faltam === 0 ? 'Hoje é o trade deadline: depois desta semana, só trocas de jogador por jogador.' : `Faltam ${faltam} semana${faltam > 1 ? 's' : ''} para o trade deadline (semana ${TRADE_DEADLINE_WEEK}).`);
-  }
+  const foto = fotoSemana(s), liga = plan ? sementeLiga(plan) : newSeed(), rng = new Rng(liga);
+  prepararRodada(s, rng);
   const results: Match[] = [];
   const weekGames: GameResult[] = [];
   const weekBoxes: WeekBox[] = [];
@@ -415,23 +440,8 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
   let superBowlResult: GameResult | null = null;
   for (const m of weekMatches) {
     const user = isUser(m);
-    const rivalry = s.rivalries.find(r =>
-      (r.team1Id === m.casa && r.team2Id === m.fora) || (r.team1Id === m.fora && r.team2Id === m.casa));
-    const opponentScouted = s.opponentScouting.some(r => r.teamId === (m.casa === s.userTeam ? m.fora : m.casa) && r.season === s.settings.temporada);
-    const homeRow = standings(s).find(row => row.teamId === m.casa);
-    const opponentPopular = teamStrength(s, m.fora) >= 84;
-    const attendanceBoost = ((homeRow?.v ?? 0) >= 10 ? 0.10 : 0)
-      + (rivalry ? 0.15 : 0) + (opponentPopular ? 0.05 : 0);
-    const lance = user && plan && plan.matchId === m.id;
-    const engine = new NFLMatchEngine(sideOf(s, m.casa), sideOf(s, m.fora), lance ? new Rng(plan.seed) : rng, {
-      neutro: fase === 'PO' && semana === 4,
-      rivalry,
-      attendanceBoost,
-      opponentScouted,
-      postseason: fase === 'PO',
-      clima: climaDaPartida(teamById(s, m.casa).sigla, mesDaRodada(fase, semana), m.id, fase === 'PO' && semana === 4),
-      ...(lance ? { control: { teamId: s.userTeam, decisions: plan.decisions, fillAuto: true, modo: plan.modo, mudos: plan.mudos, ensaiadas: teamById(s, s.userTeam).ensaiadas } } : {}),
-    });
+    const rivalry = rivalidadeDe(s, m), lance = user && plan && plan.matchId === m.id ? plan : undefined;
+    const engine = motorDaPartida(s, m, new Rng(lance ? lance.seed : sementeDoJogo(liga, m.id)), lance);
     const faseLabel = fase === 'PRE' ? `Pré-temporada, semana ${semana}` : fase === 'REG' ? `Semana ${semana}` : `Playoffs — ${s.bracket?.[semana - 1]?.nome ?? ''}`;
     const r = engine.simulate(m.id, faseLabel);
     m.placarCasa = r.placarCasa; m.placarFora = r.placarFora; m.jogada = true;
@@ -474,6 +484,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
   if (fase !== 'PRE' && weekGames.length) {
     const titulo = fase === 'REG' ? `Semana ${semana}` : `Playoffs: ${s.bracket?.[semana - 1]?.nome ?? `rodada ${semana}`}`;
     s.digest = buildDigest(s, weekGames, titulo);
+    registrarMapa(s, weekGames);
   }
   updateSeasonStorylines(s);
   s.weekResults = results.filter(m => !isUser(m));
@@ -2290,24 +2301,30 @@ export function previewUserMatch(s0: GameState, plan: LivePlan): LivePreview {
   if (fase === 'PO') syncPlayoffMatches(s);
   const m = s.matches.find(x => x.id === plan.matchId);
   if (!m) throw new Error('partida não encontrada');
-  tickInjuries(s);
-  const rivalry = s.rivalries.find(r =>
-    (r.team1Id === m.casa && r.team2Id === m.fora) || (r.team1Id === m.fora && r.team2Id === m.casa));
-  const opponentScouted = s.opponentScouting.some(r => r.teamId === (m.casa === s.userTeam ? m.fora : m.casa) && r.season === s.settings.temporada);
-  const homeRow = standings(s).find(row => row.teamId === m.casa);
-  const opponentPopular = teamStrength(s, m.fora) >= 84;
-  const attendanceBoost = ((homeRow?.v ?? 0) >= 10 ? 0.10 : 0) + (rivalry ? 0.15 : 0) + (opponentPopular ? 0.05 : 0);
-  const engine = new NFLMatchEngine(sideOf(s, m.casa), sideOf(s, m.fora), new Rng(plan.seed), {
-    neutro: fase === 'PO' && semana === 4, rivalry, attendanceBoost, opponentScouted, postseason: fase === 'PO',
-    clima: climaDaPartida(teamById(s, m.casa).sigla, mesDaRodada(fase, semana), m.id, fase === 'PO' && semana === 4),
-    control: { teamId: s.userTeam, decisions: plan.decisions, fillAuto: plan.auto || plan.modo === 'assistir', modo: plan.modo, mudos: plan.mudos, ensaiadas: teamById(s, s.userTeam).ensaiadas },
-  });
+  prepararRodada(s, new Rng(sementeLiga(plan)));
+  const engine = motorDaPartida(s, m, new Rng(plan.seed), plan, plan.auto || plan.modo === 'assistir');
   const faseLabel = fase === 'PRE' ? `Pré-temporada, semana ${semana}` : fase === 'REG' ? `Semana ${semana}` : `Playoffs — ${s.bracket?.[semana - 1]?.nome ?? ''}`;
   try {
     return { status: 'done', result: engine.simulate(m.id, faseLabel) };
   } catch (e) {
     if (e instanceof NeedDecision) return { status: 'need', point: e.point, events: e.partial, placar: e.placar };
     throw e;
+  }
+}
+
+/** Placar de um jogo da rodada ao longo do relógio. */
+export interface PlacarVivo { matchId: string; casa: string; fora: string; pontos: { clock: number; quarto: number; pc: number; pf: number }[]; fim: number; pc: number; pf: number }
+/** Os outros jogos da rodada enquanto você joga: os mesmos que advance() vai registrar. Entrega um por vez para não travar a tela. */
+export function* rodadaAoVivo(s0: GameState, plan: LivePlan): Generator<PlacarVivo> {
+  const s = structuredClone(s0), { fase, semana } = s.settings, liga = sementeLiga(plan);
+  if (fase === 'PO') syncPlayoffMatches(s);
+  const jogos = s.matches.filter(m => m.fase === fase && m.rodada === semana && !m.jogada && m.id !== plan.matchId);
+  prepararRodada(s, new Rng(liga));
+  for (const m of jogos) {
+    const r = motorDaPartida(s, m, new Rng(sementeDoJogo(liga, m.id))).simulate(m.id, ''), pontos: PlacarVivo['pontos'] = [];
+    let quarto = 1;
+    for (const e of r.live) { if (e.kind === 'quarter') quarto = e.quarter ?? quarto; if (e.kind === 'score') pontos.push({ clock: e.clock, quarto, pc: e.placarCasa ?? 0, pf: e.placarFora ?? 0 }); }
+    yield { matchId: m.id, casa: m.casa, fora: m.fora, pontos, fim: r.live[r.live.length - 1]?.clock ?? 3600, pc: r.placarCasa, pf: r.placarFora };
   }
 }
 

@@ -15,6 +15,7 @@ import { ProjBadge } from '../components/ProjBadge';
 import { TeamCrest } from '../components/ui';
 import { carenciasElenco } from '../game/valor';
 import { BoardPanel } from './Scouting';
+import { QuadroPosicoes } from '../components/QuadroPosicoes';
 
 export function DraftScreen() {
   const { st, dispatch } = useGame();
@@ -22,6 +23,7 @@ export function DraftScreen() {
   const d = g.draftState;
   const [ord, setOrd] = usePersistentState<'proj' | 'pot' | 'ovr'>('draft.ord', 'proj');
   const [aoVivo, setAoVivo] = usePersistentState('draft.live', true);
+  const [filtro, setFiltro] = useState<Player['pos'] | 'ALL'>('ALL');
   const [relogio, setRelogio] = useState(90);
   const [cmp, setCmp] = useState<string[]>([]);
   const alternarCmp = (id: string) => setCmp(c => c.includes(id) ? c.filter(x => x !== id) : [...c.slice(-1), id]);
@@ -45,9 +47,9 @@ export function DraftScreen() {
 
   const proj = useMemo(() => projectedPicks(g), [g.draftClass, g.draftState?.projecao]); // eslint-disable-line react-hooks/exhaustive-deps
   const prospects = useMemo(() =>
-    [...g.draftClass].sort((a, b) => ord === 'proj' ? (proj.get(a.id) ?? 999) - (proj.get(b.id) ?? 999)
+    g.draftClass.filter(p => filtro === 'ALL' || p.pos === filtro).sort((a, b) => ord === 'proj' ? (proj.get(a.id) ?? 999) - (proj.get(b.id) ?? 999)
       : ord === 'pot' ? b.pot - a.pot || b.ovr - a.ovr : b.ovr - a.ovr),
-    [g.draftClass, ord, proj]);
+    [g.draftClass, ord, proj, filtro]);
 
   if (!d) {
     return (
@@ -176,8 +178,9 @@ export function DraftScreen() {
 
       {cmp.length > 0 && <CompararProspectos ids={cmp} proj={proj} carPos={carPos} carencias={carencias} onClear={() => setCmp([])} onRemove={alternarCmp} />}
 
+      <QuadroPosicoes g={g} sel={filtro} onSel={setFiltro} />
       <div className="grid gap-5 lg:grid-cols-[1fr_290px]">
-        <Panel title={`Prospectos universitários — ${g.draftClass.length} disponíveis`} pad={false}
+        <Panel title={`Prospectos universitários — ${prospects.length} ${filtro === 'ALL' ? 'disponíveis' : filtro}`} pad={false}
           right={
             <div className="flex gap-2">
               {(['proj', 'pot', 'ovr'] as const).map(o => (

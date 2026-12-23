@@ -11,6 +11,7 @@
     "test": "node tests/tudo.mjs",
     "test:build": "vite build --outDir .e2e-dist --emptyOutDir",
     "test:saves": "tsx --tsconfig tsconfig.json tests/saves.ts",
+    "test:rodada": "tsx tests/rodada.ts",
     "test:partida": "tsx --tsconfig tsconfig.json tests/partida.ts",
     "test:telas": "node e2e/telas.cjs",
     "test:macaco": "node e2e/macaco.cjs",

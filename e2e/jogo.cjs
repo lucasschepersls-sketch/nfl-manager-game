@@ -17,6 +17,8 @@ async function joga(pg, nome, modo) {
   const som = pg.locator('[data-som]'); rel.ok(await som.getAttribute('aria-pressed') === 'false', 'o som começa desligado', nome);
   await som.click(); await pg.waitForTimeout(200); rel.ok(await som.getAttribute('aria-pressed') === 'true', 'o botão de som liga', nome); await som.click();
   await conferir(pg, rel, pg.onde);
+  // rodada ao vivo: os outros jogos no mesmo relógio
+  const outros = pg.locator('[data-jogo]'); await outros.first().waitFor(); rel.ok(await outros.count() >= (/playoffs/.test(nome) ? 1 : 8), 'os outros jogos da rodada aparecem', nome);
   let perguntas = 0; const painel = pg.locator('main section[aria-live=polite]').filter({ has: pg.getByRole('button', { name: 'Simular o resto da partida' }) });
   for (let i = 0; i < 60; i++) {
     if (await painel.count()) {
@@ -42,11 +44,15 @@ async function joga(pg, nome, modo) {
   await btn('Mapa de lances').click(); const mapa = pg.locator('[data-mapa]'); await mapa.waitFor(); const quem = mapa.locator('select');
   const ids = await quem.locator('option').evaluateAll(o => o.map(x => x.value)); rel.ok(ids.length >= 10, 'o mapa tem os jogadores que tocaram na bola', `${nome}: ${ids.length}`);
   for (const id of ids.slice(0, 4)) { await quem.selectOption(id); pg.onde = `${nome} mapa`; await conferir(pg, rel, pg.onde); rel.ok(/\d+ jardas/.test(await mapa.locator('[data-mapa-resumo]').innerText()), 'o mapa resume o jogador', nome); }
+  // box score: rever um touchdown ou turnover no campo
+  await btn('Box Score').click(); const box = pg.locator('[data-destaques]'); await box.waitFor(); pg.onde = `${nome} box`; await conferir(pg, rel, pg.onde);
+  await box.getByRole('button', { name: /^Rever/ }).first().click(); await pg.waitForTimeout(400); rel.ok(await pg.locator('[data-rever]').count() === 1 && await box.isVisible(), 'rever pelo box mostra o replay e mantém o box', nome); await btn('Voltar ao resultado').click();
+  const finais = await outros.evaluateAll(l => l.map(e => [...e.querySelectorAll('b')].map(b => b.textContent).join('-')));
   await btn(/Encerrar e ver o pós-jogo/).click(); await pg.waitForTimeout(900); pg.onde = `${nome} pós-jogo`; await conferir(pg, rel, pg.onde);
   rel.ok(await placar() === aoVivo, 'o placar do pós-jogo é o do ao vivo', `${nome}: ${aoVivo} e ${await placar()}`);
   if (/pré/.test(nome)) return;
   // resumo da rodada: rever o lance de outro jogo no campo
-  await btn('Ver a rodada').click(); const rodada = pg.locator('[data-rodada]'); await rodada.waitFor(); await rodada.getByRole('button', { name: /^Ver o lance/ }).first().click();
+  await btn('Ver a rodada').click(); await pg.locator('[data-rodada]').waitFor(); const jornal = (await pg.locator('main').innerText()).replace(/\s+/g, ' '); for (const f of finais) { const [a, b] = f.split('-'); rel.ok(new RegExp(`\\b${a} @ ${b}\\b`).test(jornal), 'o placar final dos outros jogos é o do jornal', `${nome}: ${f}`); } const rodada = pg.locator('[data-rodada]'); await rodada.waitFor(); await rodada.getByRole('button', { name: /^Ver o lance/ }).first().click();
   await rodada.locator('[data-campo]').waitFor(); await pg.waitForTimeout(900); pg.onde = `${nome} rodada`; await conferir(pg, rel, pg.onde);
 }
 (async () => {

@@ -8,7 +8,8 @@ import { climaDaPartida, jogoNoturno, mesDaRodada } from '../game/weather';
 import { ligarSom, pausarSom, tocar } from '../components/som';
 import { Campo, faixaDoLance, type Faixa, type Lance } from '../components/Campo';
 import { MapaDeLances } from '../components/MapaLances';
-import { trechosDaPartida } from '../game/momentos';
+import { PlacarRodada } from '../components/PlacarRodada';
+import { destaquesDoBox, trechosDaPartida, type Destaque, type Trecho } from '../game/momentos';
 import { DecisoesTemporada } from '../components/DecisoesTemporada';
 import { FOCOS, type FocoPlano } from '../game/gameplan';
 import { DEF_PLAYS, OFF_PLAYS, defPlay, offPlay, type DefPlay, type OffPlay } from '../game/playbook';
@@ -94,12 +95,14 @@ export function ritmoDoLance(modo: ModoPartida, prox: LiveEvent | undefined, atu
 }
 
 interface Momento { ini: number; fim: number; texto: string; clock: number; delta: number; quarto: number }
+/** Onde o trecho começa e termina na narração, para o replay. */
+function momentoDe(m: Trecho, live: LiveEvent[], ticks: Tick[]): Momento[] {
+  const l = ticks.flatMap((t, k) => t.ev >= m.abre && t.ev <= m.fim && t.n > 0 && live[t.ev].kind !== 'drive_end' ? [k + 1] : []);
+  return l.length ? [{ ini: Math.max(l[0], l[l.length - 1] - (m.gol ? 2 : 0)), fim: l[l.length - 1], texto: m.texto, clock: m.clock, delta: m.delta, quarto: m.quarto }] : [];
+}
 /** Os lances que mais mexeram na chance de vitória, na ordem do jogo. */
 export function melhoresMomentos(live: LiveEvent[], ticks: Tick[]): Momento[] {
-  return trechosDaPartida(live).sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta)).filter(m => Math.abs(m.delta) >= 2).flatMap(m => {
-    const l = ticks.flatMap((t, k) => t.ev >= m.abre && t.ev <= m.fim && t.n > 0 && live[t.ev].kind !== 'drive_end' ? [k + 1] : []);
-    return l.length ? [{ ini: Math.max(l[0], l[l.length - 1] - (m.gol ? 2 : 0)), fim: l[l.length - 1], texto: m.texto, clock: m.clock, delta: m.delta, quarto: m.quarto }] : [];
-  }).slice(0, 8).sort((a, b) => a.ini - b.ini);
+  return trechosDaPartida(live).sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta)).filter(m => Math.abs(m.delta) >= 2).flatMap(m => momentoDe(m, live, ticks)).slice(0, 8).sort((a, b) => a.ini - b.ini);
 }
 
 function MelhoresMomentos({ l, casa, fora, atual, onVer }: { l: Momento[]; casa: Team; fora: Team; atual?: number; onVer: (f: Momento[]) => void }) {
@@ -212,6 +215,9 @@ export default function MatchScreen() {
   const campoRef = useRef<HTMLDivElement>(null);
   const verMomentos = (fila: Momento[]) => { if (!fila.length) return; setRever({ fila, i: 0 }); setPos(fila[0].ini); campoRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
   const momentos = useMemo(() => done || rever ? melhoresMomentos(live, ticks) : [], [done, rever, live, ticks]);
+
+  const verDestaques = (l: Destaque[]) => verMomentos(l.flatMap(m => momentoDe(m, live, ticks)));
+  const verLance = (ev: number, ln: number) => { const k = ticks.findIndex(t => t.ev === ev && t.ln === ln) + 1; if (k > 0) verMomentos([{ ini: k, fim: k, texto: '', clock: 0, delta: 0, quarto: 0 }]); };
 
   // som: só com o jogo correndo na tela
   const correndoJogo = !atEnd && ticks.length > 0;
@@ -401,6 +407,7 @@ export default function MatchScreen() {
         </div>
       </div>
 
+      {plan && <PlacarRodada g={g} plan={plan} clock={cur.clock} fim={done || !!rever} />}
       {pending && atEnd && (pending.tipo === 'play' || pending.tipo === 'def'
         ? <PlaybookPanel point={pending} team={userCasa ? casa : fora} onPick={call => dispatch({ type: 'LIVE_CALL', call })} onAuto={simularResto}
           ultimo={[...live.slice(0, idx)].reverse().find(e => (e.kind === 'play' || e.kind === 'turnover') && e.texto)?.texto} />
@@ -428,7 +435,7 @@ export default function MatchScreen() {
           </div>
         )}
         {tab === 'momentos' && <MelhoresMomentos l={momentos} casa={casa} fora={fora} atual={rever?.fila[rever.i].ini} onVer={verMomentos} />}
-        {tab === 'mapa' && r && <MapaDeLances live={r.live} linhas={r.rich.lines} casa={casa} fora={fora} meu={g.userTeam} />}
+        {tab === 'mapa' && r && <MapaDeLances live={r.live} linhas={r.rich.lines} casa={casa} fora={fora} meu={g.userTeam} onVer={done || rever ? verLance : undefined} />}
         {tab !== 'narracao' && tab !== 'momentos' && !r && (
           <p className="px-4 py-6 text-[13px] text-faint">As estatísticas completas aparecem ao fim da partida.</p>
         )}
@@ -436,7 +443,7 @@ export default function MatchScreen() {
           <StatsView r={r} casa={casa} fora={fora} ls={liveStats} done={done} drives={live.slice(0, idx).filter(e => e.kind === 'drive_end' && e.driveData).map(e => ({ ...e.driveData!, teamId: e.posse ?? 'casa', clock: e.clock }))} />
         )}
         {tab === 'box' && r && (
-          <BoxScoreView r={r} casa={casa} fora={fora} done={done} />
+          <BoxScoreView r={r} casa={casa} fora={fora} done={done || !!rever} onVer={verDestaques} />
         )}
         {tab === 'decisoes' && r && <RelatorioDecisoes r={r} userCasa={userCasa} />}
         {tab === 'playbook' && r?.playbook && <RelatorioPlaybook lances={r.playbook} />}
@@ -651,10 +658,11 @@ function StatRow({ label, casa, fora, winCasa, winFora, sub }: {
   );
 }
 
-function BoxScoreView({ r, casa, fora, done }: {
-  r: NonNullable<GameState['lastResult']>; casa: Team; fora: Team; done: boolean;
+function BoxScoreView({ r, casa, fora, done, onVer }: {
+  r: NonNullable<GameState['lastResult']>; casa: Team; fora: Team; done: boolean; onVer: (l: Destaque[]) => void;
 }) {
-  const { rich } = r;
+  const { rich } = r, destaques = useMemo(() => destaquesDoBox(r.live), [r.live]);
+  const rever = (l: Destaque[], nome: string) => l.length > 0 && <button className="btn btn-sm btn-ghost ml-2 !py-0" onClick={() => onVer(l)} aria-label={`Rever ${nome}`}>Rever {l.length} TD</button>;
   if (!done) {
     return (
       <div className="px-4 py-8 text-center font-mono text-[12.5px] text-faint">
@@ -680,6 +688,19 @@ function BoxScoreView({ r, casa, fora, done }: {
 
   return (
     <div className="max-h-[520px] space-y-5 overflow-y-auto px-1 py-3">
+      {destaques.length > 0 && <div className="px-3" data-destaques>
+        <div className="mb-1 font-disp text-[13px] font-bold text-goldhi">Pontos e turnovers</div>
+        <ul>{destaques.map(d => { const t = d.lado === 'casa' ? casa : fora; return (
+          <li key={d.abre} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-line2 py-1.5 text-[13px]">
+            <span className="w-[72px] shrink-0 text-[12px] tabular-nums text-faint">{d.quarto >= 5 ? 'OT' : `${d.quarto}ºQ ${fmtClock(d.clock, d.quarto)}`}</span>
+            <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={18} />
+            <b className={`w-[92px] shrink-0 text-[12.5px] ${d.tipo === 'Interceptação' || d.tipo === 'Fumble' ? 'text-blood' : 'text-ink'}`}>{d.tipo}</b>
+            <span className="min-w-[180px] flex-1 text-dim">{d.texto}</span>
+            <b className="tabular-nums text-ink">{d.placar[0]} a {d.placar[1]}</b>
+            <button className="btn btn-sm btn-ghost" onClick={() => onVer([d])} aria-label={`Rever: ${d.texto}`}>Rever</button>
+          </li>); })}</ul>
+      </div>}
+
       <div className="px-3 font-disp text-[13px] font-bold text-goldhi">Estatísticas individuais</div>
 
       <div className="grid gap-3 px-3 md:grid-cols-2">
@@ -692,6 +713,7 @@ function BoxScoreView({ r, casa, fora, done }: {
                 <span className="truncate text-ink">
                   <b>{l.nome}</b> {l.cmp}/{l.att}, {l.py} jd, {l.ptd} TD{(l.int ?? 0) ? `, ${l.int} INT` : ''}
                   <span className="ml-1.5 text-dim">· RTG <b className="text-goldhi">{l.rating}</b></span>
+                  {rever(destaques.filter(d => d.tipo === 'Touchdown' && d.qb === l.id), `os touchdowns de ${l.nome}`)}
                 </span>
               ) : <span className="text-faint">—</span>}
             </div>
@@ -707,6 +729,7 @@ function BoxScoreView({ r, casa, fora, done }: {
                 <span className="truncate text-ink">
                   <b>{l.nome}</b> {l.rAtt} att, {l.ry} jd{(l.rtd ?? 0) ? `, ${l.rtd} TD` : ''}
                   <span className="ml-1.5 text-dim">· longa <b className="text-goldhi">{l.longRush} jd</b></span>
+                  {rever(destaques.filter(d => d.tipo === 'Touchdown' && d.q === l.id && !d.qb), `os touchdowns de ${l.nome}`)}
                 </span>
               ) : <span className="text-faint">—</span>}
             </div>
@@ -722,6 +745,7 @@ function BoxScoreView({ r, casa, fora, done }: {
                 <span className="truncate text-ink">
                   <b>{l.nome}</b> {l.rec} rec, {l.recYds} jd{(l.recTD ?? 0) ? `, ${l.recTD} TD` : ''}
                   <span className="ml-1.5 text-dim">· longa <b className="text-goldhi">{l.longRec} jd</b></span>
+                  {rever(destaques.filter(d => d.tipo === 'Touchdown' && d.q === l.id && !!d.qb), `os touchdowns de ${l.nome}`)}
                 </span>
               ) : <span className="text-faint">—</span>}
             </div>

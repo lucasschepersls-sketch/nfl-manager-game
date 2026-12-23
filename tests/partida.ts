@@ -5,7 +5,7 @@
 import { NeedDecision, NFLMatchEngine, type ModoPartida, type PlayCall } from '../src/game/engine';
 import { MUDOS_PADRAO, type Pergunta } from '../src/game/decisoes';
 import { sideOf } from '../src/game/season';
-import { mapaDeLances, momentosDaRodada, trechosDaPartida } from '../src/game/momentos';
+import { destaquesDoBox, mapaDeLances, momentosDaRodada, trechosDaPartida } from '../src/game/momentos';
 import { Rng } from '../src/game/rng';
 import type { GameResult, GameState } from '../src/game/types';
 import { arg, mundos, suite } from './base';
@@ -45,6 +45,9 @@ function confere(r: GameResult, semente: number, po: boolean) {
   for (const l of r.rich.lines) for (const [papel, v] of [['passe', l.py], ['corrida', l.ry], ['recepcao', l.recYds]] as const)
     t.ok(jd(l.id, papel) === (v ?? 0), `mapa de lances bate com o box (${papel})`, () => onde(`${l.nome} ${l.pos}: mapa ${jd(l.id, papel)}, box ${v ?? 0}`));
   for (const x of momentosDaRodada([r], '')) t.ok(x.texto && (/^TOUCHDOWN/.test(x.texto) || (x.lance.fim ?? x.lance.ate) < 100 || x.lance.t === 'fg'), 'momento da rodada que chega à end zone é narrado como touchdown', () => onde(x.texto));
+  const box = destaquesDoBox(r.live), fd = box[box.length - 1], n = (f: (d: typeof box[0]) => boolean) => box.filter(f).length;
+  t.ok(!box.length ? r.placarCasa + r.placarFora === 0 : fd.placar[0] === r.placarCasa && fd.placar[1] === r.placarFora, 'pontos do box fecham com o placar', () => onde(JSON.stringify(fd)));
+  for (const l of r.rich.lines) t.ok(n(d => d.tipo === 'Touchdown' && d.qb === l.id) === (l.ptd ?? 0) && n(d => d.tipo === 'Touchdown' && d.q === l.id && !d.qb) === (l.rtd ?? 0), 'touchdowns para rever batem com o box', () => onde(`${l.nome} ${l.ptd ?? 0} passe, ${l.rtd ?? 0} corrida`));
   t.ok(trechosDaPartida(r.live).every(x => x.texto && Number.isFinite(x.delta)), 'todo momento tem texto e chance de vitória', () => onde());
   for (const l of r.lesoes) t.ok(s.players.find(p => p.id === l.playerId)?.teamId === l.teamId, 'lesão no time certo', () => onde(l.nome));
 }
@@ -66,7 +69,7 @@ t.faixa(m(liga.ot) * 100, 2.5, 11, '% de jogos na prorrogação');
 t.faixa(m(liga.emp) * 100, 0, 1.6, '% de empates');
 t.faixa(m(liga.les), 0.4, 1.5, 'lesões por jogo');
 t.faixa(m(liga.passe) / 2, 180, 290, 'jardas aéreas por time');
-t.faixa(m(liga.corrida) / 2, 80, 160, 'jardas terrestres por time');
+t.faixa(m(liga.corrida) / 2, 105, 135, 'jardas terrestres por time');
 t.faixa(m(liga.casa) * 100, 47, 65, '% de vitórias do mandante');
 console.log('médias:', JSON.stringify(Object.fromEntries(Object.entries(liga).map(([k, v]) => [k, k === 'n' ? v : +m(v).toFixed(2)]))));
 
