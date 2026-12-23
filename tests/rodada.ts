@@ -2,14 +2,17 @@
  * Rodada ao vivo e mapa do ano: o que a tela mostra durante a sua partida é o que fica registrado,
  * e as jogadas guardadas fecham com as estatísticas da temporada. Uso: npm run test:rodada -- --seed 1
  */
-import { avisosDaRodada, corridaPlayoffs, rivaisDiretos, situacaoPlayoffs } from '../src/game/corrida';
+import { cenariosFinais, avisosDaRodada, corridaPlayoffs, rivaisDiretos, situacaoPlayoffs } from '../src/game/corrida';
 import { alvosDraft, alvosTroca, interessados, simularCap } from '../src/game/alvos';
-import { assetValueFor, chanceFirme, pickCell, contraAtual, escolhasDe, escolhasFechadas, executeProposal, pickValue, playerValue, responderContra, validateProposal } from '../src/game/trades';
+import { COBRA_RIVAL, rivalDeDivisao, assetValueFor, chanceFirme, pickCell, contraAtual, escolhasDe, escolhasFechadas, executeProposal, pickValue, playerValue, responderContra, validateProposal } from '../src/game/trades';
 import { rodadaPorJogador, vendaveis } from '../src/game/aitrades';
 import { Rng } from '../src/game/rng';
 import { aceitaFirme, FECHA_COM } from '../src/game/aceite';
 import { calcExpectations } from '../src/game/contracts';
 import { playerExpectations } from '../src/game/negotiations';
+import { avaliarTrocas } from '../src/game/balanco';
+import { rumoresAtivos, semanaDeRumores } from '../src/game/mercadoRumores';
+import { responderPedido, semanaDePedidosTroca } from '../src/game/pedidoTroca';
 import { alternarBloco, ofertasBlocoAtivas, responderBloco, semanaDoBloco } from '../src/game/bloco';
 import { alvosTriplos, proporTripla, validarTripla } from '../src/game/tripla';
 import { negociacoesCom } from '../src/game/negociacoes';
@@ -49,6 +52,14 @@ function rodada(g: GameState, n: number): GameState {
       if (c.caminhos.includes('Derrota elimina você.') && saldo < 0) t.ok(dep === 'eliminado', 'a derrota anunciada elimina', quem);
       caminhos += c.caminhos.length;
     }
+    // cenários da última semana: o que foi anunciado como garantido acontece
+    if (g.settings.semana < 18 && g.settings.semana > 15) t.ok(cenariosFinais(g) === null, 'cenários só na última semana', () => onde);
+    if (g.settings.semana === 18) { let testados = 0, abertos = 0; const venceu = new Set(d.matches.filter(y => y.fase === 'REG' && y.rodada === 18).flatMap(y => y.placarCasa! > y.placarFora! ? [`${y.casa}>${y.fora}`] : y.placarCasa! < y.placarFora! ? [`${y.fora}>${y.casa}`] : [])), quem = [...venceu].map(v => v.split('>')[0]);
+      for (const x of g.teams) { const t0 = performance.now(), c = cenariosFinais({ ...g, userTeam: x.id })!, ms = performance.now() - t0, fim = S.conferenceOrder(d, x.conf).find(q => q.teamId === x.id)!, bateu = { vaga: fim.playoffSeed != null, divisao: fim.isDivisionChampion, folga: fim.playoffSeed === 1 };
+        t.ok(c?.length === 3 && ms < 1500, 'cenários da última semana, sem demora', () => `${x.sigla} ${ms.toFixed(0)} ms`);
+        for (const m of c) { if (m.estado === 'garantido') t.ok(bateu[m.meta], 'objetivo garantido se confirma', () => `${x.sigla} ${m.meta}`); if (m.estado === 'fora') t.ok(!bateu[m.meta], 'objetivo fora de alcance não acontece', () => `${x.sigla} ${m.meta}`); abertos += m.caminhos.length;
+          for (const k of m.caminhos) if (k.venco === quem.includes(x.id) && k.jogos.every(([a, b]) => venceu.has(`${a}>${b}`))) { testados++; t.ok(bateu[m.meta], 'o cenário anunciado se cumpre', () => `${x.sigla} ${m.meta}: ${JSON.stringify(k)}`); } } }
+      t.ok(abertos > 5 && testados > 1, 'há cenários para conferir', () => `${abertos} abertos, ${testados} aconteceram`); }
     const virtual = S.comPlacares(g, [{ matchId: m.id, pc: r.placarCasa, pf: r.placarFora }, ...vivo]);
     for (const x of g.teams) { const a = S.confrontoHoje(virtual, x.id), seed = S.conferenceSeeds(virtual, x.conf).find(y => y.teamId === x.id)?.seed ?? null, b = a?.adv ? S.confrontoHoje(virtual, a.adv) : null;
       t.ok((a?.seed ?? null) === seed && (!a?.adv || (b?.adv === x.id && a.seed + a.advSeed! === 9 && a.emCasa !== b.emCasa)), 'o confronto de hoje segue a chave', () => `${onde} ${x.sigla}: ${JSON.stringify(a)}`); }
@@ -75,6 +86,7 @@ for (let n = 0; g.settings.fase !== 'OFF' && n < 40; n++) {
   }
   if (g.settings.fase === 'REG' && g.settings.semana === 5) for (const x of g.teams) { const r = relatorioRival(g, x.id); t.ok(r && r.linhas.every(l => Number.isFinite(l.atq) && Number.isFinite(l.def) && l.posAtq >= 1 && l.posAtq <= 32 && l.posDef >= 1 && l.posDef <= 32), 'relatório do rival completo', () => x.sigla); }
 }
+{ const n = g.tradeLog.filter(x => x.aceita && x.a !== g.userTeam && x.b !== g.userTeam).length; t.ok(n >= 3, 'os outros times trocam até o prazo', () => `${n} trocas`); t.ok(!g.rumoresTroca?.length && g.balancoTrocas?.ano === g.settings.temporada, 'rumores somem e o balanço do ano fecha'); }
 t.ok(g.settings.fase === 'OFF', 'a temporada chega ao fim', () => g.settings.fase);
 let tam = 0; for (const x of Object.values(g.mapaAno?.jog ?? {})) tam += x.length;
 t.faixa(tam / 1024, 60, 260, 'tamanho do mapa do ano no save (KB)');
@@ -156,6 +168,29 @@ for (const [f, x] of mundos(seed)) {
         const w: GameState = structuredClone(y), nunca = { ...rg, chance: () => false, shuffle: <T,>(a: T[]) => a } as unknown as Rng; semanaDoBloco(w, nunca); semanaDoBloco(w, nunca); t.ok(!w.ofertasBloco!.length, 'a oferta expira em duas semanas', () => f);
         alternarBloco(y, o.playerId); t.ok(!y.ofertasBloco!.some(q => q.playerId === o.playerId), 'tirar do bloco apaga as ofertas', () => f); } }
     if (f !== 'reta') t.ok(contras > 0, 'recusas trazem contraproposta', () => f);
+  }
+  if (f === 'regular') {
+    // rival de divisão cobra mais; rumor verdadeiro barateia e o falso não
+    for (const x2 of x.teams.filter(q => q.id !== x.userTeam)) { const p = S.playersOf(x, x2.id)[0], it = { kind: 'player' as const, playerId: p.id }, neutro: GameState = { ...x, userTeam: x.teams.find(q => q.conf !== x2.conf)!.id };
+      t.ok(Math.abs(assetValueFor(x, x2.id, it) / assetValueFor(neutro, x2.id, it) - (rivalDeDivisao(x, x2.id) ? COBRA_RIVAL : 1)) < 1e-9, 'só o rival de divisão cobra mais', () => x2.sigla); }
+    t.ok(x.teams.filter(q => rivalDeDivisao(x, q.id)).length === 3, 'são três rivais de divisão');
+    let reais = 0, falsos = 0; for (let k = 0; k < 12; k++) { const y: GameState = structuredClone(x); y.settings.semana = 7; semanaDeRumores(y, new Rng(k + seed * 50));
+      for (const r of rumoresAtivos(y)) { r.verdade ? reais++ : falsos++; const it = { kind: 'player' as const, playerId: r.playerId }, com = assetValueFor(y, r.teamId, it), sem = assetValueFor({ ...y, rumoresTroca: [] }, r.teamId, it); t.ok(r.teamId !== y.userTeam && (r.verdade ? com < sem : com === sem), 'rumor verdadeiro barateia, falso não', () => `${r.playerId}: ${com} e ${sem}`); }
+      y.settings.semana = 10; semanaDeRumores(y, new Rng(1)); t.ok(!rumoresAtivos(y).length, 'rumores acabam com o prazo'); }
+    t.ok(reais > 4 && falsos > 2, 'há rumores verdadeiros e falsos', () => `${reais} e ${falsos}`);
+    // pedido de troca: destinos possíveis, resposta única e saída feliz para onde quis
+    let pediu = 0; for (let k = 0; k < 40 && pediu < 6; k++) { const y: GameState = structuredClone(x); y.settings.semana = 6; y.promessas = []; for (const q of y.players) q.pedidoTroca = undefined; const alvo = S.playersOf(y, y.userTeam).filter(p => p.ovr >= 75 && !p.tag && !p.lesao && p.status !== 'IR' && p.pos !== 'K' && p.pos !== 'P')[k % 8]; alvo.moral = 30; semanaDePedidosTroca(y, new Rng(k + seed * 90));
+      const pd = alvo.pedidoTroca; if (!pd) continue; pediu++; const de = (g2: GameState) => g2.players.find(p => p.id === alvo.id)!;
+      t.ok(pd.destinos.length > 0 && pd.destinos.every(q => q.teamId !== y.userTeam && q.motivo) && y.messages.some(m => m.dataPayload?.pedidoTroca === alvo.id && m.availableActions?.length === 2), 'o pedido chega com destinos e resposta', () => JSON.stringify(pd));
+      const nao: GameState = structuredClone(y); t.ok(responderPedido(nao, alvo.id, true).ok && de(nao).moral < 30 && !responderPedido(nao, alvo.id, true).ok, 'negar custa moral, uma vez', () => alvo.nome);
+      const sim: GameState = structuredClone(y); t.ok(responderPedido(sim, alvo.id, false).ok && sim.blocoTrocas!.includes(alvo.id) && de(sim).moral === 34, 'aceitar põe no bloco sem perder moral', () => alvo.nome);
+      semanaDoBloco(sim, new Rng(k)); const o = ofertasBlocoAtivas(sim).find(q => q.playerId === alvo.id); if (o) { const quis = pd.destinos.some(q => q.teamId === o.teamId), r = responderBloco(sim, o.id, true, new Rng(2)), p = de(sim); t.ok(r.ok && !p.pedidoTroca && (quis ? !p.magoa && p.moral >= 70 : p.magoa?.teamId === sim.userTeam), 'sai feliz para onde quis e magoado para onde não quis', () => `${p.nome} ${quis} ${p.moral}`); }
+      const bem: GameState = structuredClone(y); de(bem).moral = 80; bem.settings.semana++; semanaDePedidosTroca(bem, new Rng(1)); t.ok(de(bem).pedidoTroca?.estado === 'retirado', 'com a moral alta o pedido cai', () => alvo.nome); }
+    t.ok(pediu > 1, 'insatisfeito pede troca', () => String(pediu));
+    // balanço: quem piora derruba a nota e quem melhora levanta
+    { const y: GameState = structuredClone(x), alvo = S.playersOf(y, y.userTeam).find(p => interessados(y, p.id).lista.length)!, i = interessados(y, alvo.id).lista[0]; executeProposal(y, { from: y.userTeam, to: i.teamId, give: [{ kind: 'player', playerId: alvo.id }], get: i.receber }, new Rng(1), true);
+      const b = avaliarTrocas(y), p = y.players.find(q => q.id === alvo.id)!, ordem = 'ABCDF'; t.ok(b.lista.length === 1 && !!b.nota && !/undefined|NaN/.test(JSON.stringify(b)), 'a troca entra no balanço', () => JSON.stringify(b)); const antes = b.lista[0].saldo; p.ovr += 8; const c = avaliarTrocas(y).lista[0]; p.ovr -= 25; const e = avaliarTrocas(y).lista[0];
+      t.ok(c.saldo < antes && e.saldo > antes && ordem.indexOf(c.nota) >= ordem.indexOf(e.nota), 'a nota segue o que aconteceu depois', () => `${c.nota} ${b.nota} ${e.nota}`); }
   }
   if (f === 'off2') {
     const lista = alvosFA(x).grupos.flatMap(y => y.alvos).slice(0, 4).map(a => ({ id: a.p.id, offer: { years: a.anos, base: a.aav, bonus: 2, structure: 'BALANCED' as const } })), c = simularCap(x, lista), y: GameState = JSON.parse(JSON.stringify(x));

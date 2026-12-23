@@ -10,6 +10,7 @@ import { Panel, PosBadge, Ovr, TeamCrest, TimeSigla } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import { DeadlineChip } from '../components/DeadlineChip';
 import { AlvosTroca, BlocoTrocas, Contraproposta, OferecerJogador } from '../components/Alvos';
+import { PedidosTroca, RumoresTroca } from '../components/RumoresTroca';
 import type { TradeAsset } from '../game/types';
 import { TradesScreen } from './Trades';
 export { DeadlineChip };
@@ -32,6 +33,7 @@ export function TradeMarketScreen() {
     return () => clearTimeout(t);
   }, [st.foco?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   const montar = (x: { teamId: string; dar: TradeAsset[]; receber: TradeAsset[] }) => { setAlvo(a => ({ ...x, playerId: '', n: (a?.n ?? 0) + 1 })); setTimeout(() => document.getElementById('propor-troca')?.scrollIntoView({ behavior: 'smooth' }), 30); };
+  const mirar = (teamId: string, playerId: string) => { setAlvo(a => ({ teamId, playerId, n: (a?.n ?? 0) + 1 })); setTimeout(() => document.getElementById('propor-troca')?.scrollIntoView({ behavior: 'smooth' }), 30); };
   const tags = useMemo(() => g.settings.fase === 'PRE' || g.settings.fase === 'REG' ? provaveisTagsIA(g) : [], [g]);
   const tab = useMemo(() => computeStandings(g), [g]);
   const linhas = useMemo(() => g.teams.map(t => {
@@ -114,7 +116,7 @@ export function TradeMarketScreen() {
         </Panel>
       )}
 
-      {aba === 'propor' && <><Contraproposta g={g} onResponder={aceitar => dispatch({ type: 'TRADE_CONTRA', aceitar })} /><BlocoTrocas g={g} onPropor={montar} onTirar={playerId => dispatch({ type: 'BLOCO', playerId })} onResponder={(id, aceitar) => dispatch({ type: 'BLOCO_RESP', id, aceitar })} /><AlvosTroca g={g} onPropor={montar} onTripla={troca => dispatch({ type: 'TRADE_TRIPLA', troca })} /><OferecerJogador g={g} onPropor={montar} onBloco={playerId => dispatch({ type: 'BLOCO', playerId })} /></>}
+      {aba === 'propor' && <><Contraproposta g={g} onResponder={aceitar => dispatch({ type: 'TRADE_CONTRA', aceitar })} /><PedidosTroca g={g} /><BlocoTrocas g={g} onPropor={montar} onTirar={playerId => dispatch({ type: 'BLOCO', playerId })} onResponder={(id, aceitar) => dispatch({ type: 'BLOCO_RESP', id, aceitar })} /><AlvosTroca g={g} onPropor={montar} onTripla={troca => dispatch({ type: 'TRADE_TRIPLA', troca })} /><RumoresTroca g={g} onMontar={mirar} /><OferecerJogador g={g} onPropor={montar} onBloco={playerId => dispatch({ type: 'BLOCO', playerId })} /></>}
       {aba === 'propor' && <div id="propor-troca" className="scroll-mt-4"><TradesScreen alvo={alvo} /></div>}
 
       {aba === 'postura' && (

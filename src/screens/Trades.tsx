@@ -16,6 +16,7 @@ import { teamById, playersOf, fmtM } from '../game/season';
 import {
   validateProposal, evaluateProposal, pickValue, playerValue,
   TRADE_DEADLINE_WEEK,
+  COBRA_RIVAL, rivalDeDivisao,
 } from '../game/trades';
 import { Rng, newSeed } from '../game/rng';
 import { Panel, PosBadge, Ovr, Bar, TeamCrest, TimeSigla } from '../components/ui';
@@ -327,6 +328,7 @@ export function TradesScreen({ alvo }: { alvo?: { teamId: string; playerId: stri
               </div>
               <Bar pct={ev.chance} color={ev.chance >= 60 ? 'var(--color-grass)' : ev.chance >= 35 ? 'var(--color-gold)' : 'var(--color-blood)'} />
             </div>
+            {rivalDeDivisao(g, them.id) && <p className="text-[12.5px] text-dim" data-rival>{them.sigla} é da sua divisão e cobra {Math.round((COBRA_RIVAL - 1) * 100)}% a mais para reforçar você.</p>}
             <div className="grid grid-cols-3 gap-3 font-mono text-[12px]">
               <div className="border border-line2 px-3 py-2">
                 <span className="text-faint">Valor entregue</span>

@@ -163,6 +163,7 @@ export function InboxScreen() {
     }
     else if (a.kind === 'apply_job' && a.jobId != null) dispatch({ type: 'APPLY_JOB', jobId: a.jobId });
     else if (a.kind === 'conversar' && a.playerId && a.opcao) dispatch({ type: 'CONVERSAR', playerId: a.playerId, opcao: a.opcao });
+    else if (a.kind === 'pedido_troca' && a.playerId) dispatch({ type: 'PEDIDO_TROCA', playerId: a.playerId, negar: !!a.segurar });
     else if (a.kind === 'treinador' && a.playerId) dispatch({ type: 'TREINADOR', playerId: a.playerId, acao: a.id === 'tr_prom' ? 'promover' : a.id === 'tr_lib' ? 'liberar' : a.segurar ? 'contratar' : 'recusar' });
     else if (a.kind === 'conflito' && a.lado) dispatch({ type: 'CONFLITO', lado: a.lado });
     else if (a.kind === 'assedio') dispatch({ type: 'ASSEDIO', segurar: !!a.segurar });

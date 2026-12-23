@@ -10,7 +10,8 @@
  * ============================================================ */
 
 import { TITULARES_POS } from './valor';
-import { guardarMagoa } from './magoas';
+import { aoSairDoTime, pedidoVivo, querIr } from './pedidoTroca';
+import { itensDaTroca } from './balanco';
 import { addEvento } from './eventos';
 import type { GameState, PickOwner, Player, Pos, TradeAsset, TradeProposal } from './types';
 import { addChurn } from './franchise';
@@ -58,14 +59,22 @@ export function positionalNeed(s: GameState, teamId: string, pos: Pos): number {
   return count >= 5 ? 0 : count >= 3 ? 1 : 2; // RB/WR/TE
 }
 
+/** Rival de divisão cobra mais caro para reforçar você: enfrenta o seu time duas vezes por ano. */
+export const COBRA_RIVAL = 1.15;
+export const rivalDeDivisao = (s: GameState, id: string) => { const a = s.teams.find(t => t.id === id)!, b = s.teams.find(t => t.id === s.userTeam)!; return a.id !== b.id && a.conf === b.conf && a.div === b.div; };
 /** Valor de um asset na perspectiva de um time: carência vale mais; quem chega para ser reserva vale menos. */
 export function assetValueFor(s: GameState, teamId: string, a: TradeAsset): number {
-  if (a.kind === 'pick') return pickValue(a.round ?? 7) * (a.futuro ? 0.82 : 1);
+  const rival = rivalDeDivisao(s, teamId) ? COBRA_RIVAL : 1;
+  if (a.kind === 'pick') return pickValue(a.round ?? 7) * (a.futuro ? 0.82 : 1) * (rival > 1 && pickCell(s, a)?.owner === teamId ? rival : 1);
   const p = s.players.find(x => x.id === a.playerId);
   if (!p) return 0;
   const naFrente = playersOf(s, teamId).filter(x => x.pos === p.pos && x.id !== p.id && x.ovr >= p.ovr && x.status !== 'PS').length, titular = naFrente < TITULARES_POS[p.pos];
   // quem não está vendendo cobra mais para abrir mão de um titular
-  const ajuste = p.teamId === teamId ? titular && !vendendo(s, teamId) ? 1.3 : 1 : titular ? 1 : 0.65;
+  // rumor verdadeiro: o clube quer mesmo negociar e aceita um pouco menos
+  const disponivel = p.teamId === teamId && !!s.rumoresTroca?.some(r => r.playerId === p.id && r.verdade);
+  // quem pediu para sair vale menos fora da lista dele: não chega querendo ficar
+  const contrariado = p.teamId === s.userTeam && pedidoVivo(p) && !querIr(p, teamId) ? 0.9 : 1;
+  const ajuste = p.teamId === teamId ? (disponivel ? 0.92 : titular && !vendendo(s, teamId) ? 1.3 : 1) * rival : (titular ? 1 : 0.65) * contrariado;
   return playerValue(p) * (1 + positionalNeed(s, teamId, p.pos) * 0.1) * ajuste;
 }
 /** Campanha ruim (até 35% com 4 jogos ou mais): o mesmo corte de "rebuild" do mercado de trocas. */
@@ -291,13 +300,14 @@ export function executeProposal(s: GameState, p: TradeProposal, rng: Rng, combin
   }
 
   s.contraTroca = undefined;
+  const itens = { deu: itensDaTroca(s, p.give), recebeu: itensDaTroca(s, p.get) };
   // --- executa a troca ---
   // jogadores (chegam sem entrosamento; a rotatividade derruba a química dos dois lados)
   let movidos = 0;
   for (const a of p.give) {
     if (a.kind !== 'player') continue;
     const pl = s.players.find(x => x.id === a.playerId)!;
-    if (p.from === s.userTeam && pl.moral < 55) guardarMagoa(s, pl, 'trocado insatisfeito');
+    if (p.from === s.userTeam) aoSairDoTime(s, pl, p.to);
     pl.teamId = p.to; pl.status = 'RES'; pl.anosNoTime = 0;
     addEvento(pl, s.settings.temporada, `Trocado de ${teamById(s, p.from).sigla} para ${teamById(s, p.to).sigla}`);
     pl.moral = clamp(pl.moral - 4, 30, 95);
@@ -336,7 +346,7 @@ export function executeProposal(s: GameState, p: TradeProposal, rng: Rng, combin
   s.tradeLog.unshift({
     id: Date.now() + Math.floor(rng.next() * 999),
     temporada: s.settings.temporada, semana: s.settings.semana, fase: s.settings.fase,
-    a: p.from, b: p.to, aGives: aDesc, bGives: bDesc, aceita: true,
+    a: p.from, b: p.to, aGives: aDesc, bGives: bDesc, aceita: true, itens,
   });
   publishNews(s, 'TRADE', `${teamById(s, p.from).sigla} envia ${aDesc} para ${teamById(s, p.to).sigla} e recebe ${bDesc}.`, { teamIds: [p.from, p.to] });
   // 📧 mensagem persistente no inbox (apenas para trocas do usuário)

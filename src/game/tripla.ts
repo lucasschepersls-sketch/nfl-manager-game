@@ -6,7 +6,8 @@ import { cediveis, prioridades } from './alvos';
 import { modoDoTime } from './aitrades';
 import { addEvento } from './eventos';
 import { addChurn } from './franchise';
-import { guardarMagoa } from './magoas';
+import { itensDaTroca } from './balanco';
+import { aoSairDoTime } from './pedidoTroca';
 import { publishNews, sendTradeMessage } from './messaging';
 import { Rng, clamp } from './rng';
 import { capUsed, playersOf, teamById } from './season';
@@ -86,14 +87,14 @@ export function proporTripla(s: GameState, t: Tripla, rng: Rng): { ok: boolean; 
   if (s.recusasTroca.some(r => r.to === 'tripla' && r.quer === quer)) return { ok: false, aceita: false, msg: 'Essa troca já foi recusada nesta semana.' };
   const chance = chanceTripla(s, t), meu = s.players.find(p => p.id === t.meu)!, alvo = s.players.find(p => p.id === t.alvo)!, paga = t.paga.map(a => nomeAsset(s, a)).join(' e ');
   const log = (aceita: boolean) => s.tradeLog.unshift({ id: Date.now() + Math.floor(rng.next() * 999), temporada: s.settings.temporada, semana: s.settings.semana, fase: s.settings.fase, a: eu.id, b: B.id, c: C.id,
-    aGives: `${meu.nome} (${meu.pos}) a ${C.sigla}`, bGives: `${alvo.nome} (${alvo.pos}) a ${eu.sigla}`, cGives: `${paga} a ${B.sigla}`, aceita });
+    aGives: `${meu.nome} (${meu.pos}) a ${C.sigla}`, bGives: `${alvo.nome} (${alvo.pos}) a ${eu.sigla}`, cGives: `${paga} a ${B.sigla}`, aceita, ...(aceita ? { itens: { deu: itensDaTroca(s, jog(t.meu)), recebeu: itensDaTroca(s, jog(t.alvo)) } } : {}) });
   if (!rng.chance(chance / 100)) {
     log(false); s.recusasTroca.push({ quando, to: 'tripla', quer, chance });
     const a = chanceFirme(s, { from: eu.id, to: C.id, give: jog(t.meu), get: t.paga }), b = chanceFirme(s, { from: eu.id, to: B.id, give: t.paga, get: jog(t.alvo) });
     return { ok: true, aceita: false, msg: `${a < b ? C.sigla : B.sigla} saiu da mesa e a troca de três times caiu.` };
   }
   log(true); s.contraTroca = undefined;
-  if (meu.moral < 55) guardarMagoa(s, meu, 'trocado insatisfeito');
+  aoSairDoTime(s, meu, C.id);
   const vai = (p: Player, para: string, moral: number) => { addEvento(p, s.settings.temporada, `Trocado de ${teamById(s, p.teamId!).sigla} para ${teamById(s, para).sigla}, em troca de três times`); p.teamId = para; p.status = 'RES'; p.anosNoTime = 0; p.moral = clamp(p.moral + moral, 30, 95); };
   vai(meu, C.id, -4); vai(alvo, eu.id, 4);
   if (t.paga.some(a => a.futuro)) s.pickOwnersFuturo ??= freshPickOwners(s);

@@ -7,6 +7,7 @@ import { notify } from './messaging';
 import { anotarMoral } from './termometro';
 import { Rng, clamp } from './rng';
 import { teamById } from './season';
+import { querIr } from './pedidoTroca';
 import { executeProposal, nomeAsset, validateProposal } from './trades';
 import type { GameState, TradeAsset, TradeProposal } from './types';
 
@@ -38,8 +39,10 @@ export function semanaDoBloco(s: GameState, rng: Rng): number {
   if (s.settings.fase === 'PO') { s.ofertasBloco = []; return 0; }
   const novas: OfertaBloco[] = [];
   for (const id of s.blocoTrocas) {
-    if (!rng.chance(0.75)) continue;
-    const quem = rng.shuffle(interessados(s, id).lista.filter(x => !s.ofertasBloco!.some(o => o.playerId === id && o.teamId === x.teamId))).slice(0, rng.chance(0.35) ? 2 : 1);
+    const p = s.players.find(x => x.id === id)!, pediu = !!p.pedidoTroca && p.pedidoTroca.estado !== 'retirado';
+    if (!pediu && !rng.chance(0.75)) continue;
+    // quem pediu para sair ouve primeiro os times que escolheu
+    const quem = rng.shuffle(interessados(s, id, pediu ? 31 : 6).lista.filter(x => !s.ofertasBloco!.some(o => o.playerId === id && o.teamId === x.teamId))).sort((a, b) => +querIr(p, b.teamId) - +querIr(p, a.teamId)).slice(0, pediu || rng.chance(0.35) ? 2 : 1);
     for (const x of quem) novas.push({ id: `bl${Date.now()}${rng.int(0, 99999)}`, teamId: x.teamId, playerId: id, receber: x.receber, passos: 2 });
   }
   if (!novas.length) return 0;

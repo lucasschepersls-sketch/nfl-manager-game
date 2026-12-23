@@ -179,6 +179,8 @@ export interface Player {
   semExtensao?: number;   // temporada em que encerrou as conversas de extensão // dispensado e em waivers
   /** temporada em que você anunciou este jogador no bloco de trocas */
   anunciado?: number;
+  /** pediu para ser trocado */
+  pedidoTroca?: import('./pedidoTroca').PedidoTroca;
   /** última proposta sua que a pessoa recusou neste ano e fase */
   recusou?: { quando: string; oferta: ContractOffer };
   origem?: string;
@@ -495,7 +497,7 @@ export type MessagePriority = 'urgent' | 'normal' | 'low';
 export interface MessageAction {
   id: string;
   label: string;
-  kind: 'goto' | 'apply_job' | 'dismiss' | 'press_response' | 'press_pick' | 'job_interview' | 'conversar' | 'assedio' | 'conflito' | 'treinador';
+  kind: 'goto' | 'apply_job' | 'dismiss' | 'press_response' | 'press_pick' | 'job_interview' | 'conversar' | 'assedio' | 'conflito' | 'treinador' | 'pedido_troca';
   /** conflito: de que lado você fica */
   lado?: import('./conflitos').LadoConflito;
   /** conversar: jogador e opção */
@@ -759,6 +761,8 @@ export interface TradeLogItem {
   aGives: string;         // descrição legível
   bGives: string;
   aceita: boolean;
+  /** só nas suas trocas fechadas: o que mudou de mãos, para o balanço do ano */
+  itens?: { deu: import('./balanco').ItemTroca[]; recebeu: import('./balanco').ItemTroca[] };
 }
 
 export type OffPhase = 1 | 2 | 3 | 4;
@@ -918,6 +922,10 @@ export interface GameState {
   /** jogadores seus anunciados para troca e as ofertas que chegaram */
   blocoTrocas?: string[];
   ofertasBloco?: import('./bloco').OfertaBloco[];
+  /** quem o jornal diz estar disponível para troca */
+  rumoresTroca?: import('./mercadoRumores').RumorTroca[];
+  /** notas das suas trocas na última temporada encerrada */
+  balancoTrocas?: import('./balanco').BalancoTrocas & { ano: number };
   /** semente das respostas firmes nas negociações de contrato */
   sorteContrato?: number;
   contraTroca?: { quando: string; to: string; give: TradeAsset[]; get: TradeAsset[]; pede: TradeAsset[] };

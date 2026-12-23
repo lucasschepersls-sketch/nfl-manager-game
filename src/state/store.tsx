@@ -37,6 +37,7 @@ import { definirCapitao } from '../game/capitaes';
 import type { Unidade } from '../game/unidades';
 import { vazarInteresse } from '../game/blefe';
 import { MUDOS_PADRAO, PERGUNTAS, type Pergunta } from '../game/decisoes';
+import { responderPedido } from '../game/pedidoTroca';
 import { apurarRumor } from '../game/rumores';
 import { discursar } from '../game/discurso';
 import { resolverAssedio } from '../game/messaging';
@@ -312,6 +313,7 @@ export type Action =
   | { type: 'TRADE_CONTRA'; aceitar: boolean }
   | { type: 'TRADE_TRIPLA'; troca: Tripla }
   | { type: 'BLOCO'; playerId: string }
+  | { type: 'PEDIDO_TROCA'; playerId: string; negar: boolean }
   | { type: 'BLOCO_RESP'; id: string; aceitar: boolean }
   | { type: 'TRADE_PROPOSE'; to: string; give: TradeAsset[]; get: TradeAsset[] }
   | { type: 'INVESTIGATE'; playerId: string }
@@ -776,6 +778,11 @@ function reducerCore(st: StoreState, a: Action): StoreState {
     case 'TRADE_TRIPLA': {
       if (!st.game) return st;
       const g = structuredClone(st.game), r = proporTripla(g, a.troca, new Rng(newSeed()));
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
+    case 'PEDIDO_TROCA': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game), r = responderPedido(g, a.playerId, a.negar);
       return { ...st, game: r.ok ? g : st.game, toast: r.msg };
     }
     case 'BLOCO': {

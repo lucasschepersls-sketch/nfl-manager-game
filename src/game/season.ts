@@ -20,6 +20,9 @@ import { arquivarCurva } from './curvas';
 import { registrarRecusa } from './agente';
 import { anotarNegociacao, motivosRecusa } from './negociacoes';
 import { semanaDoBloco } from './bloco';
+import { fecharBalanco } from './balanco';
+import { semanaDeRumores } from './mercadoRumores';
+import { semanaDePedidosTroca } from './pedidoTroca';
 import { aceitaFirme, anotarRecusa, FECHA_COM, jaRecusou, msgRepetida } from './aceite';
 import { resolverIncentivos } from './incentivos';
 import { aiAjustarEstilos, evoluirComissao } from './coordinators';
@@ -557,7 +560,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
       startPlayoffs(s);
     }
     else s.settings.semana++;
-    semanaDoBloco(s, rng);
+    semanaDeRumores(s, rng); semanaDePedidosTroca(s, rng); semanaDoBloco(s, rng);
   } else if (fase === 'PO') {
     if (semana >= 3) anunciarPremios(s);   // NFL Honors: semana do Super Bowl
     // Se não há jogos do usuário nesta semana, simula os jogos dos outros times
@@ -892,6 +895,7 @@ function payExpenses(s: GameState): void {
 export const PICO_POS: Record<Pos, number> = { RB: 26, WR: 29, TE: 29, OL: 31, DL: 29, LB: 28, CB: 28, S: 29, QB: 33, K: 36, P: 36 };
 
 function endSeason(s: GameState, rng: Rng) {
+  fecharBalanco(s);
   anunciarPremios(s);
   s.settings.fase = 'OFF'; s.settings.semana = 0;
   payExpenses(s);
@@ -1393,7 +1397,7 @@ export function aiScoutingWave(s: GameState, rng: Rng) {
 
 export function advanceOffPhase(s: GameState): { ok: boolean; msg: string } {
   const r = passaFase(s);
-  if (r.ok) semanaDoBloco(s, new Rng(newSeed()));
+  if (r.ok) { const rng = new Rng(newSeed()); semanaDePedidosTroca(s, rng); semanaDoBloco(s, rng); }
   return r;
 }
 function passaFase(s: GameState): { ok: boolean; msg: string } {

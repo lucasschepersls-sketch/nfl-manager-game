@@ -5,7 +5,7 @@ import { alvosFA } from '../game/offseason';
 import { alvosDraft, alvosTroca, interessados, resumoOferta, simularCap, type ItemSim, type Moeda } from '../game/alvos';
 import { ofertasBlocoAtivas } from '../game/bloco';
 import { alvosTriplos, type Tripla } from '../game/tripla';
-import { contraAtual, escolhasFechadas, nomeAsset, nomePedido } from '../game/trades';
+import { rivalDeDivisao, contraAtual, escolhasFechadas, nomeAsset, nomePedido } from '../game/trades';
 import { estimateAspect } from '../game/scouting';
 import { fmtM, playersOf } from '../game/season';
 import { PlayerLink } from './PlayerCard';
@@ -71,7 +71,7 @@ export function AlvosTroca({ g, onPropor, onTripla }: { g: GameState; onPropor: 
   return <Lista nome="troca" titulo="Alvos de troca para as carências" vazio={motivo}
     sub={sub}
     grupos={grupos.map(x => ({ pos: x.pos, motivo: x.motivo, itens: x.alvos.map(a => { const t = g.teams.find(y => y.id === a.teamId)!; return (
-    <Cartao key={a.p.id} p={a.p} nota={<><TeamCrest {...t} size={18} /><Ovr v={a.p.ovr} /></>} linha={<>{a.p.idade} anos, {fmtM(a.p.salario)}{a.vende && <span className="text-grass"> ({t.sigla} está vendendo)</span>}<br />por {a.preco}</>}>
+    <Cartao key={a.p.id} p={a.p} nota={<><TeamCrest {...t} size={18} /><Ovr v={a.p.ovr} /></>} linha={<>{a.p.idade} anos, {fmtM(a.p.salario)}{a.vende && <span className="text-grass"> ({t.sigla} está vendendo)</span>}{rivalDeDivisao(g, t.id) && <span className="text-blood"> (rival: cobra mais)</span>}<br />por {a.preco}</>}>
       <button className="btn btn-sm btn-ghost" onClick={() => onPropor({ teamId: a.teamId, dar: a.dar, receber: [{ kind: 'player', playerId: a.p.id }] })} aria-label={`Montar troca por ${a.p.nome}`}>Montar</button>
       <span className="text-center text-[11px] text-faint" title="Chance estimada de aceite">{a.chance}%</span>
     </Cartao>); }) }))} />;

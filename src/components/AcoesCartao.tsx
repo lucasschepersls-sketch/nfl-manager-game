@@ -9,6 +9,8 @@ import { faOpen, pendentesDoUsuario } from '../game/season';
 import { entrevistasRestantes } from '../game/scouting';
 import { visitasRestantes } from '../game/visitas';
 import { acertoRumor } from '../game/rumores';
+import { rumoresAtivos } from '../game/mercadoRumores';
+import { PedidosTroca } from './RumoresTroca';
 import { blefesRestantes, chanceBlefe, podeVazar } from '../game/blefe';
 import { TRADE_DEADLINE_WEEK } from '../game/trades';
 import type { GameState, Player } from '../game/types';
@@ -54,7 +56,7 @@ function AcoesElenco({ g, p }: { g: GameState; p: Player }) {
   const semTroca = p.status === 'PS' || p.status === 'IR' ? 'Só jogadores do elenco principal entram em trocas' : mercadoFechado ? 'O prazo de trocas acabou' : null;
   const trocar = (
     <button className="btn btn-sm btn-ghost" disabled={!!semTroca || !!st.live} title={semTroca ?? undefined} onClick={() => dispatch({ type: 'ABRIR_COM', screen: 'trades', playerId: p.id })}>{meu ? 'Trocar' : 'Propor troca'}</button>);
-  if (!meu) return <div className="flex flex-wrap items-center gap-2 border-b border-line2 px-5 py-2 text-[13px]" data-acoes>{trocar}{semTroca && <span className="text-[12px] text-faint">{semTroca}.</span>}</div>;
+  if (!meu) return <div className="flex flex-wrap items-center gap-2 border-b border-line2 px-5 py-2 text-[13px]" data-acoes>{trocar}{semTroca && <span className="text-[12px] text-faint">{semTroca}.</span>}{(() => { const r = rumoresAtivos(g).find(x => x.playerId === p.id); return r && <span className="text-[12px] text-dim">Rumor: disponível para troca (fonte {r.forte ? 'forte' : 'fraca'}).</span>; })()}</div>;
 
   const renova = !p.tag && (p.holdout || p.holdin || p.contrato <= 2 || (fase === 'OFF' && pendentesDoUsuario(g).some(x => x.id === p.id)));
   const fisio = emFisio(p), motivo = motivoFisio(p), cheio = noPlano(g).length >= vagasFisio(g);
@@ -62,7 +64,8 @@ function AcoesElenco({ g, p }: { g: GameState; p: Player }) {
   const espera = esperaConversa(g, p.id);
   const capitao = ehCapitao(g, p), un = unidadeDoCapitao(g, p), por = capitaesPorUnidade(g);
   const vagas = capitao || !podeSerCapitao(g, p) ? [] : UNIDADES.filter(u => cabeNaUnidade(p, u));
-  return (
+  return (<>
+    <PedidosTroca g={g} so={p.id} />
     <div className="border-b border-line2 px-5 py-2 text-[13px]" data-acoes>
       <div className="flex flex-wrap items-center gap-2">
         <button className="btn btn-sm btn-ghost" disabled={!renova || !!st.live} title={renova ? undefined : p.tag ? 'Está com a tag nesta temporada' : 'Dá para renovar nos 2 últimos anos de contrato'} onClick={() => dispatch({ type: 'ABRIR_COM', screen: 'negociacoes', playerId: p.id })}>Renovar</button>
@@ -82,5 +85,5 @@ function AcoesElenco({ g, p }: { g: GameState; p: Player }) {
             </button>))}
         </div>)}
     </div>
-  );
+  </>);
 }
