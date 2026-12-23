@@ -1,4 +1,5 @@
 /** "Jornal da rodada": placares, melhores lances, MVP da semana e quem subiu ou caiu no power ranking. */
+import { momentosDaRodada, type MomentoRodada } from './momentos';
 import type { GameResult, GameState, PlayerLine, Pos } from './types';
 
 export interface WeeklyDigest {
@@ -9,6 +10,8 @@ export interface WeeklyDigest {
   sobe: { teamId: string; de: number; para: number }[];
   cai: { teamId: string; de: number; para: number }[];
   manchete: string;
+  /** lances mais decisivos dos outros jogos, para rever no campo */
+  momentos?: MomentoRodada[];
 }
 
 const nota = (l: PlayerLine) => (l.py ?? 0) * 0.04 + (l.ptd ?? 0) * 4 - (l.int ?? 0) * 3 + (l.ry ?? 0) * 0.1 + (l.rtd ?? 0) * 6
@@ -51,5 +54,5 @@ export function buildDigest(s: GameState, rs: GameResult[], titulo: string): Wee
   const manchete = mvp
     ? `${mvp.nome} (${sig(mvp.teamId)}) é o destaque da rodada: ${mvp.linha}.`
     : goleada ? `${sig(goleada.pc > goleada.pf ? goleada.casa : goleada.fora)} atropela na rodada.` : 'Rodada movimentada na liga.';
-  return { temporada, fase, semana, titulo, placares, lances, mvp, sobe, cai, manchete };
+  return { temporada, fase, semana, titulo, placares, lances, mvp, sobe, cai, manchete, momentos: momentosDaRodada(rs, s.userTeam) };
 }

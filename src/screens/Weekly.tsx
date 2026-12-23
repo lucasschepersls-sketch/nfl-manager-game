@@ -1,6 +1,7 @@
 import { useGame } from '../state/store';
 import { Panel, PosBadge, TeamCrest } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
+import { ReplayRodada } from '../components/ReplayRodada';
 
 export function WeeklyScreen() {
   const { st } = useGame();
@@ -34,8 +35,8 @@ export function WeeklyScreen() {
               </div>
             </Panel>
           )}
-          <Panel title="Melhores lances">
-            {d.lances.length === 0 ? <p className="text-[13px] text-faint">Rodada sem jogadas longas.</p> : (
+          <Panel title={d.momentos?.length ? 'Melhores momentos dos outros jogos' : 'Melhores lances'}>
+            {d.momentos?.length ? <ReplayRodada key={`${d.temporada}-${d.fase}-${d.semana}`} g={g} momentos={d.momentos} /> : d.lances.length === 0 ? <p className="text-[13px] text-faint">Rodada sem jogadas longas.</p> : (
               <ol className="space-y-2.5">
                 {d.lances.map((l, i) => (
                   <li key={i} className="flex items-start gap-3 text-[13.5px]">

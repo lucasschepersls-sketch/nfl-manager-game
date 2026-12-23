@@ -8,6 +8,23 @@ import { NFL_LOGO_SLUG, onColor, TeamCrest } from './ui';
 const escuro = (cor: string) => onColor(cor) === '#ffffff' ? cor : '#101820';
 export interface Lance extends LanceCampo { lado: 'casa' | 'fora' }
 export interface Faixa { t: string; lado: 'casa' | 'fora'; grande?: boolean }
+/** O que a faixa do campo anuncia no lance. */
+export function faixaDoLance(l: LanceCampo | undefined, tx: string, lado: 'casa' | 'fora', virou: boolean): Faixa | null {
+  const outro = lado === 'casa' ? 'fora' : 'casa';
+  if (/^TOUCHDOWN/.test(tx)) return { t: 'Touchdown', lado, grande: true };
+  if (/SAFETY/.test(tx)) return { t: 'Safety', lado: outro, grande: true };
+  if (l?.t === 'xp') return l.ok ? null : { t: 'Extra point perdido', lado: outro };
+  if (l?.t === 'dois') return l.ok ? { t: '2 pontos', lado, grande: true } : { t: 'Conversão falhou', lado: outro };
+  if (l?.t === 'kick') return /RECUPERADO/.test(tx) ? { t: 'Onside recuperado', lado, grande: true } : null;
+  if (l?.t === 'fg') return l.ok ? { t: 'Field goal', lado, grande: true } : { t: 'Chute perdido', lado: outro };
+  if (l?.t === 'int') return { t: 'Interceptação', lado: outro, grande: true };
+  if (l?.t === 'fumble') return { t: 'Fumble', lado: outro, grande: true };
+  if (virou && l) return { t: 'Parou na 4ª descida', lado: outro };
+  if (/revertida/.test(tx)) return { t: 'Marcação revertida', lado };
+  if (l?.t === 'sack') return { t: 'Sack', lado: outro };
+  if (l && (l.t === 'run' || l.t === 'pass') && l.ate - l.de >= 20) return { t: `${l.ate - l.de} jardas`, lado };
+  return null;
+}
 interface Estado { ball: number; down: number; toGo: number; posse: 'casa' | 'fora' }
 interface Pt { x: number; y: number }
 
@@ -114,6 +131,22 @@ const Gramado = memo(({ casa, fora, clima, noite }: { casa: Team; fora: Team; cl
   </g>
 ); });
 
+/** Arquibancada em quatro ondas da casa e um setor visitante; pula quem tem motivo. */
+const Torcida = memo(({ casa, fora, neutro }: { casa: Team; fora: Team; neutro: boolean }) => {
+  const gente = Array.from({ length: 336 }, (_, i) => { const fila = i % 3, col = Math.floor(i / 3), h = (i * 2654435761) >>> 0, x = col * 9 + (fila % 2 ? 4.5 : 0);
+    const deFora = neutro ? x > 500 : x > 800 && x < 905, t = deFora ? fora : casa, k = h % 10;
+    return { x, y: -24 + fila * 8.5, cor: k < 5 ? t.cor : k < 8 ? t.cor2 : '#e9e4da', g: deFora ? 4 + col % 2 : (h >> 5) % 4 }; });
+  return <>
+    <rect y="-32" width="1000" height="30" fill="#1b2430" />
+    {[0, 1, 2, 3, 4, 5].map(g => <g key={g} className={g > 3 ? 'onda visitante' : 'onda mandante'} style={{ animationDelay: `${g % 4 * -0.11}s` }}>{gente.filter(p => p.g === g).map((p, i) => <circle key={i} cx={p.x} cy={p.y} r="3.5" fill={p.cor} />)}</g>)}
+    <rect y="-3" width="1000" height="3" fill="#cfd6dc" />
+  </>;
+});
+const Banco = memo(({ team, x0 }: { team: Team; x0: number }) => <>{Array.from({ length: 12 }, (_, i) => <circle key={i} className="reserva" style={{ animationDelay: `${(i * 7 % 5) * -0.08}s` }} cx={x0 + i * 15} cy={253} r="5.4" fill={team.cor} stroke={team.cor2} strokeWidth="1.4" />)}</>);
+
+/** Quem fez a jogada junta o time em volta da bola. */
+const junto = (l: Pt[], b: Pt): Pt[] => l.map((_, i) => { const a = i * 2.4, r = i ? 13 + (i % 3) * 8 : 6; return { x: lim(b.x + Math.cos(a) * r, 9, 991), y: lim(b.y + Math.sin(a) * r, 12, 228) }; });
+
 /** Titulares na ordem dos pontos do campo: ataque e defesa. */
 function escalacao(players: Player[], teamId: string) {
   const de = (pos: Pos, n: number) => players.filter(p => p.teamId === teamId && p.pos === pos && p.status !== 'PS' && p.status !== 'IR' && p.lesao === 0)
@@ -133,12 +166,13 @@ function useEstreito() {
   return v;
 }
 
-export function Campo({ st, lance, chave, dur, trilha, faixa, casa, fora, narracao, players, clima, noite }: {
-  st: Estado; lance: Lance | null; chave: string; dur: number; trilha: Lance[]; faixa: Faixa | null; casa: Team; fora: Team; narracao: string | null; players: Player[]; clima: string; noite: boolean;
+export function Campo({ st, lance, chave, dur, trilha, faixa, casa, fora, narracao, players, clima, noite, fim, neutro = false }: {
+  st: Estado; lance: Lance | null; chave: string; dur: number; trilha: Lance[]; faixa: Faixa | null; casa: Team; fora: Team; narracao: string | null; players: Player[]; clima: string; noite: boolean; /** quem ganhou, com o jogo encerrado */ fim?: 'casa' | 'fora' | null; neutro?: boolean;
 }) {
   const times = useMemo(() => ({ casa: escalacao(players, casa.id), fora: escalacao(players, fora.id) }), [players, casa.id, fora.id]);
   const porId = useMemo(() => new Map(players.filter(p => p.teamId === casa.id || p.teamId === fora.id).map(p => [p.id, p])), [players, casa.id, fora.id]);
-  const rel = lim(st.ball, 0, 100), los = Math.min(rel, 99), destino = formacao(los, st.posse), bolaFim: Pt = { x: px(rel, st.posse), y: MEIO };
+  const rel = lim(st.ball, 0, 100), los = Math.min(rel, 99), parados = formacao(los, st.posse), bolaFim: Pt = { x: px(rel, st.posse), y: MEIO };
+  const roda = faixa?.grande && /Touchdown|Interceptação|Fumble|recuperado|Safety/.test(faixa.t) ? faixa.lado : null, destino = roda ? { ...parados, [roda]: junto(parados[roda], bolaFim) } : parados;
   const L = useEstreito() ? 380 : 720;
   const camera = (x: number) => lim(x - L / 2, 0, 1000 - L);
   const antes = useRef<{ casa: Pt[]; fora: Pt[]; bola: Pt; cam: number } | null>(null);
@@ -186,8 +220,10 @@ export function Campo({ st, lance, chave, dur, trilha, faixa, casa, fora, narrac
   const dono = faixa && (faixa.lado === 'casa' ? casa : fora);
   const mostraFaixa = faixa && (p >= 0.68 || !lance) && (dur >= 160 || faixa.grande);
 
+  const festa = fim ?? (faixa?.grande && (p >= 0.68 || !lance) ? faixa.lado : null);
+
   return (
-    <div className="panel relative overflow-hidden" data-campo>
+    <div className="panel relative overflow-hidden" data-campo data-festa={festa ?? undefined}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-line px-3 py-2">
         <TeamCrest cor={off.cor} cor2={off.cor2} sigla={off.sigla} conf={off.conf} size={22} />
         {especial ? <b className="text-[17px] text-ink">{especial}</b> : sit.ball < 100 && <b className="text-[17px] text-ink">{ORD[sit.down - 1]} {goal ? 'e goal' : `e ${sit.toGo}`}</b>}
@@ -195,9 +231,12 @@ export function Campo({ st, lance, chave, dur, trilha, faixa, casa, fora, narrac
         <span className={`ml-auto text-[12px] text-faint ${n ? '' : 'invisible'}`}>Campanha: {n} {n === 1 ? 'jogada' : 'jogadas'}, {ganho} jd</span>
       </div>
       <div className="relative">
-        <svg viewBox={`0 0 ${L} 240`} className="block w-full" aria-hidden>
+        <svg viewBox={`0 -32 ${L} 296`} className="block w-full" aria-hidden>
           <defs><radialGradient id="luz"><stop offset="0" stopColor="#dff0ff" stopOpacity=".3" /><stop offset="1" stopColor="#dff0ff" stopOpacity="0" /></radialGradient></defs>
           <g transform={`translate(${-cena.cam} 0)`}>
+            <g className={festa ? `festa-${festa}` : undefined}><Torcida casa={casa} fora={fora} neutro={neutro} />
+              <rect y="240" width="1000" height="24" fill="#9a5b43" /><rect y="240" width="1000" height="3" fill="#fff" />
+              <g className="banco-casa"><Banco team={casa} x0={305} /></g><g className="banco-fora"><Banco team={fora} x0={530} /></g></g>
             <Gramado casa={casa} fora={fora} clima={clima} noite={noite} />
             {trilha.filter(l => l.t === 'run' || l.t === 'pass' || l.t === 'sack').slice(-7).map((l, i, a) => {
               const x1 = px(l.de, l.lado), x2 = px(l.ate, l.lado), y = 224;
@@ -217,7 +256,7 @@ export function Campo({ st, lance, chave, dur, trilha, faixa, casa, fora, narrac
         </svg>
         {(clima === 'Chuva' || clima === 'Neve' || clima === 'Vento forte') && <div className={`pointer-events-none absolute inset-0 ${clima === 'Chuva' ? 'ceu-chuva' : clima === 'Neve' ? 'ceu-neve' : 'ceu-vento'}`} aria-hidden data-clima={clima} />}
         {mostraFaixa && dono && (
-          <div key={chave} className="faixa-lance pointer-events-none absolute inset-x-0 top-1/2 flex items-center justify-center gap-3 py-2 text-white" style={{ background: dono.cor, borderBlock: `3px solid ${dono.cor2}` }} data-faixa>
+          <div key={chave} className="faixa-lance pointer-events-none absolute inset-x-0 top-[23%] flex items-center justify-center gap-3 py-2 text-white" style={{ background: dono.cor, borderBlock: `3px solid ${dono.cor2}` }} data-faixa>
             <TeamCrest cor={dono.cor} cor2={dono.cor2} sigla={dono.sigla} conf={dono.conf} size={faixa!.grande ? 40 : 26} />
             <span className={`font-hand font-bold leading-none ${faixa!.grande ? 'text-[30px] sm:text-[44px]' : 'text-[22px] sm:text-[28px]'}`} style={{ textShadow: '0 1px 3px rgb(0 0 0 / .55)' }}>{faixa!.t}</span>
           </div>

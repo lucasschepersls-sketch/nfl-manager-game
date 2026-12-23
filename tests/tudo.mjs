@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 
 const i = process.argv.indexOf('--so'), so = i > 0 ? process.argv[i + 1].split(',') : null;
-const telas = ['telas-a', 'telas-b', 'macaco-a', 'macaco-b', 'jogo', 'carreira'];
+const telas = ['telas-a', 'telas-b', 'macaco-a', 'macaco-b', 'jogo', 'velocidade', 'carreira'];
 /** nome, comando, de quem depende, peso (navegador ocupa mais a máquina) */
 const ETAPAS = [
   ['tipos', 'npm run typecheck'],
@@ -17,6 +17,7 @@ const ETAPAS = [
   ['macaco-a', 'npm run test:macaco -- --fases pre,regular,playoffs,ano2 --porta 4203', ['build', 'saves'], 2],
   ['macaco-b', 'npm run test:macaco -- --fases off1,off2,draft,off4 --porta 4204', ['build', 'saves'], 2],
   ['jogo', 'npm run test:jogo', ['build', 'saves'], 2],
+  ['velocidade', 'npm run test:velocidade', ['build', 'saves', 'telas-a', 'telas-b', 'macaco-a', 'macaco-b', 'jogo'], 4],   // por último e sozinha, para medir direito
   ['carreira', 'node e2e/smoke.cjs', ['build'], 2],
 ];
 const quer = n => !so || so.some(s => n.startsWith(s)) || (['build', 'saves'].includes(n) && so.some(s => telas.some(t => t.startsWith(s))));
@@ -27,8 +28,8 @@ await new Promise(ok => {
     if (!fila.length && !uso) return ok();
     for (let k = 0; k < fila.length; k++) {
       const [nome, cmd, dep = [], peso = 1] = fila[k];
-      if (dep.some(d => feito.get(d) === false)) { feito.set(nome, false); console.log(`– ${nome}: não rodou, falta ${dep.join(' e ')}`); fila.splice(k--, 1); continue; }
-      if (dep.some(d => !feito.has(d)) || uso + peso > VAGAS) continue;
+      if (dep.some(d => ['build', 'saves'].includes(d) && feito.get(d) === false)) { feito.set(nome, false); console.log(`– ${nome}: não rodou, falta ${dep.join(' e ')}`); fila.splice(k--, 1); continue; }
+      if (dep.some(d => !feito.has(d) && ETAPAS.some(e => e[0] === d && quer(d))) || (uso && uso + peso > VAGAS)) continue;
       fila.splice(k--, 1); uso += peso;
       const t0 = Date.now(), p = spawn(cmd, { shell: true }); let txt = '';
       p.stdout.on('data', d => { txt += d; }); p.stderr.on('data', d => { txt += d; });

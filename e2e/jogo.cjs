@@ -38,8 +38,16 @@ async function joga(pg, nome, modo) {
   await btn('Melhores momentos').click(); const m = pg.locator('[data-momentos]'); await m.waitFor(); pg.onde = `${nome} melhores momentos`; await conferir(pg, rel, pg.onde);
   await m.getByRole('button', { name: /^Ver o lance/ }).first().click(); await pg.waitForTimeout(400);
   rel.ok(await pg.locator('[data-rever]').count() === 1, 'rever um lance mostra o replay', nome); await btn('Voltar ao resultado').click();
+  // mapa de lances: todo jogador e papel, sem número quebrado
+  await btn('Mapa de lances').click(); const mapa = pg.locator('[data-mapa]'); await mapa.waitFor(); const quem = mapa.locator('select');
+  const ids = await quem.locator('option').evaluateAll(o => o.map(x => x.value)); rel.ok(ids.length >= 10, 'o mapa tem os jogadores que tocaram na bola', `${nome}: ${ids.length}`);
+  for (const id of ids.slice(0, 4)) { await quem.selectOption(id); pg.onde = `${nome} mapa`; await conferir(pg, rel, pg.onde); rel.ok(/\d+ jardas/.test(await mapa.locator('[data-mapa-resumo]').innerText()), 'o mapa resume o jogador', nome); }
   await btn(/Encerrar e ver o pós-jogo/).click(); await pg.waitForTimeout(900); pg.onde = `${nome} pós-jogo`; await conferir(pg, rel, pg.onde);
   rel.ok(await placar() === aoVivo, 'o placar do pós-jogo é o do ao vivo', `${nome}: ${aoVivo} e ${await placar()}`);
+  if (/pré/.test(nome)) return;
+  // resumo da rodada: rever o lance de outro jogo no campo
+  await btn('Ver a rodada').click(); const rodada = pg.locator('[data-rodada]'); await rodada.waitFor(); await rodada.getByRole('button', { name: /^Ver o lance/ }).first().click();
+  await rodada.locator('[data-campo]').waitFor(); await pg.waitForTimeout(900); pg.onde = `${nome} rodada`; await conferir(pg, rel, pg.onde);
 }
 (async () => {
   const server = await serve(port), browser = await chromium.launch();

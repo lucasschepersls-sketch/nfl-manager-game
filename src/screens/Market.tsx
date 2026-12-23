@@ -38,7 +38,7 @@ export function MarketScreen() {
   const [position, setPosition] = usePersistentState<Pos | 'ALL'>('market.pos', 'ALL');
   const [soCarencias, setSoCarencias] = usePersistentState<boolean>('market.carencias', false);
   const [todos, setTodos] = usePersistentState<boolean>('market.todos', false);
-  const [limite, setLimite] = useState(120);
+  const [limite, setLimite] = useState(60);
   const [busca, setBusca] = useState('');
   const faltam = useMemo(() => new Set(carencias(g).map(c => c.pos)), [g]);
   const [selId, setSelId] = useState<string | null>(null);
@@ -162,7 +162,7 @@ export function MarketScreen() {
                 {!pool.length && <tr><td colSpan={8} className="py-6 text-center text-faint">Mercado vazio.</td></tr>}
               </tbody>
             </table>
-            {pool.length > limite && <button className="btn btn-sm btn-ghost m-2" onClick={() => setLimite(l => l + 120)}>Mostrar mais {Math.min(120, pool.length - limite)} de {pool.length - limite}</button>}
+            {pool.length > limite && <button className="btn btn-sm btn-ghost m-2" onClick={() => setLimite(l => l + 60)}>Mostrar mais {Math.min(60, pool.length - limite)} de {pool.length - limite}</button>}
           </div>
         </Panel>
 

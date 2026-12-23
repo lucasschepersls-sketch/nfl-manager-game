@@ -72,6 +72,8 @@ export function ScoutingScreen() {
           : GRADE_RANK[b.need] - GRADE_RANK[a.need]);
   }, [g.draftClass, myRoster, posF, gradeF, needF, collegeF, boardF, sleeperF, ord, proj, meuRank, busca]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // a lista cresce ao rolar: desenhar todos de uma vez travava a abertura da tela
+  const [limite, setLimite] = useState(50);
   const visitas = visitasRestantes(g);
   const eliteCount = useMemo(
     () => g.draftClass.filter(p => eliteConfirmado(p)).length,
@@ -157,7 +159,7 @@ export function ScoutingScreen() {
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
         <Panel title={`Prospectos — ${rows.length} de ${g.draftClass.length}`} pad={false}>
-          <div className="max-h-[600px] overflow-auto">
+          <div className="max-h-[600px] overflow-auto" onScroll={e => { const x = e.currentTarget; if (limite < rows.length && x.scrollTop + x.clientHeight > x.scrollHeight - 500) setLimite(limite + 50); }}>
             <table className="tbl">
               <thead>
                 <tr>
@@ -168,7 +170,7 @@ export function ScoutingScreen() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map(({ p, ovr, pot, need }) => {
+                {rows.slice(0, limite).map(({ p, ovr, pot, need }) => {
                   const sc = p.scout!;
                   const isElite = eliteConfirmado(p);
                   const maxed = sc.reports >= sc.maxReports;
@@ -241,6 +243,7 @@ export function ScoutingScreen() {
                 )}
               </tbody>
             </table>
+            {rows.length > limite && <button className="btn btn-sm btn-ghost m-2" onClick={() => setLimite(limite + 50)}>Mostrar mais {Math.min(50, rows.length - limite)} de {rows.length - limite}</button>}
           </div>
         </Panel>
 

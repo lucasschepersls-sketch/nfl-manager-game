@@ -477,3 +477,11 @@ b, strong { font-weight: 600; }
 @keyframes ceu-neva { from { background-position: 0 0, 30px 0, 10px 0; } to { background-position: 74px 180px, -88px 260px, 62px 128px; } }
 .ceu-vento { background: repeating-linear-gradient(178deg, transparent 0 34px, rgb(255 255 255 / .16) 34px 35px, transparent 35px 61px); -webkit-mask-image: linear-gradient(90deg, transparent, #000 20%, transparent 45%); mask-image: linear-gradient(90deg, transparent, #000 20%, transparent 45%); mask-size: 60% 100%; -webkit-mask-size: 60% 100%; animation: ceu-venta 1.6s linear infinite; }
 @keyframes ceu-venta { from { mask-position: -150% 0; -webkit-mask-position: -150% 0; } to { mask-position: 0 0; -webkit-mask-position: 0 0; } }
+
+/* torcida, bancos e placar reagem ao lance */
+.festa-casa .onda.mandante, .festa-fora .onda.visitante { animation: pula .34s ease-in-out infinite alternate; }
+.festa-casa .banco-casa .reserva, .festa-fora .banco-fora .reserva { animation: pula .3s ease-out infinite alternate; }
+.festa-casa .onda.visitante, .festa-fora .onda.mandante { opacity: .6; }
+@keyframes pula { to { transform: translateY(-5px); } }
+.placar-brilho { position: absolute; inset: 0; pointer-events: none; animation: placar-brilha 1.6s ease-out both; }
+@keyframes placar-brilha { from { opacity: .55; } to { opacity: 0; } }

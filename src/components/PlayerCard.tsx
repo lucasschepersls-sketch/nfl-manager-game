@@ -205,6 +205,7 @@ export function PlayerCard() {
             ? <StatRow p={p} stats={p.stats} label={`Temporada ${g.settings.temporada}`} />
             : <p className="text-[13px] text-faint">Ainda não entrou em campo na temporada {g.settings.temporada}.</p>}
           <div className="space-y-2">
+          <AnoAnterior g={g} p={p} />
           {temPremios(g, p) && <Secao id="premios" titulo="Prêmios e marcos" resumo={`${p.careerProBowls ?? 0} Pro Bowl(s), ${p.careerChampionships ?? 0} título(s)`}><PatchesDoJogador p={p} /></Secao>}
           {p.careerStats && p.careerStats.jogos > 0 && <Secao id="carreira" titulo="Números da carreira" resumo={`${carreiraAteAgora(g, p).jogos} jogos`}><StatRow p={p} stats={carreiraAteAgora(g, p)} label="Carreira" /></Secao>}
           <CarreiraContratual p={p} />
@@ -239,6 +240,29 @@ export function PlayerCard() {
         </div>
       </div>
     </div>
+  );
+}
+
+/** Este ano contra o anterior: por jogo, para comparar mesmo no meio da temporada. */
+function AnoAnterior({ g, p }: { g: GameState; p: Player }) {
+  const ant = [...(p.hist ?? [])].reverse().find(h => h[0] < g.settings.temporada);
+  if (!ant || !ant[3] || !p.stats.jogos) return null;
+  const j = p.stats.jogos, f1 = (v: number) => v.toFixed(1).replace('.', ',');
+  const linhas = [
+    { label: 'Nota', a: ant[2], b: p.ovr, nota: true, menor: false },
+    ...histCols(p.pos).map(k => ({ label: k.label, a: Number(ant[4 + k.i]) / ant[3], b: p.stats[k.k] / j, nota: false, menor: p.pos === 'QB' && k.k === 'int' })),
+  ];
+  const chave = linhas[1], pct = chave && chave.a > 0 ? Math.round((chave.b / chave.a - 1) * 100) : null;
+  return (
+    <Secao id="anoanterior" titulo={`${g.settings.temporada} contra ${ant[0]}`} resumo={pct == null ? `nota ${ant[2]} para ${p.ovr}` : `${chave.label.toLowerCase()} por jogo ${pct > 0 ? '+' : pct < 0 ? '−' : ''}${Math.abs(pct)}%`}>
+      <div className="overflow-x-auto"><table className="tbl">
+        <thead><tr><th>Por jogo</th><th className="num">{ant[0]}</th><th className="num">{g.settings.temporada}</th><th className="num">Diferença</th></tr></thead>
+        <tbody>{linhas.map(l => { const d = Math.round((l.b - l.a) * 10) / 10, bom = l.menor ? d < 0 : d > 0; return (
+          <tr key={l.label}><td>{l.label}</td><td className="num">{l.nota ? l.a : f1(l.a)}</td><td className="num">{l.nota ? l.b : f1(l.b)}</td>
+            <td className={`num ${d === 0 ? 'text-faint' : bom ? 'text-grass' : 'text-blood'}`}>{d === 0 ? 'igual' : `${d > 0 ? '▲' : '▼'} ${l.nota ? Math.abs(d) : f1(Math.abs(d))}`}</td></tr>); })}</tbody>
+      </table></div>
+      <p className="mt-1.5 text-[11.5px] text-faint">{ant[3]} jogos em {ant[0]}{ant[1] !== p.teamId ? ` pelo ${g.teams.find(t => t.id === ant[1])?.sigla ?? ant[1].toUpperCase()}` : ''}, {j} em {g.settings.temporada}.</p>
+    </Secao>
   );
 }
 

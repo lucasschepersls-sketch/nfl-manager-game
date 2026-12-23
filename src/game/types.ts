@@ -280,6 +280,10 @@ export interface LanceCampo {
   de: number; ate: number; d: number; tg: number; ok?: boolean;
   /** quem corre, recebe ou chuta; quem passa; o defensor do lance */
   q?: string; qb?: string; df?: string;
+  /** onde a bola ficou depois do replay, quando ele mudou a marcação */
+  fim?: number;
+  /** o que ficou no box quando o desenho mostra outra coisa (falta, safety ou turnover anulado) */
+  jogada?: { t: 'run' | 'pass' | 'inc'; jd: number };
 }
 export interface LiveEvent {
   lances?: LanceCampo[];

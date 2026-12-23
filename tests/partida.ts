@@ -5,6 +5,7 @@
 import { NeedDecision, NFLMatchEngine, type ModoPartida, type PlayCall } from '../src/game/engine';
 import { MUDOS_PADRAO, type Pergunta } from '../src/game/decisoes';
 import { sideOf } from '../src/game/season';
+import { mapaDeLances, momentosDaRodada, trechosDaPartida } from '../src/game/momentos';
 import { Rng } from '../src/game/rng';
 import type { GameResult, GameState } from '../src/game/types';
 import { arg, mundos, suite } from './base';
@@ -40,6 +41,11 @@ function confere(r: GameResult, semente: number, po: boolean) {
   }
   for (const d of Object.values(r.statDeltas)) for (const k of ['att', 'cmp', 'int', 'car', 'rec', 'tackles', 'sacks', 'ff', 'intDef', 'fgT', 'fgM'] as const)
     t.ok(((d as Record<string, number>)[k] ?? 0) >= 0, 'estatística nunca negativa', () => onde(k));
+  const mapa = mapaDeLances(r.live), jd = (id: string, papel: string) => soma((mapa.get(id) ?? []).filter(j => j.papel === papel).map(j => j.jd));
+  for (const l of r.rich.lines) for (const [papel, v] of [['passe', l.py], ['corrida', l.ry], ['recepcao', l.recYds]] as const)
+    t.ok(jd(l.id, papel) === (v ?? 0), `mapa de lances bate com o box (${papel})`, () => onde(`${l.nome} ${l.pos}: mapa ${jd(l.id, papel)}, box ${v ?? 0}`));
+  for (const x of momentosDaRodada([r], '')) t.ok(x.texto && (/^TOUCHDOWN/.test(x.texto) || (x.lance.fim ?? x.lance.ate) < 100 || x.lance.t === 'fg'), 'momento da rodada que chega à end zone é narrado como touchdown', () => onde(x.texto));
+  t.ok(trechosDaPartida(r.live).every(x => x.texto && Number.isFinite(x.delta)), 'todo momento tem texto e chance de vitória', () => onde());
   for (const l of r.lesoes) t.ok(s.players.find(p => p.id === l.playerId)?.teamId === l.teamId, 'lesão no time certo', () => onde(l.nome));
 }
 
