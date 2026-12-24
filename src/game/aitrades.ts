@@ -19,7 +19,7 @@ import { reagirTroca } from './reacoes';
 import type { GameState, Player, Pos } from './types';
 
 const ativos = (s: GameState, teamId: string) => playersOf(s, teamId).filter(p => (p.status !== 'PS' && p.status !== 'IR'));
-const melhorNaPos = (s: GameState, teamId: string, pos: Pos) =>
+export const melhorNaPos = (s: GameState, teamId: string, pos: Pos) =>
   Math.max(0, ...ativos(s, teamId).filter(p => p.pos === pos).map(p => p.ovr));
 
 /** Reserva bom numa posição com sobra: candidato a ser trocado. */
@@ -237,6 +237,17 @@ function executarDespejo(s: GameState, p: Player, vendedorId: string, compradorI
   return txt;
 }
 
+/** Outro time fecha com o vendedor antes de você, pagando com uma escolha. */
+export function rivalLeva(s: GameState, p: Player, comprador: string, rodada: number): boolean {
+  const cell = s.pickOwners[rodada - 1]?.find(c => c.owner === comprador && pickLivre(c)), de = p.teamId;
+  if (!cell || !de || de === comprador || capUsed(s, comprador) + capHitOf(p) > s.settings.cap) return false;
+  const v = teamById(s, de), c = teamById(s, comprador);
+  cell.from ??= cell.owner; cell.owner = de;
+  mover(s, p, comprador); abrirVaga(s, comprador, p); addChurn(s, comprador, 4);
+  s.tradeLog.unshift({ id: Math.max(Date.now(), (s.tradeLog[0]?.id ?? 0) + 1), temporada: s.settings.temporada, semana: s.settings.semana, fase: s.settings.fase, a: de, b: comprador, aGives: `${p.nome} (${p.pos})`, bGives: `R${rodada}`, aceita: true });
+  publishNews(s, 'TRADE', `${c.sigla} vence a disputa por ${p.nome} (${p.pos}, OVR ${p.ovr}) e manda uma escolha de ${rodada}ª rodada para ${v.sigla}.`, { teamIds: [de, comprador] });
+  return true;
+}
 export interface CotacaoDespejo { ok: boolean; motivo?: string; rodada?: number; compradorId?: string; cap?: number }
 /** Quanto custa (em escolha de draft) para outro time absorver um contrato ruim do usuário. */
 export function cotacaoDespejo(s: GameState, playerId: string): CotacaoDespejo {

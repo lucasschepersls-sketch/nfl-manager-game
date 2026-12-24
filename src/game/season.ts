@@ -24,6 +24,8 @@ import { anotarNegociacao, motivosRecusa } from './negociacoes';
 import { semanaDoBloco } from './bloco';
 import { semanaDoDono } from './dono';
 import { atualizarMemoria, dancaDosGMs } from './gms';
+import { vencerDisputa } from './disputa';
+import { fecharVenda, porAVenda } from './venda';
 import { fecharBalanco } from './balanco';
 import { semanaDeRumores } from './mercadoRumores';
 import { semanaDePedidosTroca } from './pedidoTroca';
@@ -545,7 +547,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
       nomearCapitaesLiga(s, true);
       pushNews(s, 'TEMPORADA REGULAR', 'A pré-temporada acabou! 18 semanas valem a vaga nos playoffs. Semana 18 é 100% divisão.');
     } else s.settings.semana++;
-    semanaDoBloco(s, rng);
+    semanaDoBloco(s, rng); vencerDisputa(s);
   } else if (fase === 'REG') {
     // 📧 um único resumo semanal reúne avaliação e pressão da diretoria.
     const perf = recordCoachEvaluation(s);
@@ -565,7 +567,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
     }
     else s.settings.semana++;
     if (userRes) { const c = userRes.casaId === s.userTeam; semanaDoDono(s, c ? userRes.foraId : userRes.casaId, (userRes.placarCasa - userRes.placarFora) * (c ? 1 : -1), semana); }
-    atualizarMemoria(s);
+    atualizarMemoria(s); vencerDisputa(s); if (semana === 12) porAVenda(s, rng);
     semanaDeRumores(s, rng); semanaDePedidosTroca(s, rng); semanaDoBloco(s, rng);
   } else if (fase === 'PO') {
     if (semana >= 3) anunciarPremios(s);   // NFL Honors: semana do Super Bowl
@@ -939,7 +941,7 @@ function endSeason(s: GameState, rng: Rng) {
   evoluirTreinadores(s, rng);
   if (!checkEndSeasonFiring(s, rng)) ownerFiresCoordinator(s, rng);
   blackMonday(s, rng);
-  atualizarMemoria(s); dancaDosGMs(s, rng);
+  atualizarMemoria(s); dancaDosGMs(s, rng); fecharVenda(s, rng);
   assediarCoordenador(s, rng);
   resolveCoachVacancies(s, rng, true);
   
@@ -1890,11 +1892,11 @@ export function newSeason(prev: GameState, buildWorld: (s: GameState, rng: Rng, 
   const userGoal = activeOwnerGoal(s, s.userTeam);
   if (userGoal) {
     const team = teamById(s, s.userTeam);
-    pushNews(s, 'DIRETORIA', `Nova temporada, nova cobrança: ${donoDe(team).nome} (${team.sigla}) estabeleceu a meta "${userGoal.title}".`);
+    pushNews(s, 'DIRETORIA', `Nova temporada, nova cobrança: ${donoDe(s, team).nome} (${team.sigla}) estabeleceu a meta "${userGoal.title}".`);
     notify(s, {
       category: 'front_office', sender: 'Diretoria', senderIcon: '🏢',
       subject: `Expectativa para ${s.settings.temporada}: ${userGoal.title}`,
-      body: `${donoDe(team).nome}, ${donoDe(team).cargo} do ${team.cidade} ${team.nome}, definiu um novo objetivo para esta temporada: ${userGoal.description} A meta considera o momento atual da franquia e o resultado do último ano.`,
+      body: `${donoDe(s, team).nome}, ${donoDe(s, team).cargo} do ${team.cidade} ${team.nome}, definiu um novo objetivo para esta temporada: ${userGoal.description} A meta considera o momento atual da franquia e o resultado do último ano.`,
       priority: 'normal', dataPayload: { ownerGoal: userGoal },
     });
   }

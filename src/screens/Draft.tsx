@@ -2,7 +2,7 @@ import { fichaConhecida } from '../game/ficha';
 import { eliteConfirmado } from '../game/scouting';
 import { TagEncaixe, TagFicha, TagPersonalidade } from '../components/Tracos';
 import { personalidade, PERSONALIDADE_INFO } from '../game/personalidade';
-import { memo, startTransition, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
+import { memo, startTransition, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { usePersistentState } from '../state/persist';
 import { useGame } from '../state/store';
 import { teamById, playersOf } from '../game/season';
@@ -10,6 +10,8 @@ import { estimateAspect, GRADE_MEANING } from '../game/scouting';
 import { Panel, PosBadge, Ovr, GradeBadge, Bar, TimeSigla } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import type { GameState, Player } from '../game/types';
+import { AvisosDoPlano, SalaDeGuerra } from '../components/SalaDeGuerra';
+import { alvosCaindo, escolhaDoPlano } from '../game/planoDraft';
 import { gmDe } from '../game/donos';
 import { onClock, overallPick, projectedPicks, reacaoTexto, tradeDownOffers, tradeUpOffers, chancePedirMais } from '../game/livedraft';
 import { ProjBadge } from '../components/ProjBadge';
@@ -111,6 +113,9 @@ export function DraftScreen() {
       : ord === 'pot' ? b.pot - a.pot || b.ovr - a.ovr : b.ovr - a.ovr),
     [g.draftClass, ord, proj, filtro]);
 
+  // plano da sala de guerra: alvo caindo pausa o draft uma vez, para dar tempo de ligar
+  const caindo = useMemo(() => alvosCaindo(g), [g]), plano = useMemo(() => escolhaDoPlano(g), [g]), avisados = useRef(new Set<string>());
+  useEffect(() => { const novos = caindo.filter(a => !avisados.current.has(a.p.id)); if (!novos.length) return; novos.forEach(a => avisados.current.add(a.p.id)); if (!minhaVez) setAoVivo(false); }, [caindo]); // eslint-disable-line react-hooks/exhaustive-deps
   const carencias = useMemo(() => carenciasElenco(g, g.userTeam).slice(0, 5), [g]);
   // abre com as linhas visíveis e completa a lista logo depois
   const [linhas, setLinhas] = useState(30);
@@ -190,6 +195,7 @@ export function DraftScreen() {
         </div>
       </div>
 
+      {!d.done && <AvisosDoPlano caindo={caindo} plano={plano} subir={isUser ? undefined : ligacoes.subir.find(o => o.idx === d.pick && !o.mudo)?.idx} onDraftar={id => dispatch({ type: 'DRAFT_PICK', playerId: id, live: aoVivo })} onSubir={idx => dispatch({ type: 'DRAFT_TRADE_UP', idx })} />}
       {!isUser && !d.done && (() => {
         const ups = ligacoes.subir;
         if (!ups.length) return null;
@@ -267,6 +273,7 @@ export function DraftScreen() {
         </Panel>
 
         <div className="space-y-5">
+          <SalaDeGuerra />
           <BoardPanel />
           <Panel title="Carências do elenco" pad={false}>
             {carencias.length === 0 ? <p className="px-4 py-4 text-[12.5px] text-faint">Nenhuma posição abaixo da liga: escolha o melhor disponível.</p> : (

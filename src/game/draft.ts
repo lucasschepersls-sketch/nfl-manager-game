@@ -4,6 +4,7 @@ import { PESO_RUMOR } from './rumores';
 import { PESO_VISITA_IA, aplicarEncaixe } from './visitas';
 import { pesoFicha } from './ficha';
 import { personalidade, type Personalidade } from './personalidade';
+import { escolhaDoPlano } from './planoDraft';
 import { boardOrdenado } from './scouting';
 import type { GameState, Player } from './types';
 import { Rng, newSeed } from './rng';
@@ -97,7 +98,7 @@ function runAiPicks(s: GameState, untilUser: boolean, rng: Rng, max = 400) {
     const teamId = pickOwnerAt(s, d.round, d.pick);
     if (untilUser && teamId === s.userTeam) break;
     // nas suas escolhas, a IA segue o seu board antes do próprio critério
-    const pick = (teamId === s.userTeam ? boardOrdenado(s)[0] : undefined) ?? alvoCombinado(s, teamId) ?? aiPickFor(s, teamId);
+    const pick = (teamId === s.userTeam ? escolhaDoPlano(s)?.p ?? boardOrdenado(s)[0] : undefined) ?? alvoCombinado(s, teamId) ?? aiPickFor(s, teamId);
     if (!pick) { d.done = true; break; }
     logPick(s, teamId, pick);
     commitPick(s, pick, teamId, rng);

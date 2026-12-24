@@ -18,6 +18,7 @@ import { nomesStaff } from './offseason';
 import { pacienciaReuniao } from './donoreuniao';
 import { donoDe } from './donos';
 import { folgaDoDono } from './dono';
+import { anotarMarco } from './linhaTempo';
 import { activeOwnerGoal, ownerGoalScore } from './ownership';
 import { applyPressTone, buildPressQuestions, lembrarReporter, mancheteResposta, perguntaIgnorada, postRedes, pressActions, pressPicks, resolvePressPromise, TONE_LABEL, type PressQuestion } from './press';
 
@@ -156,9 +157,9 @@ export function ownerFiresCoordinator(s: GameState, rng: Rng): string | null {
   });
   const unidade = funcao === 'Coordenador Ofensivo' ? `o ataque foi o ${rankPf + 1}º em pontos` : `a defesa foi a ${rankPc + 1}ª em pontos sofridos`;
   notify(s, {
-    category: 'front_office', sender: donoDe(teamOf(s, s.userTeam)).nome, senderIcon: '👔', priority: 'urgent',
-    subject: `${c.nome} demitido por ${donoDe(teamOf(s, s.userTeam)).nome}`,
-    body: `Depois de ${me.wins}-${me.losses}${me.ties ? `-${me.ties}` : ''}, ${donoDe(teamOf(s, s.userTeam)).nome} não esperou: ${unidade} e ${c.nome} (${funcao}) está fora. Um interino assume; contrate um substituto no mercado de técnicos da offseason. Mais uma temporada assim e a pressão recai sobre você.`,
+    category: 'front_office', sender: donoDe(s, teamOf(s, s.userTeam)).nome, senderIcon: '👔', priority: 'urgent',
+    subject: `${c.nome} demitido por ${donoDe(s, teamOf(s, s.userTeam)).nome}`,
+    body: `Depois de ${me.wins}-${me.losses}${me.ties ? `-${me.ties}` : ''}, ${donoDe(s, teamOf(s, s.userTeam)).nome} não esperou: ${unidade} e ${c.nome} (${funcao}) está fora. Um interino assume; contrate um substituto no mercado de técnicos da offseason. Mais uma temporada assim e a pressão recai sobre você.`,
     availableActions: [{ id: 'goto-off', label: 'Mercado de técnicos', kind: 'goto', screen: 'offseason' }],
     alsoNews: 'DEMISSÃO',
   });
@@ -292,6 +293,7 @@ export function checkUserFiring(s: GameState, rng: Rng): boolean {
   if (last.overallRating >= 30 - folga) return false;
   
   s.coachFired = true;
+  anotarMarco(s, 'demitido', s.userTeam, `Demitido do ${teamOf(s, s.userTeam).cidade} ${teamOf(s, s.userTeam).nome}`);
   last.isFired = true;
   last.fireReason = 'Avaliação da diretoria abaixo de 30/100 — confiança esgotada.';
   const team = teamOf(s, s.userTeam);
@@ -334,6 +336,7 @@ export function checkEndSeasonFiring(s: GameState, rng: Rng): boolean {
   if (!rng.chance(0.7)) return false;
 
   s.coachFired = true;
+  anotarMarco(s, 'demitido', s.userTeam, `Demitido do ${teamOf(s, s.userTeam).cidade} ${teamOf(s, s.userTeam).nome}`);
   const last = seasonEvals[seasonEvals.length - 1];
   if (last) { last.isFired = true; last.fireReason = 'Temporada abaixo das expectativas — avaliação média ' + Math.round(avg) + '/100.'; }
   const team = teamOf(s, s.userTeam);
@@ -622,6 +625,7 @@ function hireUserForJob(s: GameState, job: JobOpening): { ok: boolean; msg: stri
   job.isFilled = true;
   job.filledByUser = true;
   s.userTeam = job.teamId;
+  anotarMarco(s, 'contratado', job.teamId, `Contratado pelo ${team.cidade} ${team.nome}`);
   s.coachFired = false;
   team.moral = Math.max(team.moral, 60);
   notify(s, {

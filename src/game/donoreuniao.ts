@@ -103,6 +103,6 @@ export function fazerReuniao(s: GameState, orc: Orcamento, meta: MetaPosicao, pe
   }
   if (!resumo.length) resumo.push(`Tudo mantido: orçamento normal e meta "${goal.title}" aceita.`);
   s.reuniao = { temporada: s.settings.temporada, orcamento: orc, meta, pedido, paciencia, resumo };
-  pushNews(s, 'DIRETORIA', `Reunião com ${donoDe(t).nome} (${t.sigla}): ${resumo.join(' ')}`);
+  pushNews(s, 'DIRETORIA', `Reunião com ${donoDe(s, t).nome} (${t.sigla}): ${resumo.join(' ')}`);
   return { ok: true, msg: resumo.join(' ') || 'Reunião feita.' };
 }

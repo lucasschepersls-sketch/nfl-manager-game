@@ -370,7 +370,7 @@ const EXPECT_LABEL: Record<JobOpening['expectations'], string> = {
 
 /** O dono do clube: jeito, humor e o que pesou nas últimas semanas. */
 function HumorDonoPainel() {
-  const g = useGame().st.game!, t = teamById(g, g.userTeam), h = humorDe(g), p = PERSONA[personaDe(t.id)], dono = donoDe(t), folga = folgaDoDono(g);
+  const g = useGame().st.game!, t = teamById(g, g.userTeam), h = humorDe(g), p = PERSONA[personaDe(g, t.id)], dono = donoDe(g, t), folga = folgaDoDono(g);
   const cor = h.v >= 2 ? 'var(--color-grass)' : h.v > -2 ? 'var(--color-dim)' : 'var(--color-blood)';
   return (
     <Panel title={`Humor de ${dono.nome}`} right={<b className="text-[13px]" style={{ color: cor }} data-humor={h.v}>{nomeHumor(h.v)}</b>}>
@@ -452,7 +452,7 @@ export function JobsScreen() {
                   <span>Expectativa: <b className="text-ink">{EXPECT_LABEL[j.expectations]}</b></span>
                   <span>Pressão: <b className="text-goldhi">{j.pressureLevel}/10</b></span>
                   <span className="col-span-2">Picks: <b className="text-ink">{j.draftPicks.length ? j.draftPicks.map(r => `R${r}`).join(', ') : '—'}</b></span>
-                  {ownerGoal && <span className="col-span-2">Meta de {donoDe(team).nome} ({OWNER_STYLE_LABEL[team.ownerStyle ?? 'balanced']}): <b className="text-ink">{ownerGoal.title}</b></span>}
+                  {ownerGoal && <span className="col-span-2">Meta de {donoDe(g, team).nome} ({OWNER_STYLE_LABEL[team.ownerStyle ?? 'balanced']}): <b className="text-ink">{ownerGoal.title}</b></span>}
                 </div>
                 <button
                   disabled={applicationBlocked}

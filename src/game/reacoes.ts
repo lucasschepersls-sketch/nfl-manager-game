@@ -18,7 +18,7 @@ export function reagirTroca(s: GameState, itens: { deu: ItemTroca[]; recebeu: It
   const saiu = lado(itens.deu), veio = lado(itens.recebeu), soma = (l: Lado) => l.reduce((a, x) => a + x.v, 0), top = (l: Lado) => l.filter(x => x.p).sort((a, b) => b.p!.ovr - a.p!.ovr)[0];
   const vs = soma(saiu), vv = soma(veio), foi = top(saiu), chegou = top(veio), peso = Math.max(foi?.p?.ovr ?? 0, chegou?.p?.ovr ?? 0);
   if (peso < 82 && Math.max(vs, vv) < 45) return [];
-  const t = teamById(s, s.userTeam), dono = donoDe(t), saldo = (vv - vs) / Math.max(1, Math.max(vs, vv)), out: Reacao[] = [];
+  const t = teamById(s, s.userTeam), dono = donoDe(s, t), saldo = (vv - vs) / Math.max(1, Math.max(vs, vv)), out: Reacao[] = [];
   const idolo = foi && (foi.p!.ovr >= 85 || foi.cap || foi.anos >= 5), estrela = chegou && chegou.p!.ovr >= 85;
   const tor = estrela && !(idolo && foi.p!.ovr > chegou.p!.ovr) ? 1 : idolo ? (saldo < -0.1 || !chegou ? -2 : -1) : saldo > 0.15 ? 1 : saldo < -0.2 ? -1 : 0;
   out.push({ quem: 'torcida', efeito: tor, txt: tor > 0 ? (estrela ? `festeja a chegada de ${chegou.nome}` : 'acha que você levou a melhor') : tor < 0 ? (idolo ? `não perdoa a saída de ${foi!.nome}${foi!.anos >= 5 ? `, ${foi!.anos} anos de casa` : ''}` : 'acha que você pagou caro') : 'está dividida' });
@@ -30,7 +30,7 @@ export function reagirTroca(s: GameState, itens: { deu: ItemTroca[]; recebeu: It
   // efeitos: reputação, moral do elenco e paciência da diretoria neste ano
   t.reputacao = clamp(t.reputacao + tor, 0, 100);
   if (ves) for (const p of s.players) if (p.teamId === s.userTeam && !veio.some(x => x.p?.id === p.id)) p.moral = clamp(p.moral + ves, 25, 95);
-  const humor = mexerHumor(s, don * (personaDe(t.id) === 'presente' ? 2 : 1), foi ? `troca de ${foi.nome}` : chegou ? `troca por ${chegou.nome}` : 'troca de escolhas'), sinal = (n: number) => n > 0 ? `+${n}` : `−${-n}`;
+  const humor = mexerHumor(s, don * (personaDe(s, t.id) === 'presente' ? 2 : 1), foi ? `troca de ${foi.nome}` : chegou ? `troca por ${chegou.nome}` : 'troca de escolhas'), sinal = (n: number) => n > 0 ? `+${n}` : `−${-n}`;
   const linha = (r: Reacao) => `${r.quem === 'torcida' ? 'A torcida' : r.quem === 'vestiario' ? 'O vestiário' : `${dono.nome} (${dono.cargo})`} ${r.txt}${!r.efeito ? '' : r.quem === 'torcida' ? ` (reputação ${sinal(r.efeito)})` : r.quem === 'vestiario' ? ` (moral do elenco ${sinal(r.efeito)})` : humor ? ` (humor ${sinal(humor)})` : ''}.`;
   notify(s, { category: 'media', priority: 'normal', sender: 'Assessoria de imprensa', senderIcon: '🗣️', subject: `A troca ${foi ? `de ${foi.nome}` : chegou ? `por ${chegou.nome}` : 'de escolhas'} repercutiu`, body: out.map(linha).join('\n'), dataPayload: { reacaoTroca: true } });
   if (tor) publishNews(s, 'TORCIDA', `${t.sigla}: a torcida ${out[0].txt}.`, { teamIds: [t.id] });

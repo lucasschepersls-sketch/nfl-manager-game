@@ -1,3 +1,4 @@
+import { SalaDeGuerra } from '../components/SalaDeGuerra';
 import { acertoRumor } from '../game/rumores';
 import { MAX_VISITAS, visitasRestantes } from '../game/visitas';
 import { fichaConhecida, pesoFicha } from '../game/ficha';
@@ -248,6 +249,7 @@ export function ScoutingScreen() {
         </Panel>
 
         <div className="space-y-4">
+          <SalaDeGuerra />
           <BoardPanel />
           <Rumores />
           <MockDraftPanel />

@@ -15,7 +15,8 @@ export const DONOS: Record<string, Dono> = {
   atl: D('Arthur Blank'), car: D('David Tepper'), no: D('Gayle Benson', 'dona'), tb: D('Joel Glazer'),
   ari: D('Michael Bidwill'), lar: D('Stan Kroenke'), sf: D('Jed York'), sea: D('Neeru Khosla', 'dona'),
 };
-export const donoDe = (t: Pick<Team, 'id'>): Dono => DONOS[t.id] ?? D('Diretoria', 'diretoria');
+/** Quem manda hoje: o dono real, ou quem comprou o time ao longo da carreira. */
+export const donoDe = (s: Pick<GameState, 'donos'>, t: Pick<Team, 'id'>): Dono => s.donos?.[t.id] ?? DONOS[t.id] ?? D('Diretoria', 'diretoria');
 
 /** Jeito de cada dono no jogo: é uma escolha de design, não um retrato da pessoa. */
 export type PersonaDono = 'exigente' | 'torcedor' | 'presente' | 'contas' | 'paciente' | 'formador';
@@ -33,7 +34,7 @@ export const PERSONAS: Record<string, PersonaDono> = {
   dal: 'presente', nyg: 'paciente', phi: 'exigente', was: 'formador', chi: 'contas', det: 'torcedor', min: 'formador', gb: 'formador',
   atl: 'torcedor', car: 'exigente', no: 'paciente', tb: 'contas', ari: 'contas', lar: 'exigente', sf: 'exigente', sea: 'formador',
 };
-export const personaDe = (teamId: string): PersonaDono => PERSONAS[teamId] ?? 'presente';
+export const personaDe = (s: Pick<GameState, 'donos'>, teamId: string): PersonaDono => s.donos?.[teamId]?.persona ?? PERSONAS[teamId] ?? 'presente';
 
 export type PerfilGM = 'agressivo' | 'paciente' | 'escolhas' | 'jovens' | 'veteranos' | 'equilibrado';
 /** Nome curto e o que muda na conta das trocas. */
@@ -63,6 +64,11 @@ export const gmDe = (s: Pick<GameState, 'gms'>, teamId: string): GM => s.gms?.[t
 export const assinaturaGM = (s: Pick<GameState, 'gms'>, t: Pick<Team, 'id' | 'sigla'>) => `${gmDe(s, t.id).nome}, GM do ${t.sigla}`;
 /** O que ele guarda das trocas com você: acima de 1 cobra mais pelo que entrega. */
 export const fatorMemoria = (s: Pick<GameState, 'memoriaGM'>, teamId: string) => 1 + (s.memoriaGM?.[teamId]?.v ?? 0);
+
+/** O que o GM novo disse que procura, enquanto a entrevista vale. */
+export const procuraDoGM = (s: Pick<GameState, 'gms' | 'settings'>, teamId: string) => { const g = s.gms?.[teamId]; return g && s.settings.temporada <= g.desde && (g.procura?.length || g.vende) ? g : undefined; };
+/** Paga mais pela posição que pediu e solta mais fácil quem pôs à venda. */
+export const fatorEntrevista = (s: Pick<GameState, 'gms' | 'settings'>, teamId: string, sai: boolean, p: Pick<Player, 'id' | 'pos'>) => { const g = procuraDoGM(s, teamId); return !g ? 1 : sai ? (g.vende === p.id ? 0.9 : 1) : g.procura?.includes(p.pos) ? 1.1 : 1; };
 
 /** Quanto o gosto do GM mexe no valor. `sai`: o item é do time dele. Sem jogador, é uma escolha. */
 export function fatorGM(s: Pick<GameState, 'gms'>, teamId: string, sai: boolean, p?: Pick<Player, 'idade'>): number {

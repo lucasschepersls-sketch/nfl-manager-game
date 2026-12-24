@@ -15,7 +15,7 @@ export type Screen =
   | 'home' | 'elenco' | 'depth' | 'planejamento' | 'taticas' | 'calendario' | 'classificacao' | 'previsoes'
   | 'mercado' | 'draft' | 'financas' | 'dm' | 'partida' | 'scouting'
   | 'offseason' | 'staff' | 'negociacoes' | 'trades' | 'calendario-liga'
-  | 'mercado-trocas' | 'graficos' | 'stats-teams' | 'stats-off' | 'stats-def' | 'stats-st' | 'probowl' | 'premios' | 'hall-of-fame' | 'recordes' | 'conquistas' | 'jornal' | 'history' | 'rivalidades' | 'elencos-liga' | 'comparador' | 'power-rankings' | 'storylines' | 'inbox' | 'jobs' | 'midia' | 'retrospectiva' | 'trocas-carreira';
+  | 'mercado-trocas' | 'graficos' | 'stats-teams' | 'stats-off' | 'stats-def' | 'stats-st' | 'probowl' | 'premios' | 'hall-of-fame' | 'recordes' | 'conquistas' | 'jornal' | 'history' | 'rivalidades' | 'elencos-liga' | 'comparador' | 'power-rankings' | 'storylines' | 'inbox' | 'jobs' | 'midia' | 'retrospectiva' | 'trocas-carreira' | 'linha-tempo';
 
 export type StatsTab = 'teams' | 'off' | 'def' | 'st';
 
@@ -901,7 +901,15 @@ export interface GameState {
   pickOwnersFuturo?: PickOwner[][]; // escolhas do draft do ano seguinte
   tradeLog: TradeLogItem[];
   /** GMs que assumiram durante a carreira; sem registro, vale o real */
-  gms?: Record<string, import('./donos').GM & { desde: number }>;
+  gms?: Record<string, import('./donos').GM & { desde: number; /** entrevista de chegada */ procura?: Pos[]; vende?: string }>;
+  /** quem comprou um time durante a carreira */
+  donos?: Record<string, import('./donos').Dono & { persona: import('./donos').PersonaDono; desde: number }>;
+  /** franquia à venda nesta temporada */
+  aVenda?: { teamId: string; ano: number };
+  disputa?: import('./disputa').Disputa;
+  disputasFeitas?: string[];
+  planoDraft?: import('./planoDraft').PlanoDraft;
+  marcos?: import('./linhaTempo').Marco[];
   gmsLivres?: import('./donos').GM[];
   memoriaGM?: Record<string, import('./gms').MemoriaGM>;
   dono?: import('./dono').HumorDono;

@@ -14,7 +14,8 @@ import { aoSairDoTime, pedidoVivo, querIr } from './pedidoTroca';
 import { itensDaTroca } from './balanco';
 import { addEvento } from './eventos';
 import { chanceMeta, erroCondicional, firmarCondicional, pickLivre, textoMeta } from './condicional';
-import { fatorGM, fatorMemoria } from './donos';
+import { atenderGM } from './gms';
+import { fatorEntrevista, fatorGM, fatorMemoria } from './donos';
 import { reagirTroca } from './reacoes';
 import type { GameState, PickOwner, Player, Pos, TradeAsset, TradeProposal } from './types';
 import { addChurn } from './franchise';
@@ -85,7 +86,7 @@ export function assetValueFor(s: GameState, teamId: string, a: TradeAsset): numb
   // quem pediu para sair vale menos fora da lista dele: não chega querendo ficar
   const contrariado = p.teamId === s.userTeam && pedidoVivo(p) && !querIr(p, teamId) ? 0.9 : 1;
   const ajuste = p.teamId === teamId ? (disponivel ? 0.92 : titular && !vendendo(s, teamId) ? 1.3 : 1) * rival : (titular ? 1 : 0.65) * contrariado;
-  return playerValue(p) * (1 + positionalNeed(s, teamId, p.pos) * 0.1) * ajuste * (p.teamId === teamId ? fatorMemoria(s, teamId) : 1) * fatorGM(s, teamId, p.teamId === teamId, p);
+  return playerValue(p) * (1 + positionalNeed(s, teamId, p.pos) * 0.1) * ajuste * (p.teamId === teamId ? fatorMemoria(s, teamId) : 1) * fatorGM(s, teamId, p.teamId === teamId, p) * fatorEntrevista(s, teamId, p.teamId === teamId, p);
 }
 /** Campanha ruim (até 35% com 4 jogos ou mais): o mesmo corte de "rebuild" do mercado de trocas. */
 function vendendo(s: GameState, teamId: string): boolean {
@@ -338,6 +339,7 @@ export function executeProposal(s: GameState, p: TradeProposal, rng: Rng, combin
     pl.moral = clamp(pl.moral + 4, 30, 95);
     movidos++;
   }
+  atenderGM(s, p.to, p.give.filter(a => a.kind === 'player').map(a => s.players.find(x => x.id === a.playerId)!.pos));
   if (movidos > 0) {
     addChurn(s, p.from, 10);
     addChurn(s, p.to, 10);

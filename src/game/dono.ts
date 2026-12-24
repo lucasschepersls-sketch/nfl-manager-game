@@ -27,7 +27,7 @@ export function humorDe(s: GameState): HumorDono {
 }
 export const nomeHumor = (v: number) => v >= 6 ? 'empolgado' : v >= 2 ? 'satisfeito' : v > -2 ? 'neutro' : v > -6 ? 'incomodado' : 'sem paciência';
 /** Quantos pontos o dono dá (ou tira) na nota mínima para demissão. */
-export const folgaDoDono = (s: GameState) => PERSONA[personaDe(s.userTeam)].folga + Math.round(humorDe(s).v / 3);
+export const folgaDoDono = (s: GameState) => PERSONA[personaDe(s, s.userTeam)].folga + Math.round(humorDe(s).v / 3);
 
 /** Mexe no humor e devolve quanto mudou de verdade. */
 export function mexerHumor(s: GameState, d: number, txt: string): number {
@@ -45,7 +45,7 @@ const fecharCobranca = (s: GameState, nota?: string) => {
 /** Depois de cada jogo da temporada regular. */
 export function semanaDoDono(s: GameState, rival: string, dif: number, semana: number) {
   if (s.coachFired) return;
-  const h = (s.dono = humorDe(s)), quem = personaDe(s.userTeam), t = teamById(s, s.userTeam), dono = donoDe(t), adv = teamById(s, rival).sigla, venceu = dif > 0;
+  const h = (s.dono = humorDe(s)), quem = personaDe(s, s.userTeam), t = teamById(s, s.userTeam), dono = donoDe(s, t), adv = teamById(s, rival).sigla, venceu = dif > 0;
   h.derrotas = dif < 0 ? h.derrotas + 1 : 0;
   if (h.promessa) { h.promessa = undefined; const p = REACAO_RESPOSTA[quem].promessa; if (dif) mexerHumor(s, venceu ? p : -p, venceu ? 'promessa de vitória cumprida' : 'promessa de vitória quebrada'); }
   const surra = Math.abs(dif) >= 14, clas = rivalDeDivisao(s, rival);
@@ -75,9 +75,9 @@ export function semanaDoDono(s: GameState, rival: string, dif: number, semana: n
 export function responderDono(s: GameState, r: RespostaDono): { ok: boolean; msg: string } {
   const h = humorDe(s); if (h.aberta == null) return { ok: false, msg: 'Essa conversa já terminou.' };
   s.dono = h; h.aberta = undefined;
-  const nome = donoDe(teamById(s, s.userTeam)).nome;
+  const nome = donoDe(s, teamById(s, s.userTeam)).nome;
   if (r === 'promessa') { h.promessa = true; fecharCobranca(s, 'Você prometeu vencer o próximo jogo.'); return { ok: true, msg: `Promessa feita: ${nome} vai cobrar no próximo jogo.` }; }
-  const m = mexerHumor(s, REACAO_RESPOSTA[personaDe(s.userTeam)][r], r === 'culpa' ? 'você assumiu a culpa' : 'você pediu tempo');
+  const m = mexerHumor(s, REACAO_RESPOSTA[personaDe(s, s.userTeam)][r], r === 'culpa' ? 'você assumiu a culpa' : 'você pediu tempo');
   const fim = m > 0 ? `${nome} aceitou a resposta (humor +${m}).` : m < 0 ? `${nome} não gostou da resposta (humor −${-m}).` : `${nome} ouviu, mas nada mudou.`;
   fecharCobranca(s, `${r === 'culpa' ? 'Você assumiu a culpa.' : 'Você pediu tempo.'} ${fim}`);
   return { ok: true, msg: fim };

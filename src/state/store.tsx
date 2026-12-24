@@ -38,6 +38,8 @@ import type { Unidade } from '../game/unidades';
 import { vazarInteresse } from '../game/blefe';
 import { MUDOS_PADRAO, PERGUNTAS, type Pergunta } from '../game/decisoes';
 import { responderDono, type RespostaDono } from '../game/dono';
+import { proporComDisputa, responderDisputa } from '../game/disputa';
+import { definirPlano, escolhaDoPlano, sugerirPlano } from '../game/planoDraft';
 import { responderPedido } from '../game/pedidoTroca';
 import { apurarRumor } from '../game/rumores';
 import { discursar } from '../game/discurso';
@@ -314,6 +316,9 @@ export type Action =
   | { type: 'SIGN_OFFER'; playerId: string; offer: ContractOffer }
   | { type: 'RENEW_STAFF'; staffId: string; offer: ContractOffer }
   | { type: 'TRADE_CONTRA'; aceitar: boolean }
+  | { type: 'DISPUTA'; cobrir: boolean }
+  /** sem rodada: sugere o plano inteiro */
+  | { type: 'PLANO_DRAFT'; rodada?: number; pos?: Pos; alvo?: string }
   | { type: 'TRADE_TRIPLA'; troca: Tripla }
   | { type: 'BLOCO'; playerId: string }
   | { type: 'PEDIDO_TROCA'; playerId: string; negar: boolean }
@@ -670,11 +675,11 @@ function reducerCore(st: StoreState, a: Action): StoreState {
     case 'DRAFT_TIMEOUT': {
       if (!st.game?.draftState || onClock(st.game) !== st.game.userTeam) return st;
       const g = structuredClone(st.game);
-      const doBoard = boardOrdenado(g)[0];
-      const p = doBoard ?? aiPickFor(g, g.userTeam);
+      const doPlano = escolhaDoPlano(g), doBoard = doPlano ? undefined : boardOrdenado(g)[0];
+      const p = doPlano?.p ?? doBoard ?? aiPickFor(g, g.userTeam);
       if (!p) return st;
       const r = userDraftPick(g, p.id, true);
-      return { ...st, game: r.ok ? g : st.game, toast: r.ok ? `⏱ O relógio zerou: ${doBoard ? `o scout seguiu seu board e escolheu ${p.nome}` : `a sala de guerra escolheu ${p.nome}`}.` : r.msg };
+      return { ...st, game: r.ok ? g : st.game, toast: r.ok ? `⏱ O relógio zerou: ${doPlano ? `o scout seguiu o plano da sala de guerra e escolheu ${p.nome}` : doBoard ? `o scout seguiu seu board e escolheu ${p.nome}` : `a sala de guerra escolheu ${p.nome}`}.` : r.msg };
     }
     case 'TREINADOR':
     case 'VISITA':
@@ -773,10 +778,7 @@ function reducerCore(st: StoreState, a: Action): StoreState {
     }
     case 'TRADE_PROPOSE': {
       if (!st.game) return st;
-      const g = structuredClone(st.game);
-      const r = executeProposal(g, {
-        from: g.userTeam, to: a.to, give: a.give, get: a.get,
-      }, new Rng(newSeed()));
+      const { g, r } = proporComDisputa(st.game, { from: st.game.userTeam, to: a.to, give: a.give, get: a.get }, new Rng(newSeed()));
       return { ...st, game: r.ok ? g : st.game, toast: r.msg };
     }
     case 'TRADE_TRIPLA': {
@@ -809,6 +811,17 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       if (!st.game) return st;
       const g = structuredClone(st.game), r = responderBloco(g, a.id, a.aceitar, new Rng(newSeed()));
       return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
+    case 'DISPUTA': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game), r = responderDisputa(g, a.cobrir, new Rng(newSeed()));
+      return { ...st, game: g, toast: r.msg };
+    }
+    case 'PLANO_DRAFT': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game);
+      if (a.rodada == null) sugerirPlano(g); else definirPlano(g, a.rodada, a.pos, a.alvo);
+      return { ...st, game: g };
     }
     case 'TRADE_CONTRA': {
       if (!st.game) return st;
@@ -1066,7 +1079,7 @@ function reducer(st: StoreState, a: Action): StoreState {
       }
     }
     // recusa não se desfaz: senão bastaria repetir a oferta até o outro time dizer sim
-    const recusa = ((a.type === 'TRADE_PROPOSE' || a.type === 'TRADE_TRIPLA') && !next.game?.tradeLog[0]?.aceita) || (a.type === 'TRADE_CONTRA' && !a.aceitar)
+    const recusa = ((a.type === 'TRADE_PROPOSE' || a.type === 'TRADE_TRIPLA') && !next.game?.tradeLog[0]?.aceita) || (a.type === 'TRADE_CONTRA' && !a.aceitar) || (a.type === 'TRADE_PROPOSE' && !!next.game?.disputa)
       || ('playerId' in a && recusas(next.game, a.playerId) !== recusas(st.game, a.playerId) && !next.game?.players.some(p => p.id === a.playerId && !p.recusou));
     const label = recusa ? undefined : UNDOABLE[a.type];
     if (label && next.game !== st.game && st.game) {

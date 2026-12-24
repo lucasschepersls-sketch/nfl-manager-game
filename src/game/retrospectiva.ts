@@ -1,4 +1,5 @@
 /** Retrospectiva: o que ficou de cada temporada (gráfico, momentos, promessas e conflitos). */
+import { guardarTemporada } from './linhaTempo';
 import type { GameState } from './types';
 import type { ResumoSemana } from './resumoSemana';
 import { avaliarTrocas, type BalancoTrocas } from './balanco';
@@ -67,7 +68,9 @@ export function montarRetrospectiva(s: GameState): Retrospectiva | null {
 }
 export function arquivarRetrospectiva(s: GameState) {
   const r = montarRetrospectiva(s);
-  if (r) s.retros = [...(s.retros ?? []).filter(x => x.ano !== r.ano), r].slice(-MAX_ANOS);
+  if (!r) return;
+  s.retros = [...(s.retros ?? []).filter(x => x.ano !== r.ano), r].slice(-MAX_ANOS);
+  guardarTemporada(s, r);
 }
 /** Arquivadas + a temporada em andamento, da mais nova para a mais antiga. */
 export function retrospectivas(s: GameState): Retrospectiva[] {

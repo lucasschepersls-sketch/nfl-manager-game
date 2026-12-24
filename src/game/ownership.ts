@@ -11,10 +11,10 @@ export const OWNER_STYLE_LABEL: Record<OwnerStyle, string> = {
 };
 
 /** O perfil da meta segue o jeito do dono. */
-const styleFromId = (teamId: string): OwnerStyle => PERSONA[personaDe(teamId)].estilo;
+const styleFromId = (s: GameState, teamId: string): OwnerStyle => PERSONA[personaDe(s, teamId)].estilo;
 
 export function ensureOwnerProfiles(s: GameState): void {
-  for (const team of s.teams) team.ownerStyle = styleFromId(team.id);
+  for (const team of s.teams) team.ownerStyle = styleFromId(s, team.id);
 }
 
 function rosterStrength(s: GameState, teamId: string): number {
@@ -39,7 +39,7 @@ function goalDetails(kind: OwnerGoalKind, target: number): { title: string; desc
 }
 
 function createGoal(s: GameState, team: Team): OwnerGoal {
-  const style = team.ownerStyle ?? styleFromId(team.id);
+  const style = team.ownerStyle ?? styleFromId(s, team.id);
   const strength = rosterStrength(s, team.id);
   const young = youngCoreSize(s, team.id);
   const lastRecord = team.histCampanha?.[0] ?? 0.5;

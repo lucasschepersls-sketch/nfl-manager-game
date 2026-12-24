@@ -3,6 +3,9 @@ import { useMemo, useState, type ReactNode } from 'react';
 import type { GameState, Player, Pos, TradeAsset } from '../game/types';
 import { alvosFA } from '../game/offseason';
 import { alvosDraft, alvosTroca, interessados, resumoOferta, simularCap, type ItemSim, type Moeda } from '../game/alvos';
+import { disputaAtual } from '../game/disputa';
+import { gmDe, PERFIL_GM } from '../game/donos';
+import { entrevistasAtivas } from '../game/gms';
 import { ofertasBlocoAtivas } from '../game/bloco';
 import { alvosTriplos, type Tripla } from '../game/tripla';
 import { rivalDeDivisao, contraAtual, escolhasFechadas, nomeAsset, nomePedido } from '../game/trades';
@@ -111,6 +114,38 @@ export function BlocoTrocas({ g, onPropor, onTirar, onResponder }: { g: GameStat
             <div key={o.id} className="mt-1.5 flex flex-wrap items-center gap-2 rounded-md bg-panel2 px-2 py-1.5" data-oferta-bloco><TeamCrest {...t} size={18} /><span className="min-w-[160px] flex-1"><b className="text-ink">{t.sigla}</b> <span className="text-dim">paga {o.receber.map(a => nomeAsset(g, a)).join(' e ')}{o.passos <= 1 && ' (última semana)'}</span></span>
               <button className="btn btn-sm btn-gold" onClick={() => onResponder(o.id, true)}>Aceitar</button><button className="btn btn-sm btn-ghost" onClick={() => onPropor({ teamId: o.teamId, dar: [{ kind: 'player', playerId: p.id }], receber: o.receber })}>Pedir mais</button><button className="btn btn-sm btn-ghost" onClick={() => onResponder(o.id, false)}>Recusar</button></div>); })}
         </li>))}</ul>
+    </div>
+  );
+}
+
+/** Outro time cobriu a sua oferta: cobrir de volta ou deixar o jogador ir. */
+export function DisputaMercado({ g, onResponder }: { g: GameState; onResponder: (cobrir: boolean) => void }) {
+  const d = disputaAtual(g); if (!d) return null;
+  const t = g.teams.find(x => x.id === d.rival)!, p = g.players.find(x => x.id === d.alvo)!, nomes = (l: TradeAsset[]) => l.map(a => nomeAsset(g, a)).join(', ');
+  return (
+    <div className="panel border-l-2 border-l-blood px-4 py-3 text-[13px]" role="status" data-disputa>
+      <div className="flex items-center gap-2"><TeamCrest {...t} size={22} /><b className="text-[15px] text-ink">{t.sigla} entrou na disputa por {p.nome}</b></div>
+      <p className="mt-1 text-dim">{gmDe(g, t.id).nome} ofereceu uma {d.rodada}ª rodada. {gmDe(g, d.to).nome} ainda prefere fechar com você, se incluir <b className="text-ink">{nomePedido(g, d.pede)}</b>.</p>
+      <p className="mt-1 text-dim">No total, você entrega {nomes([...d.give, ...d.pede])} e recebe {nomes(d.get)}.</p>
+      <div className="mt-2 flex flex-wrap items-center gap-2"><button className="btn btn-sm btn-gold" onClick={() => onResponder(true)}>Cobrir a oferta</button><button className="btn btn-sm btn-ghost" onClick={() => onResponder(false)}>Deixar para o {t.sigla}</button><span className="text-[11.5px] text-faint">sem resposta nesta semana, o {t.sigla} fecha</span></div>
+    </div>
+  );
+}
+
+/** Entrevistas dos GMs recém-chegados: o que procuram, quem vendem e o que você tem para oferecer. */
+export function EntrevistasGM({ g, onMirar, onOferecer }: { g: GameState; onMirar: (teamId: string, playerId: string) => void; onOferecer: (teamId: string, playerId: string) => void }) {
+  const l = useMemo(() => entrevistasAtivas(g), [g]), [tudo, setTudo] = useState(false); if (!l.length) return null;
+  return (
+    <div className="panel" data-entrevistas-gm>
+      <div className="panel-hd"><h2>Entrevistas dos novos GMs</h2></div>
+      <ul>{(tudo ? l : l.slice(0, 3)).map(x => { const t = g.teams.find(k => k.id === x.teamId)!; return (
+        <li key={x.teamId} className="border-t border-line2 px-4 py-2.5 text-[13px]">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><TeamCrest {...t} size={20} /><b className="text-ink">{x.gm.nome}</b><span className="text-dim">{t.sigla}, {PERFIL_GM[x.gm.perfil][0]}</span></div>
+          {x.procura.length > 0 && <p className="mt-1 text-dim">Procura {x.procura.map((pos, i) => <span key={pos}>{i > 0 && ' e '}<b className="text-ink">{pos}</b></span>)} e paga 10% a mais.{x.seus.length > 0 && ' Do seu elenco:'}</p>}
+          {x.procura.length > 0 && x.seus.length > 0 && <div className="mt-1 flex flex-wrap gap-1.5">{x.seus.map(p => <button key={p.id} className="btn btn-sm btn-ghost" onClick={() => onOferecer(x.teamId, p.id)}>Oferecer {p.nome} ({p.pos}, {p.ovr})</button>)}</div>}
+          {x.vende && <p className="mt-1.5 flex flex-wrap items-center gap-2 text-dim"><span>Aceita vender <PlayerLink p={x.vende} /> ({x.vende.pos}, {x.vende.ovr}) com 10% de desconto.</span><button className="btn btn-sm btn-ghost" onClick={() => onMirar(x.teamId, x.vende!.id)}>Montar troca</button></p>}
+        </li>); })}</ul>
+      {l.length > 3 && <div className="border-t border-line2 px-4 py-2"><button className="btn btn-sm btn-ghost" onClick={() => setTudo(!tudo)}>{tudo ? 'Mostrar menos' : `Ver as ${l.length} entrevistas`}</button></div>}
     </div>
   );
 }

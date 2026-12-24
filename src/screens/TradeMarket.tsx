@@ -12,7 +12,7 @@ import { DiaDoPrazo } from '../components/DiaDoPrazo';
 import { textoMemoria } from '../game/gms';
 import { donoDe, gmDe, PERFIL_GM } from '../game/donos';
 import { DeadlineChip } from '../components/DeadlineChip';
-import { AlvosTroca, BlocoTrocas, Contraproposta, OferecerJogador } from '../components/Alvos';
+import { AlvosTroca, BlocoTrocas, Contraproposta, DisputaMercado, EntrevistasGM, OferecerJogador } from '../components/Alvos';
 import { PedidosTroca, RumoresTroca } from '../components/RumoresTroca';
 import type { TradeAsset } from '../game/types';
 import { TradesScreen } from './Trades';
@@ -120,7 +120,7 @@ export function TradeMarketScreen() {
         </Panel>
       )}
 
-      {aba === 'propor' && <><Contraproposta g={g} onResponder={aceitar => dispatch({ type: 'TRADE_CONTRA', aceitar })} /><PedidosTroca g={g} /><BlocoTrocas g={g} onPropor={montar} onTirar={playerId => dispatch({ type: 'BLOCO', playerId })} onResponder={(id, aceitar) => dispatch({ type: 'BLOCO_RESP', id, aceitar })} /><AlvosTroca g={g} onPropor={montar} onTripla={troca => dispatch({ type: 'TRADE_TRIPLA', troca })} /><RumoresTroca g={g} onMontar={mirar} /><OferecerJogador g={g} onPropor={montar} onBloco={playerId => dispatch({ type: 'BLOCO', playerId })} /></>}
+      {aba === 'propor' && <><DisputaMercado g={g} onResponder={cobrir => dispatch({ type: 'DISPUTA', cobrir })} /><Contraproposta g={g} onResponder={aceitar => dispatch({ type: 'TRADE_CONTRA', aceitar })} /><PedidosTroca g={g} /><BlocoTrocas g={g} onPropor={montar} onTirar={playerId => dispatch({ type: 'BLOCO', playerId })} onResponder={(id, aceitar) => dispatch({ type: 'BLOCO_RESP', id, aceitar })} /><AlvosTroca g={g} onPropor={montar} onTripla={troca => dispatch({ type: 'TRADE_TRIPLA', troca })} /><EntrevistasGM g={g} onMirar={mirar} onOferecer={(teamId, playerId) => montar({ teamId, dar: [{ kind: 'player', playerId }], receber: [] })} /><RumoresTroca g={g} onMontar={mirar} /><OferecerJogador g={g} onPropor={montar} onBloco={playerId => dispatch({ type: 'BLOCO', playerId })} /></>}
       {aba === 'propor' && <div id="propor-troca" className="scroll-mt-4"><TradesScreen alvo={alvo} /></div>}
 
       {aba === 'postura' && (
@@ -136,7 +136,7 @@ export function TradeMarketScreen() {
                   <tr key={t.id} className={t.id === g.userTeam ? 'bg-[rgba(200,160,40,0.07)]' : undefined}>
                     <td><span className="flex items-center gap-1.5"><TeamCrest {...t} size={18} />{t.sigla}</span></td>
                     <td className="min-w-[150px] text-[12px]">{t.id === g.userTeam ? <span className="text-faint">você</span> : <><span className="block text-ink">{gmDe(g, t.id).nome}</span><span className="text-faint" title={PERFIL_GM[gmDe(g, t.id).perfil][1]}>{PERFIL_GM[gmDe(g, t.id).perfil][0]}</span>{(g.memoriaGM?.[t.id]?.v ?? 0) !== 0 && <span className={`block ${g.memoriaGM![t.id].v > 0 ? 'text-blood' : 'text-grass'}`}>{textoMemoria(g, t.id, true)}</span>}</>}</td>
-                    <td className="min-w-[120px] text-[12px]">{donoDe(t).nome}{donoDe(t).cargo === 'presidente' && <span className="block text-faint">presidente</span>}</td>
+                    <td className="min-w-[120px] text-[12px]">{donoDe(g, t).nome}{donoDe(g, t).cargo === 'presidente' && <span className="block text-faint">presidente</span>}</td>
                     <td className="num font-mono text-[12px]">{r ? `${r.wins}-${r.losses}${r.ties ? `-${r.ties}` : ''}` : '—'}</td>
                     <td><span className={`tag ${MODO_COR[modo]}`}>{MODO_TXT[modo]}</span></td>
                     <td className={`num font-mono text-[12px] ${livre < 3 ? 'text-blood' : ''}`}>{fmtM(livre)}</td>

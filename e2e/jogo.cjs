@@ -112,7 +112,9 @@ async function contratos(pg, nome) {
   await sal.press('End'); await pg.waitForTimeout(200); rel.ok(await aviso.count() === 0 && await bt.isEnabled(), 'uma oferta melhor reabre a conversa', nome);
 }
 async function draft(pg, nome) {
-  await menu(pg, 'Draft', /^(Sala do )?Draft/i); const a = pg.locator('[data-alvos=draft]'); await a.waitFor(); await a.getByRole('button', { name: /no seu board$/ }).first().click(); rel.ok(await a.locator('[aria-pressed=true]').count() > 0, 'o alvo do draft entra no board', nome); pg.onde = `${nome} alvos`; await conferir(pg, rel, pg.onde);
+  await menu(pg, 'Draft', /^(Sala do )?Draft/i); const a = pg.locator('[data-alvos=draft]'); await a.waitFor();
+  const sg = pg.locator('.panel', { has: pg.locator('[data-plano]') }).last(); await sg.getByRole('button', { name: /Sugerir plano|Refazer/ }).click(); await pg.waitForTimeout(300); rel.ok(await pg.locator('[data-plano] select').evaluateAll(l => l.filter(e => e.value).length) >= 6, 'a sala de guerra sugere um plano', nome); pg.onde = `${nome} sala de guerra`; await conferir(pg, rel, pg.onde); await foto(pg, sg, `${nome} plano`);
+  await a.getByRole('button', { name: /no seu board$/ }).first().click(); rel.ok(await a.locator('[aria-pressed=true]').count() > 0, 'o alvo do draft entra no board', nome); pg.onde = `${nome} alvos`; await conferir(pg, rel, pg.onde);
   // ligações: subir por telefone, atender quem quer subir, e tudo aparece nas trocas da carreira
   let n = 0; const sobe = pg.locator('[data-ligar-subir]').getByRole('button').first(), fone = pg.locator('[data-telefone]').getByRole('button', { name: 'Aceitar' }).first();
   if (await sobe.count()) { pg.onde = `${nome} subir`; await conferir(pg, rel, pg.onde); await foto(pg, pg.locator('[data-ligar-subir]'), `${nome} subir`); await sobe.click(); n++; await pg.waitForTimeout(300); }
@@ -121,6 +123,7 @@ async function draft(pg, nome) {
   if (await fone.count()) { pg.onde = `${nome} telefone`; await conferir(pg, rel, pg.onde); await foto(pg, pg.locator('[data-telefone]'), `${nome} telefone`); await fone.click(); n++; await pg.waitForTimeout(300); }
   rel.ok(n === 2, 'o telefone do draft toca para subir e para descer', `${nome}: ${n}`);
   await menu(pg, 'Carreira', /^Trocas da carreira/i); rel.ok(await pg.locator('[data-trocas-carreira] > li').count() >= n, 'as trocas do draft entram na página da carreira', nome); pg.onde = `${nome} trocas da carreira`; await conferir(pg, rel, pg.onde);
+  await pg.locator('main button', { hasText: /^Linha do tempo/i }).first().click(); await pg.locator('[data-linha-tempo] > li').first().waitFor(); pg.onde = `${nome} linha do tempo`; await conferir(pg, rel, pg.onde);
 }
 async function reta(pg, nome, modo) {
   const c = pg.locator('[data-corrida]'); await c.waitFor(); await menu(pg, 'Classificação'); await pg.locator('[data-chave]').waitFor(); pg.onde = `${nome} chave`; rel.ok(await pg.locator('[data-chave] [data-time]').count() === 7, 'a chave de hoje tem os 7 classificados', nome); await pg.locator('[data-porque] summary').click(); rel.ok(await pg.locator('[data-porque] li').count() === 7, 'a chave explica a ordem', nome); await foto(pg, pg.locator('.panel', { has: pg.locator('[data-chave]') }).last(), `${nome} porque`); if (await pg.locator('[data-desempates]').count()) await foto(pg, pg.locator('.reveal-panel', { has: pg.locator('[data-desempates]') }).first(), `${nome} divisao`); await conferir(pg, rel, pg.onde); await menu(pg, 'Visão Geral'); await c.waitFor(); pg.onde = `${nome} corrida`; await conferir(pg, rel, pg.onde);
