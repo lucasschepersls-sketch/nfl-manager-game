@@ -1,7 +1,8 @@
 /** A cadeira de GM também roda, e quem fica nela lembra das trocas que fez com você. */
 import { placarDaTroca } from './balanco';
 import { genNameUnico } from './data';
-import { donoDe, gmDe, PERFIL_GM, procuraDoGM, type GM, type PerfilGM } from './donos';
+import { NIVEL_RIVAL } from './rivalidade';
+import { cobraDoGM, donoDe, gmDe, PERFIL_GM, procuraDoGM, type GM, type PerfilGM } from './donos';
 import { notify, publishNews } from './messaging';
 import { clamp, Rng } from './rng';
 import { nomesStaff } from './offseason';
@@ -31,9 +32,11 @@ export function atualizarMemoria(s: GameState) {
   for (const [id, m] of por) { const v = Math.round(clamp(m.saldo / Math.max(20, m.base) * 0.2, -0.04, 0.1) * 100) / 100; if (Math.abs(v) >= 0.02) s.memoriaGM[id] = { v, lembra: m.pior.txt }; }
 }
 export function textoMemoria(s: GameState, teamId: string, curto = false): string {
-  const m = s.memoriaGM?.[teamId]; if (!m) return '';
-  const p = Math.round(Math.abs(m.v) * 100);
-  return curto ? (m.v > 0 ? `cobra ${p}% a mais de você` : `dá ${p}% de desconto a você`) : m.v > 0 ? `Saiu perdendo com você (${m.lembra}) e cobra ${p}% a mais.` : `Saiu ganhando com você (${m.lembra}) e dá ${p}% de desconto.`;
+  const m = s.memoriaGM?.[teamId], r = s.rivaisGM?.[teamId], v = cobraDoGM(s, teamId), p = Math.round(Math.abs(v) * 100);
+  const conta = v > 0 ? `cobra ${p}% a mais` : v < 0 ? `dá ${p}% de desconto` : 'as duas coisas se anulam no preço';
+  if (r) return curto ? `${NIVEL_RIVAL[r.v]}: ${conta}` : `${r.v === 1 ? 'Há um atrito entre vocês' : r.v === 2 ? 'Virou seu rival' : 'É seu inimigo'} (${r.motivo})${m ? `, e ${m.v > 0 ? 'saiu perdendo' : 'saiu ganhando'} em troca com você (${m.lembra})` : ''}: ${conta}.`;
+  if (!m) return '';
+  return curto ? (v > 0 ? `${conta} de você` : `${conta} a você`) : `${v > 0 ? 'Saiu perdendo' : 'Saiu ganhando'} com você (${m.lembra}) e ${conta}.`;
 }
 
 /** Primeira entrevista: o que ele procura e quem ele aceita vender. Vale até o fim da temporada seguinte. */
@@ -88,6 +91,7 @@ export function trocarGM(s: GameState, teamId: string, rng: Rng, usados: Set<str
     s.gmsLivres = (s.gmsLivres ?? []).filter(x => x.nome !== entra.nome);
     (s.gms ??= {})[teamId] = { nome: entra.nome, perfil: entra.perfil, desde: s.settings.temporada + 1, ...entrevistaDoGM(s, teamId, entra.perfil) };
     if (s.memoriaGM) delete s.memoriaGM[teamId];
+    if (s.rivaisGM) delete s.rivaisGM[teamId];
     return { teamId, sai: { nome: sai.nome, perfil: sai.perfil }, entra };
 }
 export function avisarTroca(s: GameState, out: { teamId: string; sai: GM; entra: GM }[]) {

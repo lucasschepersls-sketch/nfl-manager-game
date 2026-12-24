@@ -916,6 +916,11 @@ export interface GameState {
   planoDraft?: import('./planoDraft').PlanoDraft;
   marcos?: import('./linhaTempo').Marco[];
   gmsLivres?: import('./donos').GM[];
+  promessaDono?: import('./promessaDono').PromessaDono;
+  /** GMs irritados com você por jogadores perdidos em leilão */
+  rivaisGM?: Record<string, import('./rivalidade').RivalidadeGM>;
+  /** elenco no fim da temporada, para o resumo da offseason */
+  fotoElenco?: import('./resumoOff').FotoElenco;
   memoriaGM?: Record<string, import('./gms').MemoriaGM>;
   dono?: import('./dono').HumorDono;
   teamSeasonStats: TeamSeasonStats[];  // acumuladas a cada partida (Fase: Estatísticas)

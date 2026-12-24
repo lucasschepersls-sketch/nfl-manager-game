@@ -7,6 +7,7 @@ import { pesosEscolha, procuraIA } from './personalidade';
 import { valorPercebido } from './incentivos';
 import type { ContractOffer, GameState, IncentivoTipo, Player } from './types';
 import { Rng, clamp } from './rng';
+import { chanceDeSubir, irritarGM, nivelRival } from './rivalidade';
 import { rivalPrepara } from './dificuldade';
 import { makeContract, calcExpectations, custoSaida } from './contracts';
 import { assina, capUsed, efetivarFA, fmtM, marketValue, playersOf, pushNews, teamById, teamStrength } from './season';
@@ -15,7 +16,7 @@ export const FA_LEILAO_OVR = 74;
 export const FA_DIAS = 3;
 
 export interface PropostaRival { teamId: string; base: number; years: number; inc?: { tipo: IncentivoTipo; valor: number } }
-export interface PropostaLeilao { playerId: string; offer: ContractOffer; hap: number; rivais: PropostaRival[]; decideDia: number; hist?: { dia: number; teamId: string; base: number; anos: number }[] }
+export interface PropostaLeilao { playerId: string; offer: ContractOffer; hap: number; rivais: PropostaRival[]; decideDia: number; /** até quanto por ano a comissão cobre sozinha */ max?: number; hist?: { dia: number; teamId: string; base: number; anos: number }[] }
 export interface LeilaoFA { temporada: number; dia: number; propostas: PropostaLeilao[] }
 
 /** Ruído fixo por jogador e time (a decisão não muda a cada clique). */
@@ -51,7 +52,7 @@ function gerarRivais(s: GameState, f: Player, rng: Rng): PropostaRival[] {
     .filter(t => t.id !== s.userTeam && s.settings.cap - capUsed(s, t.id) > mv * 1.1)
     .map(t => {
       const qtd = playersOf(s, t.id).filter(p => p.pos === f.pos && p.status !== 'PS' && p.status !== 'IR').length;
-      return { t, k: (qtd <= 1 ? 3 : qtd <= 2 ? 2 : 0) + rng.f(0, 2) };
+      return { t, k: (qtd <= 1 ? 3 : qtd <= 2 ? 2 : 0) + nivelRival(s, t.id) * 0.8 + rng.f(0, 2) };
     })
     .sort((a, b) => b.k - a.k)
     .slice(0, n + (rng.chance(0.4) ? 1 : 0) + (rivalPrepara(s) ? 1 : 0))
@@ -69,7 +70,7 @@ export function registrarProposta(s: GameState, p: Player, offer: ContractOffer,
   const L = s.faLeilao;
   const atual = L.propostas.find(x => x.playerId === p.id);
   const rng = new Rng(s.settings.temporada * 977 + p.id.length * 13 + L.dia);
-  if (atual) { atual.offer = offer; atual.hap = hap; }
+  if (atual) { atual.offer = offer; atual.hap = hap; if (atual.max != null && offer.base > atual.max) atual.max = undefined; }
   else {
     const rivais = gerarRivais(s, p, rng);
     L.propostas.push({ playerId: p.id, offer, hap, rivais, decideDia: Math.min(FA_DIAS, L.dia + (p.ovr >= 82 ? 2 : 1)), hist: rivais.map(r => ({ dia: L.dia, teamId: r.teamId, base: r.base, anos: r.years })) });
@@ -121,6 +122,26 @@ export function retirarProposta(s: GameState, playerId: string): { ok: boolean; 
   return { ok: true, msg: 'Proposta retirada.' };
 }
 
+/** Define até quanto a comissão cobre sozinha e já cobre, se você estiver atrás. */
+export function definirMaximo(s: GameState, playerId: string, max: number | null): { ok: boolean; msg: string } {
+  const prop = s.faLeilao?.propostas.find(x => x.playerId === playerId), f = s.faPool.find(x => x.id === playerId);
+  if (!prop || !f) return { ok: false, msg: 'Essa disputa já acabou.' };
+  if (max == null) { prop.max = undefined; return { ok: true, msg: `Você volta a decidir cada oferta por ${f.nome}.` }; }
+  if (max < prop.offer.base) return { ok: false, msg: `O limite precisa ser de pelo menos ${fmtM(prop.offer.base)}, a sua oferta atual.` };
+  prop.max = Math.round(max * 10) / 10;
+  const c = cobrirSozinho(s, prop);
+  return { ok: true, msg: `A comissão cobre por ${f.nome} até ${fmtM(prop.max)} por ano.${c ? ` Já subiu para ${fmtM(c)}.` : situacao(s, prop).lidera ? '' : ' Com esse limite ainda não dá para liderar.'}` };
+}
+/** Sobe a oferta só o necessário, dentro do limite e do teto. Devolve o novo salário, se mudou. */
+function cobrirSozinho(s: GameState, prop: PropostaLeilao): number | null {
+  if (prop.max == null) return null;
+  const c = disputa(s, prop).cobrir; if (!c || c.base > prop.max) return null;
+  const offer = { ...prop.offer, ...c };
+  if (capUsed(s, s.userTeam) + makeContract(offer).capHits[0] > s.settings.cap) return null;
+  prop.offer = offer; (prop.hist ??= []).push({ dia: s.faLeilao!.dia, teamId: s.userTeam, base: c.base, anos: c.years });
+  return c.base;
+}
+
 /** Passa um dia da free agency: rivais atrás sobem a oferta e quem chegou ao dia de decidir assina. */
 export function resolverLeilao(s: GameState, rng: Rng, tudo = false): { ok: boolean; msg: string } {
   const L = s.faLeilao;
@@ -135,8 +156,10 @@ export function resolverLeilao(s: GameState, rng: Rng, tudo = false): { ok: bool
     for (const r of prop.rivais) {
       if (r === st.melhorRival && st.notaRival >= st.minha) continue;
       const espaco = s.settings.cap - capUsed(s, r.teamId);
-      if (rng.chance(0.45) && r.base * 1.07 <= espaco) { r.base = Math.round(r.base * 1.07 * 10) / 10; (prop.hist ??= []).push({ dia: L.dia, teamId: r.teamId, base: r.base, anos: r.years }); }
+      if (rng.chance(chanceDeSubir(s, r.teamId)) && r.base * 1.07 <= espaco) { r.base = Math.round(r.base * 1.07 * 10) / 10; (prop.hist ??= []).push({ dia: L.dia, teamId: r.teamId, base: r.base, anos: r.years }); }
     }
+    // a comissão responde ao fim do dia, dentro do limite que você deu
+    const subiu = cobrirSozinho(s, prop); if (subiu) fechados.push(`a comissão subiu para ${fmtM(subiu)} por ${f.nome}`);
     st = situacao(s, prop);
     if (!tudo && L.dia < prop.decideDia) continue;
     L.propostas = L.propostas.filter(x => x !== prop);
@@ -145,6 +168,7 @@ export function resolverLeilao(s: GameState, rng: Rng, tudo = false): { ok: bool
     const registra = (vencedor: string) => { f.leilao = { temporada: s.settings.temporada, vencedor, lances: (prop.hist ?? []).slice(-14) }; };
     if ((st.lidera || !st.melhorRival) && cabe) {
       registra(s.userTeam);
+      if (st.melhorRival) irritarGM(s, st.melhorRival.teamId, `perdeu ${f.nome} para você em ${s.settings.temporada}`);
       efetivarFA(s, f, prop.offer, prop.hap);
       fechados.push(`✍️ ${f.nome} escolheu você`);
     } else if (st.melhorRival) {
@@ -158,5 +182,5 @@ export function resolverLeilao(s: GameState, rng: Rng, tudo = false): { ok: bool
     }
   }
   if (!tudo) L.dia++;
-  return { ok: true, msg: fechados.length ? fechados.join(' · ') : `Dia ${L.dia - 1} encerrado: ninguém decidiu ainda.` };
+  return { ok: true, msg: fechados.length ? fechados.map(x => x[0].toUpperCase() + x.slice(1)).join(' · ') : `Dia ${L.dia - 1} encerrado: ninguém decidiu ainda.` };
 }

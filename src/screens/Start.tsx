@@ -82,8 +82,8 @@ export default function StartScreen() {
               The American Game Manager
             </h1>
             <p className="mt-4 max-w-[52ch] text-[15px] leading-relaxed text-dim">
-              Escolha uma das 32 franquias e comande o time por quantas temporadas quiser:
-              elenco, teto salarial, draft de 7 rodadas e 17 jogos até o Super Bowl.
+              A franquia agora é sua. Monte o elenco, negocie cada contrato, acerte no draft
+              e leve o time ao Super Bowl. Se der errado, sempre tem a próxima temporada.
             </p>
           </div>
           <PlayDiagram play={ready} />

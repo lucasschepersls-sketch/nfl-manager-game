@@ -23,6 +23,7 @@ import { Rng, clamp } from './rng';
 import { playersOf, capUsed, teamById } from './season';
 import { publishNews, sendTradeMessage } from './messaging';
 
+import { acalmarGM } from './rivalidade';
 export const TRADE_DEADLINE_WEEK = 9;
 export const ROSTER_MIN_ACTIVE = 44;
 /** O prazo acabou: passou da semana 9 ou você encerrou o dia do prazo. */
@@ -339,6 +340,8 @@ export function executeProposal(s: GameState, p: TradeProposal, rng: Rng, combin
     pl.moral = clamp(pl.moral + 4, 30, 95);
     movidos++;
   }
+  // troca boa para o outro lado esfria a rivalidade
+  if (p.from === s.userTeam && ev.net >= Math.max(3, ev.valueGet * 0.05)) acalmarGM(s, p.to);
   atenderGM(s, p.to, p.give.filter(a => a.kind === 'player').map(a => s.players.find(x => x.id === a.playerId)!.pos));
   if (movidos > 0) {
     addChurn(s, p.from, 10);

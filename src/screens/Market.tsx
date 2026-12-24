@@ -12,6 +12,9 @@ import type { ItemSim } from '../game/alvos';
 import { IncentivoEditor } from '../components/IncentivoEditor';
 import { SaidaEditor } from '../components/SaidaEditor';
 import { textoIncentivo } from '../game/incentivos';
+import { nivelRival } from '../game/rivalidade';
+import { textoMemoria } from '../game/gms';
+import type { PropostaLeilao } from '../game/fabid';
 import { disputa, FA_DIAS, FA_LEILAO_OVR, leilaoAtual, situacao } from '../game/fabid';
 import { canSign, capUsed, playersOf, faInSeason, faOpen, pendenteDoUsuario, FA_MAX_ANOS_TEMPORADA, fmtM, notaContratoFA, saldosFA, teamById } from '../game/season';
 import { marketValue, playerExpectations, playerHappiness, makeContract, STRUCT_LABEL } from '../game/negotiations';
@@ -366,6 +369,18 @@ function Comparador({ ids, limpar, remover, ofertar, space, emTemporada }: { ids
 
 const space = (g: GameState) => g.settings.cap - capUsed(g, g.userTeam) - (leilaoAtual(g)?.propostas ?? []).reduce((a, x) => a + x.offer.base, 0);
 
+/** Limite por ano: enquanto couber, a comissão responde às ofertas dos outros times por você. */
+function LimiteLeilao({ g, pr, sugerido }: { g: GameState; pr: PropostaLeilao; sugerido: number }) {
+  const { dispatch } = useGame(), [v, setV] = useState(String(Math.ceil(Math.min(sugerido * 1.1, pr.offer.base + Math.max(0, space(g))) * 2) / 2).replace('.', ',')), n = Number(v.replace(',', '.'));
+  if (pr.max != null) return <p className="mt-2 text-[12.5px] text-dim" data-limite>A comissão cobre sozinha até <b className="text-ink">{fmtM(pr.max)} por ano</b>. <button className="text-gold hover:underline" onClick={() => dispatch({ type: 'FA_MAXIMO', playerId: pr.playerId, max: null })}>Tirar o limite</button></p>;
+  return (
+    <form className="mt-2 flex flex-wrap items-center gap-2 text-[12.5px] text-dim" data-limite onSubmit={e => { e.preventDefault(); if (n > 0) dispatch({ type: 'FA_MAXIMO', playerId: pr.playerId, max: n }); }}>
+      <label className="flex items-center gap-1.5">Deixar a comissão cobrir até $<input className="w-16 border border-line bg-panel px-1.5 py-1 text-right tabular-nums text-ink" inputMode="decimal" value={v} onChange={e => setV(e.target.value)} aria-label="Limite por ano, em milhões" />M por ano</label>
+      <button className="btn btn-sm btn-ghost" disabled={!(n >= pr.offer.base)}>Definir limite</button>
+    </form>
+  );
+}
+
 function LeilaoPainel({ abrir }: { abrir: (id: string) => void }) {
   const { st, dispatch } = useGame();
   const g = st.game!;
@@ -393,7 +408,7 @@ function LeilaoPainel({ abrir }: { abrir: (id: string) => void }) {
               {d.lados.map((x, i) => { const tm = teamById(g, x.teamId); return (
                 <li key={x.teamId} className="grid grid-cols-[1.2rem_4.2rem_1fr_8.6rem] items-center gap-2">
                   <span className="text-right tabular-nums text-faint">{i + 1}º</span>
-                  <span className="inline-flex items-center gap-1.5"><TeamCrest {...tm} size={18} /><b className={x.eu ? 'text-gold' : 'text-ink'}>{x.eu ? 'Você' : tm.sigla}</b></span>
+                  <span className="inline-flex items-center gap-1.5"><TeamCrest {...tm} size={18} /><b className={x.eu ? 'text-gold' : 'text-ink'} title={nivelRival(g, x.teamId) ? textoMemoria(g, x.teamId) : undefined}>{x.eu ? 'Você' : tm.sigla}{nivelRival(g, x.teamId) >= 2 && <span className="text-blood" aria-label="rival"> !</span>}</b></span>
                   <span className="h-1.5 rounded bg-raise"><span className="block h-full rounded" style={{ width: `${Math.max(6, (x.nota / top - 0.7) / 0.3 * 100)}%`, background: x.eu ? 'var(--color-gold)' : 'var(--color-faint)' }} /></span>
                   <span className="whitespace-nowrap text-right tabular-nums text-dim"><b className="text-ink">{fmtM(x.base)}</b> × {x.years}{x.inc?.valor ? <span title={`Incentivo: ${textoIncentivo(f.pos, x.inc.tipo)}`}> + {fmtM(x.inc.valor)}</span> : null}</span>
                 </li>); })}
@@ -408,6 +423,7 @@ function LeilaoPainel({ abrir }: { abrir: (id: string) => void }) {
               <button className="btn btn-sm btn-ghost" onClick={() => abrir(f.id)}>Mudar oferta</button>
               <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'FA_RETIRAR', playerId: f.id })}>Retirar</button>
             </div>
+            <LimiteLeilao key={`${f.id}-${pr.max ?? 0}`} g={g} pr={pr} sugerido={d.cobrir?.base ?? pr.offer.base} />
             {(pr.hist?.length ?? 0) > 0 && (
               <details className="w-full text-[12px] text-dim">
                 <summary className="cursor-pointer text-faint">Histórico ({pr.hist!.length} lances)</summary>

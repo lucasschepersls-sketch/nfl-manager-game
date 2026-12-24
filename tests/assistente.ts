@@ -18,6 +18,15 @@ import { prioridades } from '../src/game/fimDeAno';
 import { disputa, leilaoAtual, situacao, FA_LEILAO_OVR } from '../src/game/fabid';
 import { focosDoRival } from '../src/game/gameplan';
 import { calcExpectations } from '../src/game/contracts';
+import { definirMaximo, resolverLeilao } from '../src/game/fabid';
+import { fecharVenda } from '../src/game/venda';
+import { folgaDaPromessa, julgarPromessa, podePrometer, premioDaPromessa, promessaAtiva, prometer } from '../src/game/promessaDono';
+import { irritarGM, nivelRival, virarAnoRivais } from '../src/game/rivalidade';
+import { assetValueFor } from '../src/game/trades';
+import { textoMemoria, trocarGM } from '../src/game/gms';
+import { numerosPorClube } from '../src/game/clubes';
+import { resumoDaOffseason } from '../src/game/resumoOff';
+import { Rng } from '../src/game/rng';
 import type { GameState } from '../src/game/types';
 import { arg, semear, suite } from './base';
 
@@ -32,6 +41,18 @@ t.ok(new Set(GLOSSARIO.map(x => x.k)).size === GLOSSARIO.length && GLOSSARIO.eve
   const d = copia(g); d.dificuldade = 'dificil'; const j1 = d.matches.find(m => m.fase === 'PRE' && m.rodada === 1 && (m.casa === 'kc' || m.fora === 'kc'))!, riv = j1.casa === 'kc' ? j1.fora : j1.casa;
   t.ok(focosDoRival(d, riv).length === 2 && !focosDoRival(d, 'kc').length && !focosDoRival(g, riv).length && !focosDoRival(d, d.teams.find(x => x.id !== riv && x.id !== 'kc')!.id).length, 'só no Difícil o adversário da semana prepara plano');
   for (const p of d.players) if (p.teamId === 'kc') p.moral = 95; prepararSemana(d); t.ok(d.players.every(p => p.teamId !== 'kc' || p.moral <= 80), 'no Difícil o vestiário não passa do limite');
+  // promessa ao dono: só na chegada; prêmio cresce com a dificuldade; cumprir paga, falhar custa
+  { const y = copia(g); t.ok(podePrometer(y) && premioDaPromessa(y, 'win_super_bowl', 1) > premioDaPromessa(y, 'make_playoffs', 1) && premioDaPromessa(y, 'make_playoffs', 1) > premioDaPromessa(y, 'make_playoffs', 3), 'promessa difícil ou curta vale mais');
+    prometer(y, 'win_super_bowl', 2); t.ok(!podePrometer(y) && promessaAtiva(y)?.ate === 2027 && folgaDaPromessa(y) > 0, 'a promessa é feita uma vez');
+    const p = y.promessaDono!, caixa = S.teamById(y, 'kc').dinheiro, fim = (ano: number, campeao: boolean) => { const z = copia(y); z.settings.temporada = ano; if (campeao) z.campeoes.push({ temporada: ano, teamId: 'kc' }); julgarPromessa(z); return z; };
+    t.ok(fim(2026, false).promessaDono!.status === 'ativa' && fim(2027, false).promessaDono!.status === 'quebrada' && folgaDaPromessa(fim(2027, false)) < 0, 'a promessa só quebra no fim do prazo');
+    const ok = fim(2026, true); t.ok(ok.promessaDono!.status === 'cumprida' && Math.abs(S.teamById(ok, 'kc').dinheiro - caixa - p.premio) < 0.11, 'cumprir antes do prazo já paga');
+    const v = copia(y); v.aVenda = { teamId: 'kc', ano: 2026 }; fecharVenda(v, new Rng(3)); t.ok(v.promessaDono!.status === 'encerrada', 'a venda do time encerra a promessa'); v.settings.temporada = 2027; v.settings.fase = 'PRE'; t.ok(podePrometer(v), 'com dono novo dá para prometer de novo'); }
+  // rivalidade: encarece a troca, some com o tempo ou com GM novo
+  { const y = copia(g), a = { kind: 'player' as const, playerId: S.playersOf(y, 'buf')[5].id }, antes = assetValueFor(y, 'buf', a); irritarGM(y, 'buf', 'perdeu Fulano para você em 2026'); irritarGM(y, 'buf', 'perdeu Fulano para você em 2026');
+    t.ok(nivelRival(y, 'buf') === 2 && assetValueFor(y, 'buf', a) > antes && /cobra 6% a mais/.test(textoMemoria(y, 'buf')), 'rival cobra mais nas trocas', () => textoMemoria(y, 'buf'));
+    virarAnoRivais(y); t.ok(nivelRival(y, 'buf') === 2, 'no mesmo ano a rivalidade fica'); y.settings.temporada += 2; virarAnoRivais(y); virarAnoRivais(y); t.ok(!nivelRival(y, 'buf') && !textoMemoria(y, 'buf'), 'sem atrito, a rivalidade esfria');
+    irritarGM(y, 'buf', 'x'); trocarGM(y, 'buf', new Rng(1), new Set()); t.ok(!nivelRival(y, 'buf'), 'GM novo não herda a rivalidade'); }
   const n = copia(g); n.dificuldade = undefined; t.ok(boaVontade(n) === 0 && pacienciaDificuldade(n) === 0, 'save antigo continua no Normal');
   // força: o quarterback pesa mais que o kicker
   const cai = (pos: string) => { const y = copia(g); for (const p of y.players) if (p.teamId === 'kc' && p.pos === pos) p.ovr -= 20; return S.teamStrength(g, 'kc') - S.teamStrength(y, 'kc'); };
@@ -82,6 +103,13 @@ for (const id of ['kc', 'car']) {
       for (const q of leilaoAtual(y)?.propostas ?? []) { const x = disputa(y, q); t.ok(x.lados.length === q.rivais.length + 1 && x.lidera === (x.lados[0].eu || x.lados[0].nota === x.lados.find(l => l.eu)!.nota), 'a disputa lista todos em ordem');
         if (x.cobrir) { cobriu++; t.ok(situacao(y, { ...q, offer: { ...q.offer, ...x.cobrir } }).lidera && x.cobrir.base >= q.offer.base, 'cobrir pelo valor sugerido dá a liderança', () => JSON.stringify(x.cobrir)); }
         if (x.segundoPrecisa) { const r = q.rivais.find(z => z.teamId === x.segundoPrecisa!.teamId)!; t.ok(x.segundoPrecisa.base >= r.base, 'a folga é maior que a oferta do segundo'); r.base = x.segundoPrecisa.base; t.ok(!situacao(y, q).lidera, 'pagando a folga, o segundo passa à frente'); } }
+      // limite automático: nunca passa do valor dado e ganha mais do que ficar parado
+      const roda = (max: boolean, k: number) => { const z = copia(y), alvo = new Map<string, number>(); if (max) for (const q of z.faLeilao!.propostas) { const m = Math.round(q.offer.base * 1.4 * 10) / 10; alvo.set(q.playerId, m); definirMaximo(z, q.playerId, m); }
+        const r = new Rng(k); for (let d = 0; d < 3; d++) { resolverLeilao(z, r); for (const q of z.faLeilao!.propostas) if (alvo.has(q.playerId)) t.ok(q.offer.base <= alvo.get(q.playerId)! + 1e-9, 'a comissão respeita o limite'); }
+        const meus = y.faLeilao!.propostas.filter(q => z.players.some(p => p.id === q.playerId && p.teamId === id)); if (max) for (const q of meus) t.ok(z.players.find(p => p.id === q.playerId)!.salario <= alvo.get(q.playerId)! + 0.11, 'o contrato assinado cabe no limite'); if (meus.length) t.ok(Object.keys(z.rivaisGM ?? {}).length > 0, 'ganhar leilão cria atrito'); return meus.length; };
+      const com = [1, 2, 3].reduce((a, k) => a + roda(true, k), 0), sem = [1, 2, 3].reduce((a, k) => a + roda(false, k), 0); t.ok(com > sem, 'o limite automático ajuda a vencer', () => `${com} contra ${sem}`);
+      t.ok(!definirMaximo(y, y.faLeilao!.propostas[0].playerId, 0.1).ok, 'limite abaixo da oferta é recusado');
+      if (process.env.VER) console.log(id, 'limite', com, 'sem', sem);
       t.ok((leilaoAtual(y)?.propostas.length ?? 0) > 0, 'há leilões para testar');
       if (process.env.VER) console.log(id, 'leilões', leilaoAtual(y)?.propostas.length, 'cobrir', cobriu);
     }
@@ -100,7 +128,11 @@ for (const id of ['kc', 'car']) {
     const l = g.teams.map(x => { const y: GameState = { ...g, userTeam: x.id, classesDraft: [] }; return guardarClasse(y)?.notaDia; }).filter(Boolean); t.ok(new Set(l).size >= 3 && l.filter(x => x === 'A').length <= 12 && l.filter(x => x === 'F').length <= 8, 'as notas do draft se espalham pela liga', () => l.join(''));
     if (process.env.VER) console.log(id, 'liga', l.sort().join(''), 'minha', cl.notaDia, 'ano', na?.nota, na?.pts);
   }
+  const ro = resumoDaOffseason(g)!; t.ok(!!ro && ro.chegaram.length > 3 && ro.sairam.length > 3 && ro.posicoes.length === 11 && ro.posicoes.every(p => p.de && p.para && p.para.lugar >= 1 && p.para.lugar <= 32) && ro.chegaram.some(p => /draft/.test(p.onde)), 'o resumo da offseason mostra quem veio e quem foi', () => JSON.stringify(ro?.agora));
+  t.ok(g.fotoElenco!.elenco.length - ro.sairam.length + ro.chegaram.length === S.playersOf(g, id).filter(p => p.status !== 'PS').length + g.fotoElenco!.elenco.filter(p => g.players.some(x => x.id === p.id && x.teamId === id && x.status === 'PS')).length, 'a conta do elenco fecha');
+  const nc = numerosPorClube(g); t.ok(nc.length === 1 && nc[0].teamId === id && nc[0].anos.length === 1 && nc[0].v + nc[0].d + nc[0].e === 17 && nc[0].drafts.length === 1, 'os números por clube somam a carreira', () => JSON.stringify(nc));
+  if (process.env.VER) console.log(id, 'força', ro.antes, ro.agora, ro.chegaram.length, ro.sairam.length, JSON.stringify(nc));
   const v = S.validateRoster(g); t.ok(v.ok, 'o elenco fica pronto para a temporada', () => `${id}: ${v.erros.join('; ')}`);
-  if (v.ok) { const n = S.newSeason(g, buildWorldFor); t.ok(n.settings.fase === 'PRE', 'a temporada seguinte começa'); }
+  if (v.ok) { const n = S.newSeason(g, buildWorldFor); t.ok(n.settings.fase === 'PRE', 'a temporada seguinte começa'); t.ok(!!resumoDaOffseason(n) && !podePrometer(n), 'o resumo segue na pré-temporada e a promessa não volta'); t.ok(numerosPorClube(n)[0].anos.length === 1, 'a temporada que ainda não começou não conta'); }
 }
 t.fim(`npm run test:assistente -- --seed ${seed}`);

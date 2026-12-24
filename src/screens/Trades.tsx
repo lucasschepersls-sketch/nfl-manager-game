@@ -20,7 +20,7 @@ import {
 } from '../game/trades';
 import { aceitaCondicional, metasPossiveis, pickLivre, slotParaSubir, textoMeta } from '../game/condicional';
 import { textoMemoria } from '../game/gms';
-import { gmDe, PERFIL_GM, procuraDoGM } from '../game/donos';
+import { cobraDoGM, gmDe, PERFIL_GM, procuraDoGM } from '../game/donos';
 import { Rng, newSeed } from '../game/rng';
 import { Panel, PosBadge, Ovr, Bar, TeamCrest, TimeSigla } from '../components/ui';
 import type { ConditionalPickCondition, Player, TradeAsset, PickOwner } from '../game/types';
@@ -312,7 +312,7 @@ export function TradesScreen({ alvo }: { alvo?: { teamId: string; playerId: stri
               </div>
               <Bar pct={ev.chance} color={ev.chance >= 60 ? 'var(--color-grass)' : ev.chance >= 35 ? 'var(--color-gold)' : 'var(--color-blood)'} />
             </div>
-            <p className="text-[12.5px] text-dim" data-gm><b className="text-ink">{gmDe(g, them.id).nome}</b>, GM do {them.sigla}: {PERFIL_GM[gmDe(g, them.id).perfil][0]}, {PERFIL_GM[gmDe(g, them.id).perfil][1]}.{textoMemoria(g, them.id) && <span className={`block ${g.memoriaGM![them.id].v > 0 ? 'text-blood' : 'text-grass'}`} data-memoria>{textoMemoria(g, them.id)}</span>}</p>
+            <p className="text-[12.5px] text-dim" data-gm><b className="text-ink">{gmDe(g, them.id).nome}</b>, GM do {them.sigla}: {PERFIL_GM[gmDe(g, them.id).perfil][0]}, {PERFIL_GM[gmDe(g, them.id).perfil][1]}.{textoMemoria(g, them.id) && <span className={`block ${cobraDoGM(g, them.id) > 0 ? 'text-blood' : 'text-grass'}`} data-memoria>{textoMemoria(g, them.id)}</span>}</p>
             {procuraDoGM(g, them.id)?.procura?.length ? <p className="text-[12.5px] text-dim">Na entrevista de chegada, disse que procura {procuraDoGM(g, them.id)!.procura!.join(' e ')}: paga 10% a mais.</p> : null}
             {rivalDeDivisao(g, them.id) && <p className="text-[12.5px] text-dim" data-rival>{them.sigla} é da sua divisão e cobra {Math.round((COBRA_RIVAL - 1) * 100)}% a mais para reforçar você.</p>}
             <div className="grid grid-cols-3 gap-3 font-mono text-[12px]">

@@ -1,3 +1,4 @@
+import { ResumoOff } from '../components/ResumoOff';
 import { TagBotao } from '../components/TagBotao';
 import { useMemo, type ReactNode } from 'react';
 import { usePersistentState } from '../state/persist';
@@ -350,6 +351,7 @@ function FaseValida({ g, rules, allOk, nErr, ativos, folha, espaco, irPara }: {
   const { dispatch } = useGame();
   return (
     <>
+    <Panel title="Sua offseason até aqui" pad={false}><ResumoOff /></Panel>
     <UdfaPromissores g={g} />
     <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
       <Panel title="Elenco final: notas e pendências" pad={false}

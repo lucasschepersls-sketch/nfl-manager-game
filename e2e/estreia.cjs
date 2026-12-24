@@ -13,6 +13,7 @@ async function leilao(pg, nome, passo) {
   for (let i = 0; i < 6 && !(await l.count()); i++) { await pg.locator('main table').getByRole('button', { name: 'Ofertar' }).nth(i).click(); await pg.waitForTimeout(300); await b('Apresentar oferta').click(); await pg.waitForTimeout(400); }
   await l.waitFor(); await l.scrollIntoViewIfNeeded(); if (process.env.FOTO) await pg.locator('.panel', { has: l }).last().screenshot({ path: `${process.env.FOTO}/es-${nome}-painel.png` }); rel.ok(await l.locator('ol[aria-label] li').count() >= 2, 'o leilão mostra todos na disputa', nome); await passo('leilão');
   const cobrir = l.getByRole('button', { name: /^Cobrir por/ }); if (await cobrir.isEnabled().catch(() => false)) { await cobrir.click(); await pg.waitForTimeout(400); rel.ok(/Você lidera/.test(await l.innerText()), 'cobrir a oferta leva à liderança', nome); await passo('leilão coberto'); }
+  await l.getByRole('button', { name: 'Definir limite' }).click(); await pg.waitForTimeout(400); rel.ok(/cobre sozinha até/.test(await l.locator('[data-limite]').innerText()), 'dá para definir o limite do leilão', nome); await l.scrollIntoViewIfNeeded(); await passo('leilão com limite');
   await l.getByRole('button', { name: 'Retirar' }).click(); await pg.locator('header [data-avancar]').click(); await pg.locator('[data-guia-off]').waitFor();
 }
 async function estreia(pg, nome, cel) {
@@ -31,6 +32,8 @@ async function estreia(pg, nome, cel) {
   await caixas.first().click(); rel.ok(!(await caixas.first().isChecked()), 'dá para assumir uma tarefa', nome); await caixas.first().click();
   await pg.getByRole('radio', { name: 'Difícil' }).click(); rel.ok(await pg.getByRole('radio', { name: 'Difícil' }).getAttribute('aria-checked') === 'true', 'a dificuldade muda no meio da carreira', nome); await pg.getByRole('radio', { name: 'Fácil' }).click(); await passo('comissão');
   await b('Aceitar').click(); await pg.waitForTimeout(300); rel.ok(await pg.getByRole('button', { name: 'Negociar' }).count() === 0, 'aceitar a meta do dono resolve em um clique', nome);
+  // promessa ao dono
+  await b(/^Promessa a/).click(); await pg.getByRole('radio', { name: 'Ganhar a divisão' }).click(); await passo('promessa'); await b('Prometer').click(); await pg.waitForTimeout(300); rel.ok(/ganhar a divisão até 2027/.test(await pg.locator('[data-promessa-ativa]').innerText()) && !(await pg.locator('[data-promessa]').count()), 'a promessa fica junto da meta', nome); await passo('promessa feita');
   // ajuda
   await pg.evaluate(() => window.dispatchEvent(new CustomEvent('tagm-ajuda', { detail: 'RFA' }))); await pg.getByRole('dialog').waitFor(); rel.ok(/restrito/.test(await pg.getByRole('dialog').innerText()), 'a ajuda explica a sigla', nome); await passo('ajuda'); await pg.keyboard.press('Escape');
   // simular a semana volta direto à visão geral
@@ -47,13 +50,14 @@ async function estreia(pg, nome, cel) {
   const topo = pg.locator('header [data-avancar]'); await topo.click(); await pg.locator('[data-guia-off]').waitFor();
   for (let ph = 1; ph <= 4; ph++) {
     if (ph === 2) await leilao(pg, nome, passo);
-    const fase = await pg.locator('main h2').first().innerText(); await b('Resolver por mim').click(); await pg.waitForTimeout(700); await passo(`offseason ${ph}`);
+    const fase = await pg.locator('main h2').first().innerText(); await b('Resolver por mim').click(); await pg.waitForTimeout(700); if (ph === 4) { rel.ok(await pg.locator('[data-resumo-off] tbody tr').count() === 11, 'a fase final resume a offseason', nome); if (process.env.FOTO) await pg.locator('[data-resumo-off]').screenshot({ path: `${process.env.FOTO}/es-${nome}-resumo.png` }); } await passo(`offseason ${ph}`);
     await topo.click(); await pg.waitForTimeout(700);
     if (ph < 4) rel.ok(await pg.locator('main h2').first().innerText() !== fase, 'o botão do topo avança a offseason', `${nome} fase ${ph}`);
   }
   await pg.locator('#dobra-preparar').waitFor(); rel.ok(/2027/.test(await pg.locator('header').first().innerText()) || cel, 'a segunda temporada começa', nome); await passo('ano 2');
   await pg.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))); if (cel) await b('Abrir menu de navegação').click(); await pg.locator(cel ? '.mobile-nav-overlay' : 'aside').first().getByRole('button', { name: /^Carreira/ }).click(); await pg.locator('main button', { hasText: /^Seus drafts/ }).first().click();
   await pg.locator('[data-classe="2026"]').waitFor(); rel.ok(await pg.locator('[data-classe="2026"] tbody tr').count() >= 4, 'o draft fica guardado com nota', nome); await passo('seus drafts');
+  await pg.locator('main button', { hasText: /^Linha do tempo/ }).first().click(); await pg.locator('[data-por-clube]').waitFor(); rel.ok(await pg.locator('[data-por-clube] tbody tr').count() === 1, 'os números por clube aparecem', nome); await passo('por clube');
 }
 (async () => {
   const server = await serve(port), browser = await chromium.launch();

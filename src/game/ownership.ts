@@ -133,6 +133,9 @@ export function updateOwnerGoalProgress(s: GameState): void {
   }
 }
 
+/** O time cumpriu esse objetivo na temporada? */
+export const metaCumprida = (s: GameState, teamId: string, kind: OwnerGoalKind, season: number) => goalWasMet(s, { teamId, kind, season, target: 0 } as OwnerGoal);
+
 function goalWasMet(s: GameState, goal: OwnerGoal): boolean {
   const row = tabelaComSeeds(s).get(goal.teamId);
   if (!row) return false;

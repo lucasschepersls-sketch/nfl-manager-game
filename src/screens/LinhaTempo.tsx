@@ -4,6 +4,9 @@ import { useGame } from '../state/store';
 import { Panel, TeamCrest } from '../components/ui';
 import { linhaDoTempo, type TipoMarco } from '../game/linhaTempo';
 import { trocasDaCarreira } from '../game/balanco';
+import { numerosPorClube } from '../game/clubes';
+import { letraAno } from '../game/fimDeAno';
+import { Nota } from '../components/FimDeAno';
 import { teamById } from '../game/season';
 
 const COR: Record<TipoMarco, string> = { titulo: 'var(--color-goldhi)', temporada: 'var(--color-dim)', contratado: 'var(--color-grass)', demitido: 'var(--color-blood)', dono: 'var(--color-ice)', troca: 'var(--color-gold)', recorde: 'var(--color-grass)' };
@@ -16,7 +19,20 @@ export function LinhaTempoScreen() {
   const soma = anos.reduce((s, a) => { const [v, d, e] = (a.campanha ?? '0-0').split('-').map(Number); return [s[0] + v, s[1] + d, s[2] + (e || 0)]; }, [0, 0, 0]);
   const vis = anos.map(a => ({ ...a, marcos: a.marcos.filter(m => !tipos || tipos.includes(m.tipo)) })).filter(a => !tipos || a.marcos.length);
   const nums: [string, string | number][] = [['Temporadas', anos.length], ['Campanha', `${soma[0]}-${soma[1]}${soma[2] ? `-${soma[2]}` : ''}`], ['Títulos', titulos], ['Clubes', clubes], ['Trocas ganhas', `${trocas.filter(t => t.venceu === 'voce').length} de ${trocas.length}`]];
+  const porClube = useMemo(() => numerosPorClube(g), [g]);
   return (
+    <div className="space-y-4">
+    <Panel title="Por clube" pad={false}>
+      <div className="overflow-x-auto"><table className="tbl" data-por-clube>
+        <thead><tr><th>Clube</th><th className="num">Anos</th><th className="num">Campanha</th><th className="num">Playoffs</th><th className="num">Títulos</th><th className="num">Melhor ano</th><th className="num">Trocas ganhas</th><th>Drafts</th><th className="num">Nota média</th></tr></thead>
+        <tbody>{porClube.map(c => { const t = teamById(g, c.teamId); return (
+          <tr key={c.teamId}><td><span className="flex items-center gap-2 whitespace-nowrap"><TeamCrest {...t} size={24} /><b className="text-ink">{t.nome}</b></span></td>
+            <td className="num whitespace-nowrap">{c.anos.length} <span className="text-faint">({c.anos[0] === c.anos[c.anos.length - 1] ? c.anos[0] : `${c.anos[0]} a ${c.anos[c.anos.length - 1]}`})</span></td>
+            <td className="num whitespace-nowrap">{c.v}-{c.d}{c.e ? `-${c.e}` : ''}</td><td className="num">{c.playoffs}</td><td className="num">{c.titulos}</td>
+            <td className="num whitespace-nowrap">{c.melhor ? <>{c.melhor.campanha} <span className="text-faint">({c.melhor.ano})</span></> : '-'}</td><td className="num whitespace-nowrap">{c.trocas ? `${c.ganhas} de ${c.trocas}` : '-'}</td>
+            <td className="whitespace-nowrap text-dim">{c.drafts.length ? c.drafts.slice(-4).map(d => `${d.ano} ${d.nota}`).join(', ') : '-'}</td><td className="num">{c.notaMedia != null ? <span className="flex justify-end"><Nota n={letraAno(c.notaMedia)} /></span> : '-'}</td></tr>); })}</tbody>
+      </table></div>
+    </Panel>
     <Panel title="Linha do tempo" pad={false} right={<div className="flex flex-wrap gap-1.5">{FILTROS.map(([n], i) => <button key={n} className={`btn btn-sm ${f === i ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={f === i} onClick={() => setF(i)}>{n}</button>)}</div>}>
       <dl className="flex flex-wrap gap-x-8 gap-y-2 border-b border-line2 px-4 py-3">{nums.map(([n, v]) => <div key={n}><dt className="text-[12px] text-dim">{n}</dt><dd className="font-disp text-[22px] font-bold leading-tight tabular-nums text-ink">{v}</dd></div>)}</dl>
       {!vis.length && <p className="px-4 py-4 text-[13px] text-dim">Nada deste tipo na sua carreira até agora.</p>}
@@ -29,5 +45,6 @@ export function LinhaTempoScreen() {
             : <li className="py-1 text-[13px] text-faint">{a.ano === g.settings.temporada ? 'Temporada em andamento.' : 'Sem marcos.'}</li>}</ul>
         </li>); })}</ol>
     </Panel>
+    </div>
   );
 }

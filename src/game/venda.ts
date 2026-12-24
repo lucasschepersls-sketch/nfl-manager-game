@@ -1,6 +1,7 @@
 /** Venda de franquia: anunciada na semana 12, concluída no fim da temporada. O novo dono chega com outro perfil. */
 import { genNameUnico } from './data';
 import { DONOS, donoDe, gmDe, PERSONA, personaDe, type PersonaDono } from './donos';
+import { encerrarPromessa } from './promessaDono';
 import { avisarTroca, trocarGM } from './gms';
 import { anotarMarco } from './linhaTempo';
 import { notify, publishNews } from './messaging';
@@ -38,6 +39,7 @@ export function fecharVenda(s: GameState, rng: Rng) {
   t.dinheiro = Math.round((t.dinheiro + APORTE) * 10) / 10;
   publishNews(s, 'VENDA', `${nome} compra o ${t.cidade} ${t.nome} de ${sai.nome}. Perfil: ${P.nome}.`, { teamIds: [t.id] });
   if (t.id === s.userTeam) {
+    encerrarPromessa(s);
     s.dono = undefined;   // conversa nova, humor do zero
     anotarMarco(s, 'dono', t.id, `${nome} compra o time de ${sai.nome}`);
     notify(s, { category: 'front_office', priority: 'urgent', sender: nome, senderIcon: '👔', subject: `${nome} é quem manda agora`,

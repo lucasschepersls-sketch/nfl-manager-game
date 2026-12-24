@@ -1,3 +1,7 @@
+import { PromessaDonoPainel } from '../components/PromessaDono';
+import { frasesOff, ResumoOff } from '../components/ResumoOff';
+import { resumoDaOffseason } from '../game/resumoOff';
+import { ALVO_TXT, promessaAtiva } from '../game/promessaDono';
 import { FimDeAno } from '../components/FimDeAno';
 import { AssistentePainel, ComissaoFez } from '../components/Assistente';
 import { abrirDobra, Dobra } from '../components/Dobra';
@@ -49,6 +53,7 @@ export function ClubHomeScreen() {
   const g = st.game!;
   const [newsOnlyMine, setNewsOnlyMine] = usePersistentState('home.meuClube', true);
   const t = teamById(g, g.userTeam);
+  const promessa = promessaAtiva(g), resumoOff = useMemo(() => resumoDaOffseason(g), [g]);
   const ownerGoal = activeOwnerGoal(g, g.userTeam);
   const { fase, semana, temporada } = g.settings;
 
@@ -111,6 +116,7 @@ export function ClubHomeScreen() {
             <b className="text-ink">{ownerGoal.title}</b>
             <div className="min-w-[120px] flex-1"><Bar pct={ownerGoal.progress} color={goalTone} /></div>
             <b style={{ color: goalTone }}>{ownerGoal.status === 'achieved' ? 'Cumprida' : ownerGoal.status === 'missed' ? 'Não atingida' : `${ownerGoal.progress}%`}</b>
+            {promessa && <span className="basis-full text-dim" data-promessa-ativa>Você prometeu: <b className="text-ink">{ALVO_TXT[promessa.alvo].toLowerCase()} até {promessa.ate}</b>, por {fmtM(promessa.premio)}.</span>}
           </div>
         )}
       </div>
@@ -196,7 +202,9 @@ export function ClubHomeScreen() {
         {fase === 'REG' && semana >= SEMANA_CORRIDA && <CorridaPlayoffs g={g} />}
       </div>
 
+      {fase === 'PRE' && <PromessaDonoPainel />}
       {fase === 'PRE' && <ReuniaoDono g={g} />}
+      {fase === 'PRE' && resumoOff && <Dobra id="sua-offseason" titulo="Sua offseason" resumo={frasesOff(resumoOff)}><ResumoOff /></Dobra>}
       {fase === 'PRE' && g.camp && g.camp.temporada === g.settings.temporada && g.camp.disputas.length > 0 && (
         <Dobra id="camp" titulo="Disputas de posição no training camp" resumo={g.camp.encerrado ? 'Encerradas' : `${g.camp.disputas.length} em aberto; a melhor pré-temporada fica com a vaga`}><CampPainel g={g} /></Dobra>
       )}

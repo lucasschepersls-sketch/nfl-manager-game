@@ -55,7 +55,8 @@ import { checkAchievements } from '../game/achievements';
 import { simTargetReached, type SimTarget } from '../game/checks';
 import { responderContra, executeProposal } from '../game/trades';
 import { castCoachVote, castFanVote, recalculateWeightedVotes } from '../game/probowl';
-import { disputa, resolverLeilao, retirarProposta } from '../game/fabid';
+import { prometer, type AlvoPromessa } from '../game/promessaDono';
+import { definirMaximo, disputa, resolverLeilao, retirarProposta } from '../game/fabid';
 import { abrirCamp, favorecer, pedirWaiver } from '../game/camp';
 import { fazerReuniao, type MetaPosicao, type Orcamento, type Pedido } from '../game/donoreuniao';
 import { alternarProtecao, rebaixarAoPS } from '../game/practicesquad';
@@ -278,6 +279,8 @@ export type Action =
   | { type: 'PACTO'; playerId: string }
   | { type: 'WAIVER_PEDIR'; playerId: string }
   | { type: 'FA_COBRIR'; playerId: string }
+  | { type: 'FA_MAXIMO'; playerId: string; max: number | null }
+  | { type: 'PROMETER'; alvo: AlvoPromessa | null; anos: number }
   | { type: 'FA_RETIRAR'; playerId: string }
   | { type: 'FOCO'; foco: FocoPlano }
   | { type: 'ENSAIAR'; id: import('../game/playbook').OffPlayId }
@@ -940,6 +943,12 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       if (!st.game) return st;
       const g = structuredClone(st.game);
       const r = a.type === 'PS_PROTEGER' ? alternarProtecao(g, a.playerId) : rebaixarAoPS(g, a.playerId);
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
+    case 'FA_MAXIMO':
+    case 'PROMETER': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game), r = a.type === 'PROMETER' ? prometer(g, a.alvo, a.anos) : definirMaximo(g, a.playerId, a.max);
       return { ...st, game: r.ok ? g : st.game, toast: r.msg };
     }
     case 'FA_COBRIR': {

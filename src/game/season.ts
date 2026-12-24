@@ -29,6 +29,9 @@ import { fecharVenda, porAVenda } from './venda';
 import { fecharBalanco } from './balanco';
 import { guardarClasse, revisarClasses } from './notaDraft';
 import { fecharAno } from './fimDeAno';
+import { julgarPromessa } from './promessaDono';
+import { virarAnoRivais } from './rivalidade';
+import { fotografarElenco } from './resumoOff';
 import { semanaDeRumores } from './mercadoRumores';
 import { semanaDePedidosTroca } from './pedidoTroca';
 import { aceitaFirme, anotarRecusa, FECHA_COM, jaRecusou, msgRepetida } from './aceite';
@@ -901,6 +904,7 @@ function payExpenses(s: GameState): void {
 export const PICO_POS: Record<Pos, number> = { RB: 26, WR: 29, TE: 29, OL: 31, DL: 29, LB: 28, CB: 28, S: 29, QB: 33, K: 36, P: 36 };
 
 function endSeason(s: GameState, rng: Rng) {
+  fotografarElenco(s);
   fecharBalanco(s);
   anunciarPremios(s);
   s.settings.fase = 'OFF'; s.settings.semana = 0;
@@ -952,6 +956,7 @@ function endSeason(s: GameState, rng: Rng) {
     if (meus.length) notify(s, { category: 'front_office', sender: 'Diretoria', senderIcon: '🏢', priority: 'normal', subject: 'Balanço da comissão técnica', body: meus.join('.\n') + '.', availableActions: [{ id: 'goto_staff', label: 'Ver comissão', kind: 'goto', screen: 'staff' }] });
   }
   evoluirTreinadores(s, rng);
+  julgarPromessa(s); virarAnoRivais(s);
   if (!checkEndSeasonFiring(s, rng)) ownerFiresCoordinator(s, rng);
   blackMonday(s, rng);
   atualizarMemoria(s); dancaDosGMs(s, rng); fecharVenda(s, rng);
