@@ -5,6 +5,7 @@ import { PromessaDonoPainel } from '../components/PromessaDono';
 import { frasesOff, ResumoOff } from '../components/ResumoOff';
 import { resumoDaOffseason } from '../game/resumoOff';
 import { ALVO_TXT, promessaAtiva } from '../game/promessaDono';
+import { Desfile } from '../components/Desfile';
 import { FimDeAno } from '../components/FimDeAno';
 import { AssistentePainel, ComissaoFez } from '../components/Assistente';
 import { Dobra } from '../components/Dobra';
@@ -121,7 +122,7 @@ export function ClubHomeScreen() {
         )}
       </div>
 
-      {fase === 'OFF' && <FimDeAno />}
+      {fase === 'OFF' && <><Desfile g={g} /><FimDeAno /></>}
       {fase === 'PO' && <HomePlayoffBracket g={g} />}
       {fase === 'OFF' && <Dobra id="chave-final" titulo="Chaveamento dos playoffs" resumo="Todos os resultados da chave"><HomePlayoffBracket g={g} /></Dobra>}
 
@@ -491,6 +492,8 @@ function ResumoSemana({ g, erros, podeDesfazer }: { g: GameState; erros: string[
     if (lesNovos.length) linhas.push({ k: 'l', txt: `${lesNovos.length} lesionado(s): ${lesNovos.slice(0, 2).map(p => `${p.nome} (${p.lesao} sem.)`).join(', ')}${lesNovos.length > 2 ? '…' : ''}` });
     else if (r) linhas.push({ k: 'l', txt: 'Ninguém se machucou.' });
   }
+  const susp = playersOf(g, g.userTeam).filter(p => p.suspenso && !p.suspenso.recurso);
+  if (susp.length) linhas.push({ k: 's', txt: `Suspenso${susp.length > 1 ? 's' : ''}: ${susp.map(p => `${p.nome} (${p.suspenso!.jogos} jogo${p.suspenso!.jogos > 1 ? 's' : ''})`).join(', ')}` });
   const ofertas = (g.ofertasTroca?.length ?? 0) + (g.ofertasBloco?.length ?? 0);
   // na offseason o elenco está em aberto: vaga de titular não é pendência
   const cobrar = erros.length > 0 && g.settings.fase !== 'OFF';

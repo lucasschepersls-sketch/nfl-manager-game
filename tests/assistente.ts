@@ -37,6 +37,9 @@ import { abrirVaga } from '../src/game/aitrades';
 import { revisarNobre } from '../src/game/nobre';
 import { abrirCamp } from '../src/game/camp';
 import { responderConjunto, semanaDeConjunto } from '../src/game/conjunto';
+import { cumprirSuspensoes, responderSuspensao, semanaDeSuspensoes, suspender, suspenso } from '../src/game/suspensao';
+import { anoDoNome, escolherNome, fecharNome } from '../src/game/nomeEstadio';
+import { desfile, publicoDesfile, visitaCasaBranca } from '../src/game/desfile';
 import { alternarPoupar, candidatos, escalaveis, podePoupar, rivaisPoupam, rivalPoupa } from '../src/game/poupar';
 import { emJogo, situacaoPlayoffs } from '../src/game/corrida';
 import { abrirIndicacao, candidatosSociais, responderIndicacao } from '../src/game/homemDoAno';
@@ -235,6 +238,29 @@ t.ok(new Set(GLOSSARIO.map(x => x.k)).size === GLOSSARIO.length && GLOSSARIO.eve
   t.ok(z.settings.fase === 'PO' && !escalaveis(z, eu.id).some(p => ids.includes(p.id) && p.status === 'PS'), 'nos playoffs todos voltam');
   const pr = z.premios!.find(p => p.temporada === z.settings.temporada)!.premios.find(p => p.id === 'moy')!; t.ok(!!pr.vencedor && pr.finalistas.length === 5 && Object.keys(z.homemDoAno!.indicados).length === 32, 'os 32 times indicam mesmo sem resposta');
   t.ok(alternarPoupar(g).ok && !g.poupar, 'dá para desistir');
+}
+{
+  // suspensões: fica fora da súmula, cumpre só quando o time joga, e o recurso adia a pena
+  const g = novo('kc'); g.settings.fase = 'REG'; g.settings.semana = 4; const p = S.playersOf(g, 'kc').find(x => x.pos === 'LB' && x.status === 'TIT')!;
+  suspender(g, p, 'violento', 1); const na = (y: GameState) => escalaveis(y, 'kc').find(x => x.id === p.id)!.status !== 'PS'; t.ok(!na(g) && p.status === 'TIT', 'suspenso sai da súmula e mantém a vaga');
+  const a = copia(g); cumprirSuspensoes(a, new Set(['ne'])); t.ok(!na(a), 'folga não conta'); cumprirSuspensoes(a, new Set(['kc'])); t.ok(na(a) && !responderSuspensao(a, `su_sim_${p.id}`).ok, 'cumpriu, voltou');
+  let caiu = 0; for (let i = 0; i < 300; i++) { const b = i ? { ...g, players: g.players.map(x => x.id === p.id ? { ...x, suspenso: { jogos: 1, motivo: 'violento' as const } } : x), messages: copia({ messages: g.messages } as GameState).messages, teams: copia({ teams: g.teams } as GameState).teams, news: [] } as GameState : copia(g); const q = b.players.find(x => x.id === p.id)!; if (!responderSuspensao(b, `su_sim_${p.id}`).ok) t.ok(false, 'recurso é aceito uma vez'); if (!na(b)) t.ok(false, 'quem recorre joga'); b.settings = { ...b.settings, fase: 'PO' }; semanaDeSuspensoes(b, new Rng(seed * 1000 + i)); if (!suspenso(q)) caiu++; }
+  t.faixa(caiu / 300, 0.25, 0.45, 'o recurso é aceito em cerca de um terço dos casos');
+  let tot = 0, real = ''; const h = copia(g); h.players.forEach(x => { x.suspenso = undefined; }); for (let i = 0; i < 180; i++) { semanaDeSuspensoes(h, new Rng(seed * 77 + i)); for (const x of h.players) if (x.suspenso) { tot++; if (!x.id.startsWith('d') && x.suspenso.motivo !== 'violento') real = x.nome; x.suspenso = undefined; } }
+  t.ok(!real, 'jogador real só é suspenso por lance de jogo', () => real); t.faixa(tot / 10, 5, 17, 'suspensões por temporada na liga');
+}
+{
+  // nome do estádio: propostas a cada cinco anos, dinheiro contra torcida
+  const g = novo('gb'); for (g.settings.temporada = 2027; g.settings.temporada < 2031 && !g.messages.some(m => m.dataPayload?.nome); g.settings.temporada++) { anoDoNome(g); if (g.messages.some(m => m.dataPayload?.nome)) break; }
+  const m = g.messages.find(x => x.dataPayload?.nome); t.ok(!!m && m.availableActions!.length === 3, 'a proposta chega até a quarta temporada');
+  const a = copia(g), b = copia(g), T = (y: GameState) => S.teamById(y, 'gb'), d = T(g).dinheiro; t.ok(escolherNome(a, 'ne_grande').ok && T(a).dinheiro > d + 5 && T(a).hostilidade < T(g).hostilidade && T(a).estadioNome !== T(g).estadioNome && !escolherNome(a, 'ne_local').ok, 'vender o nome rende e esfria a torcida');
+  fecharNome(b); t.ok(T(b).estadioNome === T(g).estadioNome && T(b).dinheiro === d && T(b).hostilidade > T(g).hostilidade, 'sem resposta o nome fica');
+  const x = T(a).dinheiro; a.settings.temporada++; anoDoNome(a); t.ok(T(a).dinheiro > x + 5 && a.messages.filter(y => y.dataPayload?.nome).length === 1, 'o patrocínio paga todo ano, sem perguntar de novo'); a.settings.temporada += 4; anoDoNome(a); t.ok(a.messages.filter(y => y.dataPayload?.nome).length === 2, 'depois de cinco anos há nova disputa');
+}
+{
+  // título: desfile e Casa Branca
+  const g = novo('buf'), ano = g.settings.temporada; g.campeoes.push({ temporada: ano, teamId: 'buf' }); const r = S.teamById(g, 'buf').reputacao, n = g.news.length; desfile(g); t.ok(S.teamById(g, 'buf').reputacao === Math.min(100, r + 2) && publicoDesfile(g, ano) > 3e5 && g.news.length === n + 1, 'o campeão desfila');
+  g.settings.temporada++; visitaCasaBranca(g); t.ok(g.news.some(x => x.rotulo === 'CASA BRANCA'), 'e visita a Casa Branca'); const k = g.news.length; g.settings.temporada++; visitaCasaBranca(g); t.ok(g.news.length === k, 'uma vez só');
 }
 {
   // Homem do Ano: 31 indicações, a sua por mensagem, e só se vence uma vez

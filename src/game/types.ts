@@ -165,6 +165,7 @@ export interface Player {
   /** número da camisa (elencos reais) */
   numero?: number;
   scout?: ProspectInfo;
+  suspenso?: import('./suspensao').Suspensao;
   /** problema de antes da NFL, descoberto no combine */
   ficha?: import('./ficha').Ficha;
   /** encaixe (0–100) no time que o draftou */
@@ -237,6 +238,8 @@ export interface Team {
   moral: number;
   estadio: number;
   estadioNome: string;
+  /** acordo do nome do estádio */
+  naming?: import('./nomeEstadio').Naming;
   centroTreino: number;
   hostilidade: number;
   histCampanha: number[];

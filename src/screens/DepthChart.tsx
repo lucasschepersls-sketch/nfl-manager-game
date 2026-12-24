@@ -181,7 +181,7 @@ function Depth({ posList, roster, slots, cols = 'sm:grid-cols-2 xl:grid-cols-3' 
                   title="Arraste sobre outro jogador da posição para trocar"
                   className={`flex cursor-grab items-center gap-2 rounded text-[12.5px] active:cursor-grabbing ${i < vagas ? 'font-semibold text-ink' : 'text-dim'}`}>
                   <span className="w-4 text-right font-mono text-faint">{i + 1}</span>
-                  <span className={`min-w-0 flex-1 truncate ${p.lesao ? 'text-blood' : ''}`}><PlayerLink p={p} />{p.lesao ? ` (${p.lesao} sem.)` : ''}{p.holdout ? ' · holdout' : ''}</span>
+                  <span className={`min-w-0 flex-1 truncate ${p.lesao ? 'text-blood' : ''}`}><PlayerLink p={p} />{p.lesao ? ` (${p.lesao} sem.)` : ''}{p.holdout ? ' · holdout' : ''}{p.suspenso && !p.suspenso.recurso ? ' · suspenso' : ''}</span>
                   <span className="hidden font-mono text-[11px] text-faint sm:inline">{p.idade}a</span>
                   <Ovr v={p.ovr} />
                   {p.status !== 'TIT' && !p.lesao

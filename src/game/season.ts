@@ -18,6 +18,9 @@ import { avisarEspeciais, climaDoJogo, desgaste, fecharEspeciais } from './espec
 import { SEDES } from './sedes';
 import { revisarNobre } from './nobre';
 import { escalaveis, rivaisPoupam } from './poupar';
+import { cumprirSuspensoes, semanaDeSuspensoes } from './suspensao';
+import { anoDoNome, fecharNome } from './nomeEstadio';
+import { desfile, visitaCasaBranca } from './desfile';
 import { abrirSeniorBowl, fecharSenior } from './seniorBowl';
 import { abrirIndicacao } from './homemDoAno';
 import { semanaDeConjunto } from './conjunto';
@@ -502,7 +505,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
     if (fase === 'PO' && semana === 4) superBowlResult = r; // Super Bowl: guarda p/ MVP e destaques
     if (user) { userRes = r; out.match = r; }
   }
-  if (fase !== 'PRE') updateSeasonRecords(s);
+  if (fase !== 'PRE') { updateSeasonRecords(s); cumprirSuspensoes(s, new Set(weekGames.flatMap(r => [r.casaId, r.foraId]))); }
   updateMediaNarratives(s, results);
   publishResultCoverage(s, results, userRes, rng);
   fecharEspeciais(s, weekGames);
@@ -571,7 +574,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
     if (semana >= 2) {
       resetPreseasonStats(s);   // 🧹 zera classificação e stats antes da temporada regular
       s.settings.fase = 'REG'; s.settings.semana = 1;
-      nomearCapitaesLiga(s, true); avisarEspeciais(s);
+      nomearCapitaesLiga(s, true); avisarEspeciais(s); fecharNome(s);
       pushNews(s, 'TEMPORADA REGULAR', 'A pré-temporada acabou! 18 semanas valem a vaga nos playoffs. Semana 18 é 100% divisão.');
     } else s.settings.semana++;
     semanaDoBloco(s, rng); vencerDisputa(s);
@@ -595,7 +598,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
     else s.settings.semana++;
     if (userRes) { const c = userRes.casaId === s.userTeam; semanaDoDono(s, c ? userRes.foraId : userRes.casaId, (userRes.placarCasa - userRes.placarFora) * (c ? 1 : -1), semana); }
     atualizarMemoria(s); vencerDisputa(s); if (semana === 12) porAVenda(s, rng);
-    anunciarDespedidas(s, rng); revisarNobre(s); rivaisPoupam(s); abrirIndicacao(s); semanaDeRetorno(s, rng);
+    anunciarDespedidas(s, rng); revisarNobre(s); rivaisPoupam(s); abrirIndicacao(s); semanaDeSuspensoes(s, rng); semanaDeRetorno(s, rng);
     semanaDeRumores(s, rng); semanaDePedidosTroca(s, rng); semanaDoBloco(s, rng);
   } else if (fase === 'PO') {
     if (semana >= 3) anunciarPremios(s);   // NFL Honors: semana do Super Bowl
@@ -1144,6 +1147,7 @@ function endSeason(s: GameState, rng: Rng) {
   s.draftState = null;
   ensureStaffMarket(s);
   pushNews(s, 'OFFSEASON', 'Fim dos playoffs! Offseason em 4 fases: 1) Renovações (renove quem teve o contrato encerrado) → 2) Free Agency → 3) Draft → 4) Elenco final.');
+  desfile(s);
   abrirSeniorBowl(s, rng);
 }
 
@@ -1958,6 +1962,7 @@ export function newSeason(prev: GameState, buildWorld: (s: GameState, rng: Rng, 
   // temporada nova começa com o depth chart montado; você só ajusta se quiser
   s.irRetornos = 0;
   if (s.depthAuto !== false) autoStartersF(s, s.userTeam);
+  anoDoNome(s); visitaCasaBranca(s);
   abrirCamp(s); aiAjustarEstilos(s); holdoutsDeTag(s);
   s.waiverPedidos = [];
   for (const p of s.faPool) p.waiver = undefined;

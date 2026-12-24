@@ -5,6 +5,7 @@
 import type { GameState, Player } from './types';
 import { emJogo, situacaoPlayoffs } from './corrida';
 import { playersOf } from './season';
+import { suspenso } from './suspensao';
 
 export interface Poupados { ano: number; semana: number; ids: string[] }
 const MAX = 8;
@@ -12,7 +13,7 @@ const vale = (s: GameState, x: { ano: number; semana: number } | undefined) => !
 
 /** Os oito melhores titulares que têm reserva saudável; o quarterback vem primeiro. */
 export function candidatos(s: GameState, teamId: string): Player[] {
-  const l = playersOf(s, teamId).filter(p => p.status !== 'PS' && p.status !== 'IR' && !p.lesao && !p.holdout && p.pos !== 'K' && p.pos !== 'P');
+  const l = playersOf(s, teamId).filter(p => p.status !== 'PS' && p.status !== 'IR' && !p.lesao && !p.holdout && !suspenso(p) && p.pos !== 'K' && p.pos !== 'P');
   const vagas = new Map<string, number>(); for (const p of l) if (p.status !== 'TIT') vagas.set(p.pos, (vagas.get(p.pos) ?? 0) + 1);
   const out: Player[] = [];
   for (const p of l.filter(x => x.status === 'TIT').sort((a, b) => (b.pos === 'QB' ? 1 : 0) - (a.pos === 'QB' ? 1 : 0) || b.ovr - a.ovr)) {
@@ -46,9 +47,9 @@ export function rivaisPoupam(s: GameState) {
 }
 export const rivalPoupa = (s: GameState, teamId: string) => vale(s, s.poupadosIA) && playersOf(s, teamId).some(p => s.poupadosIA!.ids.includes(p.id));
 
-/** Quem entra na súmula: os poupados aparecem como inativos, em cópia, para o elenco não mudar. */
+/** Quem entra na súmula: suspensos e poupados aparecem como inativos, em cópia, para o elenco não mudar. */
 export function escalaveis(s: GameState, teamId: string): Player[] {
   const x = teamId === s.userTeam ? s.poupar : s.poupadosIA, l = playersOf(s, teamId);
-  if (!vale(s, x)) return l;
-  const fora = new Set(x!.ids); return l.map(p => fora.has(p.id) ? { ...p, status: 'PS' as const } : p);
+  const fora = new Set(vale(s, x) ? x!.ids : []), oficial = s.settings.fase !== 'PRE';
+  return l.map(p => fora.has(p.id) || (oficial && suspenso(p)) ? { ...p, status: 'PS' as const } : p);
 }

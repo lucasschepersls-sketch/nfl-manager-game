@@ -189,6 +189,7 @@ export function RosterScreen() {
                   <td>
                     {p.lesao > 0
                       ? <span className="tag border-blood/60 text-blood">DM {p.lesao}sem</span>
+                      : p.suspenso ? <span className="tag whitespace-nowrap border-blood/60 text-blood" title={p.suspenso.recurso ? 'Recorreu: joga até a decisão' : 'Fora por punição da liga'}>{p.suspenso.recurso ? 'Recurso' : `Susp. ${p.suspenso.jogos}`}</span>
                       : p.status === 'TIT' ? <span className="tag border-grass/60 text-grass">TIT</span>
                         : p.status === 'RES' ? <span className="tag border-line text-dim">RES</span>
                           : <span className="tag border-ice/50 text-ice">PS</span>}

@@ -543,6 +543,7 @@ export function FinanceScreen({ embutido = false, rolar = false }: { embutido?: 
                 <div key={label} className="flex justify-between border-b border-line2 py-1.5 text-[13px]"><span className="text-dim">{label}</span><b className="text-ink">{fmtM(v)}</b></div>
               ))}
             </div>
+            {!!t.naming?.valor && t.naming.ate >= g.settings.temporada && <p className="mt-3 text-[13px] text-dim">Nome do estádio: {t.naming.empresa} paga <b className="text-grass">{fmtM(t.naming.valor)}</b> por ano até {t.naming.ate}.</p>}
             <p className="mt-3 text-[12.5px] text-faint">
               Pagas do caixa no fim da temporada. Estádio e CT maiores rendem mais, mas custam mais para manter.
               Saldo previsto: <b className={receitaTotal - e.total >= 0 ? 'text-grass' : 'text-blood'}>{fmtM(Math.round((receitaTotal - e.total) * 10) / 10)}</b> com a receita até agora.
