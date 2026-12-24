@@ -52,7 +52,7 @@ function CartaoPremio({ g, x, ano, aoVivo }: { g: GameState; x: PremioTemporada;
 }
 
 /** NFL Honors: um prêmio por vez, finalistas primeiro e o envelope depois. */
-const ORDEM_CERIMONIA = ['cpoy', 'droy', 'oroy', 'dpoy', 'opoy', 'coy', 'mvp'] as const;
+const ORDEM_CERIMONIA = ['moy', 'cpoy', 'droy', 'oroy', 'dpoy', 'opoy', 'coy', 'mvp'] as const;
 function Cerimonia({ g, pr, onFim }: { g: GameState; pr: PremiosTemporada; onFim: () => void }) {
   const lista = ORDEM_CERIMONIA.map(id => pr.premios.find(x => x.id === id)).filter((x): x is PremioTemporada => !!x && (!!x.vencedor || !!x.tecnico));
   const [i, setI] = useState(0);
@@ -93,7 +93,7 @@ function Cerimonia({ g, pr, onFim }: { g: GameState; pr: PremiosTemporada; onFim
             <Time g={g} id={x.id === 'coy' ? x.tecnico!.teamId : x.vencedor!.teamId} />
             <span className="text-[13px] text-dim">{x.id === 'coy' ? x.tecnico!.linha : x.vencedor!.linha}</span>
           </div>
-          {meu && <div className="tag border-gold/60 text-goldhi">{x.id === 'coy' ? 'Reputação da franquia +4 · paciência da diretoria +3' : 'Do seu time!'}</div>}
+          {meu && <div className="tag border-gold/60 text-goldhi">{x.id === 'coy' ? 'Reputação da franquia +4 · paciência da diretoria +3' : x.id === 'moy' ? 'Do seu time! Reputação da franquia +2' : 'Do seu time!'}</div>}
           <button className="btn btn-gold mt-2" autoFocus onClick={() => { if (ultimo) onFim(); else { setI(i + 1); setAberto(false); } }}>
             {ultimo ? 'Ver toda a premiação' : 'Próximo prêmio'}
           </button>

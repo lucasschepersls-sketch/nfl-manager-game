@@ -193,7 +193,7 @@ export function ScoutingScreen() {
                         {isElite && <span className="tag ml-2 border-goldhi/70 text-goldhi" title="Franchise player (A+)">★ A+</span>}
                         {sc.onBoard && <span className="ml-1.5 text-grass" title="No board">📌</span>}
                       </td>
-                      <td className="text-dim">{sc.college}{sc.regional && <span className="ml-1 text-grass" title="Região de foco dos olheiros">●</span>}
+                      <td className="text-dim">{sc.college}{sc.regional && <span className="ml-1 text-grass" title="Região de foco dos olheiros">●</span>}{sc.senior && <span className="tag ml-1.5 whitespace-nowrap border-ice/50 text-ice" title="Treinou na semana do Senior Bowl">Senior Bowl</span>}
                         {sc.entrevista ? <div className="flex flex-wrap gap-1"><TagPersonalidade p={p} sempre /><TagFicha p={p} /><TagEncaixe p={p} /></div>
                           : sc.combine && <button className="block text-[12px] text-gold hover:underline disabled:text-faint disabled:no-underline" disabled={!restam}
                             title={restam ? `Revela a personalidade. Restam ${restam} entrevistas.` : 'Sem entrevistas neste ciclo'}

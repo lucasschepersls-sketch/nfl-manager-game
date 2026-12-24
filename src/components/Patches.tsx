@@ -34,6 +34,8 @@ const ICONE: Record<string, ReactNode> = {
   oroy: estrela(), droy: estrela(),
   // retorno do ano: seta para cima
   cpoy: <path d="M0 -12 L10 0 H4 V11 H-4 V0 H-10 Z" fill={W} />,
+  // Homem do Ano: coração
+  moy: <path d="M0 11 C-14 1 -12 -9 -6 -9.5 C-3 -9.7 -1 -8 0 -5.5 C1 -8 3 -9.7 6 -9.5 C12 -9 14 1 0 11 Z" fill={W} />,
   // All-Pro: estrela grande (1º) ou dupla (2º)
   allpro1: estrela(12),
   allpro2: <g><g transform="translate(-5 0)">{estrela(8)}</g><g transform="translate(6 0)" opacity=".75">{estrela(8)}</g></g>,

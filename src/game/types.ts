@@ -59,6 +59,8 @@ export interface ProspectInfo {
   entrevista?: boolean;
   /** times da IA que receberam o prospecto no CT deles */
   visitasIA?: string[];
+  /** treinou no Senior Bowl */
+  senior?: boolean;
   /** você vazou interesse e os rivais acreditaram */
   vazado?: boolean;
   /** visita ao CT: encaixe medido */
@@ -834,6 +836,11 @@ export interface GameState {
   conjunto?: import('./conjunto').Conjunto;
   hardKnocks?: import('./hardknocks').HardKnocks;
   hardKnocksAnos?: [number, string][];
+  /** titulares que descansam na semana: os seus e os dos rivais */
+  poupar?: import('./poupar').Poupados;
+  poupadosIA?: import('./poupar').Poupados;
+  seniorBowl?: { ano: number; mvp: string; grupo?: import('./seniorBowl').GrupoSenior };
+  homemDoAno?: import('./homemDoAno').HomemDoAno;
   /** contratos ruins de outros times que você assumiu no ano em troca de escolha */
   alivios?: { ano: number; n: number };
   /** quem já foi mentor no seu time: pode virar treinador ao se aposentar */

@@ -37,6 +37,11 @@ import { abrirVaga } from '../src/game/aitrades';
 import { revisarNobre } from '../src/game/nobre';
 import { abrirCamp } from '../src/game/camp';
 import { responderConjunto, semanaDeConjunto } from '../src/game/conjunto';
+import { alternarPoupar, candidatos, escalaveis, podePoupar, rivaisPoupam, rivalPoupa } from '../src/game/poupar';
+import { emJogo, situacaoPlayoffs } from '../src/game/corrida';
+import { abrirIndicacao, candidatosSociais, responderIndicacao } from '../src/game/homemDoAno';
+import { registrarPremios, anunciarPremios } from '../src/game/premios';
+import { abrirSeniorBowl, acompanharSenior, fecharSenior, GRUPOS } from '../src/game/seniorBowl';
 import { elegiveis, episodioHardKnocks, pressaoHardKnocks, responderHardKnocks } from '../src/game/hardknocks';
 import { cenariosFinais } from '../src/game/corrida';
 import { comPlacares } from '../src/game/standings';
@@ -213,6 +218,39 @@ t.ok(new Set(GLOSSARIO.map(x => x.k)).size === GLOSSARIO.length && GLOSSARIO.eve
     if (!c) erro ||= `${x.id} sem cenário`;
   }
   t.ok(!erro && vistos > 100, 'o que cada time precisa se confirma', () => `${erro} ${vistos}`);
+}
+{
+  // poupar titulares: só com a vaga garantida, sem mexer no elenco, e os rivais também poupam
+  const g = novo('buf'), r = new Rng(seed * 13 + 1); g.settings.fase = 'REG'; g.settings.semana = 18;
+  for (const m of g.matches) if (m.fase === 'REG' && m.rodada < 18) { const a = r.int(3, 40); Object.assign(m, { jogada: true, placarCasa: a, placarFora: a + (r.chance(0.5) ? r.int(1, 9) : -r.int(1, Math.min(a, 9))) }); }
+  const sit = (id: string) => situacaoPlayoffs(g, id), eu = g.teams.find(x => sit(x.id) === 'garantido')!, sem = g.teams.find(x => sit(x.id) !== 'garantido')!;
+  const y = copia(g); y.userTeam = sem.id; t.ok(!podePoupar(y) && !alternarPoupar(y).ok, 'sem vaga garantida não dá para poupar');
+  g.userTeam = eu.id; const w = copia(g); w.settings.semana = 16; t.ok(!podePoupar(w), 'antes da semana 17 não dá para poupar');
+  t.ok(podePoupar(g) && alternarPoupar(g).ok, 'com a vaga garantida dá para poupar');
+  const ids = g.poupar!.ids, qb = S.playersOf(g, eu.id).find(p => p.pos === 'QB' && p.status === 'TIT'), antes = new Map(ids.map(id => { const p = g.players.find(x => x.id === id)!; return [id, [p.stats.jogos, p.status, p.lesao].join()]; }));
+  t.ok(ids.length >= 5 && ids.length <= 8 && (!qb || ids.includes(qb.id) || !candidatos(g, eu.id).some(p => p.pos === 'QB')), 'o quarterback descansa junto com os principais', () => `${ids.length}`);
+  t.ok(escalaveis(g, eu.id).filter(p => ids.includes(p.id)).every(p => p.status === 'PS') && escalaveis(g, eu.id).length === S.playersOf(g, eu.id).length, 'os poupados saem da súmula');
+  rivaisPoupam(g); const peso = emJogo(g); for (const x of g.teams) if (x.id !== eu.id) t.ok(!rivalPoupa(g, x.id) || (!peso.get(x.id) && sit(x.id) === 'garantido'), 'rival só poupa se não tem nada a decidir', () => x.id);
+  const z = S.advance(g).state; for (const id of ids) { const p = z.players.find(x => x.id === id); t.ok(!!p && [p.stats.jogos, p.status, p.lesao].join() === antes.get(id), 'poupado não joga, não se machuca e volta ao mesmo lugar', () => `${p?.nome} de ${antes.get(id)} para ${p && [p.stats.jogos, p.status, p.lesao].join()} ${p?.lesaoTipo ?? ''} ${p?.teamId}`); }
+  t.ok(z.settings.fase === 'PO' && !escalaveis(z, eu.id).some(p => ids.includes(p.id) && p.status === 'PS'), 'nos playoffs todos voltam');
+  const pr = z.premios!.find(p => p.temporada === z.settings.temporada)!.premios.find(p => p.id === 'moy')!; t.ok(!!pr.vencedor && pr.finalistas.length === 5 && Object.keys(z.homemDoAno!.indicados).length === 32, 'os 32 times indicam mesmo sem resposta');
+  t.ok(alternarPoupar(g).ok && !g.poupar, 'dá para desistir');
+}
+{
+  // Homem do Ano: 31 indicações, a sua por mensagem, e só se vence uma vez
+  const g = novo('kc'); g.settings.fase = 'REG'; g.settings.semana = 13; abrirIndicacao(g); abrirIndicacao(g);
+  const l = g.messages.filter(m => m.dataPayload?.homem); t.ok(l.length === 1 && l[0].availableActions!.length === 3 && Object.keys(g.homemDoAno!.indicados).length === 31, 'os rivais indicam e a sua escolha chega uma vez');
+  const [outro, id] = l[0].availableActions!.map(a => a.id.slice(3)), p = g.players.find(x => x.id === id)!, m = p.moral; t.ok(responderIndicacao(g, id).ok && p.moral === Math.min(99, m + 3) && !responderIndicacao(g, outro).ok, 'indicar vale uma vez e anima o jogador');
+  registrarPremios(g); const pr = g.premios!.find(x => x.temporada === g.settings.temporada)!, v = pr.premios.find(x => x.id === 'moy')!.vencedor!, rep = S.teamById(g, v.teamId).reputacao; anunciarPremios(g);
+  const q = g.players.find(x => x.id === v.playerId)!; t.ok(q.patches?.some(x => x.id === 'moy') && S.teamById(g, v.teamId).reputacao >= Math.min(100, rep + 2) && !candidatosSociais(g, v.teamId).includes(q), 'quem vence ganha o patch, e não concorre de novo');
+}
+{
+  // Senior Bowl: um grupo por ano, relatório grátis até o segundo, e a comissão escolhe se você não responder
+  const g = novo('kc'); g.settings.fase = 'OFF'; g.offPhase = 1; abrirSeniorBowl(g, new Rng(seed)); abrirSeniorBowl(g, new Rng(seed + 1));
+  const l = g.draftClass.filter(p => p.scout?.senior); t.ok(l.length === 100 && g.messages.filter(m => m.dataPayload?.senior).length === 1 && l.some(p => p.id === g.seniorBowl!.mvp), '100 prospectos vão ao Senior Bowl');
+  const a = copia(g), dois = a.draftClass.find(p => p.scout?.senior && GRUPOS.linhas.pos.includes(p.pos))!; dois.scout!.reports = 2;
+  t.ok(acompanharSenior(a, 'linhas').ok && dois.scout!.reports === 2 && a.draftClass.every(p => p.id === dois.id || p.scout!.reports === (p.scout!.senior && GRUPOS.linhas.pos.includes(p.pos) ? 1 : 0)) && !acompanharSenior(a, 'defesa').ok, 'só o grupo escolhido ganha relatório, uma vez');
+  fecharSenior(g); t.ok(!!g.seniorBowl!.grupo, 'sem resposta a comissão escolhe'); const f = copia(g); f.seniorBowl = undefined; fecharSenior(f); t.ok(!f.seniorBowl, 'save antigo passa sem Senior Bowl');
 }
 {
   // volta da aposentadoria

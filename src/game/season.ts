@@ -17,6 +17,9 @@ import { climaDaPartida, mesDaRodada } from './weather';
 import { avisarEspeciais, climaDoJogo, desgaste, fecharEspeciais } from './especiais';
 import { SEDES } from './sedes';
 import { revisarNobre } from './nobre';
+import { escalaveis, rivaisPoupam } from './poupar';
+import { abrirSeniorBowl, fecharSenior } from './seniorBowl';
+import { abrirIndicacao } from './homemDoAno';
 import { semanaDeConjunto } from './conjunto';
 import { episodioHardKnocks, pressaoHardKnocks } from './hardknocks';
 import { guardarAposentado, semanaDeRetorno } from './retorno';
@@ -131,7 +134,7 @@ export const crowdPressure = (t: Team) => {
 
 export const sideOf = (s: GameState, teamId: string): Side => ({
   team: teamById(s, teamId),
-  players: playersOf(s, teamId),
+  players: escalaveis(s, teamId),
   staff: staffOf(s, teamId),
   pressao: crowdPressure(teamById(s, teamId)),
   focos: focosAtivos(s, teamId),
@@ -592,7 +595,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
     else s.settings.semana++;
     if (userRes) { const c = userRes.casaId === s.userTeam; semanaDoDono(s, c ? userRes.foraId : userRes.casaId, (userRes.placarCasa - userRes.placarFora) * (c ? 1 : -1), semana); }
     atualizarMemoria(s); vencerDisputa(s); if (semana === 12) porAVenda(s, rng);
-    anunciarDespedidas(s, rng); revisarNobre(s); semanaDeRetorno(s, rng);
+    anunciarDespedidas(s, rng); revisarNobre(s); rivaisPoupam(s); abrirIndicacao(s); semanaDeRetorno(s, rng);
     semanaDeRumores(s, rng); semanaDePedidosTroca(s, rng); semanaDoBloco(s, rng);
   } else if (fase === 'PO') {
     if (semana >= 3) anunciarPremios(s);   // NFL Honors: semana do Super Bowl
@@ -918,6 +921,7 @@ function endSeason(s: GameState, rng: Rng) {
   fecharBalanco(s);
   anunciarPremios(s);
   s.settings.fase = 'OFF'; s.settings.semana = 0;
+  s.poupar = s.poupadosIA = undefined;
   payExpenses(s);
   // Dead cap da temporada encerrada já foi contabilizado; novos cortes agora contam para o próximo ano.
   // rollover: o espaço que sobrou nesta temporada passa para a próxima
@@ -1140,6 +1144,7 @@ function endSeason(s: GameState, rng: Rng) {
   s.draftState = null;
   ensureStaffMarket(s);
   pushNews(s, 'OFFSEASON', 'Fim dos playoffs! Offseason em 4 fases: 1) Renovações (renove quem teve o contrato encerrado) → 2) Free Agency → 3) Draft → 4) Elenco final.');
+  abrirSeniorBowl(s, rng);
 }
 
 /** Currículo para o Hall of Fame: Pro Bowl 1, título 2, All-Pro 2 (2º time 1), OPOY/DPOY 3, MVP 5. */
@@ -1430,6 +1435,7 @@ function passaFase(s: GameState): { ok: boolean; msg: string } {
   if (s.settings.fase !== 'OFF') return { ok: false, msg: 'A offseason ainda não começou.' };
   if (ph === 1) {
     if (s.assedio) resolverAssedio(s, false, rng);
+    fecharSenior(s);
     for (const p of pendentesDoUsuario(s)) logOff(s, 'saidas', p);
     const saem = pendentesDoUsuario(s).map(p => p.nome);
     const renovadosIA = aiReSignOwn(s, rng);

@@ -141,7 +141,8 @@ export function semanaDeTreino(s: GameState, rng: Rng, snaps: Record<string, num
     // custo e benefício da intensidade
     const info = INTENSIDADE_INFO[plano.intensity];
     if (rng.chance(info.lesao)) {
-      const sadios = elenco.filter(p => p.lesao === 0 && p.status !== 'IR');
+      const poupados = new Set([...(s.poupar?.ids ?? []), ...(s.poupadosIA?.ids ?? [])]);   // quem descansa na semana também não treina forte
+      const sadios = elenco.filter(p => p.lesao === 0 && p.status !== 'IR' && !poupados.has(p.id));
       const vitima = sadios.length ? rng.pick(sadios) : null;
       if (vitima) {
         const semanas = rng.int(1, plano.intensity === 'INTENSO' ? 3 : 2);

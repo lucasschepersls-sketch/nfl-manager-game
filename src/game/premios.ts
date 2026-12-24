@@ -10,9 +10,10 @@ import { addEvento } from './eventos';
 import { notify } from './messaging';
 import { pushNews, teamById } from './season';
 import { clamp } from './rng';
+import { votarHomemDoAno } from './homemDoAno';
 import { carreiraAteAgora } from './seasonStats';
 
-export type PremioId = 'mvp' | 'opoy' | 'dpoy' | 'oroy' | 'droy' | 'cpoy' | 'coy';
+export type PremioId = 'mvp' | 'opoy' | 'dpoy' | 'oroy' | 'droy' | 'cpoy' | 'coy' | 'moy';
 export type LiderId = 'py' | 'ptd' | 'ry' | 'rtd' | 'rec' | 'recYds' | 'recTD' | 'sacks' | 'intDef' | 'tackles';
 export type MarcoId = 'passe' | 'tdpasse' | 'corrida' | 'recepcao' | 'sacks' | 'int';
 export type PatchId = PremioId | 'allpro1' | 'allpro2' | 'probowl' | 'campeao' | 'gracas' | `lider_${LiderId}` | `marco_${MarcoId}`;
@@ -53,6 +54,7 @@ export const PREMIO_INFO: Record<PremioId, { nome: string; sigla: string; desc: 
   droy: { nome: 'Calouro Defensivo do Ano', sigla: 'DROY', desc: 'Melhor novato de defesa' },
   cpoy: { nome: 'Retorno do Ano', sigla: 'CPOY', desc: 'Volta por cima depois de lesão ou temporada ruim' },
   coy: { nome: 'Técnico do Ano', sigla: 'COY', desc: 'Maior salto do time em relação ao ano anterior' },
+  moy: { nome: 'Homem do Ano (Walter Payton)', sigla: 'MOY', desc: 'Trabalho social e exemplo dentro e fora de campo' },
 };
 
 export const LIDER_INFO: Record<LiderId, { nome: string; curto: string; un: string }> = {
@@ -201,14 +203,14 @@ export function patchInfo(id: PatchId): PatchInfo {
     const l = LIDER_INFO[id.slice(6) as LiderId];
     return { label: l.curto.toUpperCase(), titulo: `Líder da NFL em ${l.nome.toLowerCase().replace('tds', 'TDs')}`, cor: '#2f7d5b', tipo: 'lider' };
   }
-  const cores: Record<PremioId, string> = { mvp: '#c8a028', opoy: '#2563c9', dpoy: '#b3263a', oroy: '#3a8fb7', droy: '#c2552b', cpoy: '#6c4fb3', coy: '#444' };
+  const cores: Record<PremioId, string> = { mvp: '#c8a028', opoy: '#2563c9', dpoy: '#b3263a', oroy: '#3a8fb7', droy: '#c2552b', cpoy: '#6c4fb3', coy: '#444', moy: '#1f7a6d' };
   const p = PREMIO_INFO[id as PremioId];
   return { label: p.sigla, titulo: p.nome, cor: cores[id as PremioId], tipo: 'premio' };
 }
 
 /** Ordem de exibição: prêmios, All-Pro, líderes. */
 export function ordemPatch(id: PatchId): number {
-  const prem: PatchId[] = ['campeao', 'mvp', 'opoy', 'dpoy', 'oroy', 'droy', 'cpoy'];
+  const prem: PatchId[] = ['campeao', 'mvp', 'opoy', 'dpoy', 'oroy', 'droy', 'cpoy', 'moy'];
   if (prem.includes(id)) return prem.indexOf(id);
   if (id === 'allpro1') return 10;
   if (id === 'allpro2') return 11;
@@ -308,7 +310,9 @@ export function checarMarcos(s: GameState, p: Player) {
 export function registrarPremios(s: GameState) {
   s.premios ??= [];
   if (s.premios.some(x => x.temporada === s.settings.temporada)) return;
-  s.premios.push(calcularPremios(s));
+  const pr = calcularPremios(s), fin = votarHomemDoAno(s);
+  pr.premios.push({ id: 'moy', vencedor: fin[0] ?? null, finalistas: fin });
+  s.premios.push(pr);
 }
 
 /** Semana do Super Bowl: NFL Honors. Entrega os patches e avisa. */
@@ -323,6 +327,8 @@ export function anunciarPremios(s: GameState) {
     const p = s.players.find(y => y.id === x.vencedor!.playerId);
     if (p) { addEvento(p, ano, `${PREMIO_INFO[x.id].nome} (${PREMIO_INFO[x.id].sigla})`); p.moral = clamp(p.moral + 6, 15, 99); anotarMoral(s, p, 6, `ganhou o ${PREMIO_INFO[x.id].sigla}`); }
   }
+  const moy = pr.premios.find(x => x.id === 'moy')?.vencedor;
+  if (moy) { const t = teamById(s, moy.teamId); t.reputacao = Math.min(100, t.reputacao + 2); }
   for (const v of pr.allPro) {
     darPatch(s, v.playerId, v.time === 1 ? 'allpro1' : 'allpro2');
     const p = s.players.find(y => y.id === v.playerId);
@@ -340,7 +346,7 @@ export function anunciarPremios(s: GameState) {
     if (s.contratoTecnico) s.contratoTecnico.paciencia = Math.min(12, s.contratoTecnico.paciencia + 3);
     (s.tecnicoDoAno ??= []).push(ano);
   }
-  pushNews(s, 'NFL HONORS', `${mvp ? `${mvp.nome} (${mvp.pos}, ${sig(mvp.teamId)}) é o MVP de ${ano}: ${mvp.linha}.` : 'Sem MVP nesta temporada.'}${coy ? ` Técnico do ano: ${coy.nome} (${sig(coy.teamId)}).` : ''}`);
+  pushNews(s, 'NFL HONORS', `${mvp ? `${mvp.nome} (${mvp.pos}, ${sig(mvp.teamId)}) é o MVP de ${ano}: ${mvp.linha}.` : 'Sem MVP nesta temporada.'}${coy ? ` Técnico do ano: ${coy.nome} (${sig(coy.teamId)}).` : ''}${moy ? ` Homem do Ano: ${moy.nome} (${sig(moy.teamId)}).` : ''}`);
   const meus = [
     ...pr.premios.filter(x => x.vencedor?.teamId === s.userTeam).map(x => `${PREMIO_INFO[x.id].sigla}: ${x.vencedor!.nome}`),
     ...(coy?.usuario ? ['Técnico do ano: você (+4 de reputação da franquia, +3 de paciência da diretoria)'] : []),

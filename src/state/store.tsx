@@ -11,6 +11,9 @@ import { responderDespedida } from '../game/despedida';
 import { responderRetorno } from '../game/retorno';
 import { responderConjunto } from '../game/conjunto';
 import { responderHardKnocks } from '../game/hardknocks';
+import { alternarPoupar } from '../game/poupar';
+import { acompanharSenior, type GrupoSenior } from '../game/seniorBowl';
+import { responderIndicacao } from '../game/homemDoAno';
 import { aposentarCamisa, chamarMentor, entrarRing, marcarDiaDaLenda, nomearEmbaixador } from '../game/legado';
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode, type Dispatch } from 'react';
 import type { ModoPartida } from '../game/engine';
@@ -343,6 +346,7 @@ export type Action =
   | { type: 'DESPEDIDA'; playerId: string; pedir: boolean }
   | { type: 'RETORNO'; playerId?: string }
   | { type: 'CAMP_RESP'; id: string }
+  | { type: 'POUPAR' }
   | { type: 'DIA_PRAZO'; acao: 'abrir' | 'hora' | 'fechar' }
   | { type: 'BLOCO_RESP'; id: string; aceitar: boolean }
   | { type: 'TRADE_PROPOSE'; to: string; give: TradeAsset[]; get: TradeAsset[] }
@@ -860,9 +864,14 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       const g = structuredClone(st.game), r = responderRetorno(g, a.playerId, new Rng(newSeed()));
       return { ...st, game: r.ok ? g : st.game, toast: r.msg };
     }
+    case 'POUPAR': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game), r = alternarPoupar(g);
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
     case 'CAMP_RESP': {
       if (!st.game) return st;
-      const g = structuredClone(st.game), r = a.id.startsWith('hk_') ? responderHardKnocks(g, a.id) : responderConjunto(g, a.id);
+      const g = structuredClone(st.game), r = a.id.startsWith('hk_') ? responderHardKnocks(g, a.id) : a.id.startsWith('sb_') ? acompanharSenior(g, a.id.slice(3) as GrupoSenior) : a.id.startsWith('hd_') ? responderIndicacao(g, a.id.slice(3)) : responderConjunto(g, a.id);
       return { ...st, game: r.ok ? g : st.game, toast: r.msg };
     }
     case 'BLOCO': {

@@ -1,3 +1,4 @@
+import { aindaDisputa, candidatos, estaPoupando, podePoupar, rivalPoupa } from '../game/poupar';
 import { pendencias } from '../game/pendencias';
 import { LinhaPendencia, useAgir } from '../components/Pendencias';
 import { PromessaDonoPainel } from '../components/PromessaDono';
@@ -155,6 +156,7 @@ export function ClubHomeScreen() {
                   <TeamCrest cor={opp.cor} cor2={opp.cor2} sigla={opp.sigla} conf={opp.conf} size={48} />
                 </div>
 
+                <Poupar g={g} rival={opp} />
                 <Dobra id="preparar" titulo="Preparar a partida" painel={false} resumo={resumoPreparo(g)}>
                 <div className="pt-1">
                   {!opponentReport ? (
@@ -425,6 +427,23 @@ function ReuniaoDono({ g }: { g: GameState }) {
       <button className="btn btn-gold mt-3" onClick={() => dispatch({ type: 'REUNIAO', orcamento: orc, meta, pedido: ped })}>Fazer a reunião</button>
       </div>
     </Dobra>
+  );
+}
+
+/** Vaga garantida nas últimas semanas: descansar os principais ou ir com tudo. */
+function Poupar({ g, rival }: { g: GameState; rival: Team }) {
+  const { dispatch } = useGame(), pode = useMemo(() => podePoupar(g), [g]), on = estaPoupando(g), deles = rivalPoupa(g, rival.id);
+  if (!pode && !on && !deles) return null;
+  const l = on ? g.players.filter(p => g.poupar!.ids.includes(p.id)) : pode ? candidatos(g, g.userTeam) : [];
+  return (
+    <div className="mt-3 border-t border-line2 pt-2.5 text-[13px]" data-poupar={on ? 'sim' : 'nao'}>
+      {(pode || on) && <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-[200px] flex-1 text-dim">{on ? <><b className="text-ink">{l.length} titulares descansam:</b> {l.map(p => p.nome).join(', ')}.</>
+          : <><b className="text-ink">Vaga garantida.</b> {aindaDisputa(g) ? 'A divisão ou a folga ainda pode mudar.' : 'Este jogo não muda nada para você.'} Poupar {l.length} titulares evita lesões, mas a chance de vencer cai bastante.</>}</div>
+        <button className={`btn btn-sm ${on ? 'btn-ghost' : 'btn-gold'}`} onClick={() => dispatch({ type: 'POUPAR' })}>{on ? 'Jogar com força máxima' : 'Poupar titulares'}</button>
+      </div>}
+      {deles && <div className="text-dim">O {rival.sigla} não tem mais nada a decidir e vai poupar titulares.</div>}
+    </div>
   );
 }
 
