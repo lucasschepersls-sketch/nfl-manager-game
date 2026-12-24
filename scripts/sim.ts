@@ -12,6 +12,7 @@ import * as O from '../src/game/offseason';
 import * as L from '../src/game/livedraft';
 import { normalizeSave } from '../src/state/store';
 import type { GameState, Player } from '../src/game/types';
+import { semear } from '../tests/base';
 
 const arg = (k: string, d: string) => { const i = process.argv.indexOf(`--${k}`); return i >= 0 ? process.argv[i + 1] : d; };
 const seeds = arg('seeds', '1,2,3').split(',').map(Number);
@@ -21,6 +22,7 @@ const verbose = process.argv.includes('--verbose');
 let totalIssues = 0;
 
 function rodar(seed: number) {
+  semear(seed);   // toda falha se repete com a mesma semente
   const issues: string[] = [];
   const bad = (m: string) => { if (!issues.includes(m)) issues.push(m); };
 

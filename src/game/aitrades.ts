@@ -248,6 +248,21 @@ export function rivalLeva(s: GameState, p: Player, comprador: string, rodada: nu
   publishNews(s, 'TRADE', `${c.sigla} vence a disputa por ${p.nome} (${p.pos}, OVR ${p.ovr}) e manda uma escolha de ${rodada}ª rodada para ${v.sigla}.`, { teamIds: [de, comprador] });
   return true;
 }
+/** Folha estourada e cortar não resolve: o time da IA troca um contrato caro por uma escolha com quem tem espaço. */
+export function trocarPorEspaco(s: GameState, vendedorId: string, falta: number, minimos: Record<Pos, number>): boolean {
+  const l = ativos(s, vendedorId), sobraNaPos = (p: Player) => l.filter(q => q.pos === p.pos).length > minimos[p.pos];
+  const lista = l.filter(p => p.pos !== 'QB' && p.pos !== 'K' && p.pos !== 'P' && !p.tag && !p.holdout && !p.lesao && capHitOf(p) >= 4 && sobraNaPos(p));
+  // o mais barato em campo que resolve sozinho; se ninguém resolve, o maior contrato
+  const ordem = [...lista.filter(p => capHitOf(p) >= falta).sort((a, b) => a.ovr - b.ovr), ...lista.filter(p => capHitOf(p) < falta).sort((a, b) => capHitOf(b) - capHitOf(a))];
+  const compradores = s.teams.filter(t => t.id !== s.userTeam && t.id !== vendedorId).map(t => ({ t, livre: s.settings.cap - capUsed(s, t.id) })).sort((a, b) => b.livre - a.livre);
+  for (const p of ordem) {
+    // quem mais precisa da posição entre os que têm espaço
+    const c = compradores.filter(x => x.livre >= capHitOf(p) + 1).sort((a, b) => melhorNaPos(s, a.t.id, p.pos) - melhorNaPos(s, b.t.id, p.pos))[0];
+    if (!c) continue;
+    for (let r = rodadaPorJogador(p); r <= 7; r++) if (rivalLeva(s, p, c.t.id, r)) return true;
+  }
+  return false;
+}
 export interface CotacaoDespejo { ok: boolean; motivo?: string; rodada?: number; compradorId?: string; cap?: number }
 /** Quanto custa (em escolha de draft) para outro time absorver um contrato ruim do usuário. */
 export function cotacaoDespejo(s: GameState, playerId: string): CotacaoDespejo {

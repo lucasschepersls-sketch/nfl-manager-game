@@ -2,6 +2,7 @@
  * Quem deixa tudo com a comissão: um ano inteiro no Fácil, da pré-temporada à temporada seguinte, sem travar,
  * e as regras que a primeira revisão do jogo achou quebradas. Uso: npm run test:assistente -- --seed 1
  */
+import { makeContract } from '../src/game/contracts';
 import { newGame, buildWorldFor } from '../src/game/generate';
 import * as S from '../src/game/season';
 import { assistenteCompleto, prepararSemana } from '../src/game/assistente';
@@ -79,6 +80,23 @@ t.ok(new Set(GLOSSARIO.map(x => x.k)).size === GLOSSARIO.length && GLOSSARIO.eve
     t.ok(n >= 45 && n <= 53, 'time com a folha estourada continua com elenco', () => `${tm.sigla} +${extra}: ${n} ativos`);
     t.ok(S.capUsed(g, tm.id) <= g.settings.cap + 0.5, 'time com a folha estourada volta ao teto', () => `${tm.sigla} +${extra}: ${(S.capUsed(g, tm.id) - g.settings.cap).toFixed(1)}`);
     t.ok(!depois, 'a IA não contrata e corta em seguida', () => `${tm.sigla} +${extra}: ${depois}`);
+  }
+}
+for (const vez of [0, 1, 2, 3]) {
+  // estrelas caras e já reestruturadas: cortar quase não libera teto, então a IA troca alguém com quem tem espaço
+  const g = novo('kc'), r = new Rng(seed);
+  for (const [i, tm] of g.teams.entries()) {
+    if (tm.id === 'kc' || i % 8 !== vez) continue;
+    const est = S.playersOf(g, tm.id).sort((a, b) => b.ovr - a.ovr).slice(0, 9);
+    for (let f = 0.5; S.capUsed(g, tm.id) < g.settings.cap * 1.12 && f < 3; f += 0.1) for (const p of est) {
+      const base = Math.max(6, S.marketValue(p)) * f, c = makeContract({ years: 4, base, bonus: base * 1.6, structure: 'BACK' });
+      c.capHits.shift(); c.bonusRemaining = base * 1.2; c.guaranteedSalaryByYear?.shift(); c.restructured = true;
+      p.contract = c; p.contrato = 3; p.salario = c.capHits[0];
+    }
+    const uso = S.capUsed(g, tm.id) / g.settings.cap; if (uso > 1.35) continue;
+    S.enforceCapCompliance(g, tm.id); S.fillRoster(g, tm.id, r, { setStarters: true });
+    const n = S.playersOf(g, tm.id).filter(p => p.status !== 'PS').length, acima = S.capUsed(g, tm.id) - g.settings.cap;
+    t.ok(n >= 45 && n <= 53 && acima <= 0.5, 'estrelas caras demais não quebram o time', () => `${tm.sigla} ${uso.toFixed(2)}: ${n} ativos, ${acima.toFixed(1)} acima`);
   }
 }
 for (const id of ['kc', 'car']) {

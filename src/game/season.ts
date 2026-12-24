@@ -17,7 +17,7 @@ import { climaDaPartida, mesDaRodada } from './weather';
 import { TRADE_DEADLINE_WEEK, prazoPassou } from './trades';
 import { resolverCondicionais } from './condicional';
 import { donoDe } from './donos';
-import { aiAiTrade, aiDeadlineDeals, aiDespejoContratos, aiDraftDayTrades, ofertasParaUsuario, ofertasPorHoldout, ofertasPorUltimoAno } from './aitrades';
+import { trocarPorEspaco, aiAiTrade, aiDeadlineDeals, aiDespejoContratos, aiDraftDayTrades, ofertasParaUsuario, ofertasPorHoldout, ofertasPorUltimoAno } from './aitrades';
 import { arquivarCurva } from './curvas';
 import { registrarRecusa } from './agente';
 import { anotarNegociacao, motivosRecusa } from './negociacoes';
@@ -1214,7 +1214,7 @@ function aiFrontLoadExtensions(s: GameState): string[] {
       const base = Math.round(exp.aav * 1.05 * 10) / 10;
       const bonus = Math.round(base * 0.6 * 10) / 10;
       const novo = makeContract(ofertaIA(s, { years: 4, base, bonus, structure: 'FRONT' }, s.settings.cap * 0.97 - capUsed(s, t.id) + capHitOf(alvo)));
-      if (capUsed(s, t.id) - capHitOf(alvo) + novo.capHits[0] > s.settings.cap * 0.97) break;
+      if (capUsed(s, t.id) - capHitOf(alvo) + novo.capHits[0] > s.settings.cap * 0.97 || !cabeNoFuturo(s, t.id, novo.capHits, alvo)) break;
       alvo.contract = novo; alvo.contrato = 4; alvo.salario = novo.capHits[0];
       addEvento(alvo, s.settings.temporada, `Estende com ${t.sigla} · ${fmtM(base)}/ano por 4 anos`);
       if (alvo.ovr >= 82) out.push(`${t.sigla} estende ${alvo.nome} (${alvo.pos}, ${fmtM(base)}/ano)`);
@@ -1336,6 +1336,7 @@ function biddingPass(s: GameState, rng: Rng): string[] {
       const offerBase = Math.round(ask * rng.f(0.92, 1.12) * 10) / 10;
       if (offerBase > projetado) continue;
       const anos = clamp(calcExpectations(f, s.settings.inflacao).anos + (rng.chance(0.3) ? 1 : 0), 1, 5);
+      if (offerBase > 4 && !cabeNoFuturo(s, t.id, hitsDaIA(f, offerBase, anos))) continue;
       const list = offers.get(f.id) ?? [];
       list.push({ teamId: t.id, base: offerBase, years: anos });
       offers.set(f.id, list);
@@ -1362,7 +1363,7 @@ function biddingPass(s: GameState, rng: Rng): string[] {
     const t = s.teams.find(x => x.id === best.teamId)!;
     const space = s.settings.cap - capUsed(s, t.id);
     const ativos = playersOf(s, t.id).filter(p => (p.status !== 'PS' && p.status !== 'IR')).length;
-    if (ativos >= 53 || best.base > space) continue;
+    if (ativos >= 53 || best.base > space || !cabeNoFuturo(s, t.id, hitsDaIA(f, best.base, clamp(best.years, 1, 5)))) continue;
     assina(s, f, t.id, best.base, clamp(best.years, 1, 5));
     if (f.ovr >= 74 || list.length >= 3)
       assinaturas.push(`${t.sigla} vence disputa de ${list.length} oferta${list.length > 1 ? 's' : ''} e leva ${f.nome} (${f.pos}, OVR ${f.ovr}, ${fmtM(best.base)}/ano)`);
@@ -1592,7 +1593,7 @@ export function enforceCapCompliance(s: GameState, teamId: string): Player[] {
     if (!ps.length && !bastam && teamId !== s.userTeam && reestruturarEstrela(s, teamId)) continue;
     const caros = [...res, ...tit].filter(p => ganho(p) > 1.5 && !assinouAgora(s, p) && roster.filter(q => q.pos === p.pos && q.status !== 'PS' && q.status !== 'IR').length > POS_MIN[p.pos]);
     const caro = caros.filter(p => ganho(p) >= falta).sort((a, b) => a.ovr - b.ovr)[0] ?? caros.sort((a, b) => ganho(b) - ganho(a))[0];
-    if (!ps.length && !bastam && !caro && teamId !== s.userTeam && reestruturarEstrela(s, teamId, 0.015)) continue;
+    if (!ps.length && !bastam && (!caro || ganho(caro) < falta) && teamId !== s.userTeam && (trocarPorEspaco(s, teamId, falta, POS_MIN) || (!caro && reestruturarEstrela(s, teamId, 0.015)))) continue;
     const alvo = ps[0] ?? (bastam ? res[0] : caro) ?? (sobram ? res[0] ?? tit[0] : undefined)
       // último recurso da IA: corte pós-1º de junho, com o custo dividido em dois anos
       ?? (teamId !== s.userTeam ? [...res, ...tit].map(p => ({ p, g: capHitOf(p) - junhoSplit(p).agora })).filter(x => x.g > 1.5 && roster.filter(q => q.pos === x.p.pos && q.status !== 'PS' && q.status !== 'IR').length > POS_MIN[x.p.pos]).sort((a, b) => b.g - a.g)[0]?.p : undefined);
@@ -1902,9 +1903,10 @@ export function newSeason(prev: GameState, buildWorld: (s: GameState, rng: Rng, 
   s.pickOwnersFuturo = undefined;  // as do ano seguinte nascem sob demanda, na primeira troca
 
   // completa elencos das IAs: 53 ativos, mínimos por posição (incluindo K e P) e titulares definidos
+  // primeiro todos entram no teto, enquanto ainda há times com espaço para absorver contratos
+  for (const t of s.teams) if (t.id !== s.userTeam) enforceCapCompliance(s, t.id);
   for (const t of s.teams) {
     if (t.id === s.userTeam) continue;
-    enforceCapCompliance(s, t.id);
     fillRoster(s, t.id, rng, { setStarters: false });
     t.tactics = { ...t.tactics, ...bestFormations(s, t.id) };
     fillRoster(s, t.id, rng, { setStarters: true });
@@ -2001,6 +2003,18 @@ export function tagPendingFA(s: GameState, playerId: string, transicao = false):
 }
 
 /** Na virada para a Free Agency, os times da IA renovam parte dos próprios jogadores. */
+/** Folha comprometida para os anos seguintes, com o contrato novo no lugar do atual: o GM não renova todo mundo de olho só neste ano. */
+export function cabeNoFuturo(s: GameState, teamId: string, hits: number[], sai?: Player): boolean {
+  const cresce = 1 + s.settings.tvGrowth / 100, elenco = playersOf(s, teamId).filter(p => p !== sai);
+  return [0.92, 0.85, 0.8].every((limite, i) => {
+    const novo = hits[i + 1] ?? 0; if (!novo) return true;
+    const preso = elenco.reduce((a, p) => a + (p.contract?.capHits[i + 1] ?? 0), 0) + (i ? 0 : teamById(s, teamId).deadCapProx ?? 0);
+    return preso + novo <= s.settings.cap * cresce ** (i + 1) * limite;
+  });
+}
+/** Projeção do contrato que a IA assinaria com esse jogador. */
+const hitsDaIA = (p: Player, base: number, years: number) => makeContract({ years, base, bonus: Math.round(base * years * 0.08 * 10) / 10, structure: structPorIdade(p.idade) }).capHits;
+
 function aiReSignOwn(s: GameState, rng: Rng): number {
   let n = 0;
   for (const f of [...s.faPool]) {
@@ -2012,7 +2026,7 @@ function aiReSignOwn(s: GameState, rng: Rng): number {
     if (!rng.chance(chance)) continue;
     const exp = calcExpectations(f, s.settings.inflacao);
     const ativos = playersOf(s, t.id).filter(p => (p.status !== 'PS' && p.status !== 'IR')).length;
-    if (ativos >= 53 || capUsed(s, t.id) + exp.aav > s.settings.cap) continue;
+    if (ativos >= 53 || capUsed(s, t.id) + exp.aav > s.settings.cap || !cabeNoFuturo(s, t.id, hitsDaIA(f, exp.aav, exp.anos))) continue;
     assina(s, f, t.id, exp.aav, exp.anos);
     n++;
   }

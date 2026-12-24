@@ -12,7 +12,7 @@ import { addEvento } from './eventos';
 export { addEvento };
 import { staffMarketValue, playerExpectations, playerHappiness } from './negotiations';
 import { OC_STYLES, DC_STYLES, rankTalento } from './coordinators';
-import {
+import { cabeNoFuturo,
   faInSeason, capUsed, capHitOf, fmtM, marketValue, playersOf, pushNews, teamById, pendentesDoUsuario, pendenteDoUsuario, signFAWithOffer, notaContratoFA, ofertaIA,
 } from './season';
 import { modoDoTime } from './aitrades';
@@ -431,7 +431,7 @@ export function aiExtensoes(s: GameState, rng: Rng): number {
     // time apertado estende com cláusula de corte (saída livre nos últimos anos)
     const oferta = ofertaIA(s, { years: anos, base, bonus, structure: p.idade >= 29 ? 'FRONT' : 'BACK' }, s.settings.cap - capUsed(s, t.id) + antes);
     const novo = makeContract(oferta);
-    if (capUsed(s, t.id) - antes + novo.capHits[0] > s.settings.cap) continue;
+    if (capUsed(s, t.id) - antes + novo.capHits[0] > s.settings.cap || !cabeNoFuturo(s, t.id, novo.capHits, p)) continue;
     p.contract = novo; p.contrato = anos; p.salario = novo.capHits[0]; p.incentivo = undefined;
     encerrarImpasse(s, p, `extensão com ${t.sigla}`);
     addEvento(p, s.settings.temporada, `Estende com ${t.sigla} · ${fmtM(base)}/ano por ${anos} anos`);
