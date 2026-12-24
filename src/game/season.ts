@@ -41,6 +41,7 @@ import { buildDigest } from './weekly';
 import { registrarMapa } from './mapaAno';
 import { tickInjuries } from './injuries';
 import { focosAtivos } from './gameplan';
+import { boaVontade } from './dificuldade';
 import { addEvento, assinouAgora, aiCortesJunho, aiCorteParaEspaco, aiExtensoes, aiOpcao5, avisoHoldout, autoResolveOfferSheets, ensureStaffMarket, logOff, registrarCarreiraCoordenadores, avaliacaoCoordenadores, offseasonGrades, rollOfferSheets, suggestBase } from './offseason';
 import type {
   Conf, ContractOffer, ContractStructure, Focus, FranchiseHistory, GameResult, GameState, LiveEvent, Match, Player, Pos, PowerRankingEntry, Rivalry, Screen, SeasonRecord, Staff, Team, TeamBox, TeamSeasonStats,
@@ -84,7 +85,7 @@ import {
 import { playerExpectations, playerHappiness, staffExpectations, staffHappiness } from './negotiations';
 import { activeOwnerGoal, finalizeOwnerGoals, rollOwnerGoalsForNextSeason, updateOwnerGoalProgress } from './ownership';
 import { novaTemporadaDeTreino, semanaDeTreino, type ResultadoTreino } from './training';
-import { computeStandings, rankDivision, conferenceOrder, generatePlayoffBracket, type TeamStanding } from './tiebreakers';
+import { computeStandings, tabelaComSeeds, rankDivision, conferenceOrder, generatePlayoffBracket, type TeamStanding } from './tiebreakers';
 
 /* ================= helpers ================= */
 export const teamById = (s: GameState, id: string): Team => s.teams.find(t => t.id === id)!;
@@ -126,11 +127,20 @@ export const sideOf = (s: GameState, teamId: string): Side => ({
   discurso: efeitoDiscurso(s, teamId),
 });
 
+/** Quanto cada posição pesa no saldo de pontos, medido em 1.800 campanhas simuladas com elencos embaralhados. */
+const PESO_FORCA: Record<Pos, number> = { QB: 14, RB: 3, WR: 12, TE: 4, OL: 16, DL: 18, LB: 17, CB: 9, S: 8, K: 1, P: 0 };
+/** Força do time que entra em campo: os titulares saudáveis (ou quem os cobre), com o peso de cada posição. */
 export function teamStrength(s: GameState, teamId: string): number {
   const ativos = playersOf(s, teamId).filter(p => (p.status !== 'PS' && p.status !== 'IR') && p.lesao === 0);
   if (!ativos.length) return 50;
-  const top = [...ativos].sort((a, b) => b.ovr - a.ovr).slice(0, 22);
-  return clamp(Math.round(top.reduce((a, p) => a + p.ovr, 0) / top.length), 40, 95);
+  let soma = 0;
+  for (const [pos, n] of Object.entries(startersFor(teamById(s, teamId).tactics)) as [Pos, number][]) {
+    if (!PESO_FORCA[pos] || !n) continue;
+    const l = ativos.filter(p => p.pos === pos).sort((a, b) => (a.status === 'TIT' ? 0 : 1) - (b.status === 'TIT' ? 0 : 1) || b.ovr - a.ovr).slice(0, n);
+    soma += PESO_FORCA[pos] * (l.reduce((a, p) => a + p.ovr, 0) + 45 * (n - l.length)) / n;   // vaga sem ninguém conta como improviso
+  }
+  const pesos = (Object.keys(PESO_FORCA) as Pos[]).filter(p => startersFor(teamById(s, teamId).tactics)[p]).reduce((a, p) => a + PESO_FORCA[p], 0);
+  return clamp(Math.round(soma / pesos), 40, 95);
 }
 
 export const pushNews = (s: GameState, rotulo: string, texto: string) => {
@@ -932,7 +942,7 @@ function endSeason(s: GameState, rng: Rng) {
   resolverIncentivos(s);
   arquivarCurva(s);
   {
-    const st = computeStandings(s);
+    const st = tabelaComSeeds(s);
     const camp = new Map(s.teams.map(t => [t.id, { winPct: st.get(t.id)?.winPct ?? 0.5, playoffs: st.get(t.id)?.playoffSeed != null }]));
     registrarCarreiraCoordenadores(s);
     const meus = evoluirComissao(s, camp, rng);
@@ -1767,7 +1777,7 @@ export function autoFixRoster(s: GameState): { msg: string } {
     c.teamId = null; s.faPool.push(c);
     feitas.push('1 corte no Practice Squad');
   }
-  return { msg: feitas.length ? `Auto-Fix aplicado: ${feitas.join(', ')}.` : 'Auto-Fix: nada a ajustar — elenco e cap já em ordem.' };
+  return { msg: feitas.length ? `Elenco acertado: ${feitas.join(', ')}.` : 'Nada a ajustar: elenco e teto já estão em ordem.' };
 }
 
 /* ---------- contratação de olheiro (aumenta o budget de scouting) ---------- */
@@ -2057,20 +2067,20 @@ export function signFAWithOffer(s: GameState, p: Player, offer: ContractOffer, f
   }
 
   const team = teamById(s, s.userTeam);
-  const extraRenov = lealdadeDe(p) + bonusPalavra(s, p.id);   // lealdade ao clube e o peso da sua palavra
-  const nota = (o: ContractOffer) => clamp(playerHappiness(p, o, s.settings.inflacao, team.reputacao, emTemporada).value + (renovacao ? extraRenov : 0), 0, 100);
+  const extraRenov = lealdadeDe(p) + bonusPalavra(s, p.id), vontade = boaVontade(s);   // lealdade ao clube e o peso da sua palavra
+  const nota = (o: ContractOffer) => clamp(playerHappiness(p, o, s.settings.inflacao, team.reputacao, emTemporada).value + (renovacao ? extraRenov : 0) + vontade, 0, 100);
   const hap = { value: nota(offer) };
   if (!forcar && jaRecusou(s, p, offer, nota)) return { ok: false, msg: msgRepetida(p.nome) };
   const aceita = forcar || aceitaFirme(s, p.id, hap.value);
   const exp = emTemporada ? { ...playerExpectations(p, s.settings.inflacao, true), structure: 'BALANCED' as const } : calcExpectations(p, s.settings.inflacao);
 
   if (!aceita && !(!renovacao && !emTemporada && s.offPhase === 2 && p.ovr >= FA_LEILAO_OVR && !p.rfa && hap.value >= 35)) {
-    const sug = suggestBase(p, offer, s.settings.inflacao, team.reputacao, emTemporada, 0, FECHA_COM);
+    const sug = suggestBase(p, offer, s.settings.inflacao, team.reputacao, emTemporada, vontade, FECHA_COM);
     anotarRecusa(s, p, offer);
     const motivos = motivosRecusa(s, p, offer, renovacao ? 'renovacao' : 'mercado');
     anotarNegociacao(s, p, offer, hap.value, 'recusou', motivos);
     if (renovacao) {
-      const contra = suggestBase(p, offer, s.settings.inflacao, team.reputacao, false, extraRenov, FECHA_COM) ?? exp.aav * 1.15;
+      const contra = suggestBase(p, offer, s.settings.inflacao, team.reputacao, false, extraRenov + vontade, FECHA_COM) ?? exp.aav * 1.15;
       return registrarRecusa(s, p, { years: exp.anos, base: Math.round(contra * 10) / 10, bonus: offer.bonus, structure: exp.structure }, hap.value, motivos);
     }
     return { ok: false, mudou: true, msg: `${p.nome} recusou (${hap.value}%)${motivos.length ? `. Pesou: ${motivos.join('; ')}` : ''}. O agente quer ${fmtM(exp.aav)}/ano por ${exp.anos} ano(s), ${STRUCT_LABEL[exp.structure].toLowerCase()}.${sug ? ` Sugestão: ${fmtM(sug)}/ano por ${emTemporada ? offer.years : exp.anos} ano(s) fecha.` : ' Hoje só dinheiro não o convence.'}` };
@@ -2174,7 +2184,7 @@ export function negotiateContract(
     };
   }
 
-  const nota = (x: ContractOffer) => negotiationHappiness(p, x, s.settings.inflacao, { lealdade: true, palavra: bonusPalavra(s, p.id) });
+  const nota = (x: ContractOffer) => negotiationHappiness(p, x, s.settings.inflacao, { lealdade: true, palavra: bonusPalavra(s, p.id) + boaVontade(s) });
   const hap = nota(o);
   if (!forcar && p.semExtensao === s.settings.temporada) return { ok: false, msg: `${p.nome} encerrou as conversas até o fim da temporada.` };
   if (!forcar && jaRecusou(s, p, o, x => nota(x).total)) return { ok: false, msg: msgRepetida(p.nome) };

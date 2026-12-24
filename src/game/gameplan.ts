@@ -32,3 +32,10 @@ export function focoSugerido(s: GameState, oppId: string): FocoPlano | null {
   if (!r) return null;
   return r.passRate >= 58 ? 'parar_passe' : r.passRate <= 50 ? 'parar_corrida' : 'pressao';
 }
+
+/** Foco do assistente: frear o que o adversário tem de melhor no ataque. */
+export function focoDefensivo(s: GameState, oppId: string): FocoPlano {
+  const med = (pos: string[]) => { const l = s.players.filter(p => p.teamId === oppId && p.status === 'TIT' && p.lesao === 0 && pos.includes(p.pos)); return l.length ? l.reduce((a, p) => a + p.ovr, 0) / l.length : 60; };
+  const corre = med(['RB', 'OL']), passa = med(['QB', 'WR', 'TE']);
+  return focoSugerido(s, oppId) ?? (passa > corre + 1 ? 'parar_passe' : corre > passa + 1 ? 'parar_corrida' : 'pressao');
+}

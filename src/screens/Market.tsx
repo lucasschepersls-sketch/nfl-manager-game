@@ -1,3 +1,4 @@
+import { boaVontade } from '../game/dificuldade';
 import { sobrenome } from '../game/nome';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { nomeBate, usePersistentState } from '../state/persist';
@@ -89,8 +90,9 @@ export function MarketScreen() {
     if (st.foco) proporA(st.foco.playerId);
   }, [st.foco?.n]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const hap = sel && offer ? playerHappiness(sel, offer, g.settings.inflacao, teamById(g, g.userTeam).reputacao, emTemporada) : null;
-  const repetida = !!sel && !!offer && !pendenteDoUsuario(g, sel) && jaRecusou(g, sel, offer, o => playerHappiness(sel, o, g.settings.inflacao, teamById(g, g.userTeam).reputacao, emTemporada).value);
+  const hap = sel && offer ? playerHappiness(sel, offer, g.settings.inflacao, teamById(g, g.userTeam).reputacao, emTemporada) : null, vontade = boaVontade(g);
+  if (hap) hap.value = Math.max(0, Math.min(100, hap.value + vontade));
+  const repetida = !!sel && !!offer && !pendenteDoUsuario(g, sel) && jaRecusou(g, sel, offer, o => playerHappiness(sel, o, g.settings.inflacao, teamById(g, g.userTeam).reputacao, emTemporada).value + vontade);
 
   return (
     <div className="space-y-4">

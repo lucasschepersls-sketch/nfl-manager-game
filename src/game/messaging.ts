@@ -12,12 +12,13 @@ import type {
   MessageCategory, MessagePriority, PressResponse, Team, Entrevista, EntrevistaOpcao, EntrevistaPergunta, EntrevistaRival,
 } from './types';
 import { Rng, clamp } from './rng';
-import { computeStandings } from './tiebreakers';
+import { computeStandings, tabelaComSeeds } from './tiebreakers';
 import { ATTR_FULL, genName, genNameUnico } from './data';
 import { nomesStaff } from './offseason';
 import { pacienciaReuniao } from './donoreuniao';
 import { donoDe } from './donos';
 import { folgaDoDono } from './dono';
+import { pacienciaDificuldade, semDemissao } from './dificuldade';
 import { anotarMarco } from './linhaTempo';
 import { activeOwnerGoal, ownerGoalScore } from './ownership';
 import { applyPressTone, buildPressQuestions, lembrarReporter, mancheteResposta, perguntaIgnorada, postRedes, pressActions, pressPicks, resolvePressPromise, TONE_LABEL, type PressQuestion } from './press';
@@ -221,7 +222,7 @@ export const unreadByCategory = (s: GameState): Partial<Record<MessageCategory, 
 /* ================= avaliação da diretoria ================= */
 export function evaluateCoach(s: GameState): CoachPerformance {
   const id = s.userTeam;
-  const st = computeStandings(s);
+  const st = tabelaComSeeds(s);
   const me = st.get(id);
   const team = teamOf(s, id);
 
@@ -235,8 +236,9 @@ export function evaluateCoach(s: GameState): CoachPerformance {
   if (s.settings.fase === 'PO') {
     playoffProgressScore = clamp(60 + s.settings.semana * 10, 0, 100);
   } else if (me) {
-    if (me.playoffSeed != null) playoffProgressScore = clamp(100 - (me.playoffSeed - 1) * 8, 55, 100);
-    else playoffProgressScore = clamp(40 - me.gamesBehind * 3, 0, 45);
+    if (!(me.wins + me.losses + me.ties)) playoffProgressScore = 50;   // ninguém jogou: a ordem ainda não quer dizer nada
+    else if (me.playoffSeed != null) playoffProgressScore = clamp(100 - (me.playoffSeed - 1) * 8, 55, 100);
+    else playoffProgressScore = clamp(48 - me.gamesBehind * 2, 20, 48);
   }
 
   // 3) desenvolvimento de jogadores (15%)
@@ -283,13 +285,13 @@ export function recordCoachEvaluation(s: GameState): CoachPerformance {
 
 /* ================= demissão do usuário ================= */
 export function checkUserFiring(s: GameState, rng: Rng): boolean {
-  if (s.coachFired || s.settings.fase !== 'REG') return false;
+  if (s.coachFired || s.settings.fase !== 'REG' || semDemissao(s)) return false;
   if (s.settings.semana < 8) return false; // dá tempo de engrenar
   const last = s.coachHistory[s.coachHistory.length - 1];
   if (!last) return false;
   void rng;
   // demissão determinística: avaliação abaixo de 30 após a semana 8
-  const folga = (s.contratoTecnico?.paciencia ?? 0) + pacienciaReuniao(s) + folgaDoDono(s);
+  const folga = (s.contratoTecnico?.paciencia ?? 0) + pacienciaReuniao(s) + folgaDoDono(s) + pacienciaDificuldade(s);
   if (last.overallRating >= 30 - folga) return false;
   
   s.coachFired = true;
@@ -316,20 +318,20 @@ export function checkUserFiring(s: GameState, rng: Rng): boolean {
 
 /* ---------- demissão de FIM DE TEMPORADA (avaliação do ano completo) ---------- */
 export function checkEndSeasonFiring(s: GameState, rng: Rng): boolean {
-  if (s.coachFired || s.settings.fase !== 'OFF') return false;
+  if (s.coachFired || s.settings.fase !== 'OFF' || semDemissao(s)) return false;
   // média das avaliações da temporada
   const seasonEvals = s.coachHistory.filter(c => c.season === s.settings.temporada);
   if (!seasonEvals.length) return false;
   const avg = seasonEvals.reduce((a, c) => a + c.overallRating, 0) / seasonEvals.length;
 
   // campanha final
-  const st = computeStandings(s);
+  const st = tabelaComSeeds(s);
   const me = st.get(s.userTeam);
   const winPct = me ? me.winPct : 0;
   const madePlayoffs = me ? me.playoffSeed != null : false;
 
   // não demite se foi aos playoffs ou avaliação média decente
-  const folga = (s.contratoTecnico?.paciencia ?? 0) + pacienciaReuniao(s) + folgaDoDono(s);
+  const folga = (s.contratoTecnico?.paciencia ?? 0) + pacienciaReuniao(s) + folgaDoDono(s) + pacienciaDificuldade(s);
   if (madePlayoffs || avg >= 40 - folga) return false;
   // só demite com avaliação média baixa E campanha ruim (probabilístico)
   if (avg >= 35 - folga || winPct >= 0.3) return false;
@@ -1018,7 +1020,7 @@ export function agruparColetivas(s: GameState): void {
 export function sendBoardUpdate(s: GameState, perf: CoachPerformance): void {
   const team = teamOf(s, s.userTeam);
   const ownerGoal = activeOwnerGoal(s, s.userTeam);
-  const st = computeStandings(s);
+  const st = tabelaComSeeds(s);
   const me = st.get(s.userTeam);
   const seedTxt = me?.playoffSeed != null ? `zona de playoffs (seed #${me.playoffSeed})` : 'fora da zona de playoffs';
   const last = s.coachHistory[s.coachHistory.length - 2];

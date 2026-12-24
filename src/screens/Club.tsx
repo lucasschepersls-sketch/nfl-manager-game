@@ -1,3 +1,5 @@
+import { AssistentePainel } from '../components/Assistente';
+import { abrirDobra, Dobra } from '../components/Dobra';
 import { ofertasBlocoAtivas } from '../game/bloco';
 import { nomeAsset } from '../game/trades';
 import { RelatorioDoRival } from '../components/RelatorioRival';
@@ -74,7 +76,7 @@ export function ClubHomeScreen() {
   const urgentes = mensagensPendentes.filter(m => m.priority === 'urgent').length;
 
   const goalTone = ownerGoal?.status === 'achieved' ? 'var(--color-grass)' : ownerGoal?.status === 'missed' ? 'var(--color-blood)' : 'var(--color-gold)';
-  const news = g.news.filter(n => !newsOnlyMine || n.teamIds?.includes(g.userTeam)).slice(0, 6);
+  const news = g.news.filter(n => !newsOnlyMine || n.teamIds?.includes(g.userTeam)).slice(0, 4);
 
   return (
     <div className="space-y-4">
@@ -115,8 +117,7 @@ export function ClubHomeScreen() {
       {fase === 'OFF' && <SeasonRecap g={g} />}
       {(fase === 'PO' || fase === 'OFF') && <HomePlayoffBracket g={g} />}
 
-      {fase === 'PRE' && <ReuniaoDono g={g} />}
-      {fase === 'PRE' && g.camp && g.camp.temporada === g.settings.temporada && <CampPainel g={g} />}
+      {g.assistente === undefined && <AssistentePainel />}
       <ResumoSemana g={g} erros={chk.erros} podeDesfazer={!!st.semanaAnterior} />
 
       <div className="grid gap-4 lg:grid-cols-3">
@@ -144,7 +145,8 @@ export function ClubHomeScreen() {
                   <TeamCrest cor={opp.cor} cor2={opp.cor2} sigla={opp.sigla} conf={opp.conf} size={48} />
                 </div>
 
-                <div className="mt-4 border-t border-line2 pt-3">
+                <Dobra id="preparar" titulo="Preparar a partida" painel={false} resumo={resumoPreparo(g)}>
+                <div className="pt-1">
                   {!opponentReport ? (
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-[13px] text-dim">Estudar o adversário dá +3% na defesa (1 ponto de scouting).</span>
@@ -178,6 +180,7 @@ export function ClubHomeScreen() {
                   <DiscursoCapitao g={g} />
                   {fase === 'REG' && <ReuniaoElenco g={g} />}
                 </div>
+                </Dobra>
               </>
             ) : (
               <p className="text-[13px] text-dim">
@@ -189,9 +192,18 @@ export function ClubHomeScreen() {
 
         <PrecisaDeVoce g={g} erros={chk.erros} />
         {fase === 'REG' && semana >= SEMANA_CORRIDA && <CorridaPlayoffs g={g} />}
-        {fase === 'REG' && <CorridaMvp g={g} />}
-        <MarcosDoElenco g={g} />
       </div>
+
+      {fase === 'PRE' && <ReuniaoDono g={g} />}
+      {fase === 'PRE' && g.camp && g.camp.temporada === g.settings.temporada && g.camp.disputas.length > 0 && (
+        <Dobra id="camp" titulo="Disputas de posição no training camp" resumo={g.camp.encerrado ? 'Encerradas' : `${g.camp.disputas.length} em aberto; a melhor pré-temporada fica com a vaga`}><CampPainel g={g} /></Dobra>
+      )}
+      {fase === 'REG' && weeksPlayed(g) >= 3 && (
+        <Dobra id="corridas" titulo="Prêmios e marcos" resumo="Quem lidera a corrida a MVP e que marcas seus jogadores estão perto de bater">
+          <div className="grid gap-4 p-3 lg:grid-cols-2"><CorridaMvp g={g} /><MarcosDoElenco g={g} /></div>
+        </Dobra>
+      )}
+      {g.assistente !== undefined && fase !== 'OFF' && <AssistentePainel />}
 
       <Panel title="Notícias" pad={false} right={
         <button className={`btn btn-sm ${newsOnlyMine ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setNewsOnlyMine(v => !v)} aria-pressed={newsOnlyMine}>
@@ -341,6 +353,15 @@ function DiscursoCapitao({ g }: { g: GameState }) {
   );
 }
 
+/** O que já está definido para o próximo jogo, em uma linha. */
+function resumoPreparo(g: GameState): string {
+  const focos = focosAtivos(g, g.userTeam).map(f => FOCOS[f].label.toLowerCase()), falou = teamById(g, g.userTeam).vestiario === weekKey(g);
+  const itens = [focos.length ? `Focos: ${focos.join(' e ')}` : g.assistente?.plano ? 'A comissão define o foco da defesa' : 'Sem foco definido'];
+  if (falou) itens.push('vestiário já ouviu você'); else if (g.assistente?.vestiario) itens.push('a comissão cuida do vestiário');
+  if (jogoGrande(g)) itens.push('jogo grande');
+  return itens.join(' · ');
+}
+
 /** Até 2 focos para a semana; o motor aplica e a narração do jogo mostra o plano. */
 function PlanoDeJogo({ g, oppId }: { g: GameState; oppId: string }) {
   const { dispatch } = useGame();
@@ -385,9 +406,9 @@ function ReuniaoDono({ g }: { g: GameState }) {
   const [ped, setPed] = useState<Pedido>('nenhum');
   const goal = activeOwnerGoal(g);
   if (g.reuniao?.temporada === g.settings.temporada) return (
-    <Panel title={`Reunião com ${donoDe(g, teamById(g, g.userTeam)).nome}`} right={<span className="text-[12px] text-faint">feita</span>}>
-      <ul className="space-y-0.5 text-[13px] text-dim">{g.reuniao.resumo.map((r, i) => <li key={i}>{r}</li>)}</ul>
-    </Panel>
+    <Dobra id="reuniao-feita" titulo={`Reunião com ${donoDe(g, teamById(g, g.userTeam)).nome}`} resumo={`Feita. ${g.reuniao.resumo.join(' ')}`}>
+      <ul className="space-y-0.5 px-4 py-3 text-[13px] text-dim">{g.reuniao.resumo.map((r, i) => <li key={i}>{r}</li>)}</ul>
+    </Dobra>
   );
   if (!reuniaoPendente(g) || !goal) return null;
   const ch = chancesReuniao(g, orc, meta);
@@ -403,7 +424,8 @@ function ReuniaoDono({ g }: { g: GameState }) {
     </fieldset>
   );
   return (
-    <Panel id="reuniao-dono" title={`Reunião com ${donoDe(g, teamById(g, g.userTeam)).nome}`} right={<span className="text-[12px] text-faint">uma vez por pré-temporada</span>}>
+    <Dobra id="reuniao" titulo={`Reunião com ${donoDe(g, teamById(g, g.userTeam)).nome}`} resumo="Negocie orçamento, meta e investimento, uma vez por ano">
+      <div className="px-4 py-3">
       <p className="mb-3 text-[13px] text-dim">Meta proposta: <b className="text-ink">{goal.title}</b>. {goal.description}</p>
       <div className="flex flex-wrap gap-x-6 gap-y-3">
         {grupo('Orçamento da temporada', ORCAMENTO_TXT, orc, setOrc)}
@@ -411,7 +433,8 @@ function ReuniaoDono({ g }: { g: GameState }) {
         {grupo('Pedido de investimento', PEDIDO_TXT, ped, setPed, k => k !== 'nenhum' ? ` · ${ch.pedido}%` : '')}
       </div>
       <button className="btn btn-gold mt-3" onClick={() => dispatch({ type: 'REUNIAO', orcamento: orc, meta, pedido: ped })}>Fazer a reunião</button>
-    </Panel>
+      </div>
+    </Dobra>
   );
 }
 
@@ -577,21 +600,22 @@ function DetalheSemana({ g, rs, antiga }: { g: GameState; rs: NonNullable<GameSt
 }
 
 function PrecisaDeVoce({ g, erros }: { g: GameState; erros: string[] }) {
+  const [tudo, setTudo] = useState(false);
   const { dispatch } = useGame();
   const t = teamById(g, g.userTeam);
   const go = (screen: import('../game/types').Screen) => dispatch({ type: 'SCREEN', screen });
   const msgs = g.messages.filter(m => !m.isRead && !m.isArchived && !isInformativa(m)).sort((a, b) => (b.priority === 'urgent' ? 1 : 0) - (a.priority === 'urgent' ? 1 : 0) || b.createdAt - a.createdAt);
   const ofertas = g.ofertasTroca ?? [];
   const holdouts = playersOf(g, g.userTeam).filter(p => p.holdout || p.holdin);
-  const itens: { k: string; txt: string; tom: 'blood' | 'gold'; acao: () => void; botao: string }[] = [
+  const itens: { k: string; txt: string; tom: 'blood' | 'gold'; acao: () => void; botao: string; alt?: { txt: string; acao: () => void } }[] = [
     ...erros.slice(0, 3).map((e, i) => ({ k: `e${i}`, txt: e, tom: 'blood' as const, acao: () => go(g.settings.fase === 'OFF' ? 'offseason' : 'elenco'), botao: 'Resolver' })),
     ...(erros.length > 3 ? [{ k: 'emais', txt: `+${erros.length - 3} pendência(s) de elenco`, tom: 'blood' as const, acao: () => go('elenco'), botao: 'Ver' }] : []),
     ...(podeAbrirDia(g) ? [{ k: 'prazo', txt: 'Dia do prazo final: acompanhe o mercado hora a hora', tom: 'blood' as const, acao: () => go('mercado-trocas'), botao: 'Abrir' }] : []),
     ...(disputaAtual(g) ? [{ k: 'disputa', txt: `${teamById(g, disputaAtual(g)!.rival).sigla} entrou na disputa por ${g.players.find(p => p.id === disputaAtual(g)!.alvo)?.nome}`, tom: 'blood' as const, acao: () => go('mercado-trocas'), botao: 'Responder' }] : []),
     ...ofertas.map(o => ({ k: o.id, txt: `${teamById(g, o.teamId).sigla} ${o.tipo === 'vender' ? 'quer um jogador seu' : 'oferece um jogador'} por uma ${o.round}ª rodada`, tom: 'gold' as const, acao: () => go('trades'), botao: 'Ver oferta' })),
     ...ofertasBlocoAtivas(g).map(o => ({ k: o.id, txt: `${teamById(g, o.teamId).sigla} paga ${o.receber.map(a => nomeAsset(g, a)).join(' e ')} por ${g.players.find(p => p.id === o.playerId)?.nome}`, tom: 'gold' as const, acao: () => go('mercado-trocas'), botao: 'Ver' })),
-    ...(reuniaoPendente(g) ? [{ k: 'dono', txt: `${donoDe(g, t).nome} quer a reunião da pré-temporada`, tom: 'gold' as const, acao: () => document.getElementById('reuniao-dono')?.scrollIntoView({ behavior: 'smooth' }), botao: 'Ver' }] : []),
-    ...(capitaes(g).length === 0 && (g.settings.fase === 'PRE' || (g.settings.fase === 'REG' && g.settings.semana <= 3)) ? [{ k: 'cap', txt: 'O time está sem capitães: escolha até 3', tom: 'gold' as const, acao: () => go('elenco'), botao: 'Escolher' }] : []),
+    ...(reuniaoPendente(g) ? [{ k: 'dono', txt: `${donoDe(g, t).nome} propõe a meta do ano: ${activeOwnerGoal(g)!.title}`, tom: 'gold' as const, acao: () => { abrirDobra('reuniao'); setTimeout(() => document.getElementById('dobra-reuniao')?.scrollIntoView({ behavior: 'smooth' }), 60); }, botao: 'Negociar', alt: { txt: 'Aceitar', acao: () => dispatch({ type: 'REUNIAO', orcamento: 'normal', meta: 'aceitar', pedido: 'nenhum' }) } }] : []),
+    ...(capitaes(g).length === 0 && !g.assistente?.capitaes && (g.settings.fase === 'PRE' || (g.settings.fase === 'REG' && g.settings.semana <= 3)) ? [{ k: 'cap', txt: 'O time está sem capitães: escolha até 3', tom: 'gold' as const, acao: () => go('elenco'), botao: 'Escolher' }] : []),
     ...(() => {
       const m = g.settings.fase === 'OFF' || g.settings.fase === 'PRE' ? undefined : g.matches.find(x => !x.jogada && x.fase === g.settings.fase && x.rodada === g.settings.semana && (x.casa === g.userTeam || x.fora === g.userTeam));
       const r = m && reencontros(g, m.casa === g.userTeam ? m.fora : m.casa), x = r && (r.jogadores[0] ?? r.staff[0]);
@@ -612,16 +636,18 @@ function PrecisaDeVoce({ g, erros }: { g: GameState; erros: string[] }) {
   return (
     <Panel title="Precisa de você" pad={false} right={itens.length ? <span className="tag border-blood/50 text-blood">{itens.length}</span> : undefined}>
       {itens.length === 0 && <p className="px-4 py-4 text-[13px] text-dim">Nada pendente. Pode jogar a semana.</p>}
-      {itens.map(i => (
-        <div key={i.k} className="flex items-center gap-2 border-b border-line2 px-4 py-2 text-[13px] last:border-b-0">
+      {itens.slice(0, tudo ? undefined : 3).map(i => (
+        <div key={i.k} className="flex flex-wrap items-center justify-end gap-2 border-b border-line2 px-4 py-2 text-[13px] last:border-b-0">
           <span className={`h-2 w-2 shrink-0 rounded-full ${i.tom === 'blood' ? 'bg-blood' : 'bg-gold'}`} />
-          <span className="min-w-0 flex-1">{i.txt}</span>
+          <span className="min-w-[130px] flex-1">{i.txt}</span>
+          {i.alt && <button className="btn btn-sm btn-gold shrink-0" onClick={i.alt.acao}>{i.alt.txt}</button>}
           <button className="btn btn-sm btn-ghost shrink-0" onClick={i.acao}>{i.botao}</button>
         </div>
       ))}
+      {itens.length > 3 && <button className="w-full px-4 py-2 text-left text-[12.5px] text-gold hover:underline" aria-expanded={tudo} onClick={() => setTudo(!tudo)}>{tudo ? 'Mostrar só as 3 primeiras' : `Ver mais ${itens.length - 3}`}</button>}
       {me && g.settings.fase !== 'OFF' && (
         <button className="flex w-full items-center justify-between border-t border-line2 px-4 py-2 text-left text-[12.5px] text-dim hover:bg-raise" onClick={() => go('classificacao')}>
-          <span>{fmtRecord(me.v, me.d, me.e)} · {seed ? `seed #${seed} da ${t.conf}` : `fora da zona de playoffs da ${t.conf}`}</span>
+          <span>{g.settings.fase === 'PRE' ? 'Pré-temporada não vale na tabela' : `${fmtRecord(me.v, me.d, me.e)} · ${seed ? `seed #${seed} da ${t.conf}` : `fora da zona de playoffs da ${t.conf}`}`}</span>
           <span className="text-gold">Classificação »</span>
         </button>
       )}

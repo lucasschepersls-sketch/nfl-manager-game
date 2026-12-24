@@ -378,6 +378,13 @@ function applyGamesBehind(ordered: TeamStanding[]): void {
   }
 }
 
+/** Classificação já com seeds, campeões de divisão e posição na conferência (o cálculo puro deixa esses campos vazios). */
+export function tabelaComSeeds(s: GameState): Map<string, TeamStanding> {
+  const st = computeStandings(s);
+  conferenceOrder(s, 'AFC', st); conferenceOrder(s, 'NFC', st);
+  return st;
+}
+
 /* ---------- ranking de DIVISÃO (1º ao 4º) ---------- */
 export function rankDivision(s: GameState, conf: Conf, div: number, stMap?: Map<string, TeamStanding>): TeamStanding[] {
   const st = stMap ?? computeStandings(s);

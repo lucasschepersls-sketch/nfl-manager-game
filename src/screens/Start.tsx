@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { usePersistentState } from '../state/persist';
+import { SeletorDificuldade } from '../components/Assistente';
+import type { Dificuldade } from '../game/dificuldade';
 import { useGame } from '../state/store';
 import { SavesPanel } from '../components/SavesPanel';
 import { newGame } from '../game/generate';
@@ -12,6 +15,14 @@ export default function StartScreen() {
   const { dispatch } = useGame();
   const [sel, setSel] = useState('kc');
   const [ready, setReady] = useState(false);
+  const [dif, setDif] = usePersistentState<Dificuldade>('inicio.dificuldade', 'facil');
+  const [comissao, setComissao] = usePersistentState('inicio.comissao', true);
+  const painel = useRef<HTMLDivElement>(null);
+  const escolher = (id: string) => {
+    setSel(id);
+    // no celular o painel do time fica embaixo da lista: leva até ele
+    if (window.innerWidth < 1024) setTimeout(() => painel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 40);
+  };
 
   useEffect(() => { const t = setTimeout(() => setReady(true), 60); return () => clearTimeout(t); }, []);
 
@@ -23,10 +34,11 @@ export default function StartScreen() {
       const t = g.teams.find(x => x.id === id);
       if (!t) return null;
       const stg = teamStage(g, id);
+      const lugar = g.teams.filter(x => teamStrength(g, x.id) > teamStrength(g, id)).length + 1;
       return {
         t, forca: teamStrength(g, id), cap: capUsed(g, id), capMax: g.settings.cap,
         elenco: playersOf(g, id).length,
-        stage: stg.score, stageLabel: stg.label,
+        stage: stg.score, stageLabel: stg.label, lugar,
       };
     } catch { return null; }
   }, [sel]);
@@ -46,7 +58,7 @@ export default function StartScreen() {
                 const id = d.sigla.toLowerCase();
                 const on = sel === id;
                 return (
-                  <button key={id} onClick={() => setSel(id)}
+                  <button key={id} onClick={() => escolher(id)}
                     className={`group flex flex-col items-center gap-1.5 border p-2 transition-all ${on ? 'border-gold bg-[rgba(36,87,214,0.1)]' : 'border-line2 hover:border-line hover:bg-raise'}`}>
                     <TeamCrest cor={d.cor} cor2={d.cor2} sigla={d.sigla} conf={d.conf} size={on ? 42 : 36} />
                     <span className={`font-disp text-[13px] font-bold ${on ? 'text-goldhi' : 'text-dim group-hover:text-ink'}`}>{d.sigla}</span>
@@ -83,7 +95,7 @@ export default function StartScreen() {
             {renderConf('NFC')}
           </div>
 
-          <div className="lg:sticky lg:top-8 lg:self-start">
+          <div ref={painel} className="scroll-mt-4 lg:sticky lg:top-8 lg:self-start">
             {preview && (
               <div className="panel p-5">
                 <div className="flex items-center gap-3">
@@ -97,7 +109,7 @@ export default function StartScreen() {
 
                 <div className="mt-4 space-y-3 font-mono text-[12px]">
                   <div>
-                    <div className="mb-1 flex justify-between text-dim"><span>Força do elenco</span><b className="text-ink">{preview.forca}</b></div>
+                    <div className="mb-1 flex justify-between text-dim"><span>Força do time</span><b className="text-ink">{preview.forca} · {preview.lugar}º da liga</b></div>
                     <Bar pct={preview.forca} color={preview.forca >= 78 ? 'var(--color-gold)' : 'var(--color-grass)'} />
                   </div>
                   <div>
@@ -107,9 +119,6 @@ export default function StartScreen() {
                     </div>
                     <Bar pct={capPct} color={capPct > 95 ? 'var(--color-blood)' : capPct > 82 ? 'var(--color-gold)' : 'var(--color-grass)'} />
                   </div>
-                  <div className="flex justify-between text-dim"><span>Caixa disponível</span><b className="text-goldhi">${preview.t.dinheiro}M</b></div>
-                  <div className="flex justify-between text-dim"><span>Jogadores</span><b className="text-ink">{preview.elenco} (53 + PS)</b></div>
-                  <div className="flex justify-between text-dim"><span>Estádio / CT</span><b className="text-ink">Nv. {preview.t.estadio} / Nv. {preview.t.centroTreino}</b></div>
                   <div className="flex justify-between text-dim" title={`${preview.stageLabel} (${preview.stage}/100)`}>
                     <span>Momento</span>
                     <b className={preview.stage >= 75 ? 'text-goldhi' : preview.stage >= 40 ? 'text-grass' : 'text-ice'}>
@@ -118,7 +127,21 @@ export default function StartScreen() {
                   </div>
                 </div>
 
-                <button className="btn btn-gold btn-pulse mt-5 w-full text-[16px]" onClick={() => dispatch({ type: 'NEW_GAME', teamId: sel })}>
+                <p className="mt-4 border-t border-line2 pt-3 text-[13px] leading-snug text-dim" data-nivel-time>
+                  {preview.lugar <= 10 ? <><b className="text-grass">Bom para começar.</b> Elenco pronto para brigar pelos playoffs.</>
+                    : preview.lugar <= 22 ? <><b className="text-ink">Time do meio.</b> Dá para chegar aos playoffs com alguns acertos.</>
+                      : <><b className="text-blood">Desafio.</b> Elenco fraco: conte com uns 2 anos de reconstrução.</>}
+                </p>
+                <div className="mt-3">
+                  <div className="mb-1.5 text-[13px] text-dim">Dificuldade</div>
+                  <SeletorDificuldade valor={dif} mudar={setDif} />
+                  <label className="mt-3 flex cursor-pointer items-start gap-2 text-[13px] leading-snug">
+                    <input type="checkbox" className="mt-0.5" checked={comissao} onChange={e => setComissao(e.target.checked)} />
+                    <span>A comissão cuida das tarefas da semana <span className="text-dim">(dá para mudar depois)</span></span>
+                  </label>
+                </div>
+
+                <button className="btn btn-gold btn-pulse mt-4 w-full text-[16px]" onClick={() => dispatch({ type: 'NEW_GAME', teamId: sel, dificuldade: dif, assistente: comissao })}>
                   Assumir o comando »
                 </button>
               </div>

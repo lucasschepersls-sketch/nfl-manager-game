@@ -1,3 +1,5 @@
+import { Dobra } from '../components/Dobra';
+import { LinkSiglas } from '../components/Ajuda';
 import { bonusEncaixe } from '../game/visitas';
 import { candidatosFisio, emFisio, motivoFisio, noPlano, RISCO_FISIO, TREINO_FISIO, vagasFisio } from '../game/fisio';
 import { bonusTreinador } from '../game/treinadores';
@@ -132,11 +134,11 @@ export function RosterScreen() {
             </select>
           </label>
           {(search || position !== 'ALL' || playerStatus !== 'ALL' || filter !== 'ALL') && <button className="btn btn-sm btn-ghost" onClick={() => { setSearch(''); setPosition('ALL'); setPlayerStatus('ALL'); setFilter('ALL'); }}>Limpar</button>}
-          <span className="ml-auto whitespace-nowrap font-mono text-[11.5px] text-dim">Exibindo <b className="text-ink">{roster.length}</b> de {fullRoster.length}</span>
+          <span className="ml-auto"><LinkSiglas grupo="Elenco" /></span><span className="whitespace-nowrap font-mono text-[11.5px] text-dim">Exibindo <b className="text-ink">{roster.length}</b> de {fullRoster.length}</span>
         </div>
       </div>
 
-      <PainelCapitaes />
+      <Dobra id="capitaes" titulo="Capitães" resumo={capitaes(g).map(p => p.nome).join(', ') || (g.assistente?.capitaes ? 'A comissão nomeia na primeira semana' : 'Nenhum: escolha até 3')}><PainelCapitaes /></Dobra>
       <Panel
         title={`Elenco — ${t.cidade} ${t.nome}`}
         pad={false}

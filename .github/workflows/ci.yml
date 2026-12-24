@@ -69,8 +69,8 @@ jobs:
           - { nome: Telas na offseason, cmd: "npm run test:telas -- --fases off1,off2,draft,off4" }
           - { nome: Uso ao acaso na temporada, cmd: "npm run test:macaco -- --fases pre,regular,reta,playoffs,ano2" }
           - { nome: Uso ao acaso na offseason, cmd: "npm run test:macaco -- --fases off1,off2,draft,off4" }
-          - { nome: Dia de jogo e nova carreira, cmd: "npm run test:jogo && node e2e/smoke.cjs" }
-          - { nome: Rodada ao vivo, cmd: "npm run test:rodada" }
+          - { nome: Dia de jogo e nova carreira, cmd: "npm run test:jogo && node e2e/smoke.cjs && npm run test:estreia" }
+          - { nome: Rodada ao vivo, cmd: "npm run test:rodada && npm run test:assistente" }
           - { nome: Velocidade, cmd: "npm run test:velocidade -- --limite 700 --pesado 3000" }
     steps:
       - uses: actions/checkout@v4

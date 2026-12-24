@@ -13,7 +13,7 @@ import { personalidade } from './personalidade';
 import { sobrenome } from './nome';
 import type { GameResult, GameState, Message, MessageAction, Player, PressResponse, Team } from './types';
 import { clamp, type Rng } from './rng';
-import { computeStandings, type TeamStanding } from './tiebreakers';
+import { tabelaComSeeds, type TeamStanding } from './tiebreakers';
 import { corrida } from './premios';
 import { anotarMoral } from './termometro';
 import { reencontros } from './magoas';
@@ -497,7 +497,7 @@ export function buildPressQuestions(s: GameState, r: GameResult, rivalry: boolea
   const ctx: Ctx = {
     s, r, rng, mem, team, opp, won: my > against, empate: my === against, margin: Math.abs(my - against), my, against, rivalry,
     myBox: home ? r.rich.casa : r.rich.fora, oppBox: home ? r.rich.fora : r.rich.casa,
-    tab: computeStandings(s), playoffs: s.settings.fase === 'PO',
+    tab: tabelaComSeeds(s), playoffs: s.settings.fase === 'PO',
     linhas: meus.map(p => ({ p, d: r.statDeltas[p.id] ?? {} })).filter(x => Object.keys(x.d).length),
   };
   const main = mainQuestion(ctx);

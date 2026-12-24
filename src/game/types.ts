@@ -106,6 +106,8 @@ export interface PlayerContract {
 
 export interface Player {
   id: string;
+  /** titular só enquanto este companheiro (id) está machucado */
+  cobre?: string;
   teamId: string | null;
   nome: string;
   pos: Pos;
@@ -890,6 +892,9 @@ export interface GameState {
   destinoEscolhas?: Record<string, import('./balanco').DestinoEscolha>;
   /** Depth chart cobre lesões e vagas sozinho antes de cada jogo (padrão: ligado). */
   depthAuto?: boolean;
+  dificuldade?: import('./dificuldade').Dificuldade;
+  /** Tarefas da semana que a comissão faz por você. */
+  assistente?: import('./assistente').Assistente;
   /** Retornos do IR usados na temporada (a NFL permite 8). */
   irRetornos?: number;
   /** Saídas e chegadas de free agents nesta offseason (base das compensatórias). */

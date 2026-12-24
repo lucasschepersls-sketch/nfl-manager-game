@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 
 const i = process.argv.indexOf('--so'), so = i > 0 ? process.argv[i + 1].split(',') : null;
-const telas = ['telas-a', 'telas-b', 'macaco-a', 'macaco-b', 'jogo', 'velocidade', 'carreira'];
+const telas = ['telas-a', 'telas-b', 'macaco-a', 'macaco-b', 'jogo', 'velocidade', 'carreira', 'estreia'];
 /** nome, comando, de quem depende, peso (navegador ocupa mais a máquina) */
 const ETAPAS = [
   ['tipos', 'npm run typecheck'],
@@ -11,6 +11,7 @@ const ETAPAS = [
   ['saves', 'npm run test:saves'],
   ['partida', 'npm run test:partida'],
   ['rodada', 'npm run test:rodada'],
+  ['assistente', 'npm run test:assistente'],
   ['temporadas-1', 'npm run sim -- --seeds 1 --seasons 3'],
   ['temporadas-2', 'npm run sim -- --seeds 2 --team buf --seasons 3'],
   ['telas-a', 'npm run test:telas -- --fases pre,regular,reta,playoffs,ano2 --porta 4201', ['build', 'saves'], 2],
@@ -18,8 +19,9 @@ const ETAPAS = [
   ['macaco-a', 'npm run test:macaco -- --fases pre,regular,reta,playoffs,ano2 --porta 4203', ['build', 'saves'], 2],
   ['macaco-b', 'npm run test:macaco -- --fases off1,off2,draft,off4 --porta 4204', ['build', 'saves'], 2],
   ['jogo', 'npm run test:jogo', ['build', 'saves'], 2],
-  ['velocidade', 'npm run test:velocidade', ['build', 'saves', 'telas-a', 'telas-b', 'macaco-a', 'macaco-b', 'jogo'], 4],   // por último e sozinha, para medir direito
+  ['velocidade', 'npm run test:velocidade', ['build', 'saves', 'telas-a', 'telas-b', 'macaco-a', 'macaco-b', 'jogo', 'carreira', 'estreia'], 4],   // por último e sozinha, para medir direito
   ['carreira', 'node e2e/smoke.cjs', ['build'], 2],
+  ['estreia', 'npm run test:estreia', ['build'], 2],
 ];
 const quer = n => !so || so.some(s => n.startsWith(s)) || (['build', 'saves'].includes(n) && so.some(s => telas.some(t => t.startsWith(s))));
 const fila = ETAPAS.filter(e => quer(e[0])), feito = new Map(), VAGAS = Math.max(2, availableParallelism());

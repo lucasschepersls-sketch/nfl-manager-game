@@ -92,7 +92,7 @@ function sortearAttr(p: Player, focus: Focus, rng: Rng, prioridade?: AttrKey): A
 }
 
 /** Plano de treino da IA: foco no lado mais fraco, intensidade normal, os 2 jovens de maior potencial no individual. */
-function planoIA(s: GameState, teamId: string): TrainingCenterState {
+export function planoIA(s: GameState, teamId: string): TrainingCenterState {
   const elenco = s.players.filter(p => p.teamId === teamId && p.status === 'TIT');
   const media = (pos: string[]) => { const l = elenco.filter(p => pos.includes(p.pos)); return l.length ? l.reduce((a, p) => a + p.ovr, 0) / l.length : 70; };
   const ataque = media(['QB', 'RB', 'WR', 'TE', 'OL']), defesa = media(['DL', 'LB', 'CB', 'S']);

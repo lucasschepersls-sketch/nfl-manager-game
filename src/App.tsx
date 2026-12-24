@@ -24,7 +24,9 @@ import { ClubHomeScreen } from './screens/Club';
 import { isInformativa, unreadCount } from './game/messaging';
 import { PlayerCard } from './components/PlayerCard';
 import { SearchPalette } from './components/Search';
-import { ModoJogoSelect, PlayControl, Shortcuts, UndoBar } from './components/Controls';
+import { Ajuda, abrirAjuda, Dica } from './components/Ajuda';
+import { SimPainel } from './components/SimPainel';
+import { AvancarOffseason, ModoJogoSelect, PlayControl, Shortcuts, UndoBar } from './components/Controls';
 import { exportSave, writeSlot } from './state/saves';
 import { usePersistentState } from './state/persist';
 import { currentTheme, followSystemTheme, setTeamPalette, teamDarkPalette } from './theme';
@@ -220,6 +222,7 @@ function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
           <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'SEARCH', mode: 'open' })} title="Buscar (atalho: /)" aria-label="Buscar jogador ou tela">
             <span aria-hidden>⌕</span><span className="hidden lg:inline">Buscar</span>
           </button>
+          <button className="btn btn-sm btn-ghost max-sm:!hidden" onClick={() => abrirAjuda()} title="Ajuda e glossário" aria-label="Ajuda e glossário">?</button>
           <ThemeToggle />
           <span className="hidden font-mono text-[12px] text-dim md:block">
             Caixa <b className="text-goldhi">${t.dinheiro}M</b> · Moral <b className="text-ink">{t.moral}</b>
@@ -233,10 +236,9 @@ function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
             </button>
           )}
           {fase !== 'OFF' && !st.live && st.screen !== 'partida' && <PlayControl />}
+          {fase !== 'OFF' && !st.live && st.screen === 'partida' && <button className="btn btn-gold" onClick={() => dispatch({ type: 'DISMISS_RESULT' })}>Continuar »</button>}
           {fase === 'OFF' && (
-            <button className="btn btn-gold btn-pulse" onClick={() => dispatch({ type: 'SCREEN', screen: 'offseason' })}>
-              {Icons.offseason}<span className="hidden sm:inline"> Offseason · Fase {g.offPhase ?? 1}/4 »</span><span className="sm:hidden"> Offseason »</span>
-            </button>
+            <AvancarOffseason />
           )}
         </div>
       </div>
@@ -350,6 +352,7 @@ function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
         </div>
         <MobileLiveToggle />
         <NavigationGroups onNavigate={onClose} />
+        <div className="mt-4 px-4"><button className="btn btn-ghost btn-sm w-full" onClick={() => { onClose(); abrirAjuda(); }}>Ajuda e glossário</button></div>
         <SaveActions />
       </aside>
     </div>
@@ -420,7 +423,7 @@ function Toast() {
   if (!st.toast) return null;
   return (
     <button
-      className="toast-anim fixed bottom-6 left-1/2 z-50 max-w-[620px] -translate-x-1/2 border border-gold/60 bg-panel px-5 py-3 text-left shadow-[0_14px_40px_rgb(var(--ink-rgb)_/_0.14)]"
+      className="toast-anim fixed bottom-6 max-sm:bottom-24 left-1/2 z-50 w-max max-w-[min(620px,calc(100vw-24px))] border border-gold/60 bg-panel px-5 py-3 text-left shadow-[0_14px_40px_rgb(var(--ink-rgb)_/_0.14)]"
       onClick={() => dispatch({ type: 'TOAST_CLEAR' })}
       title="Clique para fechar"
     >
@@ -446,6 +449,8 @@ function Shell() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const myTeam = st.game ? teamById(st.game, st.game.userTeam) : undefined;
   useTeamPalette(myTeam?.cor, myTeam?.cor2);
+  // carreira nova ou carregada começa no topo da página
+  useEffect(() => { window.scrollTo(0, 0); }, [st.slotId, st.sim === null]);
   if (!st.game) return <StartScreen />;
   return (
     <div className="min-h-screen">
@@ -456,10 +461,13 @@ function Shell() {
         <main className="min-w-0 flex-1 px-3 py-4 sm:px-5 sm:py-5">
           <div key={st.screen} className="reveal">
             {st.game.settings.fase === 'OFF' && <Suspense fallback={null}><OffseasonStrip /></Suspense>}
-            <FamilyTabs />
-            <ErrorBoundary>
-              <Content />
-            </ErrorBoundary>
+            {st.sim ? <SimPainel /> : <>
+              <FamilyTabs />
+              <Dica />
+              <ErrorBoundary>
+                <Content />
+              </ErrorBoundary>
+            </>}
           </div>
         </main>
       </div>
@@ -467,6 +475,7 @@ function Shell() {
       <SearchPalette nav={NAV} />
       <Shortcuts order={TAB_ORDER} />
       <UndoBar />
+      <Ajuda />
       <Toast />
     </div>
   );

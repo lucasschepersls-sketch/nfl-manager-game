@@ -1,5 +1,6 @@
 import { TagPersonalidade } from '../components/Tracos';
 import { bonusPalavra } from '../game/palavra';
+import { boaVontade, DIFICULDADES, dificuldadeDe } from '../game/dificuldade';
 import { ajusteSalario, lealdadeDe, PERSONALIDADE_INFO } from '../game/personalidade';
 import { bonusPremio } from '../game/premios';
 import { VestiarioChip } from '../components/VestiarioChip';
@@ -99,14 +100,14 @@ export function NegotiationsScreen() {
   const exp = sel ? calcExpectations(sel, infl) : null;
   const offer: ContractOffer = { years, base, bonus, structure, incentivo, saidaApos: saidaApos && saidaApos < years ? saidaApos : undefined };
   const renovando = !!sel && rows.some(r => r.p.id === sel.id && r.kind === 'renovacao');
-  const palavra = sel ? bonusPalavra(g, sel.id) : 0;
-  const hap0 = sel ? negotiationHappiness(sel, offer, infl, { lealdade: true, palavra }) : null;
+  const palavra = sel ? bonusPalavra(g, sel.id) : 0, vontade = boaVontade(g);
+  const hap0 = sel ? negotiationHappiness(sel, offer, infl, { lealdade: true, palavra: palavra + vontade }) : null;
   // renovação de contrato encerrado segue a regra do mercado (com bônus de lealdade), como no motor
   const renovMkt = sel && renovando ? playerHappiness(sel, offer, infl, t.reputacao, false) : null;
-  const hap = hap0 && renovMkt ? { ...hap0, total: Math.max(0, Math.min(100, renovMkt.value + lealdadeDe(sel!) + palavra)) } : hap0;
+  const hap = hap0 && renovMkt ? { ...hap0, total: Math.max(0, Math.min(100, renovMkt.value + lealdadeDe(sel!) + palavra + vontade)) } : hap0;
   const repetida = !!sel && jaRecusou(g, sel, offer, o => renovando
-    ? Math.max(0, Math.min(100, playerHappiness(sel, o, infl, t.reputacao, false).value + lealdadeDe(sel) + palavra))
-    : negotiationHappiness(sel, o, infl, { lealdade: true, palavra }).total);
+    ? Math.max(0, Math.min(100, playerHappiness(sel, o, infl, t.reputacao, false).value + lealdadeDe(sel) + palavra + vontade))
+    : negotiationHappiness(sel, o, infl, { lealdade: true, palavra: palavra + vontade }).total);
   const verdict = hap ? happinessVerdict(hap.total) : null;
   const contrato = sel ? makeContract(offer) : null;
 
@@ -361,6 +362,7 @@ export function NegotiationsScreen() {
                     <span className="text-grass">♥ Bônus de lealdade</span>
                     <b className="text-grass">+{lealdadeDe(sel)}</b>
                   </div>
+                  {vontade !== 0 && <div className="flex justify-between font-mono text-[11px]"><span className="text-dim">Dificuldade {DIFICULDADES[dificuldadeDe(g)].label}</span><b className={vontade > 0 ? 'text-grass' : 'text-blood'}>{vontade > 0 ? '+' : ''}{vontade}</b></div>}
                   {palavra !== 0 && <div className="flex justify-between font-mono text-[11px]" title="Promessas que você cumpriu ou quebrou nos últimos anos"><span className="text-dim">Sua palavra</span><b className={palavra > 0 ? 'text-grass' : 'text-blood'}>{palavra > 0 ? '+' : ''}{palavra}</b></div>}
                   {ajusteSalario(sel, renovMkt ? renovMkt.partes.salario : hap.salary) !== 0 && <div className="flex justify-between font-mono text-[11px]" title={PERSONALIDADE_INFO.mercenario.desc}><span className="text-dim">Mercenário: peso do salário</span><b>{ajusteSalario(sel, renovMkt ? renovMkt.partes.salario : hap.salary)}</b></div>}
                   {(sel.atrito ?? 0) >= 4 && <div className="flex justify-between font-mono text-[11px]" title="Multas de holdout azedam a relação com o agente"><span className="text-blood">Atrito com o agente</span><b className="text-blood">−{Math.round((sel.atrito ?? 0) / 4)}</b></div>}

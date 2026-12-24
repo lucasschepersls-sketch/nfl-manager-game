@@ -24,7 +24,11 @@ import {
 import { newSeed, Rng } from '../game/rng';
 import { restructureContract } from '../game/contracts';
 import { buildRealFreeAgents, hasRealRosters, setPlayerOvr } from '../game/realRosters';
-import { autoStarters, fillStarterHoles, setFormation } from '../game/formations';
+import { autoStarters, setFormation } from '../game/formations';
+import { assistenteCompleto, LISTA_TAREFAS, prepararSemana, TAREFAS, type Tarefa } from '../game/assistente';
+import { DIFICULDADES, type Dificuldade } from '../game/dificuldade';
+import { resolverFase } from '../game/resolver';
+import { refazerMeta } from '../game/ownership';
 import { colocarNoIr, voltarDoIr } from '../game/injuries';
 import { alternarFoco, type FocoPlano } from '../game/gameplan';
 import { DEF_FORMS, OFF_FORMS, TEAMS_DEF } from '../game/data';
@@ -225,7 +229,10 @@ export function normalizeSave(s: GameState | null): GameState | null {
 }
 
 export type Action =
-  | { type: 'NEW_GAME'; teamId: string }
+  | { type: 'NEW_GAME'; teamId: string; dificuldade?: Dificuldade; assistente?: boolean }
+  | { type: 'DIFICULDADE'; nivel: Dificuldade }
+  | { type: 'ASSISTENTE'; tarefa?: Tarefa; ligar: boolean }
+  | { type: 'RESOLVER_FASE' }
   | { type: 'OPEN_CARD'; playerId: string; lista?: string[] }
   | { type: 'LIVE_CALL'; call: PlayCall }
   | { type: 'LIVE_AUTO' }
@@ -237,8 +244,10 @@ export type Action =
   | { type: 'CLOSE_CARD' }
   | { type: 'LOAD_SAVE'; game: GameState; slotId: string }
   | { type: 'QUIT' }
-  | { type: 'CONTINUE'; auto?: boolean }
-  | { type: 'SIM_UNTIL'; target: SimTarget }
+  /** `direto`: simula e volta para a visão geral, sem passar pelo pós-jogo */
+  | { type: 'CONTINUE'; auto?: boolean; direto?: boolean }
+  | { type: 'SIM_INICIO'; target: SimTarget }
+  | { type: 'SIM_PASSO'; parar?: boolean }
   | { type: 'UNDO' }
   | { type: 'COMPARE'; playerId: string | null }
   | { type: 'SEARCH'; mode: 'open' | 'compare' | null }
@@ -311,7 +320,6 @@ export type Action =
   | { type: 'DRAFT_ALL' }
   | { type: 'ADVANCE_OFFPHASE' }
   | { type: 'START_SEASON' }
-  | { type: 'AUTO_FIX' }
   | { type: 'NEGOTIATE'; playerId: string; offer: ContractOffer }
   | { type: 'SIGN_OFFER'; playerId: string; offer: ContractOffer }
   | { type: 'RENEW_STAFF'; staffId: string; offer: ContractOffer }
@@ -357,6 +365,8 @@ interface StoreState {
   /** Slot onde o autosave grava o jogo aberto. */
   slotId: string | null;
   toast: string | null;
+  /** Simulação de várias semanas em andamento: uma semana por passo, com a tela mostrando o progresso. */
+  sim?: { alvo: SimTarget; semanas: number; inicio: GameState } | null;
   /** false quando o navegador recusou o último autosave (ex.: sem espaço). */
   saveOk?: boolean;
   /** Jogador com o cartão aberto. */
@@ -383,14 +393,14 @@ interface StoreState {
   search?: 'open' | 'compare' | null;
 }
 
-/** Antes do jogo: com o depth chart automático ligado, cobre lesões e vagas do seu time. */
 type Mudos = Partial<Record<'criticos' | 'completo', Pergunta[]>>;
 export const mudosDe = (m: Mudos | undefined, modo: 'criticos' | 'completo'): Pergunta[] => m?.[modo] ?? MUDOS_PADRAO[modo];
 
+/** Antes do jogo: cobre lesões e vagas e faz as tarefas que você deixou com a comissão. */
 function prepDepth(g: GameState): GameState {
-  if (g.depthAuto === false || (g.settings.fase !== 'REG' && g.settings.fase !== 'PO' && g.settings.fase !== 'PRE')) return g;
+  if (g.settings.fase === 'OFF') return g;
   const c = structuredClone(g);
-  return fillStarterHoles(c, c.userTeam) ? c : g;
+  return prepararSemana(c) ? c : g;
 }
 
 function runAdvance(st: StoreState, plan?: LivePlan): StoreState {
@@ -405,6 +415,11 @@ function runAdvance(st: StoreState, plan?: LivePlan): StoreState {
   return { ...st, game: state, screen, toast: toastMsg, watched: true, semanaAnterior: st.game };
 }
 
+const resumoSim = (g: GameState, semanas: number) => {
+  const row = standings(g).find(x => x.teamId === g.userTeam), t = g.teams.find(x => x.id === g.userTeam)!;
+  return `⏩ ${semanas} rodada(s) simulada(s). ${t.sigla}: ${row ? `${row.v}-${row.d}${row.e ? `-${row.e}` : ''}` : ''}.`;
+};
+
 function reducerCore(st: StoreState, a: Action): StoreState {
   switch (a.type) {
     case 'NEW_GAME': {
@@ -413,6 +428,8 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       game.faInicioTemporada = game.faPool.map(p => p.id);
       if (game.settings.fase === 'PRE') abrirCamp(game);
       aiAjustarEstilos(game);
+      game.dificuldade = a.dificuldade ?? 'facil'; refazerMeta(game);
+      game.assistente = a.assistente === false ? {} : assistenteCompleto();
       return { game, screen: 'home', slotId: newSlotId(), toast: null, modoJogo: st.modoJogo, mudos: st.mudos };
     }
     case 'LOAD_SAVE': {
@@ -432,19 +449,37 @@ function reducerCore(st: StoreState, a: Action): StoreState {
         const m = userMatchThisWeek(gp);
         if (m) return { ...st, screen: 'partida', live: { matchId: m.id, seed: newSeed(), decisions: [], modo: st.modoJogo ?? 'assistir', mudos: st.modoJogo === 'criticos' || st.modoJogo === 'completo' ? mudosDe(st.mudos, st.modoJogo) : [] } };
       }
-      return runAdvance(st);
+      const depois = runAdvance(st);
+      return a.direto ? { ...depois, screen: depois.game!.settings.fase === 'OFF' ? 'offseason' : 'home' } : depois;
     }
-    case 'SIM_UNTIL': {
-      if (!st.game || st.live) return st;
-      let g = st.game; let semanas = 0;
-      const ano = g.settings.temporada;
-      while (semanas < 30 && !simTargetReached(g, a.target) && g.settings.temporada === ano) {
-        g = advance(prepDepth(g)).state; semanas++;
+    case 'SIM_INICIO':
+      if (!st.game || st.live || st.sim) return st;
+      return { ...st, screen: 'home', sim: { alvo: a.target, semanas: 0, inicio: st.game } };
+    case 'SIM_PASSO': {
+      if (!st.game || !st.sim) return st;
+      const { alvo, semanas, inicio } = st.sim;
+      const chegou = (g: GameState, n: number) => n >= 30 || simTargetReached(g, alvo) || g.settings.temporada !== inicio.settings.temporada || (alvo !== 'fim' && !!g.coachFired);
+      if (!a.parar && !chegou(st.game, semanas)) {
+        const g = advance(prepDepth(st.game)).state;
+        if (!chegou(g, semanas + 1)) return { ...st, game: g, sim: { ...st.sim, semanas: semanas + 1 } };
+        return { ...st, game: g, sim: null, watched: true, semanaAnterior: inicio, toast: resumoSim(g, semanas + 1) };
       }
-      const row = standings(g).find(x => x.teamId === g.userTeam);
-      const t = g.teams.find(x => x.id === g.userTeam)!;
-      return { ...st, game: g, screen: 'home', watched: true, semanaAnterior: st.game,
-        toast: `⏩ ${semanas} rodada(s) simulada(s). ${t.sigla}: ${row ? `${row.v}-${row.d}${row.e ? `-${row.e}` : ''}` : ''}.` };
+      return { ...st, sim: null, watched: true, semanaAnterior: semanas ? inicio : st.semanaAnterior, toast: resumoSim(st.game, semanas) };
+    }
+    case 'DIFICULDADE': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game); g.dificuldade = a.nivel; refazerMeta(g);
+      return { ...st, game: g, toast: `Dificuldade: ${DIFICULDADES[a.nivel].label}.` };
+    }
+    case 'ASSISTENTE': {
+      if (!st.game) return st;
+      const lista = a.tarefa ? [a.tarefa] : LISTA_TAREFAS;
+      return { ...st, game: { ...st.game, assistente: { ...st.game.assistente, ...Object.fromEntries(lista.map(t => [t, a.ligar])) } } };
+    }
+    case 'RESOLVER_FASE': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game), r = resolverFase(g);
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
     }
     case 'UNDO_WEEK':
       if (!st.semanaAnterior || st.live) return st;
@@ -770,12 +805,6 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       const g = newSeason(st.game, buildWorldFor);
       return { ...st, game: g, screen: 'home', toast: `Temporada ${g.settings.temporada} iniciada!` };
     }
-    case 'AUTO_FIX': {
-      if (!st.game) return st;
-      const g = structuredClone(st.game);
-      const r = autoFixRoster(g);
-      return { ...st, game: g, toast: r.msg };
-    }
     case 'TRADE_PROPOSE': {
       if (!st.game) return st;
       const { g, r } = proporComDisputa(st.game, { from: st.game.userTeam, to: a.to, give: a.give, get: a.get }, new Rng(newSeed()));
@@ -1059,6 +1088,7 @@ const UNDOABLE: Partial<Record<Action['type'], string>> = {
   SIGN: 'contratação', SIGN_OFFER: 'contratação', RELEASE: 'corte', TRADE_PROPOSE: 'troca', TRADE_CONTRA: 'troca', TRADE_TRIPLA: 'troca', BLOCO_RESP: 'troca',
   RESTRUCTURE: 'reestruturação', TAG: 'franchise tag', RENEW: 'renovação',
   TAG_PENDING: 'franchise tag', RENEW_ALL: 'renovação em lote', HIRE_STAFF: 'contratação de técnico',
+  ADVANCE_OFFPHASE: 'avanço de fase', RESOLVER_FASE: 'decisões da comissão', DRAFT_ALL: 'draft automático',
   RELEASE_JUNE: 'corte pós-1º de junho', TENDER_RFA: 'tender', OFFER_SHEET: 'offer sheet', OPCAO5: 'opção de 5º ano', RESPOND_TRADE: 'troca', DRAFT_TRADE_UP: 'troca no Draft', DRAFT_TRADE_DOWN: 'troca no Draft',
 };
 /** Ações que não mexem no jogo e por isso não apagam o "desfazer". */
@@ -1067,9 +1097,19 @@ const KEEPS_UNDO = new Set<Action['type']>(['SEARCH', 'SCREEN', 'ABRIR_COM', 'TO
 /** Contrato recusado por esta pessoa: serve para notar uma recusa nova. */
 const recusas = (g: GameState | null, id: string | null | undefined) => JSON.stringify((g?.players.find(p => p.id === id) ?? g?.faPool.find(p => p.id === id))?.recusou ?? null);
 
+/** Mexer numa tarefa da comissão devolve essa tarefa a você. */
+const TAREFA_DA_ACAO: Partial<Record<Action['type'], Tarefa>> = {
+  SWAP_STARTER: 'titulares', FORMATION: 'titulares', FOCUS: 'treino', TRAINING_INTENSITY: 'treino', TRAINING_PLANO: 'treino', TRAINING_INDIVIDUAL: 'treino', COORD_STYLE: 'treino', CAPITAO: 'capitaes',
+};
+function assumirTarefa(st: StoreState, a: Action, antes: GameState | null): StoreState {
+  const t = a.type === 'SET_STATUS' && a.status !== 'PS' ? 'titulares' : TAREFA_DA_ACAO[a.type], g = st.game;
+  if (!t || !g?.assistente?.[t] || g === antes) return st;
+  return { ...st, game: { ...g, assistente: { ...g.assistente, [t]: false } }, toast: `${st.toast ? `${st.toast} ` : ''}Você assumiu ${TAREFAS[t].assumiu}.` };
+}
+
 function reducer(st: StoreState, a: Action): StoreState {
   try {
-    let next = reducerCore(st, a);
+    let next = assumirTarefa(reducerCore(st, a), a, st.game);
     if (next.game && next.game !== st.game && a.type !== 'LOAD_SAVE' && a.type !== 'NEW_GAME') {
       const liveWin = a.type === 'LIVE_COMMIT';
       const novas = checkAchievements(next.game, { liveWin });
@@ -1091,7 +1131,7 @@ function reducer(st: StoreState, a: Action): StoreState {
     return next;
   } catch (e) {
     console.error('TAG — erro na ação', a.type, e);
-    return { ...st, toast: 'Algo deu errado na simulação (save preservado).' };
+    return { ...st, sim: null, toast: 'Algo deu errado na simulação (save preservado).' };
   }
 }
 
