@@ -11,6 +11,7 @@ import { teamById, divisionTable, conferenceTable, fmtM, fmtRecord } from '../ga
 import { fmtWinPct, fmtGB, CRITERIA_SHORT, DIVISION_CRITERIA_LABELS } from '../game/tiebreakers';
 import type { Conf } from '../game/types';
 import { TeamCrest, Panel } from '../components/ui';
+import { SemanaDecisiva } from '../components/SemanaDecisiva';
 import { ChaveHoje } from '../components/ChaveHoje';
 import { calculateForecasts } from '../game/forecasts';
 import { fraseDesempate, generatePowerRankings } from '../game/season';
@@ -224,7 +225,7 @@ function RulesPanel() {
 export function StandingsScreen() {
   const { st, dispatch } = useGame();
   const g = st.game!;
-  const [conf, setConf] = useState<Conf>('AFC');
+  const [conf, setConf] = useState<Conf>(() => g.settings.fase === 'REG' && g.settings.semana === 18 ? teamById(g, g.userTeam).conf : 'AFC');
 
   const userTeam = teamById(g, g.userTeam);
   // colunas que antes ficavam em abas próprias: power ranking e chance de playoffs
@@ -265,6 +266,7 @@ export function StandingsScreen() {
         </div>
       </header>
 
+      {g.settings.fase === 'REG' && g.settings.semana === 18 && <SemanaDecisiva g={g} conf={conf} />}
       <SeedStrip conf={conf} delay={40} />
       {g.settings.fase === 'REG' && g.settings.semana > 1 && <ChaveHoje g={g} conf={conf} />}
 

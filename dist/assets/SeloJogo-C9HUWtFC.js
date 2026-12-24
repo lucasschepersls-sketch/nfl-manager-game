@@ -1,1 +1,0 @@
-import{s,j as a}from"./index-DLVA0q33.js";function i({m:t,className:o=""}){const e=s(t);return e&&a.jsx("span",{className:`tag whitespace-nowrap border-ice/50 text-ice ${o}`,title:e.dica,"data-especial":!0,children:e.txt})}export{i as S};

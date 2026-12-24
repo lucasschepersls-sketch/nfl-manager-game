@@ -9,6 +9,8 @@ import { entrevistarBoard, entrevistarProspecto } from '../game/scouting';
 import { FOCUS_LABEL, MAX_INDIVIDUAL } from '../game/training';
 import { responderDespedida } from '../game/despedida';
 import { responderRetorno } from '../game/retorno';
+import { responderConjunto } from '../game/conjunto';
+import { responderHardKnocks } from '../game/hardknocks';
 import { aposentarCamisa, chamarMentor, entrarRing, marcarDiaDaLenda, nomearEmbaixador } from '../game/legado';
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode, type Dispatch } from 'react';
 import type { ModoPartida } from '../game/engine';
@@ -340,6 +342,7 @@ export type Action =
   | { type: 'PEDIDO_TROCA'; playerId: string; negar: boolean }
   | { type: 'DESPEDIDA'; playerId: string; pedir: boolean }
   | { type: 'RETORNO'; playerId?: string }
+  | { type: 'CAMP_RESP'; id: string }
   | { type: 'DIA_PRAZO'; acao: 'abrir' | 'hora' | 'fechar' }
   | { type: 'BLOCO_RESP'; id: string; aceitar: boolean }
   | { type: 'TRADE_PROPOSE'; to: string; give: TradeAsset[]; get: TradeAsset[] }
@@ -855,6 +858,11 @@ function reducerCore(st: StoreState, a: Action): StoreState {
     case 'RETORNO': {
       if (!st.game) return st;
       const g = structuredClone(st.game), r = responderRetorno(g, a.playerId, new Rng(newSeed()));
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
+    case 'CAMP_RESP': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game), r = a.id.startsWith('hk_') ? responderHardKnocks(g, a.id) : responderConjunto(g, a.id);
       return { ...st, game: r.ok ? g : st.game, toast: r.msg };
     }
     case 'BLOCO': {

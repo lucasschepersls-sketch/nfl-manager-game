@@ -2,10 +2,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { GameState } from '../game/types';
 import { cenariosFinais, corridaPlayoffs, type Cenario } from '../game/corrida';
+import { useGame } from '../state/store';
 import { ConfrontoHoje } from './ChaveHoje';
 import { Panel, TeamCrest } from './ui';
 
 export function CorridaPlayoffs({ g }: { g: GameState }) {
+  const { dispatch } = useGame();
   const c = useMemo(() => corridaPlayoffs(g), [g.matches, g.settings.semana, g.userTeam]); // eslint-disable-line react-hooks/exhaustive-deps
   const time = (id: string) => g.teams.find(t => t.id === id)!;
   const barra = (l: string, v: number, forte?: boolean) => <div className="grid grid-cols-[92px_1fr_38px] items-center gap-2 py-0.5 text-[12.5px]"><span className={forte ? 'font-semibold text-ink' : 'text-dim'}>{l}</span>
@@ -21,6 +23,7 @@ export function CorridaPlayoffs({ g }: { g: GameState }) {
               <ul>{c.torcida.map(t => { const a = time(t.torcer), b = time(t.contra); return <li key={t.matchId} className="flex items-center gap-1.5 py-0.5 text-[12.5px]"><TeamCrest {...a} size={18} /><b className="text-ink">{a.sigla}</b><span className="text-dim">contra {b.sigla}</span><span className="ml-auto text-grass" title="Diferença na sua chance entre os dois resultados">+{t.peso} pts</span></li>; })}</ul></div>}
           </>}
         {c.restam === 1 && c.situacao !== 'eliminado' && <Cenarios g={g} />}
+        {c.restam === 1 && <button className="btn btn-sm btn-ghost mt-2" onClick={() => dispatch({ type: 'SCREEN', screen: 'classificacao' })}>Ver o que cada time precisa</button>}
         {c.situacao !== 'eliminado' && <div className="mt-2 border-t border-line2 pt-2"><div className="mb-1 text-[12px] text-faint">Se acabasse hoje</div><ConfrontoHoje g={g} /></div>}
       </div>
     </Panel>

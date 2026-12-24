@@ -511,7 +511,7 @@ export type MessagePriority = 'urgent' | 'normal' | 'low';
 export interface MessageAction {
   id: string;
   label: string;
-  kind: 'goto' | 'apply_job' | 'dismiss' | 'press_response' | 'press_pick' | 'job_interview' | 'conversar' | 'assedio' | 'conflito' | 'treinador' | 'pedido_troca' | 'dono' | 'despedida' | 'retorno';
+  kind: 'goto' | 'apply_job' | 'dismiss' | 'press_response' | 'press_pick' | 'job_interview' | 'conversar' | 'assedio' | 'conflito' | 'treinador' | 'pedido_troca' | 'dono' | 'despedida' | 'retorno' | 'camp';
   resposta?: import('./dono').RespostaDono;
   /** conflito: de que lado você fica */
   lado?: import('./conflitos').LadoConflito;
@@ -830,6 +830,10 @@ export interface GameState {
   /** lesão que já gerou o aviso de volta da aposentadoria, e o ano em que um rival trouxe alguém */
   retornoAviso?: string;
   retornoIA?: number;
+  /** treino conjunto da pré-temporada e o time do documentário Hard Knocks (o do ano e os anteriores) */
+  conjunto?: import('./conjunto').Conjunto;
+  hardKnocks?: import('./hardknocks').HardKnocks;
+  hardKnocksAnos?: [number, string][];
   /** contratos ruins de outros times que você assumiu no ano em troca de escolha */
   alivios?: { ano: number; n: number };
   /** quem já foi mentor no seu time: pode virar treinador ao se aposentar */

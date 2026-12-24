@@ -152,7 +152,10 @@ function buildFaPool(rng: Rng): Player[] {
 export function buildPreseason(rng: Rng): Match[] {
   const ms: Match[] = [];
   for (const rodada of [1, 2]) {
-    const all = rng.shuffle(TEAMS_DEF.map(t => t.sigla.toLowerCase()));
+    // ninguém enfrenta o mesmo adversário nas duas semanas
+    let all: string[];
+    do all = rng.shuffle(TEAMS_DEF.map(t => t.sigla.toLowerCase()));
+    while (ms.some(m => Math.floor(all.indexOf(m.casa) / 2) === Math.floor(all.indexOf(m.fora) / 2)));
     for (let i = 0; i < 16; i++)
       ms.push({ id: `pre-${rodada}-${i}`, fase: 'PRE', rodada, casa: all[i * 2], fora: all[i * 2 + 1], placarCasa: null, placarFora: null, jogada: false });
   }

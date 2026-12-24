@@ -35,6 +35,12 @@ import { semanaAcaoDeGracas } from '../src/game/sedes';
 import { anunciarDespedidas, chanceNoFim, despedidasDoJogo, homenagear, responderDespedida, ultimoEmCasa, vaiParar } from '../src/game/despedida';
 import { abrirVaga } from '../src/game/aitrades';
 import { revisarNobre } from '../src/game/nobre';
+import { abrirCamp } from '../src/game/camp';
+import { responderConjunto, semanaDeConjunto } from '../src/game/conjunto';
+import { elegiveis, episodioHardKnocks, pressaoHardKnocks, responderHardKnocks } from '../src/game/hardknocks';
+import { cenariosFinais } from '../src/game/corrida';
+import { comPlacares } from '../src/game/standings';
+import { conferenceOrder } from '../src/game/tiebreakers';
 import { disponiveis, guardarAposentado, responderRetorno, semanaDeRetorno } from '../src/game/retorno';
 import { setPlayerOvr } from '../src/game/realRosters';
 import { Rng } from '../src/game/rng';
@@ -160,6 +166,53 @@ t.ok(new Set(GLOSSARIO.map(x => x.k)).size === GLOSSARIO.length && GLOSSARIO.eve
   const antes = JSON.stringify(g.matches); revisarNobre(g); t.ok(JSON.stringify(g.matches) === antes, 'o horário só muda uma vez por semana');
   g.settings.semana = 18; revisarNobre(g); t.ok(g.matches.filter(m => m.rodada === 18 && m.fase === 'REG' && m.nobre === 'dom').length === 1, 'a semana 18 fecha no domingo à noite');
   for (const m of g.matches) { delete m.nobre; delete m.flex; } g.settings.semana = 12; revisarNobre(g); t.ok(!g.matches.some(m => m.nobre && m.rodada < 12) && g.matches.some(m => m.nobre === 'seg'), 'save antigo ganha a grade das semanas que faltam');
+}
+{
+  // treino conjunto: um convite por ano, um treino só, jovens sobem e o potencial é o limite
+  const g = novo('buf'); abrirCamp(g); const msg = () => g.messages.filter(m => m.dataPayload?.conjunto);
+  abrirCamp(g); t.ok(msg().length === 1 && msg()[0].availableActions!.length === 3, 'o camp abre com um convite de treino conjunto', () => String(msg().length));
+  t.ok(g.matches.filter(m => m.fase === 'PRE' && m.rodada === 1).every(m => !g.matches.some(x => x.fase === 'PRE' && x.rodada === 2 && [x.casa, x.fora].includes(m.casa) && [x.casa, x.fora].includes(m.fora))), 'adversários diferentes nas duas semanas de pré-temporada');
+  let subiu = 0, lesao = 0, briga = 0, n = 60;
+  for (let i = 0; i < n; i++) {
+    const h = copia(g); t.ok(responderConjunto(h, 'cj_1').ok && !responderConjunto(h, 'cj_2').ok, 'só um treino conjunto por ano');
+    const de = new Map(h.players.map(p => [p.id, p.ovr])), les = h.players.filter(p => p.teamId === 'buf' && p.lesao).length, caixa = S.teamById(h, 'buf').dinheiro; semanaDeConjunto(h, new Rng(i * 31 + seed));
+    const meus = h.players.filter(p => p.teamId === 'buf'), k = meus.filter(p => p.ovr > de.get(p.id)!); subiu += k.length;
+    t.ok(k.length <= 3 && k.every(p => p.idade <= 25 && p.ovr - de.get(p.id)! === 1) && h.players.every(p => p.ovr <= Math.max(p.pot, de.get(p.id)!)), 'evolução no limite', () => k.map(p => p.nome).join());
+    lesao += meus.filter(p => p.lesao).length - les; briga += S.teamById(h, 'buf').dinheiro < caixa ? 1 : 0;
+    const antes = JSON.stringify(h.players.filter(p => p.teamId === 'buf')); semanaDeConjunto(h, new Rng(i)); t.ok(JSON.stringify(h.players.filter(p => p.teamId === 'buf')) === antes, 'o treino conjunto não se repete');
+  }
+  t.ok(subiu > 20 && lesao > 0 && lesao < n * 0.35 && briga > 0 && briga < n * 0.45, 'treino conjunto rende e tem risco', () => `${subiu} ${lesao} ${briga}`);
+}
+{
+  // Hard Knocks: 2026 é o Seattle; depois a liga escolhe entre quem pode
+  const g = novo('sea'); abrirCamp(g); const c = g.messages.find(m => m.dataPayload?.hardknocks);
+  t.ok(g.hardKnocks?.teamId === 'sea' && !!c, 'Seattle é o time de 2026 e recebe as câmeras');
+  const a = copia(g), b = copia(g), rep = S.teamById(g, 'sea').reputacao; responderHardKnocks(a, 'hk_abrir'); t.ok(S.teamById(a, 'sea').reputacao === Math.min(100, rep + 2) && !responderHardKnocks(a, 'hk_minimo').ok, 'abrir as portas rende reputação uma vez só');
+  b.settings.semana = 2; episodioHardKnocks(b, new Rng(seed)); t.ok(b.hardKnocks!.aberto === false && b.news.some(x => x.rotulo === 'HARD KNOCKS'), 'sem resposta vale o obrigatório');
+  const perdeu = { casaId: 'sea', foraId: 'ne', placarCasa: 3, placarFora: 30 } as any; for (const [h, d] of [[a, -2], [b, 0]] as const) { h.settings.fase = 'REG'; h.settings.semana = 1; const x = S.teamById(h, 'sea'), m = x.moral; pressaoHardKnocks(h, perdeu); t.ok(x.moral - m === d, 'a cobrança só pesa para quem abriu as portas', () => `${x.moral - m}`); }
+  const h = copia(g); let rep8 = ''; const foi: [number, string][] = [[2026, 'sea']];
+  for (let ano = 2027; ano < 2050; ano++) { h.settings.temporada = ano; h.settings.fase = 'PRE'; const pode = elegiveis(h); abrirCamp(h); const id = h.hardKnocks!.teamId; if (!pode.includes(id) || foi.some(([x, y]) => y === id && ano - x <= 8)) rep8 ||= `${ano} ${id}`; foi.push([ano, id]); }
+  t.ok(!rep8 && new Set(foi.map(x => x[1])).size >= 9, 'ninguém repete o Hard Knocks em oito anos', () => rep8);
+}
+{
+  // semana 18: sábado com dois jogos e cenários que se confirmam em outras rodadas sorteadas
+  const g = novo('buf'), r = new Rng(seed * 17 + 5); g.settings.fase = 'REG'; g.settings.semana = 18;
+  for (const m of g.matches) if (m.fase === 'REG' && m.rodada < 18) { const a = r.int(3, 40); Object.assign(m, { jogada: true, placarCasa: a, placarFora: a + (r.chance(0.5) ? r.int(1, 9) : -r.int(1, Math.min(a, 9))) }); }
+  revisarNobre(g); const ult = g.matches.filter(m => m.fase === 'REG' && m.rodada === 18);
+  t.ok(ult.filter(m => m.nobre).map(m => m.nobre).sort().join() === 'dom,sab,sab2', 'a semana 18 tem dois jogos no sábado e um no domingo à noite', () => ult.map(m => m.nobre).join());
+  const antes = JSON.stringify(g.matches); revisarNobre(g); t.ok(JSON.stringify(g.matches) === antes, 'a semana 18 é definida uma vez só');
+  let erro = '', vistos = 0; const rodadas = Array.from({ length: 120 }, () => ult.map(m => { const c = r.chance(0.5), b = r.int(0, 24), d = r.int(1, 24); return { matchId: m.id, pc: c ? b + d : b, pf: c ? b : b + d, vence: c ? m.casa : m.fora, perde: c ? m.fora : m.casa }; }));
+  const ordens = rodadas.map(x => { const y = comPlacares(g, x); return [...conferenceOrder(y, 'AFC'), ...conferenceOrder(y, 'NFC')]; });
+  for (const x of g.teams) {
+    const l = cenariosFinais(g, undefined, x.id, true)!, c = l[l.length - 1], tem = (i: number, meta: string) => { const y = ordens[i].find(z => z.teamId === x.id)!; return meta === 'vaga' ? y.playoffSeed != null : meta === 'divisao' ? y.isDivisionChampion : y.playoffSeed === 1; };
+    for (const k of l) rodadas.forEach((rd, i) => {
+      if (k.estado === 'garantido' && !tem(i, k.meta)) erro ||= `${x.id} ${k.meta} não era garantido`;
+      if (k.estado === 'fora' && tem(i, k.meta)) erro ||= `${x.id} ${k.meta} não estava fora`;
+      for (const cam of k.caminhos) if (rd.some(j => j.vence === x.id) === cam.venco && cam.jogos.every(([v, p]) => rd.some(j => j.vence === v && j.perde === p))) { vistos++; if (!tem(i, k.meta)) erro ||= `${x.id} ${k.meta} ${JSON.stringify(cam)}`; }
+    });
+    if (!c) erro ||= `${x.id} sem cenário`;
+  }
+  t.ok(!erro && vistos > 100, 'o que cada time precisa se confirma', () => `${erro} ${vistos}`);
 }
 {
   // volta da aposentadoria

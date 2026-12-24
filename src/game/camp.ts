@@ -11,6 +11,8 @@ import { startersFor } from './data';
 import { capHitOf, capUsed, playersOf, pushNews, teamById } from './season';
 import { computeStandings } from './tiebreakers';
 import { notify } from './messaging';
+import { convidarConjunto } from './conjunto';
+import { escolherHardKnocks } from './hardknocks';
 
 export interface Disputa { pos: Pos; titularId: string; desafianteId: string; placar: number; favorito?: 'titular' | 'desafiante' }
 export interface Camp { temporada: number; disputas: Disputa[]; encerrado?: boolean }
@@ -31,6 +33,7 @@ export function abrirCamp(s: GameState): void {
   }
   disputas.sort((a, b) => ['QB', 'WR', 'CB', 'DL', 'OL', 'RB', 'LB', 'S', 'TE', 'K', 'P'].indexOf(a.pos) - ['QB', 'WR', 'CB', 'DL', 'OL', 'RB', 'LB', 'S', 'TE', 'K', 'P'].indexOf(b.pos));
   s.camp = { temporada: s.settings.temporada, disputas: disputas.slice(0, 4) };
+  escolherHardKnocks(s); convidarConjunto(s);
 }
 
 export function favorecer(s: GameState, pos: Pos, quem: 'titular' | 'desafiante' | undefined): { ok: boolean; msg: string } {

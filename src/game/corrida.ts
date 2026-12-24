@@ -23,6 +23,15 @@ function situacaoDe(cs: Conta[], id: string): SituacaoVaga {
 }
 export const situacaoPlayoffs = (s: GameState, id = s.userTeam) => situacaoDe(contas(s), id);
 
+/** Quanto cada time ainda tem a decidir: vaga e divisão pesam 5, a folga pesa 3. */
+export function emJogo(s: GameState): Map<string, number> {
+  const cs = contas(s);
+  return new Map(cs.map(c => {
+    const aberto = (l: Conta[]) => { const r = l.filter(x => x.id !== c.id), max = Math.max(...r.map(x => x.pts)); return c.pts + c.resta >= max && r.some(x => x.pts + x.resta >= c.pts); }, conf = cs.filter(x => x.conf === c.conf);
+    return [c.id, (situacaoDe(cs, c.id) === 'aberto' ? 5 : 0) + (aberto(conf.filter(x => x.div === c.div)) ? 5 : 0) + (aberto(conf) ? 3 : 0)] as const;
+  }));
+}
+
 export interface Torcida { matchId: string; torcer: string; contra: string; /** pontos percentuais entre o melhor e o pior resultado */ peso: number }
 export interface Corrida { situacao: SituacaoVaga; chance: number; seVencer: number | null; sePerder: number | null; restam: number; caminhos: string[]; torcida: Torcida[] }
 
@@ -73,32 +82,39 @@ export function corridaPlayoffs(s: GameState, voltas = 5000): Corrida {
     restam: cs.find(c => c.id === me)!.resta, caminhos: caminhos.map(c => c[0].toUpperCase() + c.slice(1)), torcida };
 }
 
+const amostras = new WeakMap<object, Record<string, unknown[]>>();
 export type Meta = 'vaga' | 'divisao' | 'folga';
 /** Um caminho: o seu resultado e os outros jogos que precisam sair assim (vencedor, perdedor). */
 export interface Caminho { venco: boolean; jogos: [string, string][] }
-export interface Cenario { meta: Meta; estado: 'garantido' | 'aberto' | 'fora'; caminhos: Caminho[] }
+export interface Cenario { meta: Meta; estado: 'garantido' | 'aberto' | 'fora'; caminhos: Caminho[]; /** nenhuma rodada sorteada chega lá: só com empate ou combinação muito rara */ raro?: boolean }
 /**
  * Última semana: o que garante vaga, divisão e folga, já com os critérios de desempate.
+ * Com `soPrimeira`, para no primeiro objetivo ainda em aberto do time `me`.
  * Sorteia rodadas inteiras, acha as menores combinações que nunca falham e confere cada uma de novo. Não considera empates.
  */
-export function cenariosFinais(s: GameState, voltas = 320): Cenario[] | null {
-  const faltam = s.matches.filter(m => m.fase === 'REG' && !m.jogada), me = s.userTeam, eu = s.teams.find(t => t.id === me)!, meu = faltam.find(m => m.casa === me || m.fora === me);
+export function cenariosFinais(s: GameState, voltas = 400, me = s.userTeam, soPrimeira = false): Cenario[] | null {
+  const faltam = s.matches.filter(m => m.fase === 'REG' && !m.jogada), eu = s.teams.find(t => t.id === me)!, meu = faltam.find(m => m.casa === me || m.fora === me);
   if (s.settings.fase !== 'REG' || !meu || faltam.some(m => m.rodada !== s.settings.semana) || s.matches.some(m => m.fase === 'REG' && m.rodada > s.settings.semana)) return null;
+  if (soPrimeira && situacaoDe(contas(s), me) === 'eliminado') return [{ meta: 'vaga', estado: 'fora', caminhos: [] }];
   const rnd = makeRandom(s.settings.temporada * 31 + 7), im = faltam.indexOf(meu), souCasa = meu.casa === me, dif = [3, 7, 10, 3, 14, 6, 21, 4];
-  const sorteia = (fixos: Map<number, boolean>) => { const r = faltam.map((_, i) => fixos.get(i) ?? rnd() < 0.5);
-    const o = conferenceOrder(comPlacares(s, faltam.map((m, i) => { const d = dif[Math.floor(rnd() * dif.length)], b = Math.floor(rnd() * 20); return { matchId: m.id, pc: r[i] ? b + d : b, pf: r[i] ? b : b + d }; })), eu.conf), t = o.find(x => x.teamId === me)!;
-    return { r, vaga: t.playoffSeed != null, divisao: t.isDivisionChampion, folga: t.playoffSeed === 1 }; };
-  const am = Array.from({ length: voltas }, (_, i) => sorteia(new Map([[im, i % 2 === 0]]))), cs = contas(s), c = cs.find(x => x.id === me)!, sit = situacaoDe(cs, me);
+  const sorteiaOrdem = (fixos: Map<number, boolean>) => { const r = faltam.map((_, i) => fixos.get(i) ?? rnd() < 0.5);
+    const o = conferenceOrder(comPlacares(s, faltam.map((m, i) => { const d = dif[Math.floor(rnd() * dif.length)], b = Math.floor(rnd() * 20); return { matchId: m.id, pc: r[i] ? b + d : b, pf: r[i] ? b : b + d }; })), eu.conf); return { r, o: new Map(o.map(x => [x.teamId, x])) }; };
+  const paraMim = ({ r, o }: ReturnType<typeof sorteiaOrdem>) => { const t = o.get(me)!; return { r, vaga: t.playoffSeed != null, divisao: t.isDivisionChampion, folga: t.playoffSeed === 1 }; }, sorteia = (f: Map<number, boolean>) => paraMim(sorteiaOrdem(f));
+  // as mesmas rodadas sorteadas servem para todos os times da conferência
+  const guarda = amostras.get(s.matches) ?? {}, comuns = (guarda[eu.conf] ??= Array.from({ length: voltas }, () => sorteiaOrdem(new Map()))) as ReturnType<typeof sorteiaOrdem>[]; amostras.set(s.matches, guarda);
+  const am = comuns.map(paraMim), cs = contas(s), c = cs.find(x => x.id === me)!, sit = situacaoDe(cs, me);
   const conf = (id: string) => cs.find(x => x.id === id)!.conf === eu.conf, op = faltam.flatMap((m, i) => i === im || !(conf(m.casa) || conf(m.fora)) ? [] : [[i, true], [i, false]] as [number, boolean][]);
-  return (['vaga', 'divisao', 'folga'] as Meta[]).map(meta => {
+  const out: Cenario[] = [];
+  const avalia = (meta: Meta): Cenario => {
     if (am.every(a => a[meta])) return { meta, estado: 'garantido', caminhos: [] };
     // fora de alcance só quando a conta de vitórias já decidiu
     const fora = meta === 'vaga' ? sit === 'eliminado' : cs.some(x => x.id !== me && x.conf === c.conf && (meta === 'folga' || x.div === c.div) && x.pts > c.pts + c.resta);
     if (fora) return { meta, estado: 'fora', caminhos: [] };
+    if (soPrimeira && !am.some(a => a[meta])) return { meta, estado: 'aberto', caminhos: [], raro: true };
     const caminhos: Caminho[] = [];
     for (const venco of [true, false]) {
       const l = am.filter(a => a.r[im] === (venco === souCasa)), base: [number, boolean][] = [[im, venco === souCasa]];
-      const firme = (js: [number, boolean][]) => { const x = l.filter(a => js.every(([i, v]) => a.r[i] === v)); if (x.length < 8 || !x.every(a => a[meta])) return false; const f = new Map([...base, ...js]); for (let k = 0; k < 60; k++) if (!sorteia(f)[meta]) return false; return true; };
+      const firme = (js: [number, boolean][]) => { const x = l.filter(a => js.every(([i, v]) => a.r[i] === v)); if (x.length < 8 || !x.every(a => a[meta])) return false; const f = new Map([...base, ...js]); for (let k = 0; k < 220; k++) if (!sorteia(f)[meta]) return false; return true; };
       const nomes = (js: [number, boolean][]): Caminho => ({ venco, jogos: js.map(([i, v]) => v ? [faltam[i].casa, faltam[i].fora] : [faltam[i].fora, faltam[i].casa]) });
       if (firme([])) { caminhos.push(nomes([])); continue; }
       const um = op.filter(o => firme([o])).slice(0, 3); let n = um.length; for (const o of um) caminhos.push(nomes([o]));
@@ -106,7 +122,9 @@ export function cenariosFinais(s: GameState, voltas = 320): Cenario[] | null {
       for (let i = 0; i < resto.length && n < 3; i++) for (let j = i + 1; j < resto.length && n < 3; j++) if (resto[i][0] !== resto[j][0] && firme([resto[i], resto[j]])) { caminhos.push(nomes([resto[i], resto[j]])); n++; }
     }
     return { meta, estado: 'aberto', caminhos };
-  });
+  };
+  for (const meta of ['vaga', 'divisao', 'folga'] as Meta[]) { const c = avalia(meta); out.push(c); if (soPrimeira && (meta === 'vaga' ? c.estado !== 'garantido' : c.estado === 'aberto' && !c.raro)) break; }
+  return out;
 }
 
 export interface Aviso { id: string; clock: number; /** null quando não ajuda nem atrapalha (dois rivais, ou empate) */ bom: boolean | null; texto: string }

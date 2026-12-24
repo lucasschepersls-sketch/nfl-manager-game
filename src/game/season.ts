@@ -17,6 +17,8 @@ import { climaDaPartida, mesDaRodada } from './weather';
 import { avisarEspeciais, climaDoJogo, desgaste, fecharEspeciais } from './especiais';
 import { SEDES } from './sedes';
 import { revisarNobre } from './nobre';
+import { semanaDeConjunto } from './conjunto';
+import { episodioHardKnocks, pressaoHardKnocks } from './hardknocks';
 import { guardarAposentado, semanaDeRetorno } from './retorno';
 import { anunciarDespedidas, chanceDeParar, chanceNoFim, despedidasDoJogo, homenagear, vaiParar } from './despedida';
 import { TRADE_DEADLINE_WEEK, prazoPassou } from './trades';
@@ -553,7 +555,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
 
   if (fase === 'PRE' || fase === 'REG') { resolverWaivers(s); semanaDeHoldout(s, rng); ofertasPorHoldout(s, rng); ofertasPorUltimoAno(s, rng); }
   semanaDoPS(s, rng);
-  if (fase === 'PRE') semanaDeCamp(s, rng, semana >= 2);
+  if (fase === 'PRE') { semanaDeConjunto(s, rng); episodioHardKnocks(s, rng); semanaDeCamp(s, rng, semana >= 2); } else pressaoHardKnocks(s, userRes);
   if (fase === 'PRE' || (fase === 'REG' && semana === 9)) aiAjustarEstilos(s);   // fim do camp e depois do prazo de trocas
   if (fase === 'REG' && (semana === 6 || semana === 13)) aiExtensoes(s, rng);
   if (fase === 'REG' && semana === 10) avisoHoldout(s);

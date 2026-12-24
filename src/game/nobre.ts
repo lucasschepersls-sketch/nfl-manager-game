@@ -7,13 +7,17 @@ import type { GameState, Match } from './types';
 import { notify, publishNews } from './messaging';
 import { teamById, teamStrength } from './season';
 import { computeStandings } from './tiebreakers';
+import { emJogo } from './corrida';
 
-export type Nobre = 'abertura' | 'qui' | 'dom' | 'seg';
+export type Nobre = 'abertura' | 'qui' | 'dom' | 'seg' | 'sab' | 'sab2';
 export const NOBRE: Record<Nobre, { nome: string; quando: string }> = {
   abertura: { nome: 'Jogo de abertura', quando: 'quinta à noite' },
   qui: { nome: 'Quinta à noite', quando: 'quinta, 21:15' },
   dom: { nome: 'Domingo à noite', quando: 'domingo, 21:20' },
   seg: { nome: 'Segunda à noite', quando: 'segunda, 21:15' },
+  // só na semana 18
+  sab: { nome: 'Sábado decisivo', quando: 'sábado, 18:30' },
+  sab2: { nome: 'Sábado decisivo', quando: 'sábado, 22:00' },
 };
 /** 2026 abriu na quarta, porque a quinta era do jogo na Austrália. */
 export const quandoNobre = (m: Match) => m.nobre === 'abertura' && m.id.endsWith('-2026') ? 'quarta à noite' : NOBRE[m.nobre!].quando;
@@ -59,27 +63,42 @@ export function revisarNobre(s: GameState) {
   const { fase, semana } = s.settings;
   if (fase !== 'REG') return;
   const reg = s.matches.filter(m => m.fase === 'REG');
-  if (!reg.some(m => m.nobre)) {   // save de antes desta grade
+  if (semana < 18 && !reg.some(m => m.nobre)) {   // save de antes desta grade
     const ord = [...computeStandings(s).entries()].sort((a, b) => b[1].winPct - a[1].winPct).map(x => x[0]);
     marcarNobre(s.matches, id => 1 + Math.floor(Math.max(0, ord.indexOf(id)) / 8), semana); return;
   }
-  const tab = computeStandings(s), alvo = semana === 18 ? 18 : semana + 1, slots: Nobre[] = [];
-  if (semana === 18 || (alvo >= 11 && alvo <= 17) || (alvo >= 5 && alvo <= 10 && reg.filter(m => m.flex && m.nobre === 'dom' && m.rodada <= 10).length < 2)) slots.push('dom');
+  if (semana === 18) { fecharSemana18(s, reg.filter(m => m.rodada === 18)); return; }
+  const tab = computeStandings(s), alvo = semana + 1, slots: Nobre[] = [];
+  if ((alvo >= 11 && alvo <= 17) || (alvo >= 5 && alvo <= 10 && reg.filter(m => m.flex && m.nobre === 'dom' && m.rodada <= 10).length < 2)) slots.push('dom');
   if (alvo >= 12 && alvo <= 17) slots.push('seg');
   for (const slot of slots) {
     const jogos = reg.filter(m => m.rodada === alvo), atual = jogos.find(m => m.nobre === slot);
-    if (alvo === 18 ? !!atual : !atual || atual.flex) continue;
+    if (!atual || atual.flex) continue;
     const usos = (t: string) => reg.filter(m => (m.nobre || m.feriado) && joga(m, t)).length;
     const cands = jogos.filter(m => livre(m) && !m.flex && [m.casa, m.fora].every(t => usos(t) <= MAX) && (slot !== 'seg' || !reg.some(x => x.rodada === alvo + 1 && naQuinta(x) && (joga(x, m.casa) || joga(x, m.fora)))));
     const novo = cands.map(m => ({ m, i: interesse(s, m, tab) })).sort((a, b) => b.i - a.i)[0];
-    if (!novo || (atual && novo.i - interesse(s, atual, tab) < 6)) continue;
+    if (!novo || novo.i - interesse(s, atual, tab) < 6) continue;
     novo.m.nobre = slot; novo.m.flex = true;
-    if (atual) { atual.nobre = undefined; atual.flex = true; }
+    atual.nobre = undefined; atual.flex = true;
     const nome = (m: Match) => `${teamById(s, m.fora).sigla} @ ${teamById(s, m.casa).sigla}`, quando = NOBRE[slot].nome.toLowerCase();
-    publishNews(s, 'NOVO HORÁRIO', `${nome(novo.m)} vai para ${quando} na semana ${alvo}${atual ? `, no lugar de ${nome(atual)}` : ', valendo a última noite da temporada regular'}.`, { teamIds: [novo.m.casa, novo.m.fora] });
+    publishNews(s, 'NOVO HORÁRIO', `${nome(novo.m)} vai para ${quando} na semana ${alvo}, no lugar de ${nome(atual)}.`, { teamIds: [novo.m.casa, novo.m.fora] });
     const meu = [novo.m, atual].find(m => m && joga(m, s.userTeam)); if (!meu) continue;
     const op = teamById(s, meu.casa === s.userTeam ? meu.fora : meu.casa), entrou = meu === novo.m;
     notify(s, { category: 'front_office', priority: 'normal', sender: 'NFL', senderIcon: '📺', subject: entrou ? `Seu jogo da semana ${alvo} foi para ${quando}` : `Seu jogo da semana ${alvo} saiu do horário nobre`,
       body: entrou ? `A liga quer ${op.cidade} ${op.nome} e o seu time em horário nobre. Vencer rende +1 de moral.` : `A liga trocou o seu jogo contra ${op.cidade} ${op.nome} por ${nome(novo.m)}. Ele passa para domingo à tarde.` });
   }
+}
+
+/** Véspera da semana 18: o jogo que mais decide fecha o domingo à noite, e os dois seguintes vão para o sábado. */
+function fecharSemana18(s: GameState, jogos: Match[]) {
+  if (jogos.some(m => m.jogada || m.nobre === 'sab')) return;
+  const tab = computeStandings(s), peso = emJogo(s), ord = jogos.filter(m => livre(m)).map(m => ({ m, i: (peso.get(m.casa) ?? 0) + (peso.get(m.fora) ?? 0) + interesse(s, m, tab) * 0.3 })).sort((a, b) => b.i - a.i).map(x => x.m);
+  const slots = (['dom', 'sab2', 'sab'] as Nobre[]).filter(x => !jogos.some(m => m.nobre === x)), nome = (m: Match) => `${teamById(s, m.fora).sigla} @ ${teamById(s, m.casa).sigla}`;
+  const mudou = slots.flatMap(slot => { const m = ord.shift(); if (!m) return []; m.nobre = slot; m.flex = true; return [m]; });
+  const sab = jogos.filter(m => m.nobre === 'sab' || m.nobre === 'sab2'), dom = jogos.find(m => m.nobre === 'dom');
+  publishNews(s, 'SEMANA 18', `A liga define a última semana: ${sab.map(nome).join(' e ')} no sábado${dom ? `, e ${nome(dom)} fecha a temporada regular no domingo à noite` : ''}.`, { teamIds: mudou.flatMap(m => [m.casa, m.fora]) });
+  const meu = mudou.find(m => joga(m, s.userTeam)); if (!meu) return;
+  const op = teamById(s, meu.casa === s.userTeam ? meu.fora : meu.casa);
+  notify(s, { category: 'front_office', priority: 'normal', sender: 'NFL', senderIcon: '📺', subject: meu.nobre === 'dom' ? 'Seu jogo fecha a temporada regular' : 'Seu último jogo é no sábado', body: `A liga marcou o seu jogo contra ${op.cidade} ${op.nome} para ${NOBRE[meu.nobre!].quando}. Vencer rende +1 de moral. A tela Classificação mostra o que cada time precisa.`,
+    availableActions: [{ id: 'goto_class', label: 'Ver o que cada time precisa', kind: 'goto', screen: 'classificacao' }] });
 }
