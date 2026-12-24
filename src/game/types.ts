@@ -471,6 +471,10 @@ export interface Match {
   sede?: import('./sedes').SedeId;
   /** semana de Ação de Graças */
   feriado?: import('./sedes').Feriado;
+  /** horário nobre: abertura, quinta, domingo ou segunda à noite */
+  nobre?: import('./nobre').Nobre;
+  /** o horário deste jogo foi trocado durante a temporada */
+  flex?: boolean;
 }
 
 /* ---------- liga ---------- */
@@ -507,7 +511,7 @@ export type MessagePriority = 'urgent' | 'normal' | 'low';
 export interface MessageAction {
   id: string;
   label: string;
-  kind: 'goto' | 'apply_job' | 'dismiss' | 'press_response' | 'press_pick' | 'job_interview' | 'conversar' | 'assedio' | 'conflito' | 'treinador' | 'pedido_troca' | 'dono' | 'despedida';
+  kind: 'goto' | 'apply_job' | 'dismiss' | 'press_response' | 'press_pick' | 'job_interview' | 'conversar' | 'assedio' | 'conflito' | 'treinador' | 'pedido_troca' | 'dono' | 'despedida' | 'retorno';
   resposta?: import('./dono').RespostaDono;
   /** conflito: de que lado você fica */
   lado?: import('./conflitos').LadoConflito;
@@ -821,6 +825,11 @@ export interface GameState {
   mentoriasMinhas?: boolean;
   /** ano em que as despedidas já foram anunciadas */
   despedidas?: number;
+  /** quarterbacks que pararam há pouco e podem voltar */
+  recemAposentados?: import('./retorno').RecemAposentado[];
+  /** lesão que já gerou o aviso de volta da aposentadoria, e o ano em que um rival trouxe alguém */
+  retornoAviso?: string;
+  retornoIA?: number;
   /** contratos ruins de outros times que você assumiu no ano em troca de escolha */
   alivios?: { ano: number; n: number };
   /** quem já foi mentor no seu time: pode virar treinador ao se aposentar */

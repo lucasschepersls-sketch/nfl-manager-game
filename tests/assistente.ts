@@ -34,6 +34,9 @@ import { pendencias } from '../src/game/pendencias';
 import { semanaAcaoDeGracas } from '../src/game/sedes';
 import { anunciarDespedidas, chanceNoFim, despedidasDoJogo, homenagear, responderDespedida, ultimoEmCasa, vaiParar } from '../src/game/despedida';
 import { abrirVaga } from '../src/game/aitrades';
+import { revisarNobre } from '../src/game/nobre';
+import { disponiveis, guardarAposentado, responderRetorno, semanaDeRetorno } from '../src/game/retorno';
+import { setPlayerOvr } from '../src/game/realRosters';
 import { Rng } from '../src/game/rng';
 import type { GameState } from '../src/game/types';
 import { arg, semear, suite } from './base';
@@ -103,9 +106,9 @@ t.ok(new Set(GLOSSARIO.map(x => x.k)).size === GLOSSARIO.length && GLOSSARIO.eve
 {
   // calendário: ninguém joga duas vezes, folga só entre as semanas 5 e 14, jogos especiais no lugar
   const g = novo('det'), ts = g.teams.map(x => ({ id: x.id, conf: x.conf, div: x.div })), info = console.info; console.info = () => {};
-  const mandou = new Set<string>(); let ruim = '';
+  const mandou = new Set<string>(); let ruim = '', nob = '';
   for (let ano = 2026; ano < 2042; ano++) {
-    const r = new Rng(ano * 13 + seed), ms = S.generateNFLSchedule(ts, ano, S.initialRanks(g.teams.map(x => ({ id: x.id, conf: x.conf, div: x.div, s: 50 })), r), r), T = semanaAcaoDeGracas(ano), nove = ano % 2 ? 'AFC' : 'NFC';
+    const r = new Rng(ano * 13 + seed), ms = S.generateNFLSchedule(ts, ano, S.initialRanks(g.teams.map(x => ({ id: x.id, conf: x.conf, div: x.div, s: 50 })), r), r, ano === 2026 ? 'sea' : ts[ano % 32].id), T = semanaAcaoDeGracas(ano), nove = ano % 2 ? 'AFC' : 'NFC';
     for (const x of ts) {
       const meus = ms.filter(m => m.casa === x.id || m.fora === x.id), sem = new Set(meus.map(m => m.rodada)), folga = [...Array(18)].map((_, i) => i + 1).filter(w => !sem.has(w));
       if (meus.length !== 17 || sem.size !== 17 || folga[0] < 5 || folga[0] > 14 || folga[0] === T) ruim ||= `${ano} ${x.id} ${sem.size} folga ${folga}`;
@@ -113,9 +116,17 @@ t.ok(new Set(GLOSSARIO.map(x => x.k)).size === GLOSSARIO.length && GLOSSARIO.eve
     }
     const f = ms.filter(m => m.feriado), s = ms.filter(m => m.sede); s.forEach(m => mandou.add(m.casa));
     if (f.length !== 5 || f.some(m => m.rodada !== T) || !f.some(m => m.casa === 'det') || !f.some(m => m.casa === 'dal') || s.length < 9 || s.length > 11 || !s.some(m => m.sede === 'wembley' && m.casa === 'jax')) ruim ||= `${ano} especiais ${f.length} ${s.length}`;
+    {
+      const camp = ano === 2026 ? 'sea' : ts[ano % 32].id, ab = ms.filter(m => m.nobre === 'abertura');
+      if (ab.length !== 1 || ab[0].casa !== camp || ab[0].rodada !== 1) nob ||= `${ano} abertura ${camp} ${ab.map(m => m.id)}`;
+      if (ms.some(m => m.nobre && (m.sede || m.feriado))) nob ||= `${ano} nobre em jogo especial`;
+      for (let w = 1; w <= 18; w++) { const k = ms.filter(m => m.rodada === w && m.nobre).map(m => m.nobre).sort().join(); if (k !== (w === 18 ? '' : w === 1 ? 'abertura,dom,seg' : w === T ? 'dom,seg' : 'dom,qui,seg')) nob ||= `${ano} sem ${w}: ${k}`; }
+      const quin = (m: any) => m.nobre === 'qui' || m.nobre === 'abertura' || (m.feriado && m.feriado !== 'sexta');
+      for (const x of ts) { const n = ms.filter(m => (m.nobre || m.feriado) && (m.casa === x.id || m.fora === x.id)); if (n.length > 6) nob ||= `${ano} ${x.id} ${n.length} noites`; for (const m of n) if (m.nobre === 'seg' && n.some(y => y.rodada === m.rodada + 1 && quin(y))) nob ||= `${ano} ${x.id} segunda e quinta`; }
+    }
     if (ano === 2026 && s.map(m => `${m.rodada}${m.sede}${m.casa}`).sort().join() !== ['1melbournelar', '3riodal', '4tottenhamwas', '5tottenhamjax', '6wembleyjax', '7parisno', '9madriatl', '10muniquedet', '11mexicosf'].sort().join()) ruim ||= '2026 difere da tabela real';
   }
-  console.info = info; t.ok(!ruim, 'calendário fecha com folgas e jogos especiais certos', () => ruim); t.ok(mandou.size >= 30, 'todos os times passam pelos jogos no exterior', () => String(mandou.size));
+  console.info = info; t.ok(!nob, 'horário nobre respeita as regras da grade', () => nob); t.ok(!ruim, 'calendário fecha com folgas e jogos especiais certos', () => ruim); t.ok(mandou.size >= 30, 'todos os times passam pelos jogos no exterior', () => String(mandou.size));
   t.ok([2023, 2024, 2025, 2026].map(semanaAcaoDeGracas).join() === '12,13,13,12', 'a semana de Ação de Graças bate com a real');
 }
 {
@@ -138,6 +149,34 @@ t.ok(new Set(GLOSSARIO.map(x => x.k)).size === GLOSSARIO.length && GLOSSARIO.eve
     g.settings.cap = Math.round((S.capUsed(g, 'cle') + 3) * 10) / 10; S.aiInSeasonSignings(g, new Rng(i * 7 + seed)); pior = Math.max(pior, S.capUsed(g, 'cle') - g.settings.cap); if (fa.teamId === 'cle') fez++;
   }
   t.ok(pior <= 0.05, 'contratação de emergência respeita o teto', () => `${pior} ${fez}`);
+}
+{
+  // troca de horário: um jogo bem melhor entra no domingo à noite, com uma semana de aviso
+  const g = novo('buf'); g.settings.fase = 'REG'; g.settings.semana = 12;
+  const alvo = g.matches.filter(m => m.fase === 'REG' && m.rodada === 13), dom = alvo.find(m => m.nobre === 'dom')!, bom = alvo.find(m => !m.nobre && !m.sede && !m.feriado)!;
+  for (const m of g.matches) if (m.fase === 'REG' && m.rodada < 12) { const v = (id: string) => id === bom.casa || id === bom.fora ? 2 : id === dom.casa || id === dom.fora ? 0 : 1; const c = v(m.casa), f = v(m.fora); Object.assign(m, { jogada: true, placarCasa: 10 + c * 10, placarFora: 11 + f * 10 }); }
+  g.userTeam = bom.casa; revisarNobre(g);
+  t.ok(!dom.nobre && alvo.filter(m => m.nobre === 'dom').length === 1 && alvo.find(m => m.nobre === 'dom')!.flex, 'jogo melhor toma o domingo à noite');
+  const antes = JSON.stringify(g.matches); revisarNobre(g); t.ok(JSON.stringify(g.matches) === antes, 'o horário só muda uma vez por semana');
+  g.settings.semana = 18; revisarNobre(g); t.ok(g.matches.filter(m => m.rodada === 18 && m.fase === 'REG' && m.nobre === 'dom').length === 1, 'a semana 18 fecha no domingo à noite');
+  for (const m of g.matches) { delete m.nobre; delete m.flex; } g.settings.semana = 12; revisarNobre(g); t.ok(!g.matches.some(m => m.nobre && m.rodada < 12) && g.matches.some(m => m.nobre === 'seg'), 'save antigo ganha a grade das semanas que faltam');
+}
+{
+  // volta da aposentadoria
+  const cen = () => { const g = novo('kc'); g.settings.fase = 'REG'; g.settings.semana = 5; const q = S.playersOf(g, 'kc').filter(x => x.pos === 'QB').sort((a, b) => b.ovr - a.ovr); q[0].lesao = 9; for (const x of q.slice(1)) setPlayerOvr(x, 55); return g; };
+  const g = cen(); semanaDeRetorno(g, new Rng(seed)); const msg = g.messages.find(m => m.dataPayload?.retorno);
+  t.ok(!!msg && msg.availableActions!.length === 3 && /Russell Wilson/.test(msg.body), 'QB fora por semanas abre a ligação para veteranos', () => msg?.body ?? 'sem mensagem');
+  semanaDeRetorno(g, new Rng(seed + 1)); t.ok(g.messages.filter(m => m.dataPayload?.retorno).length === 1, 'um aviso por lesão');
+  let sim = false, nao = false;
+  for (let i = 0; i < 40 && !(sim && nao); i++) {
+    const h = copia(g), id = h.messages.find(m => m.dataPayload?.retorno)!.availableActions![0].playerId!; h.settings.cap = 400;
+    const cheio = responderRetorno(h, id, new Rng(i + 1)); if (!cheio.ok) { const r = S.playersOf(h, 'kc').filter(x => x.status === 'RES' && x.pos === 'WR')[0]; h.players = h.players.filter(x => x !== r); } else continue;
+    responderRetorno(h, id, new Rng(i + 1)); const p = h.players.find(x => x.id === id);
+    if (p) { sim = true; t.ok(p.teamId === 'kc' && p.contrato === 1 && chanceNoFim(h, p, 0) === 1 && !h.recemAposentados!.some(x => x.p.id === id) && Number.isFinite(S.capUsed(h, 'kc')), 'quem volta assina só até o fim da temporada'); }
+    else { nao = true; t.ok(!responderRetorno(h, id, new Rng(1)).ok, 'cada veterano atende uma vez por temporada'); }
+  }
+  t.ok(sim && nao, 'a ligação às vezes dá certo');
+  const k = cen(); const ap = { ...S.playersOf(k, 'buf').find(x => x.pos === 'QB')!, idade: 38, ovr: 80 }; k.recemAposentados = []; guardarAposentado(k, ap); k.settings.temporada += 1; t.ok(disponiveis(k).length === 1, 'quem para no jogo entra na lista'); k.settings.temporada += 2; t.ok(disponiveis(k).length === 0, 'depois de duas temporadas não volta');
 }
 {
   // despedida: avisa na semana 10, homenagem no último jogo em casa e aposentadoria no fim

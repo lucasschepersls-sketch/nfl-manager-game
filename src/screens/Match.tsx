@@ -323,7 +323,7 @@ export default function MatchScreen() {
   const partidaId = r?.matchId ?? liveMatch!.id;
   const jogo = g.matches.find(m => m.id === partidaId), selo = jogo && seloDoJogo(jogo);
   const fz = g.settings, tempo = r ? { nome: r.clima, icon: r.climaIcon } : climaDoJogo(jogo ?? { id: partidaId }, casa.sigla, mesDaRodada(fz.fase, fz.semana), fz.fase === 'PO' && fz.semana === 4);
-  const noite = jogoNoturno(partidaId, tempo.nome);
+  const noite = jogoNoturno(partidaId, tempo.nome, jogo);
   const quartos = (() => {
     const q: Side2[] = []; let n = 0, pc = 0, pf = 0;
     for (const e of live.slice(0, idx)) {

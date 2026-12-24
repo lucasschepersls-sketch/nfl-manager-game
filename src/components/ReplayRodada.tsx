@@ -31,7 +31,7 @@ export function ReplayRodada({ g, momentos }: { g: GameState; momentos: MomentoR
           <span className="text-faint">{relogio(m)}{ver.seguir ? `, lance ${ver.i + 1} de ${momentos.length}` : ''}</span>
           <span className="ml-auto flex gap-1"><button className="btn btn-sm btn-ghost" onClick={() => abre(ver.i, false)}>Repetir</button><button className="btn btn-sm btn-ghost" onClick={() => setVer(null)}>Fechar</button></span>
         </div>
-        <Campo key={`${ver.i}`} players={g.players} casa={casa} fora={fora} clima={m.clima} noite={jogoNoturno(m.matchId, m.clima)}
+        <Campo key={`${ver.i}`} players={g.players} casa={casa} fora={fora} clima={m.clima} noite={jogoNoturno(m.matchId, m.clima, g.matches.find(x => x.id === m.matchId))}
           st={ver.snap ? { posse: m.lance.lado, ball: m.lance.fim ?? m.lance.ate, down: m.lance.d, toGo: m.lance.tg } : { posse: m.lance.lado, ball: m.lance.de, down: m.lance.d, toGo: m.lance.tg }}
           lance={ver.snap ? m.lance : null} chave={ver.snap ? `${m.matchId}-${m.clock}` : 'antes'} dur={1500} trilha={[]} faixa={ver.snap ? faixaDoLance(m.lance, m.texto, m.lance.lado, !!m.virou) : null} narracao={ver.snap ? m.texto : 'Prontos para o snap…'} />
       </div>}

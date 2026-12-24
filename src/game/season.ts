@@ -16,6 +16,8 @@ import { updateGameRecords, updateSeasonRecords } from './records';
 import { climaDaPartida, mesDaRodada } from './weather';
 import { avisarEspeciais, climaDoJogo, desgaste, fecharEspeciais } from './especiais';
 import { SEDES } from './sedes';
+import { revisarNobre } from './nobre';
+import { guardarAposentado, semanaDeRetorno } from './retorno';
 import { anunciarDespedidas, chanceDeParar, chanceNoFim, despedidasDoJogo, homenagear, vaiParar } from './despedida';
 import { TRADE_DEADLINE_WEEK, prazoPassou } from './trades';
 import { resolverCondicionais } from './condicional';
@@ -437,7 +439,7 @@ function motorDaPartida(s: GameState, m: Match, rng: Rng, plan?: LivePlan, fillA
   const homeRow = standings(s).find(row => row.teamId === m.casa);
   return new NFLMatchEngine(sideOf(s, m.casa), sideOf(s, m.fora), rng, {
     neutro: neutro || !!m.sede, publico: m.sede ? SEDES[m.sede].publico : undefined, desgaste: { casa: desgaste(s, m, m.casa), fora: desgaste(s, m, m.fora) }, rivalry, postseason: fase === 'PO',
-    attendanceBoost: ((homeRow?.v ?? 0) >= 10 ? 0.10 : 0) + (rivalry ? 0.15 : 0) + (teamStrength(s, m.fora) >= 84 ? 0.05 : 0) + (m.feriado || despedidasDoJogo(s, m).length ? 0.10 : 0),
+    attendanceBoost: ((homeRow?.v ?? 0) >= 10 ? 0.10 : 0) + (rivalry ? 0.15 : 0) + (teamStrength(s, m.fora) >= 84 ? 0.05 : 0) + (m.feriado || m.nobre || despedidasDoJogo(s, m).length ? 0.10 : 0),
     opponentScouted: s.opponentScouting.some(r => r.teamId === (m.casa === s.userTeam ? m.fora : m.casa) && r.season === s.settings.temporada),
     clima: climaDoJogo(m, teamById(s, m.casa).sigla, mesDaRodada(fase, semana), neutro),
     ...(plan ? { control: { teamId: s.userTeam, decisions: plan.decisions, fillAuto, modo: plan.modo, mudos: plan.mudos, ensaiadas: teamById(s, s.userTeam).ensaiadas } } : {}),
@@ -588,7 +590,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
     else s.settings.semana++;
     if (userRes) { const c = userRes.casaId === s.userTeam; semanaDoDono(s, c ? userRes.foraId : userRes.casaId, (userRes.placarCasa - userRes.placarFora) * (c ? 1 : -1), semana); }
     atualizarMemoria(s); vencerDisputa(s); if (semana === 12) porAVenda(s, rng);
-    anunciarDespedidas(s, rng);
+    anunciarDespedidas(s, rng); revisarNobre(s); semanaDeRetorno(s, rng);
     semanaDeRumores(s, rng); semanaDePedidosTroca(s, rng); semanaDoBloco(s, rng);
   } else if (fase === 'PO') {
     if (semana >= 3) anunciarPremios(s);   // NFL Honors: semana do Super Bowl
@@ -1036,7 +1038,7 @@ function endSeason(s: GameState, rng: Rng) {
         const team = teamById(s, p.teamId);
         team.deadCap = Math.round(((team.deadCap ?? 0) + deadCapIfCut(p, 1)) * 10) / 10;
       }
-      oferecerTreinador(s, p);
+      guardarAposentado(s, p); oferecerTreinador(s, p);
       registrarLenda(s, p);
       registrarLideres(s, p);
       // entra na cédula quem tem currículo: Pro Bowls, títulos e prêmios (MVP e All-Pro pesam mais)

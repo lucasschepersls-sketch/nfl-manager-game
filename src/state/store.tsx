@@ -8,6 +8,7 @@ import { reunirElenco } from '../game/reuniaoElenco';
 import { entrevistarBoard, entrevistarProspecto } from '../game/scouting';
 import { FOCUS_LABEL, MAX_INDIVIDUAL } from '../game/training';
 import { responderDespedida } from '../game/despedida';
+import { responderRetorno } from '../game/retorno';
 import { aposentarCamisa, chamarMentor, entrarRing, marcarDiaDaLenda, nomearEmbaixador } from '../game/legado';
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode, type Dispatch } from 'react';
 import type { ModoPartida } from '../game/engine';
@@ -217,7 +218,7 @@ export function normalizeSave(s: GameState | null): GameState | null {
           const kept = s.matches.filter(m => m.fase !== 'REG');
           const reg = generateNFLSchedule(
             s.teams.map(t => ({ id: t.id, conf: t.conf, div: t.div })),
-            s.settings.temporada, ranks, rng,
+            s.settings.temporada, ranks, rng, s.campeoes.filter(c => c.temporada < s.settings.temporada).pop()?.teamId ?? 'sea',
           );
           s.matches = [...kept, ...reg];
           publishNews(s, 'LIGA', 'Calendário da temporada regular regenerado (17 jogos por franquia).');
@@ -338,6 +339,7 @@ export type Action =
   | { type: 'BLOCO'; playerId: string }
   | { type: 'PEDIDO_TROCA'; playerId: string; negar: boolean }
   | { type: 'DESPEDIDA'; playerId: string; pedir: boolean }
+  | { type: 'RETORNO'; playerId?: string }
   | { type: 'DIA_PRAZO'; acao: 'abrir' | 'hora' | 'fechar' }
   | { type: 'BLOCO_RESP'; id: string; aceitar: boolean }
   | { type: 'TRADE_PROPOSE'; to: string; give: TradeAsset[]; get: TradeAsset[] }
@@ -848,6 +850,11 @@ function reducerCore(st: StoreState, a: Action): StoreState {
     case 'DESPEDIDA': {
       if (!st.game) return st;
       const g = structuredClone(st.game), r = responderDespedida(g, a.playerId, a.pedir, new Rng(newSeed()));
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
+    case 'RETORNO': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game), r = responderRetorno(g, a.playerId, new Rng(newSeed()));
       return { ...st, game: r.ok ? g : st.game, toast: r.msg };
     }
     case 'BLOCO': {

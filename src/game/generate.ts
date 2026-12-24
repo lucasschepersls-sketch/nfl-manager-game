@@ -163,7 +163,7 @@ export function buildPreseason(rng: Rng): Match[] {
 export function buildWorldFor(s: GameState, rng: Rng, ranks: RankMap): { matches: Match[]; draftClass: Player[] } {
   const schedTeams: SchedTeam[] = s.teams.map(t => ({ id: t.id, conf: t.conf, div: t.div }));
   return {
-    matches: [...buildPreseason(rng), ...generateNFLSchedule(schedTeams, s.settings.temporada, ranks, rng)],
+    matches: [...buildPreseason(rng), ...generateNFLSchedule(schedTeams, s.settings.temporada, ranks, rng, s.campeoes[s.campeoes.length - 1]?.teamId)],
     draftClass: buildDraftClass(rng),
   };
 }
@@ -234,7 +234,7 @@ export function newGame(userTeamId: string, seed: number): GameState {
 
   const ranks = initialRanks(TEAMS_DEF.map(d => ({ id: d.sigla.toLowerCase(), conf: d.conf, div: d.div, s: d.camp })), rng);
   const schedTeams: SchedTeam[] = teams.map(t => ({ id: t.id, conf: t.conf, div: t.div }));
-  const matches = [...buildPreseason(rng), ...generateNFLSchedule(schedTeams, 2026, ranks, rng)];
+  const matches = [...buildPreseason(rng), ...generateNFLSchedule(schedTeams, 2026, ranks, rng, 'sea')];
 
   const user = teams.find(t => t.id === userTeamId)!;
   const game: GameState = {

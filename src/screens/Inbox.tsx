@@ -167,6 +167,7 @@ export function InboxScreen() {
     else if (a.kind === 'conversar' && a.playerId && a.opcao) dispatch({ type: 'CONVERSAR', playerId: a.playerId, opcao: a.opcao });
     else if (a.kind === 'dono' && a.resposta) dispatch({ type: 'RESPONDER_DONO', resposta: a.resposta });
     else if (a.kind === 'pedido_troca' && a.playerId) dispatch({ type: 'PEDIDO_TROCA', playerId: a.playerId, negar: !!a.segurar });
+    else if (a.kind === 'retorno') dispatch({ type: 'RETORNO', playerId: a.playerId });
     else if (a.kind === 'despedida' && a.playerId) dispatch({ type: 'DESPEDIDA', playerId: a.playerId, pedir: !!a.segurar });
     else if (a.kind === 'treinador' && a.playerId) dispatch({ type: 'TREINADOR', playerId: a.playerId, acao: a.id === 'tr_prom' ? 'promover' : a.id === 'tr_lib' ? 'liberar' : a.segurar ? 'contratar' : 'recusar' });
     else if (a.kind === 'conflito' && a.lado) dispatch({ type: 'CONFLITO', lado: a.lado });

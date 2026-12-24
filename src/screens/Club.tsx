@@ -22,6 +22,7 @@ import { chancesReuniao, META_TXT, ORCAMENTO_TXT, PEDIDO_TXT, reuniaoPendente, t
 import { useGame } from '../state/store';
 import { LOCKER_INFO, weekKey, type LockerTalk } from '../game/locker';
 import { climaDoJogo, FERIADO, motivoDesgaste } from '../game/especiais';
+import { quandoNobre } from '../game/nobre';
 import { SEDES } from '../game/sedes';
 import { despedidasDoJogo } from '../game/despedida';
 import { jogoNoturno, mesDaRodada } from '../game/weather';
@@ -141,14 +142,14 @@ export function ClubHomeScreen() {
                     <div className="text-[12.5px] text-dim">
                       {fase === 'PO' && roundNome ? roundNome : `Semana ${semana}`} · {proximo.sede ? 'campo neutro' : emCasa ? 'em casa' : 'fora'} · força {teamStrength(g, opp.id)}
                     </div>
-                    {(proximo.sede || proximo.feriado) && <div className="mt-0.5 text-[13px] font-semibold text-ice" data-especial>{proximo.sede ? `${SEDES[proximo.sede].estadio}, ${SEDES[proximo.sede].cidade}` : `${FERIADO[proximo.feriado!].nome}, ${FERIADO[proximo.feriado!].quando}`}</div>}
+                    {(proximo.sede || proximo.feriado || proximo.nobre) && <div className="mt-0.5 text-[13px] font-semibold text-ice" data-especial>{proximo.sede ? `${SEDES[proximo.sede].estadio}, ${SEDES[proximo.sede].cidade}` : proximo.feriado ? `${FERIADO[proximo.feriado].nome}, ${FERIADO[proximo.feriado].quando}` : proximo.nobre === 'abertura' ? `Jogo de abertura, ${quandoNobre(proximo)}` : `Horário nobre: ${quandoNobre(proximo)}`}</div>}
                     {emCasa && despedidasDoJogo(g, proximo).map(p => <div key={p.id} className="mt-0.5 text-[13px] text-gold">Última partida em casa de {p.nome}</div>)}
                     {[t, opp].map(x => { const c = motivoDesgaste(g, proximo, x.id); return c && <div key={x.id} className="mt-0.5 text-[12.5px] text-dim">{x.sigla} {c}: rende um pouco menos</div>; })}
                     {(() => {
                       const casaT = g.teams.find(x => x.id === proximo.casa)!;
                       const c = climaDoJogo(proximo, casaT.sigla, mesDaRodada(fase, semana), fase === 'PO' && semana === 4);
                       const efeito = c.pass <= -5 ? 'atrapalha o passe e os chutes' : c.fg <= -4 ? 'atrapalha os chutes' : c.run <= -2 ? 'pesa na corrida' : 'sem efeito';
-                      return <div className="mt-0.5 text-[12.5px] text-dim" title="Previsão para o dia do jogo">{c.icon} {c.nome}{jogoNoturno(proximo.id, c.nome) ? ', à noite' : ''} <span className="text-faint">({efeito})</span></div>;
+                      return <div className="mt-0.5 text-[12.5px] text-dim" title="Previsão para o dia do jogo">{c.icon} {c.nome}{jogoNoturno(proximo.id, c.nome, proximo) ? ', à noite' : ''} <span className="text-faint">({efeito})</span></div>;
                     })()}
                   </div>
                   <TeamCrest cor={opp.cor} cor2={opp.cor2} sigla={opp.sigla} conf={opp.conf} size={48} />

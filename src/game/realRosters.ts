@@ -10,6 +10,7 @@ import { zeroStats } from './types';
 import { Rng, clamp } from './rng';
 import { CAP_BASE, OVR_WEIGHTS, STARTER_SLOTS, computeOvr, rookieSalary, salaryFor } from './data';
 import raw from './realRosters.json';
+import aposentadosReais from './aposentadosReais.json';
 
 type Hist = [number, string, number, number, number, number, number];
 type Row = [string, Pos, number, number, number | null, string, number | null, number, number | null, number | null, number | null, 'A' | 'PS' | 'FA',
@@ -118,6 +119,13 @@ export function buildRealRoster(sigla: string, teamId: string, rng: Rng): Player
 
 export function buildRealFreeAgents(rng: Rng): Player[] {
   return DATA.freeAgents.map(r => toPlayer(r, null, rng));
+}
+
+const PRO_BOWLS: Record<string, [number, number]> = { 'Russell Wilson': [10, 1], 'Philip Rivers': [8, 0], 'Teddy Bridgewater': [1, 0] };
+/** Quarterbacks reais que pararam antes de 2026 e podem ser chamados de volta. */
+export function buildRetiredQBs(): Player[] {
+  const rng = new Rng(2026);
+  return (aposentadosReais as unknown as Row[]).map((r, i) => ({ ...toPlayer(r, null, rng), id: `apos26-${i}`, careerProBowls: PRO_BOWLS[r[0]][0], careerChampionships: PRO_BOWLS[r[0]][1] }));
 }
 
 /** Ajusta a nota de um jogador mexendo só nos atributos que pesam na posição. */

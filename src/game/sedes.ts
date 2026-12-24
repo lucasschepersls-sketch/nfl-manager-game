@@ -50,13 +50,17 @@ function slotsDoAno(ano: number): Slot[] {
 }
 
 interface Jogo { casa: string; fora: string; isDiv: boolean }
-export interface Fixo { semana: number; sede?: SedeId; feriado?: Feriado }
+export interface Fixo { semana: number; sede?: SedeId; feriado?: Feriado; abertura?: boolean }
 
 /** Escolhe quais confrontos da tabela viram jogos especiais e em que semana ficam. */
-export function planejarEspeciais<J extends Jogo>(times: { id: string; conf: Conf }[], jogos: J[], ano: number, rank: (id: string) => number, sorte: () => number): Map<J, Fixo> {
+export function planejarEspeciais<J extends Jogo>(times: { id: string; conf: Conf }[], jogos: J[], ano: number, rank: (id: string) => number, sorte: () => number, campeao?: string): Map<J, Fixo> {
   const out = new Map<J, Fixo>(), viajou = new Set<string>(), pares = new Set<string>(), par = (g: J) => [g.casa, g.fora].sort().join('|');
   const por = (g: J, f: Fixo) => { out.set(g, f); pares.add(par(g)); };
   const melhor = (l: J[], nota: (g: J) => number) => l.map(g => ({ g, n: nota(g) + sorte() })).sort((a, b) => b.n - a.n)[0]?.g;
+  // o campeão abre a temporada em casa; 2026 repete o adversário real quando o confronto existe
+  const presosNa1 = slotsDoAno(ano).filter(s => s.semana === 1).flatMap(s => [s.casa, s.fora]);
+  const abre = campeao && melhor(jogos.filter(g => g.casa === campeao && ![g.casa, g.fora].some(t => presosNa1.includes(t))), x => (ano === 2026 && x.fora === 'ne' ? 20 : 0) - rank(x.fora) - (x.isDiv ? 0.5 : 0));
+  if (abre) por(abre, { semana: 1, abertura: true });
   // manda lá fora quem tem nove jogos em casa no ano: NFC nos anos pares, AFC nos ímpares; em dois mandatos todos passam
   const conf: Conf = ano % 2 ? 'AFC' : 'NFC', ordem = times.filter(t => t.conf === conf && t.id !== 'jax').map(t => t.id).sort((a, b) => a.charCodeAt(1) * 31 + a.charCodeAt(0) - b.charCodeAt(1) * 31 - b.charCodeAt(0) || (a < b ? -1 : 1));
   let k = Math.floor(ano / 2) * 9;

@@ -1,6 +1,7 @@
 /* Calendário oficial da NFL (17 jogos), extraído de season.ts. */
 import type { Conf, GameState, Match, Team } from './types';
 import { Rng } from './rng';
+import { marcarNobre } from './nobre';
 import { planejarEspeciais, semanaAcaoDeGracas, SEDES, type Fixo } from './sedes';
 /* ============================================================
  * CALENDÁRIO OFICIAL DA NFL — 17 jogos por time
@@ -269,7 +270,7 @@ export function initialRanks(teams: { id: string; conf: Conf; div: number; s: nu
   return map;
 }
 
-export function generateNFLSchedule(teams: SchedTeam[], year: number, ranks: RankMap, rng: Rng): Match[] {
+export function generateNFLSchedule(teams: SchedTeam[], year: number, ranks: RankMap, rng: Rng, campeao?: string): Match[] {
   let games = buildMatchups(teams, year, ranks);
   games = repairMatchups(teams, games);
   const err = validateMatchups(teams, games);
@@ -283,13 +284,13 @@ export function generateNFLSchedule(teams: SchedTeam[], year: number, ranks: Ran
   // refaz o sorteio até ninguém jogar duas vezes na mesma semana (sobra o de menos choques)
   let fixos = new Map<Game, Fixo>(), melhor: ReturnType<typeof assignWeeks> | undefined;
   for (let i = 0; i < 60 && melhor?.choques !== 0; i++) {
-    const f = i < 50 ? planejarEspeciais(teams, games, year, rank, () => rng.next()) : new Map<Game, Fixo>();
+    const f = i < 50 ? planejarEspeciais(teams, games, year, rank, () => rng.next(), campeao) : new Map<Game, Fixo>();
     const r = assignWeeks(teams, games, rng, f, semLivre);
     if (!melhor || r.choques < melhor.choques) { melhor = r; fixos = f; }
   }
   const { weeks, week18, choques } = melhor!;
   if (choques) console.warn(`Calendário: ${choques} jogo(s) em semana com conflito.`);
-  const marca = (g: Game) => { const f = fixos.get(g); return { ...(f?.sede ? { sede: f.sede } : {}), ...(f?.feriado ? { feriado: f.feriado } : {}) }; };
+  const marca = (g: Game) => { const f = fixos.get(g); return { ...(f?.sede ? { sede: f.sede } : {}), ...(f?.feriado ? { feriado: f.feriado } : {}), ...(f?.abertura ? { nobre: 'abertura' as const } : {}) }; };
   const ms: Match[] = [];
   weeks.forEach((weekGames, w) => weekGames.forEach((g, i) => ms.push({
     id: `reg-${w + 1}-${g.casa}-${i}-${year}`, fase: 'REG', rodada: w + 1,
@@ -299,6 +300,7 @@ export function generateNFLSchedule(teams: SchedTeam[], year: number, ranks: Ran
     id: `reg-18-${g.casa}-${i}-${year}`, fase: 'REG', rodada: 18,
     casa: g.casa, fora: g.fora, placarCasa: null, placarFora: null, jogada: false,
   }));
+  marcarNobre(ms, rank);
   return ms;
 }
 

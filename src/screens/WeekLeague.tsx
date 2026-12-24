@@ -1,5 +1,6 @@
 import { SeloJogo } from '../components/SeloJogo';
 import { FERIADO } from '../game/especiais';
+import { quandoNobre } from '../game/nobre';
 import { SEDES } from '../game/sedes';
 import { useMemo, useState } from 'react';
 import { useGame } from '../state/store';
@@ -22,7 +23,7 @@ const PO_ROUNDS: { semana: number; label: string; nome: string }[] = [
 function horario(matchId: string): string {
   let h = 0;
   for (let i = 0; i < matchId.length; i++) h = (h * 31 + matchId.charCodeAt(i)) >>> 0;
-  const slots = ['14:00', '14:00', '17:05', '17:05', '21:20'];
+  const slots = ['14:00', '14:00', '14:00', '17:05', '17:25'];
   return slots[h % slots.length];
 }
 
@@ -254,7 +255,7 @@ function MatchCard({ m, g, seedOf, isPO }: {
     >
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <span className={`tag ${m.jogada ? 'border-line text-dim' : 'border-grass/50 text-grass'}`}>
-          {m.jogada ? (empate ? 'EMPATE' : 'FINAL') : m.feriado ? `Agendado, ${FERIADO[m.feriado].quando}` : `AGENDADO · ${m.sede ? (SEDES[m.sede].viagem === 0.6 ? '10:30' : '21:20') : horario(m.id)}`}
+          {m.jogada ? (empate ? 'EMPATE' : 'FINAL') : m.feriado ? `Agendado, ${FERIADO[m.feriado].quando}` : m.nobre ? `Agendado, ${quandoNobre(m)}` : `AGENDADO · ${m.sede ? (SEDES[m.sede].viagem === 0.6 ? '10:30' : '21:20') : horario(m.id)}`}
         </span>
         <span className="flex items-center gap-1.5">
           <SeloJogo m={m} />
