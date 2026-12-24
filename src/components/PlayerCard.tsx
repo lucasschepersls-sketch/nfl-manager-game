@@ -134,6 +134,7 @@ export function PlayerCard() {
               <span>{team ? `${team.cidade} ${team.nome}` : prospecto ? `Prospecto${p.scout?.college ? `, ${p.scout.college}` : ''}` : 'Free agent'}</span>
               {p.teamId && <span className="tag">{STATUS_LABEL[p.status]}</span>}
               <TagCapitao p={p} />
+              {p.despedida && <span className="tag border-gold/60 text-gold" title="Avisou que se aposenta no fim da temporada">Última temporada</span>}
               {(!prospecto || p.scout?.entrevista) && <TagPersonalidade p={p} sempre />}
               <TagFicha p={p} />
               {prospecto && <TagVisitasIA p={p} />}

@@ -182,6 +182,10 @@ export interface Player {
   /** temporada em que você anunciou este jogador no bloco de trocas */
   anunciado?: number;
   /** pediu para ser trocado */
+  /** avisou que para no fim da temporada */
+  despedida?: import('./despedida').Despedida;
+  /** ano em que aceitou adiar a aposentadoria */
+  maisUmAno?: number;
   pedidoTroca?: import('./pedidoTroca').PedidoTroca;
   /** última proposta sua que a pessoa recusou neste ano e fase */
   recusou?: { quando: string; oferta: ContractOffer };
@@ -463,6 +467,10 @@ export interface Match {
   receitaCasa?: number;
   receitaBilheteria?: number;
   receitaTV?: number;
+  /** jogo fora dos EUA, em campo neutro */
+  sede?: import('./sedes').SedeId;
+  /** semana de Ação de Graças */
+  feriado?: import('./sedes').Feriado;
 }
 
 /* ---------- liga ---------- */
@@ -499,7 +507,7 @@ export type MessagePriority = 'urgent' | 'normal' | 'low';
 export interface MessageAction {
   id: string;
   label: string;
-  kind: 'goto' | 'apply_job' | 'dismiss' | 'press_response' | 'press_pick' | 'job_interview' | 'conversar' | 'assedio' | 'conflito' | 'treinador' | 'pedido_troca' | 'dono';
+  kind: 'goto' | 'apply_job' | 'dismiss' | 'press_response' | 'press_pick' | 'job_interview' | 'conversar' | 'assedio' | 'conflito' | 'treinador' | 'pedido_troca' | 'dono' | 'despedida';
   resposta?: import('./dono').RespostaDono;
   /** conflito: de que lado você fica */
   lado?: import('./conflitos').LadoConflito;
@@ -811,6 +819,8 @@ export interface GameState {
   mentorias?: import('./mentores').Mentoria[];
   /** você já mexeu nas mentorias: a comissão deixa essa escolha com você */
   mentoriasMinhas?: boolean;
+  /** ano em que as despedidas já foram anunciadas */
+  despedidas?: number;
   /** contratos ruins de outros times que você assumiu no ano em troca de escolha */
   alivios?: { ano: number; n: number };
   /** quem já foi mentor no seu time: pode virar treinador ao se aposentar */

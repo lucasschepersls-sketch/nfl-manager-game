@@ -10,6 +10,7 @@ export const CLIMA: Record<string, ClimaDef> = {
   nublado: { nome: 'Nublado', icon: '☁', pass: -2.5, run: 0, fg: -1 },
   chuva: { nome: 'Chuva', icon: '🌧', pass: -6, run: -2, fg: -3 },
   vento: { nome: 'Vento forte', icon: '🌬', pass: -6, run: 0, fg: -8 },
+  altitude: { nome: 'Sol e altitude', icon: '⛰', pass: -1.5, run: -1.5, fg: 2 },
   frio: { nome: 'Frio intenso', icon: '🥶', pass: -3, run: -1, fg: -4 },
   neve: { nome: 'Neve', icon: '❄', pass: -9, run: -4, fg: -6 },
 };

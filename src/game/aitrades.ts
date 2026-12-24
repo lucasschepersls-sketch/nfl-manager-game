@@ -205,11 +205,14 @@ export function aiDespejoContratos(s: GameState, rng: Rng, tab = computeStanding
 
 
 /** Passou de 53 com quem chegou: dispensa o reserva mais fraco. */
-function abrirVaga(s: GameState, teamId: string, chegou: Player) {
+export function abrirVaga(s: GameState, teamId: string, chegou: Player) {
   if (s.settings.fase === 'OFF' || ativos(s, teamId).length <= 53) return;
   const t = teamById(s, teamId), l = ativos(s, teamId).filter(x => x.id !== chegou.id && x.status === 'RES' && !x.tag && x.pos !== 'K' && x.pos !== 'P').sort((a, b) => a.ovr - b.ovr);
   // ninguém dispensa quem contratou neste mesmo ano, a não ser que só restem esses
-  const novo = (x: Player) => x.eventos?.some(e => e.ano === s.settings.temporada && e.txt.startsWith(`Assina com ${t.sigla}`)), corte = l.find(x => !novo(x)) ?? l[0];
+  const novo = (x: Player) => x.eventos?.some(e => e.ano === s.settings.temporada && e.txt.startsWith(`Assina com ${t.sigla}`)), custo = (x: Player) => deadCapIfCut(x) - capHitOf(x),
+    livre = s.settings.cap - capUsed(s, teamId), cabe = (x: Player) => custo(x) <= Math.max(0, livre);
+  // a multa também conta: sai o mais fraco cuja dispensa cabe no teto
+  const corte = l.find(x => !novo(x) && cabe(x)) ?? l.find(cabe) ?? [...l].sort((a, b) => custo(a) - custo(b))[0];
   if (!corte) return;
   t.deadCap = Math.round(((t.deadCap ?? 0) + deadCapIfCut(corte)) * 10) / 10;
   s.players = s.players.filter(x => x.id !== corte.id);

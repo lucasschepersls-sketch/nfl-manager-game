@@ -416,7 +416,7 @@ export function aiCorteParaEspaco(s: GameState): number {
 export function aiExtensoes(s: GameState, rng: Rng): number {
   const feitos: string[] = [];
   const cands = s.players
-    .filter(p => p.teamId && p.teamId !== s.userTeam && p.contrato === 1 && !p.tag && p.ovr >= 78 && p.idade <= 30)
+    .filter(p => p.teamId && p.teamId !== s.userTeam && p.contrato === 1 && !p.tag && !p.despedida && p.ovr >= 78 && p.idade <= 30)
     .sort((a, b) => b.ovr - a.ovr);
   const porTime = new Map<string, number>();
   for (const p of cands) {

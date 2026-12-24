@@ -1,6 +1,7 @@
 /* Calendário oficial da NFL (17 jogos), extraído de season.ts. */
 import type { Conf, GameState, Match, Team } from './types';
 import { Rng } from './rng';
+import { planejarEspeciais, semanaAcaoDeGracas, SEDES, type Fixo } from './sedes';
 /* ============================================================
  * CALENDÁRIO OFICIAL DA NFL — 17 jogos por time
  * ============================================================ */
@@ -69,7 +70,8 @@ function buildMatchups(teams: SchedTeam[], year: number, ranks: RankMap): Game[]
     const targetDiv = (t.div + year + 2) % 4;
     const opp = divByRank('NFC', targetDiv)[rankOf(t.id) - 1];
     if (!opp) continue;
-    games.push(year % 2 === 0
+    // o nono jogo em casa é da NFC nos anos pares e da AFC nos ímpares
+    games.push(year % 2 === 1
       ? { casa: t.id, fora: opp.id, isDiv: false }
       : { casa: opp.id, fora: t.id, isDiv: false });
   }
@@ -171,7 +173,7 @@ function repairMatchups(teams: SchedTeam[], raw: Game[]): Game[] {
   return games;
 }
 
-function assignWeeks(teams: SchedTeam[], games: Game[], rng: Rng): { weeks: Game[][]; week18: Game[] } {
+function assignWeeks(teams: SchedTeam[], games: Game[], rng: Rng, fixos: Map<Game, Fixo>, semLivre: number): { weeks: Game[][]; week18: Game[]; choques: number } {
   const byDiv = new Map<string, SchedTeam[]>();
   for (const t of teams) {
     const k = `${t.conf}-${t.div}`;
@@ -189,7 +191,7 @@ function assignWeeks(teams: SchedTeam[], games: Game[], rng: Rng): { weeks: Game
     for (const [a, b] of pairs) {
       const legs = games.filter(g => g.isDiv &&
         ((g.casa === a.id && g.fora === b.id) || (g.casa === b.id && g.fora === a.id)) &&
-        !w18Keys.has(`${g.casa}>${g.fora}`));
+        !fixos.has(g) && !w18Keys.has(`${g.casa}>${g.fora}`));
       if (!legs.length) continue;
       const pick = legs[(a.id.length + b.id.length) % legs.length];
       week18.push(pick);
@@ -198,145 +200,59 @@ function assignWeeks(teams: SchedTeam[], games: Game[], rng: Rng): { weeks: Game
   }
   const rest = games.filter(g => !w18Keys.has(`${g.casa}>${g.fora}`));
 
-  // bye weeks 5-14 (índices 4..13): 8 semanas com 4 folgas (paridade par —
-  // sempre dá para emparelhar os demais), sem rivais de divisão na mesma semana
-  const bye = new Map<string, number>();
-  {
-    const byeWeeks = rng.shuffle([4, 5, 6, 7, 8, 9, 10, 11, 12, 13]).slice(0, 8);
-    const slots = new Map<number, string[]>();
-    for (const w of byeWeeks) slots.set(w, []);
-    for (const key of rng.shuffle([...byDiv.keys()])) {
-      const usedByDiv = new Set<number>();
-      for (const t of rng.shuffle(byDiv.get(key)!)) {
-        const open = byeWeeks
-          .filter(w => !usedByDiv.has(w) && (slots.get(w)?.length ?? 0) < 4)
-          .sort((a, b) => (slots.get(a)!.length - slots.get(b)!.length) || (rng.next() - 0.5));
-        const w = open[0] ?? byeWeeks[0];
-        slots.get(w)!.push(t.id);
-        usedByDiv.add(w);
-        bye.set(t.id, w);
-      }
-    }
+  const N = 17, idx = new Map(teams.map((t, i) => [t.id, i])), divDe = new Map(teams.map(t => [t.id, `${t.conf}-${t.div}`]));
+  /* Folgas em pares, nas semanas 5 a 14 e nunca na de Ação de Graças, até três pares por semana.
+     Quem jogou longe costuma folgar logo na volta, junto com o adversário daquele jogo. */
+  const presos = new Map<string, Set<number>>();
+  for (const [g, f] of fixos) for (const id of [g.casa, g.fora]) presos.set(id, (presos.get(id) ?? new Set()).add(f.semana - 1));
+  const abertas = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13].filter(w => w !== semLivre - 1), pares = new Map<number, number>(abertas.map(w => [w, 0]));
+  const folgas: { a: string; b: string; w: number }[] = [], comFolga = new Set<string>();
+  const folgar = (a: string, b: string, w: number) => { folgas.push({ a, b, w }); comFolga.add(a).add(b); pares.set(w, pares.get(w)! + 1); };
+  for (const [g, f] of fixos) {
+    const w = f.semana;
+    if (f.sede && SEDES[f.sede].viagem && pares.has(w) && ![g.casa, g.fora].some(id => comFolga.has(id) || presos.get(id)!.has(w)) && rng.next() < 0.75) folgar(g.casa, g.fora, w);
+  }
+  const fila = rng.shuffle(teams.map(t => t.id).filter(id => !comFolga.has(id)));
+  while (fila.length > 1) {
+    const a = fila.shift()!, k = Math.max(0, fila.findIndex(b => divDe.get(b) !== divDe.get(a))), b = fila.splice(k, 1)[0];
+    const w = rng.shuffle(abertas).filter(x => !presos.get(a)?.has(x) && !presos.get(b)?.has(x)).sort((x, y) => pares.get(x)! - pares.get(y)!)[0] ?? abertas[0];
+    folgar(a, b, w);
   }
 
-  /* Alocação semanas 1..17 — mínimos conflitos.
-     INVARIANTE GARANTIDO: nenhum time joga duas vezes na mesma semana.
-     Cada time tem 16 jogos nas 17 semanas (1 bye + 1 folga), então sempre
-     existe uma solução perfeita; o algoritmo a encontra por reparo iterativo. */
-  const N = 17;
-  // semana[i] = lista de jogos; busy[i] = set de times ocupados na semana i
+  /* Semanas 1 a 17: jogos e folgas ocupam exatamente todas as semanas de todos os times.
+     Busca tabu: muda de semana um jogo em conflito, para onde ele atrapalha menos, sem voltar logo atrás. */
+  const nT = teams.length, usos = new Int8Array(N * nT), A = rest.map(g => idx.get(g.casa)!), B = rest.map(g => idx.get(g.fora)!);
+  const livre = rest.map(g => !fixos.has(g)), sem = new Int8Array(rest.length), tabu = new Int32Array(rest.length * N);
+  const soma = (w: number, a: number, b: number, d: number) => { usos[w * nT + a] += d; usos[w * nT + b] += d; };
+  for (const f of folgas) soma(f.w, idx.get(f.a)!, idx.get(f.b)!, 1);
+  rest.forEach((g, i) => { if (!livre[i]) { sem[i] = fixos.get(g)!.semana - 1; soma(sem[i], A[i], B[i], 1); } });
+  for (const i of rng.shuffle(rest.map((_, k) => k))) if (livre[i]) {
+    let bw = 0, bc = 99;
+    for (let w = 0; w < N; w++) { const c = usos[w * nT + A[i]] + usos[w * nT + B[i]] + rng.next() * 0.5; if (c < bc) { bc = c; bw = w; } }
+    sem[i] = bw; soma(bw, A[i], B[i], 1);
+  }
+  const batidas = (i: number) => usos[sem[i] * nT + A[i]] + usos[sem[i] * nT + B[i]] - 2;
+  let choques = 0;
+  for (let it = 1; it <= 12000; it++) {
+    let bi = -1, bw = 0, bd = 99, n = 0; choques = 0;
+    for (let i = 0; i < rest.length; i++) {
+      const c = batidas(i); if (!c) continue;
+      choques += c; if (!livre[i]) continue;
+      for (let w = 0; w < N; w++) {
+        if (w === sem[i]) continue;
+        const d = usos[w * nT + A[i]] + usos[w * nT + B[i]] - c;
+        if (d > bd || (tabu[i * N + w] > it && choques + d > 0)) continue;
+        if (d < bd) { bd = d; n = 0; }
+        if (rng.next() * ++n < 1) { bi = i; bw = w; }
+      }
+    }
+    if (!choques || bi < 0) break;
+    tabu[bi * N + sem[bi]] = it + 8 + Math.floor(rng.next() * 10) + Math.floor(choques * 0.6);
+    soma(sem[bi], A[bi], B[bi], -1); sem[bi] = bw; soma(bw, A[bi], B[bi], 1);
+  }
   const weeks: Game[][] = Array.from({ length: N }, () => []);
-  const busy: Set<string>[] = Array.from({ length: N }, () => new Set<string>());
-  for (let w = 0; w < N; w++) {
-    for (const t of teams) if (bye.get(t.id) === w) busy[w].add(t.id);
-  }
-  // em qual semana cada jogo está (-1 = não alocado)
-  const weekOf = new Array<number>(rest.length).fill(-1);
-
-  const conflictsAt = (w: number, g: Game): number => {
-    let c = 0;
-    if (busy[w].has(g.casa)) c++;
-    if (busy[w].has(g.fora)) c++;
-    return c;
-  };
-
-  // 1) Inicialização gulosa: cada jogo na semana com menos conflitos
-  const order = rng.shuffle(rest.map((_, i) => i));
-  for (const gi of order) {
-    const g = rest[gi];
-    let bestW = 0; let bestC = Infinity;
-    for (let w = 0; w < N; w++) {
-      const c = conflictsAt(w, g);
-      if (c < bestC || (c === bestC && rng.next() < 0.5)) { bestC = c; bestW = w; }
-    }
-    weekOf[gi] = bestW;
-    weeks[bestW].push(g);
-    busy[bestW].add(g.casa); busy[bestW].add(g.fora);
-  }
-
-  // 2) Reparo por mínimos conflitos até não haver choque de times
-  const isConflicted = (gi: number): boolean => {
-    const w = weekOf[gi]; const g = rest[gi];
-    let cntC = 0; let cntF = 0;
-    for (const other of weeks[w]) {
-      if (other === g) continue;
-      if (other.casa === g.casa || other.fora === g.casa) cntC++;
-      if (other.casa === g.fora || other.fora === g.fora) cntF++;
-    }
-    return cntC > 0 || cntF > 0;
-  };
-
-  for (let iter = 0; iter < 20000; iter++) {
-    const conflicted = rest.map((_, i) => i).filter(isConflicted);
-    if (conflicted.length === 0) break;
-    const gi = conflicted[rng.int(0, conflicted.length - 1)];
-    const g = rest[gi];
-    const from = weekOf[gi];
-    // semana com menos conflitos para este jogo (excluindo a atual para forçar movimento)
-    let bestW = from; let bestC = Infinity;
-    for (let w = 0; w < N; w++) {
-      const c = conflictsAt(w, g) + weeks[w].length * 0.001; // leve preferência por semanas vazias
-      if (w !== from && (c < bestC || (c === bestC && rng.next() < 0.5))) { bestC = c; bestW = w; }
-    }
-    if (bestW === from) continue;
-    // move o jogo
-    weeks[from] = weeks[from].filter(x => x !== g);
-    busy[from] = new Set(weeks[from].flatMap(x => [x.casa, x.fora]));
-    for (const t of teams) if (bye.get(t.id) === from) busy[from].add(t.id);
-    weeks[bestW].push(g);
-    busy[bestW] = new Set(weeks[bestW].flatMap(x => [x.casa, x.fora]));
-    for (const t of teams) if (bye.get(t.id) === bestW) busy[bestW].add(t.id);
-    weekOf[gi] = bestW;
-  }
-
-  // 3) Correção forçada do invariante: nenhum time 2x na mesma semana.
-  //    Remove duplicatas e as redistribui em semanas livres.
-  const overflow: Game[] = [];
-  for (let w = 0; w < N; w++) {
-    const seen = new Set<string>();
-    const kept: Game[] = [];
-    for (const g of weeks[w]) {
-      if (seen.has(g.casa) || seen.has(g.fora)) {
-        overflow.push(g); // conflito: retira da semana
-      } else {
-        seen.add(g.casa); seen.add(g.fora);
-        kept.push(g);
-      }
-    }
-    weeks[w] = kept;
-  }
-  // redistribui o que sobrou em semanas com ambos os times livres
-  for (const g of [...overflow]) {
-    for (let w = 0; w < N; w++) {
-      const busyW = new Set(weeks[w].flatMap(x => [x.casa, x.fora]));
-      for (const t of teams) if (bye.get(t.id) === w) busyW.add(t.id);
-      if (!busyW.has(g.casa) && !busyW.has(g.fora)) {
-        weeks[w].push(g);
-        overflow.splice(overflow.indexOf(g), 1);
-        break;
-      }
-    }
-  }
-  // Nunca descarte partidas: além de deixar franquias com menos de 17 jogos,
-  // isso fazia algumas semanas parecerem ausentes na temporada seguinte.
-  // Em um grafo válido sempre há espaço; este último recurso preserva o jogo
-  // na semana com menos conflitos para que a validação/reparo possa detectá-lo.
-  for (const g of overflow) {
-    let bestW = 0;
-    let bestConflicts = Infinity;
-    for (let w = 0; w < N; w++) {
-      const occupied = new Set(weeks[w].flatMap(x => [x.casa, x.fora]));
-      for (const t of teams) if (bye.get(t.id) === w) occupied.add(t.id);
-      const conflicts = Number(occupied.has(g.casa)) + Number(occupied.has(g.fora));
-      if (conflicts < bestConflicts) { bestConflicts = conflicts; bestW = w; }
-    }
-    weeks[bestW].push(g);
-  }
-  if (overflow.length > 0) {
-    console.warn(`Calendário: ${overflow.length} jogo(s) alocado(s) em semana com conflito para preservar todas as partidas.`);
-  }
-
-  return { weeks, week18 };
+  rest.forEach((g, i) => weeks[sem[i]].push(g));
+  return { weeks, week18, choques };
 }
 
 export function initialRanks(teams: { id: string; conf: Conf; div: number; s: number }[], rng: Rng): RankMap {
@@ -363,11 +279,21 @@ export function generateNFLSchedule(teams: SchedTeam[], year: number, ranks: Ran
   } else {
     console.info('✓ Calendário NFL ok: 32×17 jogos, 6 de divisão por time.');
   }
-  const { weeks, week18 } = assignWeeks(teams, games, rng);
+  const rank = (id: string) => ranks.get(id) ?? 2, semLivre = semanaAcaoDeGracas(year);
+  // refaz o sorteio até ninguém jogar duas vezes na mesma semana (sobra o de menos choques)
+  let fixos = new Map<Game, Fixo>(), melhor: ReturnType<typeof assignWeeks> | undefined;
+  for (let i = 0; i < 60 && melhor?.choques !== 0; i++) {
+    const f = i < 50 ? planejarEspeciais(teams, games, year, rank, () => rng.next()) : new Map<Game, Fixo>();
+    const r = assignWeeks(teams, games, rng, f, semLivre);
+    if (!melhor || r.choques < melhor.choques) { melhor = r; fixos = f; }
+  }
+  const { weeks, week18, choques } = melhor!;
+  if (choques) console.warn(`Calendário: ${choques} jogo(s) em semana com conflito.`);
+  const marca = (g: Game) => { const f = fixos.get(g); return { ...(f?.sede ? { sede: f.sede } : {}), ...(f?.feriado ? { feriado: f.feriado } : {}) }; };
   const ms: Match[] = [];
   weeks.forEach((weekGames, w) => weekGames.forEach((g, i) => ms.push({
     id: `reg-${w + 1}-${g.casa}-${i}-${year}`, fase: 'REG', rodada: w + 1,
-    casa: g.casa, fora: g.fora, placarCasa: null, placarFora: null, jogada: false,
+    casa: g.casa, fora: g.fora, placarCasa: null, placarFora: null, jogada: false, ...marca(g),
   })));
   week18.forEach((g, i) => ms.push({
     id: `reg-18-${g.casa}-${i}-${year}`, fase: 'REG', rodada: 18,

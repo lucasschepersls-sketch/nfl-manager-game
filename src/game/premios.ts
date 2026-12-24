@@ -15,7 +15,7 @@ import { carreiraAteAgora } from './seasonStats';
 export type PremioId = 'mvp' | 'opoy' | 'dpoy' | 'oroy' | 'droy' | 'cpoy' | 'coy';
 export type LiderId = 'py' | 'ptd' | 'ry' | 'rtd' | 'rec' | 'recYds' | 'recTD' | 'sacks' | 'intDef' | 'tackles';
 export type MarcoId = 'passe' | 'tdpasse' | 'corrida' | 'recepcao' | 'sacks' | 'int';
-export type PatchId = PremioId | 'allpro1' | 'allpro2' | 'probowl' | 'campeao' | `lider_${LiderId}` | `marco_${MarcoId}`;
+export type PatchId = PremioId | 'allpro1' | 'allpro2' | 'probowl' | 'campeao' | 'gracas' | `lider_${LiderId}` | `marco_${MarcoId}`;
 
 /** Marcos de carreira (totais históricos que a NFL celebra). */
 export const MARCOS: Record<MarcoId, { k: keyof PlayerStats; v: number; nome: string; curto: string }> = {
@@ -189,6 +189,7 @@ export function calcularPremios(s: GameState, minJogos = 10): PremiosTemporada {
 export interface PatchInfo { label: string; titulo: string; cor: string; tipo: 'premio' | 'allpro' | 'lider' | 'honra' }
 export function patchInfo(id: PatchId): PatchInfo {
   if (id === 'campeao') return { label: 'SUPER BOWL', titulo: 'Campeão do Super Bowl (anel)', cor: '#7a5a12', tipo: 'honra' };
+  if (id === 'gracas') return { label: 'AÇÃO DE GRAÇAS', titulo: 'MVP do jogo de Ação de Graças (troféu Madden)', cor: '#a8561c', tipo: 'honra' };
   if (id === 'probowl') return { label: 'PRO BOWL', titulo: 'Pro Bowl', cor: '#1d4f91', tipo: 'honra' };
   if (id === 'allpro1') return { label: 'ALL-PRO', titulo: 'All-Pro · 1º time', cor: '#c8a028', tipo: 'allpro' };
   if (id === 'allpro2') return { label: 'ALL-PRO 2', titulo: 'All-Pro · 2º time', cor: '#8c97a8', tipo: 'allpro' };
@@ -212,6 +213,7 @@ export function ordemPatch(id: PatchId): number {
   if (id === 'allpro1') return 10;
   if (id === 'allpro2') return 11;
   if (id === 'probowl') return 12;
+  if (id === 'gracas') return 13;
   if (id.startsWith('marco_')) return 15;
   return 20;
 }

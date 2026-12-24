@@ -21,7 +21,10 @@ import { usePersistentState } from '../state/persist';
 import { chancesReuniao, META_TXT, ORCAMENTO_TXT, PEDIDO_TXT, reuniaoPendente, type MetaPosicao, type Orcamento, type Pedido } from '../game/donoreuniao';
 import { useGame } from '../state/store';
 import { LOCKER_INFO, weekKey, type LockerTalk } from '../game/locker';
-import { climaDaPartida, jogoNoturno, mesDaRodada } from '../game/weather';
+import { climaDoJogo, FERIADO, motivoDesgaste } from '../game/especiais';
+import { SEDES } from '../game/sedes';
+import { despedidasDoJogo } from '../game/despedida';
+import { jogoNoturno, mesDaRodada } from '../game/weather';
 import { unitChemistry } from '../game/unitchem';
 import {
   teamById, playersOf, capUsed, teamStrength, standings, validateRoster, fmtM,
@@ -136,11 +139,14 @@ export function ClubHomeScreen() {
                   <div className="flex-1 text-center">
                     <div className="font-disp text-[20px] font-extrabold">{emCasa ? 'vs' : '@'} {opp.cidade} {opp.nome}</div>
                     <div className="text-[12.5px] text-dim">
-                      {fase === 'PO' && roundNome ? roundNome : `Semana ${semana}`} · {emCasa ? 'em casa' : 'fora'} · força {teamStrength(g, opp.id)}
+                      {fase === 'PO' && roundNome ? roundNome : `Semana ${semana}`} · {proximo.sede ? 'campo neutro' : emCasa ? 'em casa' : 'fora'} · força {teamStrength(g, opp.id)}
                     </div>
+                    {(proximo.sede || proximo.feriado) && <div className="mt-0.5 text-[13px] font-semibold text-ice" data-especial>{proximo.sede ? `${SEDES[proximo.sede].estadio}, ${SEDES[proximo.sede].cidade}` : `${FERIADO[proximo.feriado!].nome}, ${FERIADO[proximo.feriado!].quando}`}</div>}
+                    {emCasa && despedidasDoJogo(g, proximo).map(p => <div key={p.id} className="mt-0.5 text-[13px] text-gold">Última partida em casa de {p.nome}</div>)}
+                    {[t, opp].map(x => { const c = motivoDesgaste(g, proximo, x.id); return c && <div key={x.id} className="mt-0.5 text-[12.5px] text-dim">{x.sigla} {c}: rende um pouco menos</div>; })}
                     {(() => {
                       const casaT = g.teams.find(x => x.id === proximo.casa)!;
-                      const c = climaDaPartida(casaT.sigla, mesDaRodada(fase, semana), proximo.id, fase === 'PO' && semana === 4);
+                      const c = climaDoJogo(proximo, casaT.sigla, mesDaRodada(fase, semana), fase === 'PO' && semana === 4);
                       const efeito = c.pass <= -5 ? 'atrapalha o passe e os chutes' : c.fg <= -4 ? 'atrapalha os chutes' : c.run <= -2 ? 'pesa na corrida' : 'sem efeito';
                       return <div className="mt-0.5 text-[12.5px] text-dim" title="Previsão para o dia do jogo">{c.icon} {c.nome}{jogoNoturno(proximo.id, c.nome) ? ', à noite' : ''} <span className="text-faint">({efeito})</span></div>;
                     })()}
@@ -474,9 +480,9 @@ function ResumoSemana({ g, erros, podeDesfazer }: { g: GameState; erros: string[
   return (
     <div className="panel">
     <div className="flex flex-wrap items-start gap-x-6 gap-y-2 px-5 py-3">
-      <div className="min-w-0 flex-1 space-y-0.5 text-[13.5px]">
+      <div className="min-w-0 flex-1 space-y-0.5 text-[13.5px] max-sm:basis-full">
         <div className="text-[12px] text-faint">Sua semana</div>
-        {linhas.map(l => <div key={l.k} className="truncate" style={l.cor ? { color: l.cor } : undefined}>{l.txt}</div>)}
+        {linhas.map(l => <div key={l.k} className="sm:truncate" style={l.cor ? { color: l.cor } : undefined}>{l.txt}</div>)}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1.5">
         {digest && (

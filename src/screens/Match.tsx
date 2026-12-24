@@ -4,7 +4,8 @@ import { teamById, crowdPressure, previewUserMatch, userMatchThisWeek } from '..
 import type { DecisionPoint, ModoPartida, PlayCall, PlaybookLance } from '../game/engine';
 import type { GameResult } from '../game/types';
 import { perguntaDe, type DecisaoFeita, type MeioTempo, type Tendencias } from '../game/decisoes';
-import { climaDaPartida, jogoNoturno, mesDaRodada } from '../game/weather';
+import { climaDoJogo, seloDoJogo } from '../game/especiais';
+import { jogoNoturno, mesDaRodada } from '../game/weather';
 import { ligarSom, pausarSom, tocar } from '../components/som';
 import { Campo, faixaDoLance, type Faixa, type Lance } from '../components/Campo';
 import { MapaDeLances } from '../components/MapaLances';
@@ -320,7 +321,8 @@ export default function MatchScreen() {
   const finalUser = userCasa ? cur.pc : cur.pf;
   const finalOpp = userCasa ? cur.pf : cur.pc;
   const partidaId = r?.matchId ?? liveMatch!.id;
-  const fz = g.settings, tempo = r ? { nome: r.clima, icon: r.climaIcon } : climaDaPartida(casa.sigla, mesDaRodada(fz.fase, fz.semana), partidaId, fz.fase === 'PO' && fz.semana === 4);
+  const jogo = g.matches.find(m => m.id === partidaId), selo = jogo && seloDoJogo(jogo);
+  const fz = g.settings, tempo = r ? { nome: r.clima, icon: r.climaIcon } : climaDoJogo(jogo ?? { id: partidaId }, casa.sigla, mesDaRodada(fz.fase, fz.semana), fz.fase === 'PO' && fz.semana === 4);
   const noite = jogoNoturno(partidaId, tempo.nome);
   const quartos = (() => {
     const q: Side2[] = []; let n = 0, pc = 0, pf = 0;
@@ -363,7 +365,7 @@ export default function MatchScreen() {
               <span className="ml-2 font-mono text-[16px] text-ink">{done ? '' : fmtClock(cur.clock, cur.quarter)}</span>
             </div>
             <div className="font-mono text-[11px] text-faint">
-              {tempo.nome} {tempo.icon}{noite ? ' à noite' : ''} · {r ? <>público {r.publico.toLocaleString('pt-BR')} ·{' '}</> : <>{plan?.modo === 'completo' ? 'Controle completo' : plan?.modo === 'criticos' ? 'Momentos críticos' : 'Ao vivo'} ·{' '}</>}
+              {selo && <span className="text-ice">{selo.dica} · </span>}{tempo.nome} {tempo.icon}{noite ? ' à noite' : ''} · {r ? <>público {r.publico.toLocaleString('pt-BR')} ·{' '}</> : <>{plan?.modo === 'completo' ? 'Controle completo' : plan?.modo === 'criticos' ? 'Momentos críticos' : 'Ao vivo'} ·{' '}</>}
               <span className={crowdPressure(casa) >= 80 ? 'text-blood' : ''}>pressão {crowdPressure(casa)}/100</span>
             </div>
           </div>
@@ -413,7 +415,7 @@ export default function MatchScreen() {
           ultimo={[...live.slice(0, idx)].reverse().find(e => (e.kind === 'play' || e.kind === 'turnover') && e.texto)?.texto} />
         : <DecisionPanel point={pending} team={userCasa ? casa : fora}
           onPick={call => dispatch({ type: 'LIVE_CALL', call })} onAuto={() => dispatch({ type: 'LIVE_AUTO' })} />)}
-      <div ref={campoRef}><Campo fim={done ? (cur.pc > cur.pf ? 'casa' : cur.pf > cur.pc ? 'fora' : null) : undefined} neutro={fz.fase === 'PO' && fz.semana === 4} players={g.players} clima={tempo.nome} noite={noite} st={noCampo} lance={cena?.lance ?? null} chave={chaveCena} dur={Math.min(1500, espera * 0.88)} trilha={trilha} faixa={done ? null : faixa} casa={casa} fora={fora} narracao={done ? null : feed[feed.length - 1]?.t ?? null} /></div>
+      <div ref={campoRef}><Campo fim={done ? (cur.pc > cur.pf ? 'casa' : cur.pf > cur.pc ? 'fora' : null) : undefined} neutro={!!jogo?.sede || (fz.fase === 'PO' && fz.semana === 4)} players={g.players} clima={tempo.nome} noite={noite} st={noCampo} lance={cena?.lance ?? null} chave={chaveCena} dur={Math.min(1500, espera * 0.88)} trilha={trilha} faixa={done ? null : faixa} casa={casa} fora={fora} narracao={done ? null : feed[feed.length - 1]?.t ?? null} /></div>
       {done && graficos}
 
       <div className="panel">

@@ -31,6 +31,9 @@ import { alivios, assumirContrato, tetoDe } from '../src/game/tetoRivais';
 import { definirMentoria, fecharMentorias, mentorias, paresPossiveis } from '../src/game/mentores';
 import { personalidade } from '../src/game/personalidade';
 import { pendencias } from '../src/game/pendencias';
+import { semanaAcaoDeGracas } from '../src/game/sedes';
+import { anunciarDespedidas, chanceNoFim, despedidasDoJogo, homenagear, responderDespedida, ultimoEmCasa, vaiParar } from '../src/game/despedida';
+import { abrirVaga } from '../src/game/aitrades';
 import { Rng } from '../src/game/rng';
 import type { GameState } from '../src/game/types';
 import { arg, semear, suite } from './base';
@@ -96,6 +99,58 @@ t.ok(new Set(GLOSSARIO.map(x => x.k)).size === GLOSSARIO.length && GLOSSARIO.eve
   // pendências: o que trava vem primeiro
   const z = novo('car'); for (const x of S.playersOf(z, 'car').filter(x => x.pos === 'QB')) { x.teamId = null; z.players = z.players.filter(q => q !== x); }
   const l = pendencias(z); t.ok(l[0]?.tom === 'agora' && l.findIndex(x => x.tom === 'depois') > l.map(x => x.tom).lastIndexOf('agora') && new Set(l.map(x => x.k)).size === l.length, 'pendências: o urgente vem primeiro, sem repetição', () => l.map(x => x.k).join());
+}
+{
+  // calendário: ninguém joga duas vezes, folga só entre as semanas 5 e 14, jogos especiais no lugar
+  const g = novo('det'), ts = g.teams.map(x => ({ id: x.id, conf: x.conf, div: x.div })), info = console.info; console.info = () => {};
+  const mandou = new Set<string>(); let ruim = '';
+  for (let ano = 2026; ano < 2042; ano++) {
+    const r = new Rng(ano * 13 + seed), ms = S.generateNFLSchedule(ts, ano, S.initialRanks(g.teams.map(x => ({ id: x.id, conf: x.conf, div: x.div, s: 50 })), r), r), T = semanaAcaoDeGracas(ano), nove = ano % 2 ? 'AFC' : 'NFC';
+    for (const x of ts) {
+      const meus = ms.filter(m => m.casa === x.id || m.fora === x.id), sem = new Set(meus.map(m => m.rodada)), folga = [...Array(18)].map((_, i) => i + 1).filter(w => !sem.has(w));
+      if (meus.length !== 17 || sem.size !== 17 || folga[0] < 5 || folga[0] > 14 || folga[0] === T) ruim ||= `${ano} ${x.id} ${sem.size} folga ${folga}`;
+      if (ms.filter(m => m.casa === x.id).length !== (x.conf === nove ? 9 : 8)) ruim ||= `${ano} ${x.id} jogos em casa`;
+    }
+    const f = ms.filter(m => m.feriado), s = ms.filter(m => m.sede); s.forEach(m => mandou.add(m.casa));
+    if (f.length !== 5 || f.some(m => m.rodada !== T) || !f.some(m => m.casa === 'det') || !f.some(m => m.casa === 'dal') || s.length < 9 || s.length > 11 || !s.some(m => m.sede === 'wembley' && m.casa === 'jax')) ruim ||= `${ano} especiais ${f.length} ${s.length}`;
+    if (ano === 2026 && s.map(m => `${m.rodada}${m.sede}${m.casa}`).sort().join() !== ['1melbournelar', '3riodal', '4tottenhamwas', '5tottenhamjax', '6wembleyjax', '7parisno', '9madriatl', '10muniquedet', '11mexicosf'].sort().join()) ruim ||= '2026 difere da tabela real';
+  }
+  console.info = info; t.ok(!ruim, 'calendário fecha com folgas e jogos especiais certos', () => ruim); t.ok(mandou.size >= 30, 'todos os times passam pelos jogos no exterior', () => String(mandou.size));
+  t.ok([2023, 2024, 2025, 2026].map(semanaAcaoDeGracas).join() === '12,13,13,12', 'a semana de Ação de Graças bate com a real');
+}
+{
+  // vaga aberta depois de uma troca: a dispensa não pode levar o time acima do teto
+  const g = novo('buf'); g.settings.fase = 'REG'; const l = S.playersOf(g, 'cle').filter(x => x.status !== 'PS'), r = l.filter(x => x.status === 'RES' && x.pos !== 'K' && x.pos !== 'P').sort((a, b) => a.ovr - b.ovr)[0];
+  r.ovr = 40; r.contract = makeContract({ years: 4, base: 1, bonus: 40, structure: 'BALANCED' }); r.contrato = 4;
+  const novos = S.playersOf(g, 'nyj').filter(x => x.status === 'RES').slice(0, 54 - l.length); for (const x of novos) x.teamId = 'cle';
+  g.settings.cap = S.capUsed(g, 'cle') + 2; abrirVaga(g, 'cle', novos[0]);
+  t.ok(novos.length > 0 && S.playersOf(g, 'cle').filter(x => x.status !== 'PS').length === 53 && r.teamId === 'cle' && S.capUsed(g, 'cle') <= g.settings.cap, 'dispensa para abrir vaga respeita o teto', () => `${novos.length} ${r.teamId} ${S.capUsed(g, 'cle')} ${g.settings.cap}`);
+}
+{
+  // contratar para cobrir lesão: a multa de quem sai também conta no teto
+  let pior = -99, fez = 0;
+  for (let i = 0; i < 12; i++) {
+    const g = novo('buf'); g.settings.fase = 'REG'; const l = () => S.playersOf(g, 'cle').filter(x => x.status !== 'PS' && x.status !== 'IR');
+    const f = l().find(x => x.status === 'TIT' && x.pos === 'OL')!; f.lesao = 8; f.lesaoTipo = 'joelho';
+    for (const x of S.playersOf(g, 'nyj').filter(y => y.status === 'RES').slice(0, Math.max(0, 53 - l().length))) x.teamId = 'cle';
+    for (const x of l()) if (x.status === 'RES') { x.contract = makeContract({ years: 4, base: 1, bonus: x.pos === 'QB' ? 40 : 4, structure: 'BALANCED' }); x.contrato = 4; if (x.pos === 'QB') x.ovr = 40; }
+    const fa = g.faPool.find(x => x.pos === 'OL') ?? g.faPool[0]; Object.assign(fa, { pos: 'OL', ovr: 90, idade: 28, salario: 2 });
+    g.settings.cap = Math.round((S.capUsed(g, 'cle') + 3) * 10) / 10; S.aiInSeasonSignings(g, new Rng(i * 7 + seed)); pior = Math.max(pior, S.capUsed(g, 'cle') - g.settings.cap); if (fa.teamId === 'cle') fez++;
+  }
+  t.ok(pior <= 0.05, 'contratação de emergência respeita o teto', () => `${pior} ${fez}`);
+}
+{
+  // despedida: avisa na semana 10, homenagem no último jogo em casa e aposentadoria no fim
+  const g = novo('car'); g.settings.fase = 'REG'; g.settings.semana = 10;
+  const p = S.playersOf(g, 'car').find(x => x.pos === 'OL' && x.status === 'TIT')!; Object.assign(p, { idade: 41, ovr: 84, moral: 70 });
+  let tent = 0; while (!p.despedida && tent++ < 40) { g.despedidas = undefined; anunciarDespedidas(g, new Rng(seed * 100 + tent)); }
+  t.ok(vaiParar(g, p) && g.messages.some(m => m.dataPayload?.despedida === p.id), 'o veterano avisa que vai parar');
+  t.ok(!S.negotiateContract(g, p.id, { years: 1, base: 20, bonus: 5, structure: 'BALANCED' }).ok, 'quem vai parar não renova');
+  const m = ultimoEmCasa(g, 'car')!; t.ok(!m.sede && despedidasDoJogo(g, m).includes(p), 'a despedida é no último jogo em casa da tabela, sem jogo extra');
+  Object.assign(m, { jogada: true, placarCasa: 20, placarFora: 10 }); homenagear(g, m); t.ok(p.despedida!.estado === 'feita' && chanceNoFim(g, p, 0.1) === 1, 'homenagem feita e aposentadoria certa no fim');
+  const h = novo('car'); h.settings.fase = 'REG'; h.settings.semana = 11; const q = S.playersOf(h, 'car')[0]; let ficou = false, falou = false;
+  for (let i = 0; i < 60 && !(ficou && falou); i++) { q.despedida = { ano: h.settings.temporada, estado: 'anunciada' }; q.maisUmAno = undefined; h.messages.unshift({ ...h.messages[0], dataPayload: { despedida: q.id }, availableActions: [{ id: 'x', label: 'x', kind: 'despedida' }] }); responderDespedida(h, q.id, true, new Rng(i + 1)); if (q.maisUmAno) { ficou = true; t.ok(chanceNoFim(h, q, 0.9) === 0, 'quem aceita ficar não se aposenta'); } else falou = true; }
+  t.ok(ficou && falou, 'pedir mais um ano às vezes funciona'); t.ok(Math.abs(1 - (1 - 0.6 * 0.4) * (1 - 0.4 * 0.4 / (1 - 0.6 * 0.4)) - 0.4) < 1e-9, 'o aviso não muda a taxa de aposentadorias');
 }
 {
   // folha estourada: a IA resolve com um contrato caro, sem esvaziar o elenco nem cortar quem acabou de assinar

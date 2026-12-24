@@ -1,3 +1,5 @@
+import { SeloJogo } from '../components/SeloJogo';
+import { despedidasDoJogo } from '../game/despedida';
 import { andamento, textoIncentivo } from '../game/incentivos';
 import { PlayerLink } from '../components/PlayerCard';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -45,12 +47,16 @@ export function ScheduleScreen() {
     return (
       <tr key={m.id} style={current ? { background: 'rgba(36,87,214,0.09)', boxShadow: 'inset 3px 0 0 var(--color-gold)' } : undefined}>
         <td className="font-mono text-[12px] text-faint">{label}</td>
-        <td>
+        <td className="max-sm:!whitespace-normal">
           <span className="mr-1.5 inline-flex align-middle"><TeamCrest cor={opp.cor} cor2={opp.cor2} sigla={opp.sigla} conf={opp.conf} size={16} /></span>
           {opp.cidade} <b>{opp.nome}</b>
-          <span className={`tag ml-2 ${isHome ? 'border-grass/50 text-grass' : 'border-ice/50 text-ice'}`}>{isHome ? 'CASA' : 'FORA'}</span>
-          {isDiv && <span className="tag ml-1.5 border-gold/60 text-gold" title="Jogo de divisão">DIV</span>}
-          {isInter && <span className="tag ml-1.5 border-blood/50 text-blood" title="Interconferência">{t.conf}×{opp.conf}</span>}
+          <span className="ml-2 inline-flex flex-wrap gap-1.5 align-middle max-sm:ml-0 max-sm:flex">
+          <span className={`tag ${isHome ? 'border-grass/50 text-grass' : 'border-ice/50 text-ice'}`}>{m.sede ? 'NEUTRO' : isHome ? 'CASA' : 'FORA'}</span>
+          <SeloJogo m={m} />
+          {isHome && despedidasDoJogo(g, m).map(p => <span key={p.id} className="tag border-gold/60 text-gold">Despedida de {p.nome}</span>)}
+          {isDiv && <span className="tag border-gold/60 text-gold" title="Jogo de divisão">DIV</span>}
+          {isInter && <span className="tag border-blood/50 text-blood" title="Interconferência">{t.conf}×{opp.conf}</span>}
+          </span>
         </td>
         <td className="num font-mono text-[13px]">
           {m.jogada

@@ -14,6 +14,9 @@ import { espalharRumores } from './rumores';
 import { runCombine, mockDraft, type MockPick } from './combine';
 import { updateGameRecords, updateSeasonRecords } from './records';
 import { climaDaPartida, mesDaRodada } from './weather';
+import { avisarEspeciais, climaDoJogo, desgaste, fecharEspeciais } from './especiais';
+import { SEDES } from './sedes';
+import { anunciarDespedidas, chanceDeParar, chanceNoFim, despedidasDoJogo, homenagear, vaiParar } from './despedida';
 import { TRADE_DEADLINE_WEEK, prazoPassou } from './trades';
 import { resolverCondicionais } from './condicional';
 import { donoDe } from './donos';
@@ -433,10 +436,10 @@ function motorDaPartida(s: GameState, m: Match, rng: Rng, plan?: LivePlan, fillA
   const { fase, semana } = s.settings, rivalry = rivalidadeDe(s, m), neutro = fase === 'PO' && semana === 4;
   const homeRow = standings(s).find(row => row.teamId === m.casa);
   return new NFLMatchEngine(sideOf(s, m.casa), sideOf(s, m.fora), rng, {
-    neutro, rivalry, postseason: fase === 'PO',
-    attendanceBoost: ((homeRow?.v ?? 0) >= 10 ? 0.10 : 0) + (rivalry ? 0.15 : 0) + (teamStrength(s, m.fora) >= 84 ? 0.05 : 0),
+    neutro: neutro || !!m.sede, publico: m.sede ? SEDES[m.sede].publico : undefined, desgaste: { casa: desgaste(s, m, m.casa), fora: desgaste(s, m, m.fora) }, rivalry, postseason: fase === 'PO',
+    attendanceBoost: ((homeRow?.v ?? 0) >= 10 ? 0.10 : 0) + (rivalry ? 0.15 : 0) + (teamStrength(s, m.fora) >= 84 ? 0.05 : 0) + (m.feriado || despedidasDoJogo(s, m).length ? 0.10 : 0),
     opponentScouted: s.opponentScouting.some(r => r.teamId === (m.casa === s.userTeam ? m.fora : m.casa) && r.season === s.settings.temporada),
-    clima: climaDaPartida(teamById(s, m.casa).sigla, mesDaRodada(fase, semana), m.id, neutro),
+    clima: climaDoJogo(m, teamById(s, m.casa).sigla, mesDaRodada(fase, semana), neutro),
     ...(plan ? { control: { teamId: s.userTeam, decisions: plan.decisions, fillAuto, modo: plan.modo, mudos: plan.mudos, ensaiadas: teamById(s, s.userTeam).ensaiadas } } : {}),
   });
 }
@@ -495,6 +498,8 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
   if (fase !== 'PRE') updateSeasonRecords(s);
   updateMediaNarratives(s, results);
   publishResultCoverage(s, results, userRes, rng);
+  fecharEspeciais(s, weekGames);
+  for (const m of weekMatches) homenagear(s, m);
   if (userRes && fase !== 'PRE') {
     const rivalry = s.rivalries.some(item => (item.team1Id === userRes!.casaId && item.team2Id === userRes!.foraId)
       || (item.team1Id === userRes!.foraId && item.team2Id === userRes!.casaId));
@@ -559,7 +564,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
     if (semana >= 2) {
       resetPreseasonStats(s);   // 🧹 zera classificação e stats antes da temporada regular
       s.settings.fase = 'REG'; s.settings.semana = 1;
-      nomearCapitaesLiga(s, true);
+      nomearCapitaesLiga(s, true); avisarEspeciais(s);
       pushNews(s, 'TEMPORADA REGULAR', 'A pré-temporada acabou! 18 semanas valem a vaga nos playoffs. Semana 18 é 100% divisão.');
     } else s.settings.semana++;
     semanaDoBloco(s, rng); vencerDisputa(s);
@@ -583,6 +588,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
     else s.settings.semana++;
     if (userRes) { const c = userRes.casaId === s.userTeam; semanaDoDono(s, c ? userRes.foraId : userRes.casaId, (userRes.placarCasa - userRes.placarFora) * (c ? 1 : -1), semana); }
     atualizarMemoria(s); vencerDisputa(s); if (semana === 12) porAVenda(s, rng);
+    anunciarDespedidas(s, rng);
     semanaDeRumores(s, rng); semanaDePedidosTroca(s, rng); semanaDoBloco(s, rng);
   } else if (fase === 'PO') {
     if (semana >= 3) anunciarPremios(s);   // NFL Honors: semana do Super Bowl
@@ -1024,8 +1030,7 @@ function endSeason(s: GameState, rng: Rng) {
     p.ovr = computeOvr(p.pos, p.attrs);
     p.lesao = 0; p.lesaoTipo = null; p.lesaoTotal = 0;
     p.rookie = false;
-    const retireP = ef >= 32 ? (ef - 31) * 0.12 + (p.ovr < 70 ? 0.18 : 0) : 0;
-    if (rng.chance(retireP)) {
+    if (rng.chance(chanceNoFim(s, p, chanceDeParar(p, p.idade)))) {
       aposentados.push(p.nome);
       if (p.teamId) {
         const team = teamById(s, p.teamId);
@@ -1638,7 +1643,8 @@ export function aiInSeasonSignings(s: GameState, rng: Rng): string[] {
     const ativos = elenco.filter(p => (p.status !== 'PS' && p.status !== 'IR'));
     if (ativos.length >= 53) {
       const corte = ativos.filter(p => p.status === 'RES' && !p.tag && p.pos !== fora.pos && p.lesao === 0
-        && ativos.filter(q => q.pos === p.pos).length > POS_MIN[p.pos])
+        && ativos.filter(q => q.pos === p.pos).length > POS_MIN[p.pos]
+        && lateSigningSalary(alvo) + deadCapIfCut(p) - capHitOf(p) <= space)   // a multa também ocupa teto
         .sort((a, b) => a.ovr - b.ovr)[0];
       if (!corte) continue;
       t.deadCap = Math.round(((t.deadCap ?? 0) + deadCapIfCut(corte)) * 10) / 10;
@@ -1720,8 +1726,10 @@ export function fillRoster(s: GameState, teamId: string, rng: Rng, opts: { setSt
   // 2) corta o excesso acima de 53 sem quebrar os mínimos
   let guard = 0;
   while (ativos().length > 53 && guard++ < 30) {
-    const sobra = ativos().filter(p => !p.tag && ativos().filter(q => q.pos === p.pos).length > POS_MIN[p.pos])
-      .sort((a, b) => (Number(assinados.has(a.id) || assinouAgora(s, a)) - Number(assinados.has(b.id) || assinouAgora(s, b))) || a.ovr - b.ovr)[0];
+    const excesso = ativos().filter(p => !p.tag && ativos().filter(q => q.pos === p.pos).length > POS_MIN[p.pos])
+      .sort((a, b) => (Number(assinados.has(a.id) || assinouAgora(s, a)) - Number(assinados.has(b.id) || assinouAgora(s, b))) || a.ovr - b.ovr);
+    // o mais fraco cuja multa cabe no teto; quem vai para o practice squad não paga multa
+    const livre = Math.max(0, space()), sobra = excesso.find(p => p.idade <= 25 || deadCapIfCut(p) - capHitOf(p) <= livre) ?? excesso[0];
     if (!sobra) break;
     const psCount = playersOf(s, teamId).filter(p => p.status === 'PS').length;
     if (psCount < PS_MAX && sobra.idade <= 25) { sobra.status = 'PS'; continue; }
@@ -2204,6 +2212,7 @@ export function negotiateContract(
   const p = s.players.find(x => x.id === playerId);
   if (!p || p.teamId !== s.userTeam) return { ok: false, msg: 'Jogador inválido.' };
   if (p.tag) return { ok: false, msg: 'Jogador com franchise tag — a tag já define o contrato.' };
+  if (vaiParar(s, p)) return { ok: false, msg: `${p.nome} para no fim da temporada e não assina contrato novo.` };
   if (p.contrato > 2) return { ok: false, msg: 'Extensão antecipada só é permitida com ≤2 anos restantes no contrato.' };
   if (p.draft && !p.opcao5 && s.settings.temporada - p.draft.ano < 3)
     return { ok: false, msg: 'Contrato de novato: extensão só depois de 3 temporadas completas.' };

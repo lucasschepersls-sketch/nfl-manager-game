@@ -193,7 +193,7 @@ export class NFLMatchEngine {
     private casa: Side,
     private fora: Side,
     private rng: Rng,
-    private opts?: { neutro?: boolean; clima?: ClimaDef; rivalry?: Rivalry; attendanceBoost?: number; opponentScouted?: boolean; postseason?: boolean;
+    private opts?: { neutro?: boolean; /** público fixo (estádio fora dos EUA) */ publico?: number; /** nota perdida por viagem e pouco descanso */ desgaste?: { casa: number; fora: number }; clima?: ClimaDef; rivalry?: Rivalry; attendanceBoost?: number; opponentScouted?: boolean; postseason?: boolean;
       /** Time controlado lance a lance e as escolhas já feitas, na ordem. */
       control?: { teamId: string; decisions: PlayCall[]; /** sem escolha registrada, decide o coordenador */ fillAuto?: boolean; modo?: ModoPartida; mudos?: Pergunta[]; /** jogadas ensaiadas na semana (rendem mais) */ ensaiadas?: OffPlayId[] } },
   ) {
@@ -408,7 +408,7 @@ export class NFLMatchEngine {
 
     const capacidade = 20000 + t.estadio * 10000;
     const publicoBase = capacidade * 0.85;
-    const publico = Math.min(capacidade, Math.round((publicoBase * (1 + (this.opts?.attendanceBoost ?? (this.opts?.rivalry ? 0.15 : 0)))) / 100) * 100);
+    const publico = this.opts?.publico ? Math.round(this.opts.publico * (0.97 + this.rng.next() * 0.03)) : Math.min(capacidade, Math.round((publicoBase * (1 + (this.opts?.attendanceBoost ?? (this.opts?.rivalry ? 0.15 : 0)))) / 100) * 100);
     return {
       matchId, casaId: this.casa.team.id, foraId: this.fora.team.id,
       placarCasa: this.scoreC, placarFora: this.scoreF,
@@ -582,16 +582,17 @@ export class NFLMatchEngine {
     const moral = (side.team.moral - 55) / 25;
     // "12º homem" balanceado: +1.0 a +2.2 de rating (≈ +3 pts reais), cresce com a pressão
     const home = isCasa && !this.opts?.neutro ? clamp(1.0 + side.pressao / 85, 1.0, 2.2) : 0;
+    const cansaco = this.opts?.desgaste?.[isCasa ? 'casa' : 'fora'] ?? 0;
     // química de vestiário: elencos estáveis executam melhor (±1.6 de rating)
     const chem = ((side.team.quimica ?? 65) - 60) / 25;
     const fit = encaixeEstilo(side.players, side.staff);   // estilo que combina com o elenco rende mais
     const oc = (staffLvl('Coordenador Ofensivo') - 3) * 1.4 + fit.oc;
     const dc = (staffLvl('Coordenador Defensivo') - 3) * 1.2 + fit.dc;
-    u.passOff += home + moral + chem + this.clima.pass + oc;
-    u.runOff += home + moral + chem + this.clima.run + oc * 0.7;
-    u.runDef += home + moral * 0.6 + chem * 0.8 + this.clima.run * 0.4 + dc;
-    u.passRush += home + moral * 0.6 + chem * 0.8 + dc;
-    u.coverage += home + moral * 0.6 + chem * 0.8 + this.clima.pass * 0.3 + dc;
+    u.passOff += home - cansaco + moral + chem + this.clima.pass + oc;
+    u.runOff += home - cansaco + moral + chem + this.clima.run + oc * 0.7;
+    u.runDef += home - cansaco + moral * 0.6 + chem * 0.8 + this.clima.run * 0.4 + dc;
+    u.passRush += home - cansaco + moral * 0.6 + chem * 0.8 + dc;
+    u.coverage += home - cansaco + moral * 0.6 + chem * 0.8 + this.clima.pass * 0.3 + dc;
     const uc = unitChemistry(side.players.filter(p => p.teamId === side.team.id));
     const bonus = (k: string) => uc.find(x => x.k === k)?.bonus ?? 0;
     u.passProt += bonus('ol'); u.runOff += bonus('ol') * 0.6;

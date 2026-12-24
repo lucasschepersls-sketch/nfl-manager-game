@@ -23,6 +23,7 @@ let totalIssues = 0;
 
 function rodar(seed: number) {
   semear(seed);   // toda falha se repete com a mesma semente
+  let relogio = 1.8e12; Date.now = () => ++relogio;   // os ids usam o relógio
   const issues: string[] = [];
   const bad = (m: string) => { if (!issues.includes(m)) issues.push(m); };
 

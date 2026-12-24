@@ -88,7 +88,7 @@ export function assetValueFor(s: GameState, teamId: string, a: TradeAsset): numb
   // quem pediu para sair vale menos fora da lista dele: não chega querendo ficar
   const contrariado = p.teamId === s.userTeam && pedidoVivo(p) && !querIr(p, teamId) ? 0.9 : 1;
   const ajuste = p.teamId === teamId ? (disponivel ? 0.92 : titular && !vendendo(s, teamId) ? 1.3 : 1) * rival : (titular ? 1 : 0.65) * contrariado;
-  return playerValue(p) * (1 + positionalNeed(s, teamId, p.pos) * 0.1) * ajuste * (p.teamId === teamId ? fatorMemoria(s, teamId) * fatorTeto(s, teamId, p) : 1) * fatorGM(s, teamId, p.teamId === teamId, p) * fatorEntrevista(s, teamId, p.teamId === teamId, p);
+  return playerValue(p) * (p.despedida ? 0.3 : 1) * (1 + positionalNeed(s, teamId, p.pos) * 0.1) * ajuste * (p.teamId === teamId ? fatorMemoria(s, teamId) * fatorTeto(s, teamId, p) : 1) * fatorGM(s, teamId, p.teamId === teamId, p) * fatorEntrevista(s, teamId, p.teamId === teamId, p);
 }
 /** Campanha ruim (até 35% com 4 jogos ou mais): o mesmo corte de "rebuild" do mercado de trocas. */
 function vendendo(s: GameState, teamId: string): boolean {

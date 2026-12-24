@@ -53,6 +53,8 @@ const ICONE: Record<string, ReactNode> = {
 // Pro Bowl: três estrelas em arco · Super Bowl: anel com pedra
 ICONE.probowl = <g><g transform="translate(-8 2)">{estrela(5.5)}</g><g transform="translate(0 -4)">{estrela(7)}</g><g transform="translate(8 2)">{estrela(5.5)}</g></g>;
 ICONE.campeao = <g><circle cy="3" r="8" fill="none" stroke={W} strokeWidth="3.2" /><path d="M-5 -6 L-2 -11 H2 L5 -6 L0 -2 Z" fill={W} /><path d="M-2 -11 L0 -6 L2 -11" stroke="rgba(0,0,0,.3)" strokeWidth=".8" fill="none" /></g>;
+// Ação de Graças: coxa de peru, como a que John Madden entregava
+ICONE.gracas = <g transform="rotate(-40)"><path d="M-3 -9 C5 -13 12 -6 9 1 C7 6 1 6 -2 4 C-7 2 -9 -6 -3 -9 Z" fill={W} /><path d="M-1 3 L-8 9" stroke={W} strokeWidth="3" strokeLinecap="round" /><circle cx="-10" cy="8.4" r="2.2" fill={W} /><circle cx="-7.4" cy="11" r="2.2" fill={W} /></g>;
 
 // Marcos de carreira: coroa de louros em volta do desenho da estatística
 const folhas = (lado: 1 | -1) => (
@@ -69,7 +71,7 @@ ICONE.marco_recepcao = louros(ICONE.lider_recYds);
 ICONE.marco_sacks = louros(ICONE.lider_sacks);
 ICONE.marco_int = louros(ICONE.lider_intDef);
 
-const SIGLA_CURTA: Partial<Record<PatchId, string>> = { allpro1: 'ALL-PRO', allpro2: 'ALL-PRO 2', probowl: 'PRO BOWL', campeao: 'CAMPEÃO' };
+const SIGLA_CURTA: Partial<Record<PatchId, string>> = { allpro1: 'ALL-PRO', allpro2: 'ALL-PRO 2', probowl: 'PRO BOWL', campeao: 'CAMPEÃO', gracas: 'GRAÇAS' };
 
 export function tituloPatch(id: PatchId, anos: number[]): string {
   const info = patchInfo(id);
