@@ -133,6 +133,6 @@ for (const id of ['kc', 'car']) {
   const nc = numerosPorClube(g); t.ok(nc.length === 1 && nc[0].teamId === id && nc[0].anos.length === 1 && nc[0].v + nc[0].d + nc[0].e === 17 && nc[0].drafts.length === 1, 'os números por clube somam a carreira', () => JSON.stringify(nc));
   if (process.env.VER) console.log(id, 'força', ro.antes, ro.agora, ro.chegaram.length, ro.sairam.length, JSON.stringify(nc));
   const v = S.validateRoster(g); t.ok(v.ok, 'o elenco fica pronto para a temporada', () => `${id}: ${v.erros.join('; ')}`);
-  if (v.ok) { const n = S.newSeason(g, buildWorldFor); t.ok(n.settings.fase === 'PRE', 'a temporada seguinte começa'); t.ok(!!resumoDaOffseason(n) && !podePrometer(n), 'o resumo segue na pré-temporada e a promessa não volta'); t.ok(numerosPorClube(n)[0].anos.length === 1, 'a temporada que ainda não começou não conta'); }
+  if (v.ok) { const n = S.newSeason(g, buildWorldFor); t.ok(n.settings.fase === 'PRE', 'a temporada seguinte começa'); const donoNovo = n.donos?.[id]?.desde === n.settings.temporada; t.ok(!!resumoDaOffseason(n), 'o resumo segue na pré-temporada'); t.ok(podePrometer(n) === donoNovo, 'no segundo ano só dá para prometer a dono novo', () => `${id} dono novo ${donoNovo}`); if (process.env.VER && donoNovo) console.log(id, 'DONO NOVO'); t.ok(numerosPorClube(n)[0].anos.length === 1, 'a temporada que ainda não começou não conta'); }
 }
 t.fim(`npm run test:assistente -- --seed ${seed}`);
