@@ -313,3 +313,10 @@ export function franchiseTagValue(pos: Pos, allPlayers: Player[]): number {
 export function makeTagContract(value: number): PlayerContract {
   return makeContract({ years: 1, base: value, bonus: 0, structure: 'BALANCED' });
 }
+
+/** Corte pós-1º de junho: parte do custo agora, parte no ano seguinte. */
+export function junhoSplit(p: Player) {
+  const total = deadCapIfCut(p, 0);
+  const prox = deadCapIfCut(p, 1);
+  return { total, agora: Math.round((total - prox) * 10) / 10, prox };
+}

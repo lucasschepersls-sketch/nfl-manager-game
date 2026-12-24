@@ -4,7 +4,8 @@ import { sorteFirme } from './aceite';
 import { guardarMagoa } from './magoas';
 import { Rng, clamp, newSeed } from './rng';
 import { computeOvr, genNameUnico } from './data';
-import { calcExpectations, deadCapIfCut, makeContract, riscoHoldout } from './contracts';
+import { junhoSplit, calcExpectations, deadCapIfCut, makeContract, riscoHoldout } from './contracts';
+export { junhoSplit };
 import { notify } from './messaging';
 import { encerrarImpasse } from './holdout';
 import { addEvento } from './eventos';
@@ -304,13 +305,6 @@ export function cortesJunhoRestantes(s: GameState) {
   const c = s.cortesJunho;
   return CORTES_JUNHO_MAX - (c && c.temporada === s.settings.temporada ? c.n : 0);
 }
-/** Dead cap de um corte comum e de um pós-1º de junho (este ano / próximo). */
-export function junhoSplit(p: Player) {
-  const total = deadCapIfCut(p, 0);
-  const prox = deadCapIfCut(p, 1);
-  return { total, agora: Math.round((total - prox) * 10) / 10, prox };
-}
-
 export function releaseJune(s: GameState, playerId: string): { ok: boolean; msg: string } {
   if (s.settings.fase !== 'OFF') return { ok: false, msg: 'Cortes pós-1º de junho só na offseason.' };
   if (cortesJunhoRestantes(s) <= 0) return { ok: false, msg: `Limite de ${CORTES_JUNHO_MAX} cortes pós-1º de junho por offseason.` };

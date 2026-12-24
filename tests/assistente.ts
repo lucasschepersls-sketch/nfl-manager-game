@@ -70,6 +70,17 @@ t.ok(new Set(GLOSSARIO.map(x => x.k)).size === GLOSSARIO.length && GLOSSARIO.eve
   const wr = S.playersOf(y, 'kc').filter(p => p.pos === 'WR' && p.status === 'TIT')[0], res = S.playersOf(y, 'kc').find(p => p.pos === 'WR' && p.status === 'RES')!; res.ovr = wr.ovr + 10; wr.ovr -= 5; melhorarTitulares(y, 'kc');
   t.ok(res.status === 'TIT', 'a comissão escala o reserva bem melhor');
 }
+{
+  // folha estourada: a IA resolve com um contrato caro, sem esvaziar o elenco nem cortar quem acabou de assinar
+  const g = novo('kc'), r = new Rng(seed);
+  for (const [i, tm] of g.teams.filter(x => x.id !== 'kc').entries()) {
+    const extra = [5, 20, 40, 60][i % 4]; tm.deadCap = (tm.deadCap ?? 0) + extra;
+    S.enforceCapCompliance(g, tm.id); S.fillRoster(g, tm.id, r, { setStarters: true }); const depois = S.enforceCapCompliance(g, tm.id).length, n = S.playersOf(g, tm.id).filter(p => p.status !== 'PS').length;
+    t.ok(n >= 45 && n <= 53, 'time com a folha estourada continua com elenco', () => `${tm.sigla} +${extra}: ${n} ativos`);
+    t.ok(S.capUsed(g, tm.id) <= g.settings.cap + 0.5, 'time com a folha estourada volta ao teto', () => `${tm.sigla} +${extra}: ${(S.capUsed(g, tm.id) - g.settings.cap).toFixed(1)}`);
+    t.ok(!depois, 'a IA não contrata e corta em seguida', () => `${tm.sigla} +${extra}: ${depois}`);
+  }
+}
 for (const id of ['kc', 'car']) {
   let g = novo(id);
   while (g.settings.fase !== 'OFF') {

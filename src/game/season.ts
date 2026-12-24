@@ -82,7 +82,7 @@ import {
   sendInjuryMessage, sendDraftMessage, sendFreeAgentMessage, sendContractMessage, sendPostgameInterview, notify, resolveCoachVacancies, blackMonday, publishNews, autoArchiveInfo, ownerFiresCoordinator,
 } from './messaging';
 import { addChurn, adjustReputation, recalcChemistry, teamChemistry } from './franchise';
-import {
+import { junhoSplit,
   calcExpectations, franchiseTagValue, happinessVerdict,
   makeContract, makeTagContract, negotiationHappiness, comporExtensao, extensaoAdiada, shouldHoldout, shouldHoldin, deadCapIfCut, migrateLegacyContract,
   STRUCT_LABEL, salaryCurve, restructureContract, restructureSaving,
@@ -1564,6 +1564,17 @@ export function validateRoster(s: GameState): RosterCheck {
   return { ok: erros.length === 0, erros };
 }
 
+/** Abaixo disso o time teria que contratar de novo logo em seguida. */
+const MIN_APOS_CORTE = 46;
+/** Antes de cortar, a IA reestrutura uma estrela com 2 void years (como os times reais fazem). */
+function reestruturarEstrela(s: GameState, teamId: string, minimo = 0.06): Player | null {
+  const estrela = playersOf(s, teamId).filter(p => p.status !== 'PS' && p.status !== 'IR' && p.contract && !p.contract.restructured && capHitOf(p) >= s.settings.cap * minimo && p.idade <= 31)
+    .sort((a, b) => capHitOf(b) - capHitOf(a))[0];
+  if (!estrela || restructureSaving(estrela, 2) < 1.5) return null;
+  const r = restructureContract(estrela, 2); if (!r.ok) return null;
+  addEvento(estrela, s.settings.temporada, `Contrato reestruturado (2 void years) · libera ${fmtM(r.saved ?? 0)}`);
+  return estrela;
+}
 export function enforceCapCompliance(s: GameState, teamId: string): Player[] {
   const cortados: Player[] = [];
   let guard = 0;
@@ -1575,10 +1586,20 @@ export function enforceCapCompliance(s: GameState, teamId: string): Player[] {
     const res = roster.filter(p => p.status === 'RES' && !p.tag && canCut(p)).sort((a, b) => Number(assinouAgora(s, a)) - Number(assinouAgora(s, b)) || a.ovr - b.ovr);
     const tit = roster.filter(p => p.status === 'TIT' && !p.tag && canCut(p)).sort((a, b) => a.ovr - b.ovr);
     const ativos = roster.filter(p => (p.status !== 'PS' && p.status !== 'IR')).length;
-    const alvo = ps[0] ?? res[0] ?? (ativos > 44 ? tit[0] : undefined);
+    // reserva barato quase não libera teto: se cortar os que sobram não resolve, a conta é de um contrato caro
+    const falta = capUsed(s, teamId) - s.settings.cap, ganho = (p: Player) => capHitOf(p) - deadCapIfCut(p), sobram = Math.max(0, ativos - MIN_APOS_CORTE);
+    const bastam = res.slice(0, sobram).reduce((a, p) => a + ganho(p), 0) >= falta;
+    if (!ps.length && !bastam && teamId !== s.userTeam && reestruturarEstrela(s, teamId)) continue;
+    const caros = [...res, ...tit].filter(p => ganho(p) > 1.5 && !assinouAgora(s, p) && roster.filter(q => q.pos === p.pos && q.status !== 'PS' && q.status !== 'IR').length > POS_MIN[p.pos]);
+    const caro = caros.filter(p => ganho(p) >= falta).sort((a, b) => a.ovr - b.ovr)[0] ?? caros.sort((a, b) => ganho(b) - ganho(a))[0];
+    if (!ps.length && !bastam && !caro && teamId !== s.userTeam && reestruturarEstrela(s, teamId, 0.015)) continue;
+    const alvo = ps[0] ?? (bastam ? res[0] : caro) ?? (sobram ? res[0] ?? tit[0] : undefined)
+      // último recurso da IA: corte pós-1º de junho, com o custo dividido em dois anos
+      ?? (teamId !== s.userTeam ? [...res, ...tit].map(p => ({ p, g: capHitOf(p) - junhoSplit(p).agora })).filter(x => x.g > 1.5 && roster.filter(q => q.pos === x.p.pos && q.status !== 'PS' && q.status !== 'IR').length > POS_MIN[x.p.pos]).sort((a, b) => b.g - a.g)[0]?.p : undefined);
     if (!alvo) break;
-    const team = teamById(s, teamId);
-    team.deadCap = Math.round(((team.deadCap ?? 0) + deadCapIfCut(alvo)) * 10) / 10;
+    const team = teamById(s, teamId), custo = deadCapIfCut(alvo), junho = ganho(alvo) <= 1.5 && alvo !== ps[0] && !(bastam && alvo === res[0]) && teamId !== s.userTeam ? junhoSplit(alvo) : null;
+    team.deadCap = Math.round(((team.deadCap ?? 0) + (junho ? junho.agora : custo)) * 10) / 10;
+    if (junho) team.deadCapProx = Math.round(((team.deadCapProx ?? 0) + junho.prox) * 10) / 10;
     s.players = s.players.filter(x => x.id !== alvo.id);
     addEvento(alvo, s.settings.temporada, `Dispensado por ${teamById(s, teamId).sigla} (teto salarial)`);
     alvo.teamId = null; alvo.status = 'RES'; alvo.origem = teamId;
@@ -1660,15 +1681,8 @@ export function fillRoster(s: GameState, teamId: string, rng: Rng, opts: { setSt
 
   // sem espaço: corta quem libera cap de verdade com o pior custo-benefício (reservas primeiro)
   const abreEspaco = (): boolean => {
-    // antes de cortar, a IA reestrutura uma estrela com 2 void years (como os times reais fazem)
-    if (teamId !== s.userTeam) {
-      const estrela = ativos().filter(p => p.contract && !p.contract.restructured && capHitOf(p) >= s.settings.cap * 0.06 && p.idade <= 31)
-        .sort((a, b) => capHitOf(b) - capHitOf(a))[0];
-      if (estrela && restructureSaving(estrela, 2) >= 1.5) {
-        const r = restructureContract(estrela, 2);
-        if (r.ok) { feitas.push(`reestruturação de ${estrela.nome}`); addEvento(estrela, s.settings.temporada, `Contrato reestruturado (2 void years) · libera ${fmtM(r.saved ?? 0)}`); return true; }
-      }
-    }
+    const estrela = teamId !== s.userTeam && reestruturarEstrela(s, teamId);
+    if (estrela) { feitas.push(`reestruturação de ${estrela.nome}`); return true; }
     const candidatos = ativos().filter(p => !p.tag && !assinados.has(p.id) && (teamId === s.userTeam || !assinouAgora(s, p)) && capHitOf(p) - deadCapIfCut(p) >= 1.5
       && ativos().filter(q => q.pos === p.pos).length > POS_MIN[p.pos]);
     const ordem = (l: Player[]) => l.sort((a, b) => capHitOf(b) / b.ovr - capHitOf(a) / a.ovr)[0];
