@@ -14,7 +14,7 @@ import { aoSairDoTime, pedidoVivo, querIr } from './pedidoTroca';
 import { itensDaTroca } from './balanco';
 import { addEvento } from './eventos';
 import { chanceMeta, erroCondicional, firmarCondicional, pickLivre, textoMeta } from './condicional';
-import { fatorGM } from './donos';
+import { fatorGM, fatorMemoria } from './donos';
 import { reagirTroca } from './reacoes';
 import type { GameState, PickOwner, Player, Pos, TradeAsset, TradeProposal } from './types';
 import { addChurn } from './franchise';
@@ -74,7 +74,7 @@ export function assetValueFor(s: GameState, teamId: string, a: TradeAsset): numb
     const cell = pickCell(s, a), dele = cell?.owner === teamId, base = pickValue(a.round ?? 7) * (a.futuro ? 0.82 : 1), c = cell?.conditional ?? a.conditional;
     // cláusula: soma o que a escolha melhor vale, pela chance de a meta sair
     const extra = c && !c.resolvedRound ? Math.max(0, pickValue(c.upgradedRound) - base) * chanceMeta(s, c, c.pagador ?? cell?.owner ?? teamId) : 0;
-    return (base + extra) * (dele ? rival : 1) * fatorGM(teamId, dele);
+    return (base + extra) * (dele ? rival * fatorMemoria(s, teamId) : 1) * fatorGM(s, teamId, dele);
   }
   const p = s.players.find(x => x.id === a.playerId);
   if (!p) return 0;
@@ -85,7 +85,7 @@ export function assetValueFor(s: GameState, teamId: string, a: TradeAsset): numb
   // quem pediu para sair vale menos fora da lista dele: não chega querendo ficar
   const contrariado = p.teamId === s.userTeam && pedidoVivo(p) && !querIr(p, teamId) ? 0.9 : 1;
   const ajuste = p.teamId === teamId ? (disponivel ? 0.92 : titular && !vendendo(s, teamId) ? 1.3 : 1) * rival : (titular ? 1 : 0.65) * contrariado;
-  return playerValue(p) * (1 + positionalNeed(s, teamId, p.pos) * 0.1) * ajuste * fatorGM(teamId, p.teamId === teamId, p);
+  return playerValue(p) * (1 + positionalNeed(s, teamId, p.pos) * 0.1) * ajuste * (p.teamId === teamId ? fatorMemoria(s, teamId) : 1) * fatorGM(s, teamId, p.teamId === teamId, p);
 }
 /** Campanha ruim (até 35% com 4 jogos ou mais): o mesmo corte de "rebuild" do mercado de trocas. */
 function vendendo(s: GameState, teamId: string): boolean {

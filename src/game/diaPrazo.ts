@@ -42,10 +42,10 @@ function hora(s: GameState, rng: Rng) {
   // um rumor por hora se resolve: o clube confirma o preço ou nega
   const ja = new Set(d.eventos.filter(e => e.tipo === 'rumor').map(e => e.txt)), r = rng.shuffle(rumoresAtivos(s)).find(x => ![...ja].some(e => e.includes(s.players.find(p => p.id === x.playerId)!.nome)));
   if (r && d.hora < HORA_FECHA) { const p = s.players.find(x => x.id === r.playerId)!, t = teamById(s, r.teamId);
-    if (r.verdade) { r.forte = true; por('rumor', `${assinaturaGM(t)}, atende ligações por ${p.nome} (${p.pos}, ${p.ovr}) e pede algo como uma ${rodadaPorJogador(p)}ª rodada.`, [t.id]); }
-    else { por('rumor', `${assinaturaGM(t)}, avisa que ${p.nome} (${p.pos}, ${p.ovr}) não sai.`, [t.id]); s.rumoresTroca = s.rumoresTroca!.filter(x => x !== r); } }
+    if (r.verdade) { r.forte = true; por('rumor', `${assinaturaGM(s, t)}, atende ligações por ${p.nome} (${p.pos}, ${p.ovr}) e pede algo como uma ${rodadaPorJogador(p)}ª rodada.`, [t.id]); }
+    else { por('rumor', `${assinaturaGM(s, t)}, avisa que ${p.nome} (${p.pos}, ${p.ovr}) não sai.`, [t.id]); s.rumoresTroca = s.rumoresTroca!.filter(x => x !== r); } }
   if (d.hora < HORA_FECHA) { ofertasParaUsuario(s, rng); if (rng.chance(0.5)) semanaDoBloco(s, rng, true); }
-  for (const o of [...(s.ofertasTroca ?? []), ...ofertasBlocoAtivas(s)]) if (!ligou.has(o.id)) { const p = s.players.find(x => x.id === o.playerId)!, t = teamById(s, o.teamId); por('oferta', 'tipo' in o && o.tipo === 'comprar' ? `${assinaturaGM(t)}, liga para oferecer ${p.nome} (${p.pos}, ${p.ovr}).` : `${assinaturaGM(t)}, liga por ${p.nome} (${p.pos}, ${p.ovr}).`, [t.id]); }
+  for (const o of [...(s.ofertasTroca ?? []), ...ofertasBlocoAtivas(s)]) if (!ligou.has(o.id)) { const p = s.players.find(x => x.id === o.playerId)!, t = teamById(s, o.teamId); por('oferta', 'tipo' in o && o.tipo === 'comprar' ? `${assinaturaGM(s, t)}, liga para oferecer ${p.nome} (${p.pos}, ${p.ovr}).` : `${assinaturaGM(s, t)}, liga por ${p.nome} (${p.pos}, ${p.ovr}).`, [t.id]); }
   if (!d.eventos.some(e => e.hora === d.hora)) por('aviso', 'Telefones tocando, nada fechado nesta hora.', []);
 }
 /** 16h: o mercado fecha e as ligações caem. */

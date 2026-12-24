@@ -8,7 +8,8 @@ import { PressActions } from '../components/PressActions';
 import { useEffect, useMemo, useState } from 'react';
 import { useGame } from '../state/store';
 import { teamById, fmtM } from '../game/season';
-import { donoDe } from '../game/donos';
+import { donoDe, PERSONA, personaDe } from '../game/donos';
+import { folgaDoDono, humorDe, nomeHumor } from '../game/dono';
 import { activeOwnerGoal, OWNER_STYLE_LABEL } from '../game/ownership';
 import { CATEGORY_META, PRIORITY_META, coletivaPendente, soNaMidia, unreadByCategory, ROSTER_QUALITY_LABEL, chanceEntrevista, opcoesContrato } from '../game/messaging';
 import type { CoachPerformance, JobInterviewResponse, JobOpening, Message, MessageCategory } from '../game/types';
@@ -164,6 +165,7 @@ export function InboxScreen() {
     }
     else if (a.kind === 'apply_job' && a.jobId != null) dispatch({ type: 'APPLY_JOB', jobId: a.jobId });
     else if (a.kind === 'conversar' && a.playerId && a.opcao) dispatch({ type: 'CONVERSAR', playerId: a.playerId, opcao: a.opcao });
+    else if (a.kind === 'dono' && a.resposta) dispatch({ type: 'RESPONDER_DONO', resposta: a.resposta });
     else if (a.kind === 'pedido_troca' && a.playerId) dispatch({ type: 'PEDIDO_TROCA', playerId: a.playerId, negar: !!a.segurar });
     else if (a.kind === 'treinador' && a.playerId) dispatch({ type: 'TREINADOR', playerId: a.playerId, acao: a.id === 'tr_prom' ? 'promover' : a.id === 'tr_lib' ? 'liberar' : a.segurar ? 'contratar' : 'recusar' });
     else if (a.kind === 'conflito' && a.lado) dispatch({ type: 'CONFLITO', lado: a.lado });
@@ -366,6 +368,24 @@ const EXPECT_LABEL: Record<JobOpening['expectations'], string> = {
   rebuild: 'Reconstruir',
 };
 
+/** O dono do clube: jeito, humor e o que pesou nas últimas semanas. */
+function HumorDonoPainel() {
+  const g = useGame().st.game!, t = teamById(g, g.userTeam), h = humorDe(g), p = PERSONA[personaDe(t.id)], dono = donoDe(t), folga = folgaDoDono(g);
+  const cor = h.v >= 2 ? 'var(--color-grass)' : h.v > -2 ? 'var(--color-dim)' : 'var(--color-blood)';
+  return (
+    <Panel title={`Humor de ${dono.nome}`} right={<b className="text-[13px]" style={{ color: cor }} data-humor={h.v}>{nomeHumor(h.v)}</b>}>
+      <p className="text-[13px] text-dim"><b className="text-ink">Perfil {p.nome}:</b> {p.txt}.</p>
+      <div className="relative my-3 h-2 rounded bg-raise" role="img" aria-label={`Humor ${h.v} em uma escala de −10 a 10`}>
+        <span className="absolute inset-y-0 left-1/2 w-px bg-line" />
+        <span className="absolute inset-y-0 rounded" style={{ background: cor, left: `${h.v < 0 ? 50 + h.v * 5 : 50}%`, width: `${Math.max(1, Math.abs(h.v) * 5)}%` }} />
+      </div>
+      {h.falas.length ? <ul className="grid gap-x-6 gap-y-1 text-[12.5px] sm:grid-cols-2">{h.falas.slice(0, 6).map((f, i) => <li key={i} className="flex justify-between gap-3"><span className="min-w-0 text-dim">Semana {f.semana}: {f.txt}</span><b className={f.d > 0 ? 'text-grass' : 'text-blood'}>{f.d > 0 ? '+' : '−'}{Math.abs(f.d)}</b></li>)}</ul>
+        : <p className="text-[12.5px] text-faint">Nada pesou ainda nesta temporada.</p>}
+      <p className="mt-2 text-[12px] text-faint">{folga > 0 ? `Dá ${folga} ponto${folga > 1 ? 's' : ''} de tolerância na nota mínima para demissão.` : folga < 0 ? `Exige ${-folga} ponto${folga < -1 ? 's' : ''} a mais na nota mínima para não demitir.` : 'Hoje não muda a nota mínima para demissão.'}</p>
+    </Panel>
+  );
+}
+
 export function JobsScreen() {
   const { st, dispatch } = useGame();
   const g = st.game!;
@@ -384,6 +404,7 @@ export function JobsScreen() {
           {' · '}paciência da diretoria {g.contratoTecnico.paciencia >= 0 ? '+' : ''}{g.contratoTecnico.paciencia} na nota mínima para demissão
         </div>
       )}
+      {!g.coachFired && <HumorDonoPainel />}
       <Panel title="Suas decisões em campo"><DecisoesTemporada /></Panel>
       <Panel
         title="💼 Mercado de técnicos"

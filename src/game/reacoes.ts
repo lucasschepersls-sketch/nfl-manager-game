@@ -1,7 +1,8 @@
 /** Troca grande sua repercute: a torcida, o vestiário e quem manda no clube respondem, e isso mexe no time. */
 import type { ItemTroca } from './balanco';
 import { ehCapitao } from './capitaes';
-import { donoDe } from './donos';
+import { donoDe, personaDe } from './donos';
+import { mexerHumor } from './dono';
 import { notify, publishNews } from './messaging';
 import { clamp } from './rng';
 import { teamById } from './season';
@@ -29,9 +30,8 @@ export function reagirTroca(s: GameState, itens: { deu: ItemTroca[]; recebeu: It
   // efeitos: reputação, moral do elenco e paciência da diretoria neste ano
   t.reputacao = clamp(t.reputacao + tor, 0, 100);
   if (ves) for (const p of s.players) if (p.teamId === s.userTeam && !veio.some(x => x.p?.id === p.id)) p.moral = clamp(p.moral + ves, 25, 95);
-  if (s.reuniao?.temporada === s.settings.temporada) s.reuniao.paciencia = clamp(s.reuniao.paciencia + don, -6, 6);
-  const temReuniao = s.reuniao?.temporada === s.settings.temporada, sinal = (n: number) => n > 0 ? `+${n}` : `−${-n}`;
-  const linha = (r: Reacao) => `${r.quem === 'torcida' ? 'A torcida' : r.quem === 'vestiario' ? 'O vestiário' : `${dono.nome} (${dono.cargo})`} ${r.txt}${!r.efeito ? '' : r.quem === 'torcida' ? ` (reputação ${sinal(r.efeito)})` : r.quem === 'vestiario' ? ` (moral do elenco ${sinal(r.efeito)})` : temReuniao ? ` (paciência ${sinal(r.efeito)})` : ''}.`;
+  const humor = mexerHumor(s, don * (personaDe(t.id) === 'presente' ? 2 : 1), foi ? `troca de ${foi.nome}` : chegou ? `troca por ${chegou.nome}` : 'troca de escolhas'), sinal = (n: number) => n > 0 ? `+${n}` : `−${-n}`;
+  const linha = (r: Reacao) => `${r.quem === 'torcida' ? 'A torcida' : r.quem === 'vestiario' ? 'O vestiário' : `${dono.nome} (${dono.cargo})`} ${r.txt}${!r.efeito ? '' : r.quem === 'torcida' ? ` (reputação ${sinal(r.efeito)})` : r.quem === 'vestiario' ? ` (moral do elenco ${sinal(r.efeito)})` : humor ? ` (humor ${sinal(humor)})` : ''}.`;
   notify(s, { category: 'media', priority: 'normal', sender: 'Assessoria de imprensa', senderIcon: '🗣️', subject: `A troca ${foi ? `de ${foi.nome}` : chegou ? `por ${chegou.nome}` : 'de escolhas'} repercutiu`, body: out.map(linha).join('\n'), dataPayload: { reacaoTroca: true } });
   if (tor) publishNews(s, 'TORCIDA', `${t.sigla}: a torcida ${out[0].txt}.`, { teamIds: [t.id] });
   return out;

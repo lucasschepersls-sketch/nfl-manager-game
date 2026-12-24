@@ -1,5 +1,5 @@
 /** Quem manda em cada franquia (dezembro de 2026): o dono controlador, e o jeito de negociar de cada GM. */
-import type { Player, Team } from './types';
+import type { GameState, OwnerStyle, Player, Team } from './types';
 
 export interface Dono { nome: string; cargo: string }
 const D = (nome: string, cargo = 'dono'): Dono => ({ nome, cargo });
@@ -16,6 +16,24 @@ export const DONOS: Record<string, Dono> = {
   ari: D('Michael Bidwill'), lar: D('Stan Kroenke'), sf: D('Jed York'), sea: D('Neeru Khosla', 'dona'),
 };
 export const donoDe = (t: Pick<Team, 'id'>): Dono => DONOS[t.id] ?? D('Diretoria', 'diretoria');
+
+/** Jeito de cada dono no jogo: é uma escolha de design, não um retrato da pessoa. */
+export type PersonaDono = 'exigente' | 'torcedor' | 'presente' | 'contas' | 'paciente' | 'formador';
+export const PERSONA: Record<PersonaDono, { nome: string; txt: string; folga: number; estilo: OwnerStyle }> = {
+  exigente: { nome: 'exigente', txt: 'cada derrota pesa em dobro; quer resultado já', folga: -2, estilo: 'win_now' },
+  torcedor: { nome: 'torcedor', txt: 'vive jogo a jogo: goleada empolga, surra irrita', folga: 0, estilo: 'win_now' },
+  presente: { nome: 'presente', txt: 'opina em tudo, e jogo de divisão e troca grande valem o dobro', folga: 0, estilo: 'balanced' },
+  contas: { nome: 'de olho nas contas', txt: 'confere o teto salarial todo mês', folga: 0, estilo: 'balanced' },
+  paciente: { nome: 'paciente', txt: 'só se incomoda com sequência longa de derrotas', folga: 3, estilo: 'patient' },
+  formador: { nome: 'formador', txt: 'quer ver os jovens em campo', folga: 1, estilo: 'development' },
+};
+export const PERSONAS: Record<string, PersonaDono> = {
+  buf: 'torcedor', mia: 'presente', ne: 'exigente', nyj: 'presente', bal: 'paciente', cin: 'contas', cle: 'presente', pit: 'paciente',
+  hou: 'formador', ind: 'presente', jax: 'torcedor', ten: 'exigente', den: 'exigente', kc: 'paciente', lv: 'torcedor', lac: 'contas',
+  dal: 'presente', nyg: 'paciente', phi: 'exigente', was: 'formador', chi: 'contas', det: 'torcedor', min: 'formador', gb: 'formador',
+  atl: 'torcedor', car: 'exigente', no: 'paciente', tb: 'contas', ari: 'contas', lar: 'exigente', sf: 'exigente', sea: 'formador',
+};
+export const personaDe = (teamId: string): PersonaDono => PERSONAS[teamId] ?? 'presente';
 
 export type PerfilGM = 'agressivo' | 'paciente' | 'escolhas' | 'jovens' | 'veteranos' | 'equilibrado';
 /** Nome curto e o que muda na conta das trocas. */
@@ -39,13 +57,16 @@ export const GMS: Record<string, GM> = {
   atl: G('Ian Cunningham', 'jovens'), car: G('Dan Morgan', 'equilibrado'), no: G('Mickey Loomis', 'veteranos'), tb: G('Jason Licht', 'paciente'),
   ari: G('Monti Ossenfort', 'escolhas'), lar: G('Les Snead', 'agressivo'), sf: G('John Lynch', 'veteranos'), sea: G('John Schneider', 'equilibrado'),
 };
-export const gmDe = (teamId: string): GM => GMS[teamId] ?? G('GM', 'equilibrado');
+/** O GM de hoje: o real, ou quem assumiu o cargo ao longo da carreira. */
+export const gmDe = (s: Pick<GameState, 'gms'>, teamId: string): GM => s.gms?.[teamId] ?? GMS[teamId] ?? G('GM', 'equilibrado');
 /** "Howie Roseman, GM do PHI" */
-export const assinaturaGM = (t: Pick<Team, 'id' | 'sigla'>) => `${gmDe(t.id).nome}, GM do ${t.sigla}`;
+export const assinaturaGM = (s: Pick<GameState, 'gms'>, t: Pick<Team, 'id' | 'sigla'>) => `${gmDe(s, t.id).nome}, GM do ${t.sigla}`;
+/** O que ele guarda das trocas com você: acima de 1 cobra mais pelo que entrega. */
+export const fatorMemoria = (s: Pick<GameState, 'memoriaGM'>, teamId: string) => 1 + (s.memoriaGM?.[teamId]?.v ?? 0);
 
 /** Quanto o gosto do GM mexe no valor. `sai`: o item é do time dele. Sem jogador, é uma escolha. */
-export function fatorGM(teamId: string, sai: boolean, p?: Pick<Player, 'idade'>): number {
-  switch (gmDe(teamId).perfil) {
+export function fatorGM(s: Pick<GameState, 'gms'>, teamId: string, sai: boolean, p?: Pick<Player, 'idade'>): number {
+  switch (gmDe(s, teamId).perfil) {
     case 'agressivo': return p && !sai ? 1.08 : 1;
     case 'paciente': return sai ? 1.07 : 1;
     case 'escolhas': return p ? 1 : 1.15;

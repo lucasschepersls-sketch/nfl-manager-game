@@ -1,4 +1,5 @@
 import type { GameState, OwnerGoal, OwnerGoalKind, OwnerStyle, Team } from './types';
+import { PERSONA, personaDe } from './donos';
 import { Rng, clamp } from './rng';
 import { computeStandings } from './tiebreakers';
 
@@ -9,13 +10,11 @@ export const OWNER_STYLE_LABEL: Record<OwnerStyle, string> = {
   balanced: 'Equilibrado',
 };
 
-function styleFromId(teamId: string): OwnerStyle {
-  const hash = [...teamId].reduce((sum, char) => sum + char.charCodeAt(0), 0);
-  return (['win_now', 'patient', 'development', 'balanced'] as const)[hash % 4];
-}
+/** O perfil da meta segue o jeito do dono. */
+const styleFromId = (teamId: string): OwnerStyle => PERSONA[personaDe(teamId)].estilo;
 
-export function ensureOwnerProfiles(s: GameState, rng?: Rng): void {
-  for (const team of s.teams) team.ownerStyle ??= rng?.pick(['win_now', 'patient', 'development', 'balanced'] as const) ?? styleFromId(team.id);
+export function ensureOwnerProfiles(s: GameState): void {
+  for (const team of s.teams) team.ownerStyle = styleFromId(team.id);
 }
 
 function rosterStrength(s: GameState, teamId: string): number {
@@ -81,7 +80,7 @@ export function activeOwnerGoal(s: GameState, teamId = s.userTeam): OwnerGoal | 
 }
 
 export function initializeOwnerGoals(s: GameState, rng?: Rng): void {
-  ensureOwnerProfiles(s, rng);
+  ensureOwnerProfiles(s);
   s.ownerGoals ??= [];
   for (const team of s.teams) {
     if (!s.ownerGoals.some(goal => goal.teamId === team.id && goal.season === s.settings.temporada))
@@ -91,7 +90,7 @@ export function initializeOwnerGoals(s: GameState, rng?: Rng): void {
 
 export function rollOwnerGoalsForNextSeason(s: GameState, rng: Rng): void {
   s.ownerGoals ??= [];
-  ensureOwnerProfiles(s, rng);
+  ensureOwnerProfiles(s);
   s.ownerGoals = s.ownerGoals.filter(goal => goal.season >= s.settings.temporada - 5);
   for (const team of s.teams) s.ownerGoals.push(createGoal(s, team));
 }

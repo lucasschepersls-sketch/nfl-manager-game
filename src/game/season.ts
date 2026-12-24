@@ -22,6 +22,8 @@ import { arquivarCurva } from './curvas';
 import { registrarRecusa } from './agente';
 import { anotarNegociacao, motivosRecusa } from './negociacoes';
 import { semanaDoBloco } from './bloco';
+import { semanaDoDono } from './dono';
+import { atualizarMemoria, dancaDosGMs } from './gms';
 import { fecharBalanco } from './balanco';
 import { semanaDeRumores } from './mercadoRumores';
 import { semanaDePedidosTroca } from './pedidoTroca';
@@ -562,6 +564,8 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
       startPlayoffs(s);
     }
     else s.settings.semana++;
+    if (userRes) { const c = userRes.casaId === s.userTeam; semanaDoDono(s, c ? userRes.foraId : userRes.casaId, (userRes.placarCasa - userRes.placarFora) * (c ? 1 : -1), semana); }
+    atualizarMemoria(s);
     semanaDeRumores(s, rng); semanaDePedidosTroca(s, rng); semanaDoBloco(s, rng);
   } else if (fase === 'PO') {
     if (semana >= 3) anunciarPremios(s);   // NFL Honors: semana do Super Bowl
@@ -935,6 +939,7 @@ function endSeason(s: GameState, rng: Rng) {
   evoluirTreinadores(s, rng);
   if (!checkEndSeasonFiring(s, rng)) ownerFiresCoordinator(s, rng);
   blackMonday(s, rng);
+  atualizarMemoria(s); dancaDosGMs(s, rng);
   assediarCoordenador(s, rng);
   resolveCoachVacancies(s, rng, true);
   

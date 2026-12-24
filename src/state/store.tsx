@@ -37,6 +37,7 @@ import { definirCapitao } from '../game/capitaes';
 import type { Unidade } from '../game/unidades';
 import { vazarInteresse } from '../game/blefe';
 import { MUDOS_PADRAO, PERGUNTAS, type Pergunta } from '../game/decisoes';
+import { responderDono, type RespostaDono } from '../game/dono';
 import { responderPedido } from '../game/pedidoTroca';
 import { apurarRumor } from '../game/rumores';
 import { discursar } from '../game/discurso';
@@ -297,7 +298,8 @@ export type Action =
   | { type: 'ENTREVISTAR'; playerId?: string }
   | { type: 'CONVERSAR'; playerId: string; opcao: OpcaoConversa }
   | { type: 'DRAFT_TRADE_DOWN'; teamId: string }
-  | { type: 'DRAFT_TRADE_UP' }
+  | { type: 'DRAFT_TRADE_UP'; idx?: number }
+  | { type: 'RESPONDER_DONO'; resposta: RespostaDono }
   | { type: 'DRAFT_PEDIR_MAIS'; teamId: string }
   | { type: 'RENEW_ALL'; minOvr: number }
   | { type: 'MINICAMP'; intensidade: Intensidade }
@@ -718,7 +720,7 @@ function reducerCore(st: StoreState, a: Action): StoreState {
     case 'RELEASE_JUNE': {
       if (!st.game) return st;
       const g = structuredClone(st.game);
-      const r = a.type === 'DRAFT_TRADE_UP' ? acceptTradeUp(g)
+      const r = a.type === 'DRAFT_TRADE_UP' ? acceptTradeUp(g, a.idx)
         : a.type === 'RENEW_ALL' ? renewAllPending(g, a.minOvr)
           : a.type === 'MINICAMP' ? runMinicamp(g, a.intensidade)
             : a.type === 'HIRE_STAFF' ? hireStaff(g, a.staffId, a.premium)
@@ -787,6 +789,11 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       const g = structuredClone(st.game), rng = new Rng(newSeed());
       if (a.acao === 'abrir') { if (!abrirDia(g, rng)) return st; } else if (a.acao === 'hora') { if (!avancarHora(g, rng)) return st; } else fecharDia(g);
       return { ...st, game: g };
+    }
+    case 'RESPONDER_DONO': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game), r = responderDono(g, a.resposta);
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
     }
     case 'PEDIDO_TROCA': {
       if (!st.game) return st;

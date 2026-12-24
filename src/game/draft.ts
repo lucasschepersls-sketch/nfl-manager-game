@@ -59,7 +59,7 @@ function commitPick(s: GameState, p: Player, teamId: string, rng: Rng): string |
 
 /** GMs evitam explosivos e gostam de líderes: pesa menos que o talento, mas desempata. */
 const GOSTO_IA: Record<Personalidade, number> = { lider: 3, explosivo: -4, mercenario: -1, reservado: 0, equilibrado: 0 };
-export function aiPickFor(s: GameState, teamId: string): Player | null {
+export function aiPickFor(s: GameState, teamId: string, ruido = 6): Player | null {
   if (!s.draftClass.length) return null;
   const roster = playersOf(s, teamId);
   const need = (pos: Player['pos']) => {
@@ -78,11 +78,17 @@ export function aiPickFor(s: GameState, teamId: string): Player | null {
       + (p.scout?.vazado && teamId !== s.userTeam ? PESO_VAZADO : 0)
       + (s.rumores?.some(r => r.verdade && r.pid === p.id && r.teamId === teamId) ? PESO_RUMOR : 0)
       - ((p.pos === 'K' || p.pos === 'P') ? (round <= 3 ? 60 : round <= 5 ? 34 : 8) : 0)
-      + Math.min(10, (p.scout?.aiHeat ?? 0) * 0.8) + Math.random() * 6,
+      + Math.min(10, (p.scout?.aiHeat ?? 0) * 0.8) + Math.random() * ruido,
   })).sort((a, b) => b.score - a.score);
   return scored[0].p;
 }
 
+/** Quem ligou para subir pega o jogador que veio buscar. */
+function alvoCombinado(s: GameState, teamId: string): Player | undefined {
+  const a = s.draftState!.alvoLigacao; if (a?.teamId !== teamId) return undefined;
+  s.draftState!.alvoLigacao = undefined;
+  return s.draftClass.find(p => p.id === a.playerId);
+}
 /** Avança a escolha da IA até chegar na vez do usuário (ou fim). */
 function runAiPicks(s: GameState, untilUser: boolean, rng: Rng, max = 400) {
   const d = s.draftState!;
@@ -91,7 +97,7 @@ function runAiPicks(s: GameState, untilUser: boolean, rng: Rng, max = 400) {
     const teamId = pickOwnerAt(s, d.round, d.pick);
     if (untilUser && teamId === s.userTeam) break;
     // nas suas escolhas, a IA segue o seu board antes do próprio critério
-    const pick = (teamId === s.userTeam ? boardOrdenado(s)[0] : undefined) ?? aiPickFor(s, teamId);
+    const pick = (teamId === s.userTeam ? boardOrdenado(s)[0] : undefined) ?? alvoCombinado(s, teamId) ?? aiPickFor(s, teamId);
     if (!pick) { d.done = true; break; }
     logPick(s, teamId, pick);
     commitPick(s, pick, teamId, rng);

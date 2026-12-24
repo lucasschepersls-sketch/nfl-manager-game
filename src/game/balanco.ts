@@ -65,9 +65,47 @@ export function avaliarTrocas(s: GameState, ano = s.settings.temporada): Balanco
   return { nota: lista.length ? notaDe(tot, base) : null, lista: lista.reverse() };
 }
 
+/** Temporadas até o placar de uma troca ficar definitivo. */
+export const ANOS_PLACAR = 4;
+const rendeu = (p: Player, jogos: number) => Math.max(0, p.ovr - 62) * Math.max(0, jogos) * 0.045;
+const quemE = (s: GameState, i: ItemTroca) => { const id = (i.pick ? s.destinoEscolhas?.[i.pick]?.playerId : undefined) ?? i.playerId; return id ? s.players.find(x => x.id === id) ?? s.faPool.find(x => x.id === id) : undefined; };
+/** Jogos desta temporada que contam para a troca. */
+const jogosNoAno = (s: GameState, t: TradeLogItem, i: ItemTroca, p: Player) => anoQueConta(t) > s.settings.temporada ? 0 : p.stats.jogos - (t.temporada === s.settings.temporada && !i.pick ? i.jogos ?? 0 : 0);
+/** Placar da troca na carreira: o que cada lado já rendeu em campo mais o que ainda vale. */
+export function placarDaTroca(s: GameState, t: TradeLogItem): { vd: number; vr: number } {
+  if (t.fim) return t.fim;
+  const contado = s.balancoTrocas?.ano === s.settings.temporada;   // a temporada já entrou na produção
+  const lado = (l: ItemTroca[], prod: number) => l.reduce((a, i) => {
+    if (i.pick && !s.destinoEscolhas?.[i.pick]) return a + (i.v ?? pickValue(+i.pick.split('-')[1]));
+    const p = quemE(s, i); if (!p) return a + (i.playerId || i.pick ? 0 : i.v ?? 0);
+    return a + playerValue(p) * (p.teamId ? 1 : 0.3) + (contado ? 0 : rendeu(p, jogosNoAno(s, t, i, p)));
+  }, prod);
+  return { vd: lado(t.itens!.deu, t.prod?.deu ?? 0), vr: lado(t.itens!.recebeu, t.prod?.recebeu ?? 0) };
+}
+/** Fim de temporada: soma a produção do ano e, na quarta, fecha o placar. */
+function somarProducao(s: GameState) {
+  for (const t of s.tradeLog) {
+    if (!t.aceita || !t.itens || t.fim || anoQueConta(t) > s.settings.temporada) continue;
+    const pr = (t.prod ??= { deu: 0, recebeu: 0, anos: 0 });
+    for (const k of ['deu', 'recebeu'] as const) for (const i of t.itens[k]) { const p = quemE(s, i); if (p) pr[k] += rendeu(p, jogosNoAno(s, t, i, p)); }
+    pr.anos++;
+  }
+}
+const fecharPlacares = (s: GameState) => { for (const t of s.tradeLog) if (t.itens && !t.fim && (t.prod?.anos ?? 0) >= ANOS_PLACAR) t.fim = placarDaTroca(s, t); };
+
+export type Vencedor = 'voce' | 'eles' | 'empate';
+export interface TrocaCarreira { t: TradeLogItem; vd: number; vr: number; saldo: number; venceu: Vencedor; final: boolean }
+/** Todas as suas trocas fechadas, da maior para a menor. */
+export function trocasDaCarreira(s: GameState): TrocaCarreira[] {
+  return s.tradeLog.filter(t => t.aceita && t.itens).map(t => {
+    const { vd, vr } = placarDaTroca(s, t), r = (vr - vd) / Math.max(1, vd, vr);
+    return { t, vd: Math.round(vd), vr: Math.round(vr), saldo: Math.round(vr - vd), venceu: (r >= 0.12 ? 'voce' : r <= -0.12 ? 'eles' : 'empate') as Vencedor, final: !!t.fim };
+  }).sort((a, b) => Math.max(b.vd, b.vr) - Math.max(a.vd, a.vr));
+}
+
 /** Roda antes de o elenco envelhecer, para a nota sair pela temporada que acabou. */
 export function fecharBalanco(s: GameState) {
-  const b = avaliarTrocas(s); s.balancoTrocas = { ano: s.settings.temporada, ...b };
+  const b = avaliarTrocas(s); somarProducao(s); s.balancoTrocas = { ano: s.settings.temporada, ...b }; fecharPlacares(s);
   if (!b.lista.length) return;
   const linha = (t: TrocaAvaliada) => `${t.nota}: recebeu ${t.recebeu.join(', ')} por ${t.deu.join(', ')}. ${t.motivo[0].toUpperCase()}${t.motivo.slice(1)}.`;
   notify(s, { category: 'trade', priority: 'normal', sender: 'Diretor de futebol', senderIcon: '📋', subject: `Suas trocas de ${s.settings.temporada}: nota ${b.nota}`,

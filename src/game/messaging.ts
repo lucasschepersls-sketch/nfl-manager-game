@@ -17,6 +17,7 @@ import { ATTR_FULL, genName, genNameUnico } from './data';
 import { nomesStaff } from './offseason';
 import { pacienciaReuniao } from './donoreuniao';
 import { donoDe } from './donos';
+import { folgaDoDono } from './dono';
 import { activeOwnerGoal, ownerGoalScore } from './ownership';
 import { applyPressTone, buildPressQuestions, lembrarReporter, mancheteResposta, perguntaIgnorada, postRedes, pressActions, pressPicks, resolvePressPromise, TONE_LABEL, type PressQuestion } from './press';
 
@@ -287,7 +288,7 @@ export function checkUserFiring(s: GameState, rng: Rng): boolean {
   if (!last) return false;
   void rng;
   // demissão determinística: avaliação abaixo de 30 após a semana 8
-  const folga = (s.contratoTecnico?.paciencia ?? 0) + pacienciaReuniao(s);
+  const folga = (s.contratoTecnico?.paciencia ?? 0) + pacienciaReuniao(s) + folgaDoDono(s);
   if (last.overallRating >= 30 - folga) return false;
   
   s.coachFired = true;
@@ -326,7 +327,7 @@ export function checkEndSeasonFiring(s: GameState, rng: Rng): boolean {
   const madePlayoffs = me ? me.playoffSeed != null : false;
 
   // não demite se foi aos playoffs ou avaliação média decente
-  const folga = (s.contratoTecnico?.paciencia ?? 0) + pacienciaReuniao(s);
+  const folga = (s.contratoTecnico?.paciencia ?? 0) + pacienciaReuniao(s) + folgaDoDono(s);
   if (madePlayoffs || avg >= 40 - folga) return false;
   // só demite com avaliação média baixa E campanha ruim (probabilístico)
   if (avg >= 35 - folga || winPct >= 0.3) return false;

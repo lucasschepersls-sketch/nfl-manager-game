@@ -25,7 +25,8 @@ import {
 } from '../game/season';
 import { teamStage, teamChemistry, STAGE_ZONES, chemistryLabel, stageLabel } from '../game/franchise';
 import { activeOwnerGoal, OWNER_STYLE_LABEL } from '../game/ownership';
-import { donoDe } from '../game/donos';
+import { donoDe, PERSONA, personaDe } from '../game/donos';
+import { humorDe, nomeHumor } from '../game/dono';
 import { podeAbrirDia } from '../game/diaPrazo';
 import { TeamCrest, Bar, Panel, SeqBadge } from '../components/ui';
 import { DeadlineChip } from '../components/DeadlineChip';
@@ -101,8 +102,8 @@ export function ClubHomeScreen() {
         </div>
         {ownerGoal && (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line2 px-5 py-2.5 text-[13px]"
-            title={`${ownerGoal.description} · ${donoDe(t).nome}: perfil ${OWNER_STYLE_LABEL[t.ownerStyle ?? 'balanced']}`}>
-            <span className="text-faint">Meta de {donoDe(t).nome}</span>
+            title={`${ownerGoal.description} · ${donoDe(t).nome}: ${PERSONA[personaDe(t.id)].nome}, ${PERSONA[personaDe(t.id)].txt}`}>
+            <span className="text-faint">Meta de {donoDe(t).nome} <button className={`underline-offset-2 hover:underline ${humorDe(g).v <= -2 ? 'text-blood' : humorDe(g).v >= 2 ? 'text-grass' : 'text-dim'}`} onClick={() => dispatch({ type: 'SCREEN', screen: 'jobs' })}>({nomeHumor(humorDe(g).v)})</button></span>
             <b className="text-ink">{ownerGoal.title}</b>
             <div className="min-w-[120px] flex-1"><Bar pct={ownerGoal.progress} color={goalTone} /></div>
             <b style={{ color: goalTone }}>{ownerGoal.status === 'achieved' ? 'Cumprida' : ownerGoal.status === 'missed' ? 'Não atingida' : `${ownerGoal.progress}%`}</b>

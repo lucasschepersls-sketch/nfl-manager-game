@@ -15,7 +15,7 @@ export type Screen =
   | 'home' | 'elenco' | 'depth' | 'planejamento' | 'taticas' | 'calendario' | 'classificacao' | 'previsoes'
   | 'mercado' | 'draft' | 'financas' | 'dm' | 'partida' | 'scouting'
   | 'offseason' | 'staff' | 'negociacoes' | 'trades' | 'calendario-liga'
-  | 'mercado-trocas' | 'graficos' | 'stats-teams' | 'stats-off' | 'stats-def' | 'stats-st' | 'probowl' | 'premios' | 'hall-of-fame' | 'recordes' | 'conquistas' | 'jornal' | 'history' | 'rivalidades' | 'elencos-liga' | 'comparador' | 'power-rankings' | 'storylines' | 'inbox' | 'jobs' | 'midia' | 'retrospectiva';
+  | 'mercado-trocas' | 'graficos' | 'stats-teams' | 'stats-off' | 'stats-def' | 'stats-st' | 'probowl' | 'premios' | 'hall-of-fame' | 'recordes' | 'conquistas' | 'jornal' | 'history' | 'rivalidades' | 'elencos-liga' | 'comparador' | 'power-rankings' | 'storylines' | 'inbox' | 'jobs' | 'midia' | 'retrospectiva' | 'trocas-carreira';
 
 export type StatsTab = 'teams' | 'off' | 'def' | 'st';
 
@@ -497,7 +497,8 @@ export type MessagePriority = 'urgent' | 'normal' | 'low';
 export interface MessageAction {
   id: string;
   label: string;
-  kind: 'goto' | 'apply_job' | 'dismiss' | 'press_response' | 'press_pick' | 'job_interview' | 'conversar' | 'assedio' | 'conflito' | 'treinador' | 'pedido_troca';
+  kind: 'goto' | 'apply_job' | 'dismiss' | 'press_response' | 'press_pick' | 'job_interview' | 'conversar' | 'assedio' | 'conflito' | 'treinador' | 'pedido_troca' | 'dono';
+  resposta?: import('./dono').RespostaDono;
   /** conflito: de que lado você fica */
   lado?: import('./conflitos').LadoConflito;
   /** conversar: jogador e opção */
@@ -711,6 +712,8 @@ export interface DraftState {
   /** Escolhas compensatórias no fim das rodadas 3–7: rodada → times, em ordem. */
   comp?: Record<number, string[]>;
   /** Negociações da escolha atual na sala de guerra (chave = rodada.escolha). */
+  /** quem subiu na ordem já sabe quem vai pegar */
+  alvoLigacao?: { teamId: string; playerId: string };
   negoc?: { key: string; m: Record<string, 'mais' | 'desligou'> };
 }
 
@@ -766,6 +769,10 @@ export interface TradeLogItem {
   aceita: boolean;
   /** só nas suas trocas fechadas: o que mudou de mãos, para o balanço do ano */
   itens?: { deu: import('./balanco').ItemTroca[]; recebeu: import('./balanco').ItemTroca[] };
+  /** produção em campo somada a cada fim de temporada */
+  prod?: { deu: number; recebeu: number; anos: number };
+  /** placar final, depois de quatro temporadas */
+  fim?: { vd: number; vr: number };
 }
 
 export type OffPhase = 1 | 2 | 3 | 4;
@@ -893,6 +900,11 @@ export interface GameState {
   pickOwners: PickOwner[][];   // [round-1][slot] → posse atual das escolhas
   pickOwnersFuturo?: PickOwner[][]; // escolhas do draft do ano seguinte
   tradeLog: TradeLogItem[];
+  /** GMs que assumiram durante a carreira; sem registro, vale o real */
+  gms?: Record<string, import('./donos').GM & { desde: number }>;
+  gmsLivres?: import('./donos').GM[];
+  memoriaGM?: Record<string, import('./gms').MemoriaGM>;
+  dono?: import('./dono').HumorDono;
   teamSeasonStats: TeamSeasonStats[];  // acumuladas a cada partida (Fase: Estatísticas)
   powerRankings: PowerRankingSnapshot[];
   probowl: ProBowlState;

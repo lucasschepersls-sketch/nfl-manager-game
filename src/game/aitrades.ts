@@ -302,7 +302,7 @@ export function ofertasPorHoldout(s: GameState, rng: Rng): number {
     const oferta: OfertaTroca = { id: `oh${Date.now()}${rng.int(0, 999)}`, teamId: comp.id, playerId: p.id, round, tipo: 'vender', semana: s.settings.semana, holdout: true };
     (s.ofertasTroca ??= []).push(oferta);
     notify(s, {
-      category: 'trade', priority: 'urgent', sender: assinaturaGM(comp), senderIcon: '📞',
+      category: 'trade', priority: 'urgent', sender: assinaturaGM(s, comp), senderIcon: '📞',
       subject: `${comp.sigla} quer ${p.nome}, em holdout`,
       body: `O ${comp.cidade} ${comp.nome} oferece a escolha de ${round}ª rodada por ${p.nome} (${p.pos}, OVR ${p.ovr}) e assume a extensão que ele pede. É uma rodada a menos do que ele valeria sem o impasse.`,
       availableActions: [{ id: 'goto-mt', label: 'Ver oferta', kind: 'goto', screen: 'mercado-trocas' }],
@@ -329,7 +329,7 @@ export function ofertasPorUltimoAno(s: GameState, rng: Rng): number {
     if (!comp) continue;
     (s.ofertasTroca ??= []).push({ id: `ou${Date.now()}${rng.int(0, 999)}`, teamId: comp.id, playerId: p.id, round, tipo: 'vender', semana: sem, ultimoAno: true });
     notify(s, {
-      category: 'trade', priority: 'normal', sender: assinaturaGM(comp), senderIcon: '📞',
+      category: 'trade', priority: 'normal', sender: assinaturaGM(s, comp), senderIcon: '📞',
       subject: `${comp.sigla} quer alugar ${p.nome}`,
       body: `${p.nome} (${p.pos}, OVR ${p.ovr}) está no último ano e não foi renovado. O ${comp.cidade} ${comp.nome}, de olho nos playoffs, oferece a escolha de ${round}ª rodada. Se ele sair na free agency, você fica sem nada além de uma possível escolha compensatória.`,
       availableActions: [{ id: 'goto-mt', label: 'Ver oferta', kind: 'goto', screen: 'mercado-trocas' }],
@@ -368,7 +368,7 @@ export function ofertasParaUsuario(s: GameState, rng: Rng): number {
   const t = teamById(s, oferta.teamId);
   const p = s.players.find(x => x.id === oferta!.playerId)!;
   notify(s, {
-    category: 'trade', priority: 'urgent', sender: assinaturaGM(t), senderIcon: '📞',
+    category: 'trade', priority: 'urgent', sender: assinaturaGM(s, t), senderIcon: '📞',
     subject: oferta.tipo === 'vender' ? `${t.sigla} quer ${p.nome}` : `${t.sigla} oferece ${p.nome}`,
     body: oferta.tipo === 'vender'
       ? `O ${t.cidade} ${t.nome} está all-in e oferece a escolha de ${oferta.round}ª rodada por ${p.nome} (${p.pos}, OVR ${p.ovr}). A oferta vale até o fim da semana que vem.`

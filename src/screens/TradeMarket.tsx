@@ -9,6 +9,7 @@ import { computeStandings } from '../game/tiebreakers';
 import { Panel, PosBadge, Ovr, TeamCrest, TimeSigla } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import { DiaDoPrazo } from '../components/DiaDoPrazo';
+import { textoMemoria } from '../game/gms';
 import { donoDe, gmDe, PERFIL_GM } from '../game/donos';
 import { DeadlineChip } from '../components/DeadlineChip';
 import { AlvosTroca, BlocoTrocas, Contraproposta, OferecerJogador } from '../components/Alvos';
@@ -134,7 +135,7 @@ export function TradeMarketScreen() {
                 {linhas.filter(l => filtro === 'todos' || l.modo === filtro).map(({ t, r, modo, livre, venda, precisa }) => (
                   <tr key={t.id} className={t.id === g.userTeam ? 'bg-[rgba(200,160,40,0.07)]' : undefined}>
                     <td><span className="flex items-center gap-1.5"><TeamCrest {...t} size={18} />{t.sigla}</span></td>
-                    <td className="min-w-[150px] text-[12px]">{t.id === g.userTeam ? <span className="text-faint">você</span> : <><span className="block text-ink">{gmDe(t.id).nome}</span><span className="text-faint" title={PERFIL_GM[gmDe(t.id).perfil][1]}>{PERFIL_GM[gmDe(t.id).perfil][0]}</span></>}</td>
+                    <td className="min-w-[150px] text-[12px]">{t.id === g.userTeam ? <span className="text-faint">você</span> : <><span className="block text-ink">{gmDe(g, t.id).nome}</span><span className="text-faint" title={PERFIL_GM[gmDe(g, t.id).perfil][1]}>{PERFIL_GM[gmDe(g, t.id).perfil][0]}</span>{(g.memoriaGM?.[t.id]?.v ?? 0) !== 0 && <span className={`block ${g.memoriaGM![t.id].v > 0 ? 'text-blood' : 'text-grass'}`}>{textoMemoria(g, t.id, true)}</span>}</>}</td>
                     <td className="min-w-[120px] text-[12px]">{donoDe(t).nome}{donoDe(t).cargo === 'presidente' && <span className="block text-faint">presidente</span>}</td>
                     <td className="num font-mono text-[12px]">{r ? `${r.wins}-${r.losses}${r.ties ? `-${r.ties}` : ''}` : '—'}</td>
                     <td><span className={`tag ${MODO_COR[modo]}`}>{MODO_TXT[modo]}</span></td>
