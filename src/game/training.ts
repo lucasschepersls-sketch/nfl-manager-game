@@ -122,6 +122,8 @@ export function semanaDeTreino(s: GameState, rng: Rng, snaps: Record<string, num
       const individual = plano.playersTraining.includes(p.id);
       const esperado = ganhoSemanal(p, snaps[p.id] ?? 0, t.centroTreino, plano.intensity, individual, plano.focus) * (meu ? (mentor.get(p.id) ?? 1) * bonusTreinador(s, p) * bonusEncaixe(s, p) * (emFisio(p) ? TREINO_FISIO : 1) : 1);
       if (esperado <= 0) continue;
+      const mult = meu ? mentor.get(p.id) : undefined, par = mult && s.mentorias?.find(x => x.pupilo === p.id);
+      if (mult && par) { par.ovr0 ??= p.ovr; par.extra = Math.round(((par.extra ?? 0) + esperado * (1 - 1 / mult)) * 100) / 100; }
       // pontos inteiros + chance pela fração
       let pontos = Math.floor(esperado) + (rng.chance(esperado - Math.floor(esperado)) ? 1 : 0);
       if (!pontos) continue;

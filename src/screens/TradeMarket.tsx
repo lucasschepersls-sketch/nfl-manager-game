@@ -15,6 +15,8 @@ import { DeadlineChip } from '../components/DeadlineChip';
 import { AlvosTroca, BlocoTrocas, Contraproposta, DisputaMercado, EntrevistasGM, OferecerJogador } from '../components/Alvos';
 import { PedidosTroca, RumoresTroca } from '../components/RumoresTroca';
 import type { TradeAsset } from '../game/types';
+import { TetoDosTimes } from '../components/TetoDosTimes';
+import { pegarAba } from '../components/Pendencias';
 import { TradesScreen } from './Trades';
 export { DeadlineChip };
 
@@ -26,7 +28,8 @@ export function TradeMarketScreen() {
   const g = st.game!;
   const [filtro, setFiltro] = useState<'todos' | 'rebuild' | 'all_in'>('todos');
   const [alvo, setAlvo] = useState<{ teamId: string; playerId: string; dar?: TradeAsset[]; receber?: TradeAsset[]; n: number }>();
-  const [aba, setAba] = useState<'propor' | 'postura' | 'tags' | 'trocas'>('propor');
+  const [aba, setAba] = useState<'propor' | 'postura' | 'teto' | 'tags' | 'trocas'>(() => pegarAba() === 'teto' ? 'teto' : 'propor');
+  useEffect(() => { const f = () => { if (pegarAba() === 'teto') setAba('teto'); }; window.addEventListener('tagm-aba', f); return () => window.removeEventListener('tagm-aba', f); }, []);
   // veio do cartão do jogador ("Trocar" ou "Propor troca")
   useEffect(() => {
     const p = st.foco && g.players.find(x => x.id === st.foco!.playerId);
@@ -91,6 +94,7 @@ export function TradeMarketScreen() {
         {([
           ['propor', 'Propor troca'],
           ['postura', 'Postura dos 32 times'],
+          ['teto', 'Teto dos times'],
           ...(aberto && tags.length ? [['tags', `Prováveis tags (${tags.length})`]] : []),
           ['trocas', `Trocas da temporada (${recentes.length})`],
         ] as [typeof aba, string][]).map(([k, label]) => (
@@ -123,6 +127,7 @@ export function TradeMarketScreen() {
       {aba === 'propor' && <><DisputaMercado g={g} onResponder={cobrir => dispatch({ type: 'DISPUTA', cobrir })} /><Contraproposta g={g} onResponder={aceitar => dispatch({ type: 'TRADE_CONTRA', aceitar })} /><PedidosTroca g={g} /><BlocoTrocas g={g} onPropor={montar} onTirar={playerId => dispatch({ type: 'BLOCO', playerId })} onResponder={(id, aceitar) => dispatch({ type: 'BLOCO_RESP', id, aceitar })} /><AlvosTroca g={g} onPropor={montar} onTripla={troca => dispatch({ type: 'TRADE_TRIPLA', troca })} /><EntrevistasGM g={g} onMirar={mirar} onOferecer={(teamId, playerId) => montar({ teamId, dar: [{ kind: 'player', playerId }], receber: [] })} /><RumoresTroca g={g} onMontar={mirar} /><OferecerJogador g={g} onPropor={montar} onBloco={playerId => dispatch({ type: 'BLOCO', playerId })} /></>}
       {aba === 'propor' && <div id="propor-troca" className="scroll-mt-4"><TradesScreen alvo={alvo} /></div>}
 
+      {aba === 'teto' && <TetoDosTimes g={g} onMirar={(t, p) => { mirar(t, p); setAba('propor'); }} onAssumir={playerId => dispatch({ type: 'ASSUMIR_CONTRATO', playerId })} />}
       {aba === 'postura' && (
         <Panel title="Postura dos 32 times" pad={false}
           right={<div className="flex gap-1.5">{(['todos', 'rebuild', 'all_in'] as const).map(f => (

@@ -10,6 +10,7 @@ import { ajustarEstilosDoTime } from './coordinators';
 import { capitaesPorUnidade, definirCapitao, derrotasSeguidas, sugestaoCapitaes } from './capitaes';
 import { UNIDADE_INFO, UNIDADES } from './unidades';
 import { alternarFoco, FOCOS, focosAtivos, focoDefensivo, motivoFoco } from './gameplan';
+import { definirMentoria, MAX_MENTORIAS, mentorias, paresPossiveis } from './mentores';
 import { lockerTalk, weekKey } from './locker';
 import { discursar, opcoesDiscurso } from './discurso';
 import { newSeed, Rng } from './rng';
@@ -19,7 +20,7 @@ const MORAL_EM_DIA = 62;
 export type Tarefa = 'titulares' | 'treino' | 'plano' | 'vestiario' | 'capitaes';
 export const TAREFAS: Record<Tarefa, { label: string; desc: string; assumiu: string }> = {
   titulares: { label: 'Titulares', desc: 'Escala os melhores saudáveis de cada posição antes do jogo.', assumiu: 'a escalação' },
-  treino: { label: 'Treino', desc: 'Escolhe foco, jovens do plano individual e o estilo dos coordenadores.', assumiu: 'o treino e os coordenadores' },
+  treino: { label: 'Treino', desc: 'Escolhe foco, jovens do plano individual, mentores e o estilo dos coordenadores.', assumiu: 'o treino e os coordenadores' },
   plano: { label: 'Plano de jogo', desc: 'Escolhe um foco de defesa contra o adversário. O segundo foco fica para você.', assumiu: 'o plano de jogo' },
   vestiario: { label: 'Vestiário', desc: 'Conversa com o grupo quando a moral cai e chama um capitão para falar nos jogos grandes.', assumiu: 'as conversas do vestiário' },
   capitaes: { label: 'Capitães', desc: 'Nomeia quem falta em cada unidade.', assumiu: 'a escolha dos capitães' },
@@ -60,6 +61,11 @@ export function prepararSemana(s: GameState): boolean {
     s.focus = p.focus; mexeu = true;
     const alvo = p.playersTraining.map(id => s.players.find(x => x.id === id)?.nome).filter((x): x is string => !!x);
     anota('treino', `Treino de ${FOCO_TREINO[p.focus] ?? p.focus.toLowerCase()}${alvo.length ? `, com atenção a ${nomesDe(alvo)}` : ''}`, `${p.focus === 'DEFESA' ? 'a defesa está abaixo do ataque' : p.focus === 'PASSE' ? 'o ataque está abaixo da defesa' : 'ataque e defesa estão no mesmo nível'}${alvo.length ? `; ${alvo.length > 1 ? 'são os jovens' : 'é o jovem'} com mais a crescer` : ''}`);
+    // forma as duplas de mentores só enquanto você não escolher as suas
+    for (let k = mentorias(s).length; k < MAX_MENTORIAS && !s.mentoriasMinhas; k++) {
+      const x = paresPossiveis(s)[0]; if (!x || !definirMentoria(s, x.mentor.id, x.pupilo.id, true).ok) break;
+      anota('treino', `${x.mentor.nome} vira mentor de ${x.pupilo.nome} (${x.pupilo.pos})`, `o jovem tem nota ${x.pupilo.ovr} e pode chegar a ${x.pupilo.pot}`);
+    }
     if (s.settings.semana === 1 || s.settings.semana === 10) {
       const est = () => s.staff.filter(x => x.teamId === s.userTeam && x.estilo).map(x => `${x.id}${x.estilo}`).join(), e0 = est();
       ajustarEstilosDoTime(s, s.userTeam); if (est() !== e0) anota('treino', 'Mudou o estilo dos coordenadores', 'o novo combina mais com o elenco');

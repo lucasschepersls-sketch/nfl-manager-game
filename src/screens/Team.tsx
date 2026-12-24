@@ -718,11 +718,11 @@ function PainelMentores() {
   const atuais = mentorias(g), pares = paresPossiveis(g);
   return (
     <div className="mt-4" data-mentores>
-      <div className="mb-1 flex items-baseline justify-between"><span className="text-[12px] text-dim">Mentores ({atuais.length}/{MAX_MENTORIAS})</span><span className="text-[11px] text-faint">+20% de evolução; +40% com líder ou capitão</span></div>
+      <div className="mb-1 flex items-baseline justify-between"><span className="text-[12px] text-dim">Mentores ({atuais.length}/{MAX_MENTORIAS})</span><span className="text-[11px] text-faint">+20% de evolução; +40% com líder ou capitão; se o jovem subir 3 pontos, ganha +1 de potencial</span></div>
       {atuais.map(x => (
         <div key={x.pupilo.id} className="flex items-center justify-between gap-2 border-b border-line2 py-1.5 text-[13px]">
           <div className="min-w-0"><PosBadge pos={x.pupilo.pos} /> <PlayerLink p={x.mentor} /> <span className="text-dim">orienta</span> <PlayerLink p={x.pupilo} />
-            <div className={`text-[12px] ${x.ativa ? 'text-grass' : 'text-blood'}`}>{x.ativa ? `Evolução +${Math.round(x.bonus * 100)}%` : x.pupilo.pot <= x.pupilo.ovr ? 'Sem efeito: o jovem já chegou ao potencial' : `Sem efeito: o mentor precisa de moral ${MORAL_MENTOR}+ e estar treinando`}</div></div>
+            <div className={`text-[12px] ${x.ativa ? 'text-grass' : 'text-blood'}`}>{x.ativa ? `Evolução +${Math.round(x.bonus * 100)}%${x.m.ovr0 != null ? ` · nota ${x.m.ovr0} → ${x.pupilo.ovr} desde ${x.m.desde}` : ''}${x.m.extra ? ` · ${x.m.extra.toFixed(1).replace('.', ',')} pontos de atributo graças ao mentor` : ''}` : x.pupilo.pot <= x.pupilo.ovr ? 'Sem efeito: o jovem já chegou ao potencial' : `Sem efeito: o mentor precisa de moral ${MORAL_MENTOR}+ e estar treinando`}</div></div>
           <button className="btn btn-sm btn-ghost shrink-0" onClick={() => dispatch({ type: 'MENTORIA', mentor: x.mentor.id, pupilo: x.pupilo.id, criar: false })}>Encerrar</button>
         </div>))}
       {atuais.length < MAX_MENTORIAS && (pares.length ? (

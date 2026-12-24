@@ -32,6 +32,11 @@ async function estreia(pg, nome, cel) {
   await caixas.first().click(); rel.ok(!(await caixas.first().isChecked()), 'dá para assumir uma tarefa', nome); await caixas.first().click();
   await pg.getByRole('radio', { name: 'Difícil' }).click(); rel.ok(await pg.getByRole('radio', { name: 'Difícil' }).getAttribute('aria-checked') === 'true', 'a dificuldade muda no meio da carreira', nome); await pg.getByRole('radio', { name: 'Fácil' }).click(); await passo('comissão');
   await b('Aceitar').click(); await pg.waitForTimeout(300); rel.ok(await pg.getByRole('button', { name: 'Negociar' }).count() === 0, 'aceitar a meta do dono resolve em um clique', nome);
+  // lista do que falta fazer, aberta pelo topo em qualquer tela, e a aba do teto
+  const af = pg.locator('[data-pendencias]'), lista = pg.locator('[data-lista-pendencias]'); await af.click(); await lista.waitFor(); rel.ok(/Nada pendente|Antes de avançar|Quando quiser/.test(await lista.innerText()), 'o topo lista o que falta fazer', nome); await passo('a fazer');
+  const cx = await lista.boundingBox(); rel.ok(cx.x >= 0 && cx.x + cx.width <= (cel ? 390 : 1366), 'a lista cabe na tela', `${nome} ${cx.x} ${cx.width}`); await pg.keyboard.press('Escape'); await lista.waitFor({ state: 'detached' });
+  await pg.keyboard.press('g'); await pg.keyboard.press('t'); await pg.waitForTimeout(500); await pg.getByRole('tab', { name: 'Teto dos times' }).click(); await pg.locator('[data-teto-times]').waitFor(); await passo('teto dos times');
+  const so = b(/^Só os apertados/); if (await so.count() && await so.getAttribute('aria-pressed') === 'true') await so.click(); rel.ok(await pg.locator('[data-teto-times] tbody tr').count() === 32, 'a situação do teto traz os 32 times', nome); await pg.keyboard.press('g'); await pg.keyboard.press('h'); await pg.locator('#dobra-preparar').waitFor();
   // promessa ao dono
   await b(/^Promessa a/).click(); await pg.getByRole('radio', { name: 'Ganhar a divisão' }).click(); await passo('promessa'); await b('Prometer').click(); await pg.waitForTimeout(300); rel.ok(/ganhar a divisão até 2027/.test(await pg.locator('[data-promessa-ativa]').innerText()) && !(await pg.locator('[data-promessa]').count()), 'a promessa fica junto da meta', nome); await passo('promessa feita');
   // ajuda
@@ -55,6 +60,11 @@ async function estreia(pg, nome, cel) {
     if (ph < 4) rel.ok(await pg.locator('main h2').first().innerText() !== fase, 'o botão do topo avança a offseason', `${nome} fase ${ph}`);
   }
   await pg.locator('#dobra-preparar').waitFor(); rel.ok(/2027/.test(await pg.locator('header').first().innerText()) || cel, 'a segunda temporada começa', nome); await passo('ano 2');
+  // no segundo ano há folhas apertadas: assume um contrato quando couber
+  await pg.keyboard.press('g'); await pg.keyboard.press('t'); await pg.waitForTimeout(500); await pg.getByRole('tab', { name: 'Teto dos times' }).click(); await pg.locator('[data-teto-times]').waitFor(); await passo('teto no ano 2');
+  const assume = pg.locator('[data-alivio]').getByRole('button', { name: 'Assumir' }).first(); if (await assume.count()) { await assume.click(); await pg.waitForTimeout(400); rel.ok(/1\/3 neste ano/.test(await pg.locator('[data-teto-times]').innerText()), 'assumir um contrato conta no limite do ano', nome); }
+  await pg.keyboard.press('g'); await pg.keyboard.press('h'); await pg.locator('#dobra-preparar').waitFor(); await af.click(); await lista.waitFor(); await passo('a fazer no ano 2'); await pg.keyboard.press('Escape');
+
   await pg.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))); if (cel) await b('Abrir menu de navegação').click(); await pg.locator(cel ? '.mobile-nav-overlay' : 'aside').first().getByRole('button', { name: /^Carreira/ }).click(); await pg.locator('main button', { hasText: /^Seus drafts/ }).first().click();
   await pg.locator('[data-classe="2026"]').waitFor(); rel.ok(await pg.locator('[data-classe="2026"] tbody tr').count() >= 4, 'o draft fica guardado com nota', nome); await passo('seus drafts');
   await pg.locator('main button', { hasText: /^Linha do tempo/ }).first().click(); await pg.locator('[data-por-clube]').waitFor(); rel.ok(await pg.locator('[data-por-clube] tbody tr').count() === 1, 'os números por clube aparecem', nome); await passo('por clube');

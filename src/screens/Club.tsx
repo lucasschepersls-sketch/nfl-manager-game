@@ -1,14 +1,13 @@
+import { pendencias } from '../game/pendencias';
+import { LinhaPendencia, useAgir } from '../components/Pendencias';
 import { PromessaDonoPainel } from '../components/PromessaDono';
 import { frasesOff, ResumoOff } from '../components/ResumoOff';
 import { resumoDaOffseason } from '../game/resumoOff';
 import { ALVO_TXT, promessaAtiva } from '../game/promessaDono';
 import { FimDeAno } from '../components/FimDeAno';
 import { AssistentePainel, ComissaoFez } from '../components/Assistente';
-import { abrirDobra, Dobra } from '../components/Dobra';
-import { ofertasBlocoAtivas } from '../game/bloco';
-import { nomeAsset } from '../game/trades';
+import { Dobra } from '../components/Dobra';
 import { RelatorioDoRival } from '../components/RelatorioRival';
-import { reencontros } from '../game/magoas';
 import { chanceReuniao, reuniaoFeita } from '../game/reuniaoElenco';
 import { GraficoTemporada } from '../components/GraficoTemporada';
 import { paraRetro } from '../game/retrospectiva';
@@ -20,8 +19,6 @@ import { MarcosAVista } from '../components/Patches';
 import { weeksPlayed } from '../game/seasonStats';
 import { usePersistentState } from '../state/persist';
 import { chancesReuniao, META_TXT, ORCAMENTO_TXT, PEDIDO_TXT, reuniaoPendente, type MetaPosicao, type Orcamento, type Pedido } from '../game/donoreuniao';
-import { contrapropostasAtivas } from '../game/agente';
-import { riscoHoldout } from '../game/contracts';
 import { useGame } from '../state/store';
 import { LOCKER_INFO, weekKey, type LockerTalk } from '../game/locker';
 import { climaDaPartida, jogoNoturno, mesDaRodada } from '../game/weather';
@@ -34,8 +31,6 @@ import { teamStage, teamChemistry, STAGE_ZONES, chemistryLabel, stageLabel } fro
 import { activeOwnerGoal, OWNER_STYLE_LABEL } from '../game/ownership';
 import { donoDe, PERSONA, personaDe } from '../game/donos';
 import { humorDe, nomeHumor } from '../game/dono';
-import { disputaAtual } from '../game/disputa';
-import { podeAbrirDia } from '../game/diaPrazo';
 import { TeamCrest, Bar, Panel, SeqBadge } from '../components/ui';
 import { DeadlineChip } from '../components/DeadlineChip';
 import { isInformativa } from '../game/messaging';
@@ -198,7 +193,7 @@ export function ClubHomeScreen() {
           </Panel>
         )}
 
-        <PrecisaDeVoce g={g} erros={chk.erros} />
+        <PrecisaDeVoce g={g} />
         {fase === 'REG' && semana >= SEMANA_CORRIDA && <CorridaPlayoffs g={g} />}
       </div>
 
@@ -590,51 +585,19 @@ function DetalheSemana({ g, rs, antiga }: { g: GameState; rs: NonNullable<GameSt
   );
 }
 
-function PrecisaDeVoce({ g, erros }: { g: GameState; erros: string[] }) {
+function PrecisaDeVoce({ g }: { g: GameState }) {
   const [tudo, setTudo] = useState(false);
   const { dispatch } = useGame();
   const t = teamById(g, g.userTeam);
   const go = (screen: import('../game/types').Screen) => dispatch({ type: 'SCREEN', screen });
-  const msgs = g.messages.filter(m => !m.isRead && !m.isArchived && !isInformativa(m)).sort((a, b) => (b.priority === 'urgent' ? 1 : 0) - (a.priority === 'urgent' ? 1 : 0) || b.createdAt - a.createdAt);
-  const ofertas = g.ofertasTroca ?? [];
-  const holdouts = playersOf(g, g.userTeam).filter(p => p.holdout || p.holdin);
-  const itens: { k: string; txt: string; tom: 'blood' | 'gold'; acao: () => void; botao: string; alt?: { txt: string; acao: () => void } }[] = [
-    ...erros.slice(0, 3).map((e, i) => ({ k: `e${i}`, txt: e, tom: 'blood' as const, acao: () => go(g.settings.fase === 'OFF' ? 'offseason' : 'elenco'), botao: 'Resolver' })),
-    ...(erros.length > 3 ? [{ k: 'emais', txt: `+${erros.length - 3} pendência(s) de elenco`, tom: 'blood' as const, acao: () => go('elenco'), botao: 'Ver' }] : []),
-    ...(podeAbrirDia(g) ? [{ k: 'prazo', txt: 'Dia do prazo final: acompanhe o mercado hora a hora', tom: 'blood' as const, acao: () => go('mercado-trocas'), botao: 'Abrir' }] : []),
-    ...(disputaAtual(g) ? [{ k: 'disputa', txt: `${teamById(g, disputaAtual(g)!.rival).sigla} entrou na disputa por ${g.players.find(p => p.id === disputaAtual(g)!.alvo)?.nome}`, tom: 'blood' as const, acao: () => go('mercado-trocas'), botao: 'Responder' }] : []),
-    ...ofertas.map(o => ({ k: o.id, txt: `${teamById(g, o.teamId).sigla} ${o.tipo === 'vender' ? 'quer um jogador seu' : 'oferece um jogador'} por uma ${o.round}ª rodada`, tom: 'gold' as const, acao: () => go('trades'), botao: 'Ver oferta' })),
-    ...ofertasBlocoAtivas(g).map(o => ({ k: o.id, txt: `${teamById(g, o.teamId).sigla} paga ${o.receber.map(a => nomeAsset(g, a)).join(' e ')} por ${g.players.find(p => p.id === o.playerId)?.nome}`, tom: 'gold' as const, acao: () => go('mercado-trocas'), botao: 'Ver' })),
-    ...(reuniaoPendente(g) ? [{ k: 'dono', txt: `${donoDe(g, t).nome} propõe a meta do ano: ${activeOwnerGoal(g)!.title}`, tom: 'gold' as const, acao: () => { abrirDobra('reuniao'); setTimeout(() => document.getElementById('dobra-reuniao')?.scrollIntoView({ behavior: 'smooth' }), 60); }, botao: 'Negociar', alt: { txt: 'Aceitar', acao: () => dispatch({ type: 'REUNIAO', orcamento: 'normal', meta: 'aceitar', pedido: 'nenhum' }) } }] : []),
-    ...(capitaes(g).length === 0 && !g.assistente?.capitaes && (g.settings.fase === 'PRE' || (g.settings.fase === 'REG' && g.settings.semana <= 3)) ? [{ k: 'cap', txt: 'O time está sem capitães: escolha até 3', tom: 'gold' as const, acao: () => go('elenco'), botao: 'Escolher' }] : []),
-    ...(() => {
-      const m = g.settings.fase === 'OFF' || g.settings.fase === 'PRE' ? undefined : g.matches.find(x => !x.jogada && x.fase === g.settings.fase && x.rodada === g.settings.semana && (x.casa === g.userTeam || x.fora === g.userTeam));
-      const r = m && reencontros(g, m.casa === g.userTeam ? m.fora : m.casa), x = r && (r.jogadores[0] ?? r.staff[0]);
-      return x ? [{ k: 'reenc', txt: `Reencontro: ${x.nome}, ${x.magoa!.motivo} em ${x.magoa!.ano}, joga com algo a provar`, tom: 'gold' as const, acao: () => r!.jogadores[0] ? dispatch({ type: 'OPEN_CARD', playerId: r!.jogadores[0].id }) : go('calendario'), botao: 'Ver' }] : [];
-    })(),
-    ...contrapropostasAtivas(g).map(c => ({ k: `c${c.playerId}`, txt: `Contraproposta do agente de ${c.nome}`, tom: 'gold' as const, acao: () => go('negociacoes'), botao: 'Ver' })),
-    ...(() => {
-      // um holdout por time: avisa o mais valioso em risco
-      const r = playersOf(g, g.userTeam).map(p => ({ p, r: riscoHoldout(p, g.settings.inflacao, g.settings.temporada) })).filter(x => x.r).sort((a, b) => b.p.ovr - a.p.ovr)[0];
-      return r ? [{ k: `h${r.p.id}`, txt: `${r.p.nome} pode fazer holdout na offseason: ganha ${Math.round(r.r!.gap * 100)}% abaixo do mercado`, tom: 'gold' as const, acao: () => go('negociacoes'), botao: 'Estender' }] : [];
-    })(),
-    ...holdouts.map(p => ({ k: p.id, txt: `${p.nome} está em ${p.holdout ? 'holdout' : 'hold-in'}${p.holdoutSemanas ? ` há ${p.holdoutSemanas} semana(s)` : ''}: ${p.holdout ? 'não treina nem joga' : 'joga, mas não treina'}, moral ${p.moral}`, tom: p.holdout ? 'blood' as const : 'gold' as const, acao: () => go('negociacoes'), botao: 'Negociar' })),
-    ...msgs.slice(0, 4).map(m => ({ k: `m${m.id}`, txt: m.subject, tom: (m.priority === 'urgent' ? 'blood' : 'gold') as 'blood' | 'gold', acao: () => go('inbox'), botao: 'Abrir' })),
-  ];
+  const itens = useMemo(() => pendencias(g), [g]), agir = useAgir();
   const seeds = conferenceSeeds(g, t.conf);
   const seed = seeds.find(x => x.teamId === g.userTeam)?.seed;
   const me = standings(g).find(r => r.teamId === g.userTeam);
   return (
     <Panel title="Precisa de você" pad={false} right={itens.length ? <span className="tag border-blood/50 text-blood">{itens.length}</span> : undefined}>
       {itens.length === 0 && <p className="px-4 py-4 text-[13px] text-dim">Nada pendente. Pode jogar a semana.</p>}
-      {itens.slice(0, tudo ? undefined : 3).map(i => (
-        <div key={i.k} className="flex flex-wrap items-center justify-end gap-2 border-b border-line2 px-4 py-2 text-[13px] last:border-b-0">
-          <span className={`h-2 w-2 shrink-0 rounded-full ${i.tom === 'blood' ? 'bg-blood' : 'bg-gold'}`} />
-          <span className="min-w-[130px] flex-1">{i.txt}</span>
-          {i.alt && <button className="btn btn-sm btn-gold shrink-0" onClick={i.alt.acao}>{i.alt.txt}</button>}
-          <button className="btn btn-sm btn-ghost shrink-0" onClick={i.acao}>{i.botao}</button>
-        </div>
-      ))}
+      {itens.slice(0, tudo ? undefined : 3).map(i => <LinhaPendencia key={i.k} i={i} agir={agir} />)}
       {itens.length > 3 && <button className="w-full px-4 py-2 text-left text-[12.5px] text-gold hover:underline" aria-expanded={tudo} onClick={() => setTudo(!tudo)}>{tudo ? 'Mostrar só as 3 primeiras' : `Ver mais ${itens.length - 3}`}</button>}
       {me && g.settings.fase !== 'OFF' && (
         <button className="flex w-full items-center justify-between border-t border-line2 px-4 py-2 text-left text-[12.5px] text-dim hover:bg-raise" onClick={() => go('classificacao')}>

@@ -27,6 +27,10 @@ import { assetValueFor } from '../src/game/trades';
 import { textoMemoria, trocarGM } from '../src/game/gms';
 import { numerosPorClube } from '../src/game/clubes';
 import { resumoDaOffseason } from '../src/game/resumoOff';
+import { alivios, assumirContrato, tetoDe } from '../src/game/tetoRivais';
+import { definirMentoria, fecharMentorias, mentorias, paresPossiveis } from '../src/game/mentores';
+import { personalidade } from '../src/game/personalidade';
+import { pendencias } from '../src/game/pendencias';
 import { Rng } from '../src/game/rng';
 import type { GameState } from '../src/game/types';
 import { arg, semear, suite } from './base';
@@ -70,6 +74,28 @@ t.ok(new Set(GLOSSARIO.map(x => x.k)).size === GLOSSARIO.length && GLOSSARIO.eve
   }
   const wr = S.playersOf(y, 'kc').filter(p => p.pos === 'WR' && p.status === 'TIT')[0], res = S.playersOf(y, 'kc').find(p => p.pos === 'WR' && p.status === 'RES')!; res.ovr = wr.ovr + 10; wr.ovr -= 5; melhorarTitulares(y, 'kc');
   t.ok(res.status === 'TIT', 'a comissão escala o reserva bem melhor');
+}
+{
+  // teto dos rivais e contrato por escolha
+  const g = novo('car'); g.settings.fase = 'OFF'; g.offPhase = 2;
+  const alvo = g.teams.find(x => x.id !== 'car' && S.playersOf(g, x.id).some(p => p.pos === 'LB' && p.ovr < 82 && p.ovr >= 70 && !p.lesao))!, p = S.playersOf(g, alvo.id).find(x => x.pos === 'LB' && x.ovr < 82 && x.ovr >= 70 && !x.lesao)!;
+  p.contract = makeContract({ years: 3, base: 22, bonus: 4, structure: 'BALANCED' }); p.contrato = 3; p.salario = p.contract.capHits[0]; p.tag = false; p.holdout = undefined; p.idade = 29; p.ovr = Math.min(p.ovr, 80);
+  const pedido = { kind: 'player' as const, playerId: p.id }; alvo.deadCap = 0; alvo.rollover = 200; const calmo = assetValueFor(g, alvo.id, pedido);
+  alvo.rollover = 0; alvo.deadCap = Math.max(0, g.settings.cap - S.capUsed(g, alvo.id) - 1);
+  t.ok(tetoDe(g, alvo.id).nivel === 'apertado' && Math.abs(assetValueFor(g, alvo.id, pedido) / calmo - 0.85) < 0.01, 'time apertado vende 15% mais barato', () => `${alvo.sigla} ${assetValueFor(g, alvo.id, pedido)} ${calmo}`);
+  S.teamById(g, 'car').rollover = 90; const of = alivios(g).find(x => x.p.id === p.id); t.ok(!!of && of.rodada <= 3, 'time apertado paga escolha para se livrar do contrato');
+  const minhas = () => g.pickOwners.flat().filter(c => c.owner === 'car').length, antes = minhas(), uso = S.capUsed(g, 'car'), r = assumirContrato(g, p.id);
+  t.ok(r.ok && p.teamId === 'car' && minhas() === antes + 1 && Math.abs(S.capUsed(g, 'car') - uso - S.capHitOf(p)) < 0.11 && g.tradeLog[0].a === 'car', 'assumir o contrato traz o jogador, a escolha e o salário', () => r.msg);
+  t.ok(!assumirContrato(g, p.id).ok, 'a mesma oferta não vale duas vezes'); g.alivios!.n = 3; t.ok(!alivios(g).length, 'há limite de contratos por ano');
+  // mentoria: rende, conta o que rendeu e respeita a sua escolha
+  const m = novo('car'), jovem = S.playersOf(m, 'car').find(x => x.pos === 'WR')!, vet = S.playersOf(m, 'car').filter(x => x.pos === 'WR' && x !== jovem)[0];
+  Object.assign(jovem, { idade: 22, ovr: 66, pot: 84, status: 'RES' }); let k = 0; while (['explosivo', 'mercenario'].includes(personalidade(vet))) vet.id = `v${k++}`; Object.assign(vet, { idade: 31, ovr: 82, status: 'TIT', moral: 80, holdout: undefined });
+  t.ok(definirMentoria(m, vet.id, jovem.id, true).ok && m.mentorias![0].ovr0 === 66, 'a mentoria guarda a nota inicial'); jovem.ovr = 70; const emp = fecharMentorias(m);
+  t.ok((emp.get(jovem.id) ?? 0) >= 0.5 && jovem.pot === 85 && m.messages.some(x => /mentorias renderam/.test(x.subject)), 'o jovem que evolui ganha potencial e o relatório conta'); fecharMentorias(m); t.ok(jovem.pot === 85, 'a marca do mentor vale uma vez');
+  const c = novo('car'); prepararSemana(c); const n = mentorias(c).length; t.ok(n === 2 || !paresPossiveis(c).length, 'a comissão forma as mentorias', () => String(n)); const y = novo('car'); y.mentoriasMinhas = true; prepararSemana(y); t.ok(!mentorias(y).length, 'a comissão respeita as suas mentorias');
+  // pendências: o que trava vem primeiro
+  const z = novo('car'); for (const x of S.playersOf(z, 'car').filter(x => x.pos === 'QB')) { x.teamId = null; z.players = z.players.filter(q => q !== x); }
+  const l = pendencias(z); t.ok(l[0]?.tom === 'agora' && l.findIndex(x => x.tom === 'depois') > l.map(x => x.tom).lastIndexOf('agora') && new Set(l.map(x => x.k)).size === l.length, 'pendências: o urgente vem primeiro, sem repetição', () => l.map(x => x.k).join());
 }
 {
   // folha estourada: a IA resolve com um contrato caro, sem esvaziar o elenco nem cortar quem acabou de assinar

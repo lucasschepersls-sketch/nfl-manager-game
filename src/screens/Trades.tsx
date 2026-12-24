@@ -19,6 +19,7 @@ import {
   COBRA_RIVAL, rivalDeDivisao,
 } from '../game/trades';
 import { aceitaCondicional, metasPossiveis, pickLivre, slotParaSubir, textoMeta } from '../game/condicional';
+import { SALARIO_CARO, tetoDe } from '../game/tetoRivais';
 import { textoMemoria } from '../game/gms';
 import { cobraDoGM, gmDe, PERFIL_GM, procuraDoGM } from '../game/donos';
 import { Rng, newSeed } from '../game/rng';
@@ -312,7 +313,7 @@ export function TradesScreen({ alvo }: { alvo?: { teamId: string; playerId: stri
               </div>
               <Bar pct={ev.chance} color={ev.chance >= 60 ? 'var(--color-grass)' : ev.chance >= 35 ? 'var(--color-gold)' : 'var(--color-blood)'} />
             </div>
-            <p className="text-[12.5px] text-dim" data-gm><b className="text-ink">{gmDe(g, them.id).nome}</b>, GM do {them.sigla}: {PERFIL_GM[gmDe(g, them.id).perfil][0]}, {PERFIL_GM[gmDe(g, them.id).perfil][1]}.{textoMemoria(g, them.id) && <span className={`block ${cobraDoGM(g, them.id) > 0 ? 'text-blood' : 'text-grass'}`} data-memoria>{textoMemoria(g, them.id)}</span>}</p>
+            <p className="text-[12.5px] text-dim" data-gm><b className="text-ink">{gmDe(g, them.id).nome}</b>, GM do {them.sigla}: {PERFIL_GM[gmDe(g, them.id).perfil][0]}, {PERFIL_GM[gmDe(g, them.id).perfil][1]}.{textoMemoria(g, them.id) && <span className={`block ${cobraDoGM(g, them.id) > 0 ? 'text-blood' : 'text-grass'}`} data-memoria>{textoMemoria(g, them.id)}</span>}{['apertado', 'aperta'].includes(tetoDe(g, them.id).nivel) && <span className="block text-grass" data-teto-gm>Folha apertada: aceita {tetoDe(g, them.id).nivel === 'apertado' ? 15 : 8}% menos por quem ganha {fmtM(SALARIO_CARO)} ou mais, menos quarterback.</span>}</p>
             {procuraDoGM(g, them.id)?.procura?.length ? <p className="text-[12.5px] text-dim">Na entrevista de chegada, disse que procura {procuraDoGM(g, them.id)!.procura!.join(' e ')}: paga 10% a mais.</p> : null}
             {rivalDeDivisao(g, them.id) && <p className="text-[12.5px] text-dim" data-rival>{them.sigla} é da sua divisão e cobra {Math.round((COBRA_RIVAL - 1) * 100)}% a mais para reforçar você.</p>}
             <div className="grid grid-cols-3 gap-3 font-mono text-[12px]">

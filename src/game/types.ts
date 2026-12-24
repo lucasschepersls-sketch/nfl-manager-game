@@ -809,6 +809,10 @@ export interface GameState {
   /** promessas já encerradas: cumpridas e quebradas */
   palavra?: import('./palavra').PromessaFechada[];
   mentorias?: import('./mentores').Mentoria[];
+  /** você já mexeu nas mentorias: a comissão deixa essa escolha com você */
+  mentoriasMinhas?: boolean;
+  /** contratos ruins de outros times que você assumiu no ano em troca de escolha */
+  alivios?: { ano: number; n: number };
   /** quem já foi mentor no seu time: pode virar treinador ao se aposentar */
   jaMentor?: string[];
   treinadores?: import('./treinadores').TreinadorPosicao[];

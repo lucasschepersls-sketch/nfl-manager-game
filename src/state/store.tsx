@@ -2,6 +2,7 @@ import { visitarProspecto } from '../game/visitas';
 import { definirFisio } from '../game/fisio';
 import { dispensarTreinador, liberarTreinador, promoverTreinador, responderTreinador } from '../game/treinadores';
 import { resolverConflito, type LadoConflito } from '../game/conflitos';
+import { assumirContrato } from '../game/tetoRivais';
 import { definirMentoria } from '../game/mentores';
 import { reunirElenco } from '../game/reuniaoElenco';
 import { entrevistarBoard, entrevistarProspecto } from '../game/scouting';
@@ -302,6 +303,7 @@ export type Action =
   | { type: 'ABRIR_COM'; screen: Screen; playerId: string }
   | { type: 'ASSEDIO'; segurar: boolean }
   | { type: 'CONFLITO'; lado: LadoConflito }
+  | { type: 'ASSUMIR_CONTRATO'; playerId: string }
   | { type: 'MENTORIA'; mentor: string; pupilo: string; criar: boolean }
   | { type: 'REUNIAO_ELENCO' }
   | { type: 'TREINADOR'; playerId: string; acao: 'contratar' | 'recusar' | 'dispensar' | 'promover' | 'liberar' }
@@ -699,6 +701,12 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       const txt = despejarContrato(g, a.playerId);
       return txt ? { ...st, game: g, toast: txt } : st;
     }
+    case 'ASSUMIR_CONTRATO': {
+      if (!st.game) return st;
+      if (st.live) return { ...st, toast: 'Termine a partida em andamento antes.' };
+      const g = structuredClone(st.game), r = assumirContrato(g, a.playerId);
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
     case 'DRAFT_PICK': {
       if (!st.game) return st;
       const g = structuredClone(st.game);
@@ -734,7 +742,7 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       if (st.live) return { ...st, toast: 'Termine a partida em andamento antes.' };
       const g = structuredClone(st.game), rng = new Rng(newSeed());
       const r = a.type === 'VISITA' ? visitarProspecto(g, a.playerId) : a.type === 'VAZAR' ? vazarInteresse(g, a.playerId, rng) : a.type === 'APURAR' ? apurarRumor(g, a.playerId, rng) : a.type === 'DISCURSO' ? discursar(g, a.unidade, rng) : a.type === 'FISIO' ? definirFisio(g, a.playerId, a.entrar)
-        : a.type === 'TREINADOR' ? (a.acao === 'promover' ? promoverTreinador(g, a.playerId) : a.acao === 'liberar' ? liberarTreinador(g, a.playerId) : a.acao === 'dispensar' ? dispensarTreinador(g, a.playerId) : responderTreinador(g, a.playerId, a.acao === 'contratar')) : a.type === 'CONFLITO' ? resolverConflito(g, a.lado, rng) : a.type === 'MENTORIA' ? definirMentoria(g, a.mentor, a.pupilo, a.criar)
+        : a.type === 'TREINADOR' ? (a.acao === 'promover' ? promoverTreinador(g, a.playerId) : a.acao === 'liberar' ? liberarTreinador(g, a.playerId) : a.acao === 'dispensar' ? dispensarTreinador(g, a.playerId) : responderTreinador(g, a.playerId, a.acao === 'contratar')) : a.type === 'CONFLITO' ? resolverConflito(g, a.lado, rng) : a.type === 'MENTORIA' ? (g.mentoriasMinhas = true, definirMentoria(g, a.mentor, a.pupilo, a.criar))
         : a.type === 'REUNIAO_ELENCO' ? reunirElenco(g, rng) : a.playerId ? entrevistarProspecto(g, a.playerId) : entrevistarBoard(g);
       return { ...st, game: r.ok ? g : st.game, toast: r.msg };
     }
@@ -1106,7 +1114,7 @@ const UNDOABLE: Partial<Record<Action['type'], string>> = {
   RESTRUCTURE: 'reestruturação', TAG: 'franchise tag', RENEW: 'renovação',
   TAG_PENDING: 'franchise tag', RENEW_ALL: 'renovação em lote', HIRE_STAFF: 'contratação de técnico',
   ADVANCE_OFFPHASE: 'avanço de fase', RESOLVER_FASE: 'decisões da comissão', DRAFT_ALL: 'draft automático',
-  RELEASE_JUNE: 'corte pós-1º de junho', TENDER_RFA: 'tender', OFFER_SHEET: 'offer sheet', OPCAO5: 'opção de 5º ano', RESPOND_TRADE: 'troca', DRAFT_TRADE_UP: 'troca no Draft', DRAFT_TRADE_DOWN: 'troca no Draft',
+  RELEASE_JUNE: 'corte pós-1º de junho', TENDER_RFA: 'tender', OFFER_SHEET: 'offer sheet', OPCAO5: 'opção de 5º ano', RESPOND_TRADE: 'troca', ASSUMIR_CONTRATO: 'troca', DRAFT_TRADE_UP: 'troca no Draft', DRAFT_TRADE_DOWN: 'troca no Draft',
 };
 /** Ações que não mexem no jogo e por isso não apagam o "desfazer". */
 const KEEPS_UNDO = new Set<Action['type']>(['SEARCH', 'SCREEN', 'ABRIR_COM', 'TOAST_CLEAR', 'OPEN_CARD', 'CLOSE_CARD', 'COMPARE', 'SAVE_STATUS', 'UNDO', 'MODO_JOGO', 'PERGUNTA']);

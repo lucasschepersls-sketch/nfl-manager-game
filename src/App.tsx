@@ -25,6 +25,7 @@ import { isInformativa, unreadCount } from './game/messaging';
 import { PlayerCard } from './components/PlayerCard';
 import { SearchPalette } from './components/Search';
 import { Ajuda, abrirAjuda, Dica } from './components/Ajuda';
+import { BotaoPendencias } from './components/Pendencias';
 import { SimPainel } from './components/SimPainel';
 import { AvancarOffseason, ModoJogoSelect, PlayControl, Shortcuts, UndoBar } from './components/Controls';
 import { exportSave, writeSlot } from './state/saves';
@@ -203,8 +204,8 @@ function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
 
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-pitcho/95 backdrop-blur-sm">
-      <div className="mx-auto flex max-w-[1460px] items-center gap-4 px-5 py-2.5">
-        <button className="flex items-center gap-3" onClick={() => dispatch({ type: 'SCREEN', screen: 'home' })} title="Visão geral">
+      <div className="mx-auto flex max-w-[1460px] items-center gap-4 px-5 py-2.5 max-sm:gap-2 max-sm:px-3 max-[399px]:gap-1.5 max-[399px]:px-2 sm:flex-wrap sm:gap-y-2">
+        <button className="flex shrink-0 items-center gap-3" onClick={() => dispatch({ type: 'SCREEN', screen: 'home' })} title="Visão geral">
           <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={38} />
           <span className="hidden text-left leading-tight sm:block">
             <span className="block font-disp text-[19px] font-extrabold ">{t.cidade} {t.nome}</span>
@@ -220,13 +221,14 @@ function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
           {faseChip}
         </span>
 
-        <div className="ml-auto flex items-center gap-2">
-          <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'SEARCH', mode: 'open' })} title="Buscar (atalho: /)" aria-label="Buscar jogador ou tela">
-            <span aria-hidden>⌕</span><span className="hidden lg:inline">Buscar</span>
+        <div className="ml-auto flex items-center gap-2 max-sm:gap-1.5 max-[399px]:gap-1 sm:flex-wrap sm:justify-end">
+          <button className="btn btn-sm btn-ghost max-[339px]:!hidden" onClick={() => dispatch({ type: 'SEARCH', mode: 'open' })} title="Buscar (atalho: /)" aria-label="Buscar jogador ou tela">
+            <span aria-hidden>⌕</span>
           </button>
           <button className="btn btn-sm btn-ghost max-sm:!hidden" onClick={() => abrirAjuda()} title="Ajuda e glossário" aria-label="Ajuda e glossário">?</button>
-          <ThemeToggle />
-          <span className="hidden font-mono text-[12px] text-dim md:block">
+          <BotaoPendencias />
+          <ThemeToggle curto className="max-[399px]:!hidden" />
+          <span className="hidden whitespace-nowrap font-mono text-[12px] text-dim md:block xl:max-[1459px]:hidden">
             Caixa <b className="text-goldhi">${t.dinheiro}M</b> · Moral <b className="text-ink">{t.moral}</b>
           </span>
           {fase !== 'OFF' && (

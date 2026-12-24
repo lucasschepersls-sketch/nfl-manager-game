@@ -4,7 +4,7 @@
  * ============================================================ */
 
 import { semanaDeConflitos } from './conflitos';
-import { revisarMentorias } from './mentores';
+import { fecharMentorias, revisarMentorias } from './mentores';
 import { replacementPlayer } from './replacement';
 import { resolvePlayThrough } from './locker';
 import { diaDeVisitas } from './visitas';
@@ -978,7 +978,7 @@ function endSeason(s: GameState, rng: Rng) {
   
   const champion = s.campeoes[s.campeoes.length - 1]?.teamId;
   resolverCondicionais(s);
-  const aposentados: string[] = [];
+  const aposentados: string[] = [], empurrao = fecharMentorias(s);
   for (const p of [...s.players]) {
     if (p.teamId) {
       const [a, b, c] = POS_STATS[p.pos];
@@ -999,6 +999,7 @@ function endSeason(s: GameState, rng: Rng) {
     // pico tardio alonga o platô, não cria crescimento depois dos 26
     if (p.idade > 26) growth = Math.min(growth, 0.2);
     growth += (ct - 2) * 0.45;
+    growth += empurrao.get(p.id) ?? 0;   // mentoria ativa conta também na offseason
     growth += bonusMentor(s, p);   // lenda na comissão acelera os jovens da posição
     if (growth > 0 && p.ovr >= p.pot - 2) growth *= 0.25;
     // teto: quem já chegou ao potencial só oscila; a elite (88+) evolui mais devagar
