@@ -230,7 +230,8 @@ function critVals(c: Crit, remaining: TeamStanding[], ctx: Ctx): Map<string, num
   if (c.kind === 'h2h') return groupH2H(remaining, ctx);
   if (c.kind === 'common') return groupCommon(remaining, ctx);
   if (c.kind === 'coin') return null;
-  return new Map(remaining.map(t => [t.teamId, c.get(t)]));
+  // arredonda a sobra de ponto flutuante: médias iguais somadas em outra ordem não podem decidir um desempate
+  return new Map(remaining.map(t => [t.teamId, Math.round(c.get(t) * 1e9) / 1e9]));
 }
 function critKey(c: Crit): string {
   if (c.kind === 'h2h') return 'h2h';
@@ -257,7 +258,11 @@ function textoValor(c: Crit, t: TeamStanding, k: { vals: Map<string, number>; gr
   if (c.kind !== 'num') return '';
   if (c.key === 'div') return rec(t.divWins, t.divLosses, t.divTies);
   if (c.key === 'conf') return rec(t.confWins, t.confLosses, t.confTies);
-  if (c.key === 'sov' || c.key === 'sos') return fmtPct(v);
+  if (c.key === 'sov' || c.key === 'sos') {
+    // diferença menor que um milésimo: mostra mais uma casa, para não parecer igual
+    const igual = k.grupo.some(x => { const o = k.vals.get(x.teamId) ?? 0; return o !== v && fmtPct(o) === fmtPct(v); });
+    return igual ? v.toFixed(5).replace(/^0/, '') : fmtPct(v);
+  }
   return /For|Against/.test(c.key) ? String(v) : `${v > 0 ? '+' : ''}${v}`;
 }
 

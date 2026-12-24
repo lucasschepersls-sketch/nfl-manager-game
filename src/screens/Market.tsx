@@ -1,3 +1,5 @@
+import { TeamCrest } from '../components/ui';
+import type { GameState } from '../game/types';
 import { boaVontade } from '../game/dificuldade';
 import { sobrenome } from '../game/nome';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -10,7 +12,7 @@ import type { ItemSim } from '../game/alvos';
 import { IncentivoEditor } from '../components/IncentivoEditor';
 import { SaidaEditor } from '../components/SaidaEditor';
 import { textoIncentivo } from '../game/incentivos';
-import { FA_DIAS, FA_LEILAO_OVR, leilaoAtual, situacao } from '../game/fabid';
+import { disputa, FA_DIAS, FA_LEILAO_OVR, leilaoAtual, situacao } from '../game/fabid';
 import { canSign, capUsed, playersOf, faInSeason, faOpen, pendenteDoUsuario, FA_MAX_ANOS_TEMPORADA, fmtM, notaContratoFA, saldosFA, teamById } from '../game/season';
 import { marketValue, playerExpectations, playerHappiness, makeContract, STRUCT_LABEL } from '../game/negotiations';
 import { AvisoRepetida, ConversasCom } from '../components/Negociacoes';
@@ -362,6 +364,8 @@ function Comparador({ ids, limpar, remover, ofertar, space, emTemporada }: { ids
   );
 }
 
+const space = (g: GameState) => g.settings.cap - capUsed(g, g.userTeam) - (leilaoAtual(g)?.propostas ?? []).reduce((a, x) => a + x.offer.base, 0);
+
 function LeilaoPainel({ abrir }: { abrir: (id: string) => void }) {
   const { st, dispatch } = useGame();
   const g = st.game!;
@@ -372,22 +376,38 @@ function LeilaoPainel({ abrir }: { abrir: (id: string) => void }) {
   return (
     <Panel title={`Leilão da free agency · dia ${Math.min(L.dia, FA_DIAS)} de ${FA_DIAS}`} pad={false}
       right={<button className="btn btn-sm btn-gold" disabled={L.dia > FA_DIAS} onClick={() => dispatch({ type: 'FA_DIA' })}>{L.dia > FA_DIAS ? 'Dias encerrados' : 'Encerrar o dia »'}</button>}>
+      {L.propostas.length > 0 && L.dia <= FA_DIAS && <p className="border-b border-line2 px-4 py-2 text-[12.5px] text-dim">Barra maior agrada mais o jogador: pesa o salário, depois os anos e a força do time. A cada dia encerrado, quem está atrás pode subir uns 7%.</p>}
       {L.propostas.length === 0 && <p className="px-4 py-3 text-[13px] text-faint">Nenhuma proposta em aberto. Ofereça contrato a um free agent OVR {FA_LEILAO_OVR}+ para entrar na disputa.</p>}
       {L.propostas.map(pr => {
         const f = g.faPool.find(x => x.id === pr.playerId);
         if (!f) return null;
-        const sit = situacao(g, pr);
+        const d = disputa(g, pr), top = Math.max(...d.lados.map(x => x.nota)), cabe = d.cobrir ? space(g) - (d.cobrir.base - pr.offer.base) >= 0 : false;
         return (
-          <div key={pr.playerId} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line2 px-4 py-2 text-[13px] last:border-b-0">
-            <span className="min-w-[150px] flex-1"><b className="text-ink">{f.nome}</b> <span className="text-faint">{f.pos} · OVR {f.ovr}</span></span>
-            <span className="text-dim">Você: <b className="text-ink">{fmtM(pr.offer.base)}</b>/ano × {pr.offer.years}</span>
-            <span className="text-dim">{pr.rivais.length} rival(is){sit.melhorRival ? <> · melhor: <TimeSigla t={teamById(g, sit.melhorRival.teamId)} size={16} /> {fmtM(sit.melhorRival.base)} × {sit.melhorRival.years}{sit.melhorRival.inc?.valor ? <span title={`Incentivo: ${textoIncentivo(g.faPool.find(x => x.id === pr.playerId)?.pos ?? 'QB', sit.melhorRival.inc.tipo)}`}> + {fmtM(sit.melhorRival.inc.valor)} incentivo</span> : null}</> : null}</span>
-            <b style={{ color: sit.lidera ? 'var(--color-grass)' : 'var(--color-blood)' }}>{sit.lidera ? 'Você lidera' : 'Você está atrás'}</b>
-            <span className="text-faint">decide no dia {pr.decideDia}</span>
-            <span className="flex gap-1">
-              <button className="btn btn-sm" onClick={() => abrir(f.id)}>Melhorar</button>
+          <div key={pr.playerId} className="border-b border-line2 px-4 py-3 text-[13px] last:border-b-0" data-leilao={f.id}>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <PosBadge pos={f.pos} /><b className="text-ink">{f.nome}</b><span className="text-dim">OVR {f.ovr}</span>
+              <span className="text-dim">{pr.decideDia <= L.dia ? 'decide hoje' : pr.decideDia === L.dia + 1 ? 'decide amanhã' : `decide no dia ${pr.decideDia}`}</span>
+              <b className={`ml-auto ${d.lidera ? 'text-grass' : 'text-blood'}`}>{d.lidera ? 'Você lidera' : `Você está em ${d.lados.findIndex(x => x.eu) + 1}º`}</b>
+            </div>
+            <ol className="mt-2 space-y-1" aria-label={`Propostas por ${f.nome}`}>
+              {d.lados.map((x, i) => { const tm = teamById(g, x.teamId); return (
+                <li key={x.teamId} className="grid grid-cols-[1.2rem_4.2rem_1fr_8.6rem] items-center gap-2">
+                  <span className="text-right tabular-nums text-faint">{i + 1}º</span>
+                  <span className="inline-flex items-center gap-1.5"><TeamCrest {...tm} size={18} /><b className={x.eu ? 'text-gold' : 'text-ink'}>{x.eu ? 'Você' : tm.sigla}</b></span>
+                  <span className="h-1.5 rounded bg-raise"><span className="block h-full rounded" style={{ width: `${Math.max(6, (x.nota / top - 0.7) / 0.3 * 100)}%`, background: x.eu ? 'var(--color-gold)' : 'var(--color-faint)' }} /></span>
+                  <span className="whitespace-nowrap text-right tabular-nums text-dim"><b className="text-ink">{fmtM(x.base)}</b> × {x.years}{x.inc?.valor ? <span title={`Incentivo: ${textoIncentivo(f.pos, x.inc.tipo)}`}> + {fmtM(x.inc.valor)}</span> : null}</span>
+                </li>); })}
+            </ol>
+            <p className="mt-2 text-dim">
+              {d.lidera ? d.segundoPrecisa ? <>O {teamById(g, d.segundoPrecisa.teamId).sigla} só passa você com {fmtM(d.segundoPrecisa.base)} por ano.</> : <>Ninguém alcança a sua oferta só com salário.</>
+                : d.cobrir ? <>Para liderar: <b className="text-ink">{fmtM(d.cobrir.base)} por ano × {d.cobrir.years}</b>{d.cobrir.base > pr.offer.base ? ` (mais ${fmtM(d.cobrir.base - pr.offer.base)} por ano)` : ''}.{!cabe && <span className="text-blood"> Não cabe no seu teto.</span>}</>
+                  : <>Só salário e anos não bastam. Tente um incentivo ou desista deste.</>}
+            </p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {!d.lidera && d.cobrir && <button className="btn btn-sm btn-gold" disabled={!cabe} onClick={() => dispatch({ type: 'FA_COBRIR', playerId: f.id })}>Cobrir por {fmtM(d.cobrir.base)}</button>}
+              <button className="btn btn-sm btn-ghost" onClick={() => abrir(f.id)}>Mudar oferta</button>
               <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'FA_RETIRAR', playerId: f.id })}>Retirar</button>
-            </span>
+            </div>
             {(pr.hist?.length ?? 0) > 0 && (
               <details className="w-full text-[12px] text-dim">
                 <summary className="cursor-pointer text-faint">Histórico ({pr.hist!.length} lances)</summary>

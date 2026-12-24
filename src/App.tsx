@@ -69,6 +69,7 @@ const AchievementsScreen = L(() => import('./screens/Achievements'), 'Achievemen
 const MediaScreen = L(() => import('./screens/Media'), 'MediaScreen');
 const RetrospectivaScreen = L(() => import('./screens/Retrospectiva'), 'RetrospectivaScreen');
 const LinhaTempoScreen = L(() => import('./screens/LinhaTempo'), 'LinhaTempoScreen');
+const DraftsCarreiraScreen = L(() => import('./screens/DraftsCarreira'), 'DraftsCarreiraScreen');
 const TrocasCarreiraScreen = L(() => import('./screens/TrocasCarreira'), 'TrocasCarreiraScreen');
 const StaffScreen = L(() => import('./screens/Staff'), 'StaffScreen');
 const WeeklyScreen = L(() => import('./screens/Weekly'), 'WeeklyScreen');
@@ -112,6 +113,7 @@ const NAV: { s: Screen; label: string; glyph: ReactNode; grupo: string }[] = [
   { s: 'recordes', label: 'Recordes', glyph: Icons.trophy, grupo: 'Histórico' },
   { s: 'retrospectiva', label: 'Retrospectiva', glyph: Icons.standings, grupo: 'Histórico' },
   { s: 'linha-tempo', label: 'Linha do tempo', glyph: Icons.calendar, grupo: 'Histórico' },
+  { s: 'drafts-carreira', label: 'Seus drafts', glyph: Icons.standings, grupo: 'Histórico' },
   { s: 'trocas-carreira', label: 'Trocas da carreira', glyph: Icons.standings, grupo: 'Histórico' },
   { s: 'conquistas', label: 'Conquistas', glyph: Icons.trophy, grupo: 'Histórico' },
   { s: 'history', label: 'Histórico da Franquia', glyph: Icons.standings, grupo: 'Histórico' },
@@ -123,7 +125,7 @@ const FAMILIAS: Familia[] = [
   { id: 'home', label: 'Visão Geral', glyph: Icons.home, grupo: 'Clube', telas: ['home'] },
   { id: 'inbox', label: 'Mensagens', glyph: InboxIcon, grupo: 'Clube', telas: ['inbox'] },
   { id: 'offseason', label: 'Offseason', glyph: Icons.offseason, grupo: 'Clube', telas: ['offseason'], soOff: true },
-  { id: 'jobs', label: 'Carreira', glyph: JobsIcon, grupo: 'Clube', telas: ['jobs', 'linha-tempo', 'retrospectiva', 'trocas-carreira', 'conquistas'] },
+  { id: 'jobs', label: 'Carreira', glyph: JobsIcon, grupo: 'Clube', telas: ['jobs', 'linha-tempo', 'retrospectiva', 'trocas-carreira', 'drafts-carreira', 'conquistas'] },
   { id: 'elenco', label: 'Elenco', glyph: Icons.roster, grupo: 'Gestão', telas: ['elenco', 'depth', 'dm'] },
   { id: 'taticas', label: 'Táticas & Treino', glyph: Icons.tactics, grupo: 'Gestão', telas: ['taticas', 'staff'] },
   { id: 'contratos', label: 'Contratos', glyph: Icons.contract, grupo: 'Gestão', telas: ['negociacoes', 'mercado', 'trades', 'planejamento'], extra: ['mercado-trocas', 'financas'] },
@@ -136,7 +138,7 @@ const FAMILIAS: Familia[] = [
 const TAB_LABEL: Partial<Record<Screen, string>> = {
   elenco: 'Elenco', depth: 'Depth chart', dm: 'Depto. médico',
   negociacoes: 'Negociações', planejamento: 'Cap & finanças', financas: 'Finanças',
-  jobs: 'Vagas e carreira', retrospectiva: 'Retrospectiva', 'trocas-carreira': 'Trocas da carreira', 'linha-tempo': 'Linha do tempo', jornal: 'Jornal', midia: 'Mídia', taticas: 'Táticas e treino', staff: 'Comissão', mercado: 'Free agents', trades: 'Trocas', 'mercado-trocas': 'Mercado de trocas', graficos: 'Gráficos',
+  jobs: 'Vagas e carreira', retrospectiva: 'Retrospectiva', 'trocas-carreira': 'Trocas da carreira', 'drafts-carreira': 'Seus drafts', 'linha-tempo': 'Linha do tempo', jornal: 'Jornal', midia: 'Mídia', taticas: 'Táticas e treino', staff: 'Comissão', mercado: 'Free agents', trades: 'Trocas', 'mercado-trocas': 'Mercado de trocas', graficos: 'Gráficos',
   calendario: 'Meu calendário', 'calendario-liga': 'Semana da liga',
   classificacao: 'Classificação', previsoes: 'Previsões', 'power-rankings': 'Power rankings', 'stats-teams': 'Estatísticas',
   draft: 'Draft', scouting: 'Scouting',
@@ -393,6 +395,7 @@ function ScreenView() {
     case 'jornal': return <WeeklyScreen />;
     case 'retrospectiva': return <RetrospectivaScreen />;
     case 'linha-tempo': return <LinhaTempoScreen />;
+    case 'drafts-carreira': return <DraftsCarreiraScreen />;
     case 'trocas-carreira': return <TrocasCarreiraScreen />;
     case 'midia': return <MediaScreen />;
     case 'staff': return <StaffScreen />;

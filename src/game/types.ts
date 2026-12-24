@@ -15,7 +15,7 @@ export type Screen =
   | 'home' | 'elenco' | 'depth' | 'planejamento' | 'taticas' | 'calendario' | 'classificacao' | 'previsoes'
   | 'mercado' | 'draft' | 'financas' | 'dm' | 'partida' | 'scouting'
   | 'offseason' | 'staff' | 'negociacoes' | 'trades' | 'calendario-liga'
-  | 'mercado-trocas' | 'graficos' | 'stats-teams' | 'stats-off' | 'stats-def' | 'stats-st' | 'probowl' | 'premios' | 'hall-of-fame' | 'recordes' | 'conquistas' | 'jornal' | 'history' | 'rivalidades' | 'elencos-liga' | 'comparador' | 'power-rankings' | 'storylines' | 'inbox' | 'jobs' | 'midia' | 'retrospectiva' | 'trocas-carreira' | 'linha-tempo';
+  | 'mercado-trocas' | 'drafts-carreira' | 'graficos' | 'stats-teams' | 'stats-off' | 'stats-def' | 'stats-st' | 'probowl' | 'premios' | 'hall-of-fame' | 'recordes' | 'conquistas' | 'jornal' | 'history' | 'rivalidades' | 'elencos-liga' | 'comparador' | 'power-rankings' | 'storylines' | 'inbox' | 'jobs' | 'midia' | 'retrospectiva' | 'trocas-carreira' | 'linha-tempo';
 
 export type StatsTab = 'teams' | 'off' | 'def' | 'st';
 
@@ -956,6 +956,11 @@ export interface GameState {
   /** quem o jornal diz estar disponível para troca */
   rumoresTroca?: import('./mercadoRumores').RumorTroca[];
   /** notas das suas trocas na última temporada encerrada */
+  /** suas classes de draft, com a nota do dia e a revista */
+  classesDraft?: import('./notaDraft').ClasseDraft[];
+  notasAno?: import('./fimDeAno').BalancoAno[];
+  /** o que a comissão fez antes do último jogo */
+  relatorioComissao?: import('./assistente').RelatorioComissao;
   balancoTrocas?: import('./balanco').BalancoTrocas & { ano: number };
   /** semente das respostas firmes nas negociações de contrato */
   sorteContrato?: number;

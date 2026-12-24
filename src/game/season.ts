@@ -27,6 +27,8 @@ import { atualizarMemoria, dancaDosGMs } from './gms';
 import { vencerDisputa } from './disputa';
 import { fecharVenda, porAVenda } from './venda';
 import { fecharBalanco } from './balanco';
+import { guardarClasse, revisarClasses } from './notaDraft';
+import { fecharAno } from './fimDeAno';
 import { semanaDeRumores } from './mercadoRumores';
 import { semanaDePedidosTroca } from './pedidoTroca';
 import { aceitaFirme, anotarRecusa, FECHA_COM, jaRecusou, msgRepetida } from './aceite';
@@ -924,6 +926,7 @@ function endSeason(s: GameState, rng: Rng) {
   recordFranchiseHistories(s);
 
   const completedOwnerGoals = finalizeOwnerGoals(s);
+  revisarClasses(s); fecharAno(s);
   const userOwnerGoal = completedOwnerGoals.find(goal => goal.teamId === s.userTeam);
   if (userOwnerGoal) {
     const team = teamById(s, s.userTeam);
@@ -1461,6 +1464,7 @@ function passaFase(s: GameState): { ok: boolean; msg: string } {
       s.draftClass = [];
     }
     for (const p of playersOf(s, s.userTeam)) if (p.rookie && p.jogosCarreira === 0) logOff(s, 'draftados', p, s.draftState?.log?.find(e => e.playerId === p.id)?.round);
+    guardarClasse(s);
     aiCortesJunho(s);
     aiResolverHoldouts(s, rng);   // segunda rodada de conversas antes do camp
     s.offPhase = 4;

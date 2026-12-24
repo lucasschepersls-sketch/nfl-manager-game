@@ -55,7 +55,7 @@ import { checkAchievements } from '../game/achievements';
 import { simTargetReached, type SimTarget } from '../game/checks';
 import { responderContra, executeProposal } from '../game/trades';
 import { castCoachVote, castFanVote, recalculateWeightedVotes } from '../game/probowl';
-import { resolverLeilao, retirarProposta } from '../game/fabid';
+import { disputa, resolverLeilao, retirarProposta } from '../game/fabid';
 import { abrirCamp, favorecer, pedirWaiver } from '../game/camp';
 import { fazerReuniao, type MetaPosicao, type Orcamento, type Pedido } from '../game/donoreuniao';
 import { alternarProtecao, rebaixarAoPS } from '../game/practicesquad';
@@ -277,6 +277,7 @@ export type Action =
   | { type: 'IMPRENSA_IMPASSE'; playerId: string; resposta: RespostaImprensa }
   | { type: 'PACTO'; playerId: string }
   | { type: 'WAIVER_PEDIR'; playerId: string }
+  | { type: 'FA_COBRIR'; playerId: string }
   | { type: 'FA_RETIRAR'; playerId: string }
   | { type: 'FOCO'; foco: FocoPlano }
   | { type: 'ENSAIAR'; id: import('../game/playbook').OffPlayId }
@@ -450,7 +451,7 @@ function reducerCore(st: StoreState, a: Action): StoreState {
         if (m) return { ...st, screen: 'partida', live: { matchId: m.id, seed: newSeed(), decisions: [], modo: st.modoJogo ?? 'assistir', mudos: st.modoJogo === 'criticos' || st.modoJogo === 'completo' ? mudosDe(st.mudos, st.modoJogo) : [] } };
       }
       const depois = runAdvance(st);
-      return a.direto ? { ...depois, screen: depois.game!.settings.fase === 'OFF' ? 'offseason' : 'home' } : depois;
+      return a.direto ? { ...depois, screen: 'home' } : depois;
     }
     case 'SIM_INICIO':
       if (!st.game || st.live || st.sim) return st;
@@ -529,7 +530,7 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       return { ...st, modoJogo: a.modo, toast: MODO_TOAST[a.modo] };
     }
     case 'DISMISS_RESULT':
-      return { ...st, screen: st.game?.settings.fase === 'OFF' ? 'offseason' : 'home' };
+      return { ...st, screen: 'home' };
     case 'SCREEN':
       return { ...st, screen: a.screen, foco: undefined };
     case 'SIGN': {
@@ -939,6 +940,13 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       if (!st.game) return st;
       const g = structuredClone(st.game);
       const r = a.type === 'PS_PROTEGER' ? alternarProtecao(g, a.playerId) : rebaixarAoPS(g, a.playerId);
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
+    case 'FA_COBRIR': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game), pr = g.faLeilao?.propostas.find(x => x.playerId === a.playerId), p = g.faPool.find(x => x.id === a.playerId), c = pr && disputa(g, pr).cobrir;
+      if (!pr || !p || !c) return { ...st, toast: 'Não há como cobrir só com salário: tente bônus ou incentivo.' };
+      const r = signFAWithOffer(g, p, { ...pr.offer, ...c });
       return { ...st, game: r.ok ? g : st.game, toast: r.msg };
     }
     case 'FA_DIA':

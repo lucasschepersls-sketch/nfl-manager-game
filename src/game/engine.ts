@@ -541,11 +541,11 @@ export class NFLMatchEngine {
   /** Cada foco ganha de um lado e cede do outro; k regula a força. */
   private aplicaFoco(u: Unit, f: FocoPlano, k = 1) {
     const m = (v: number) => 1 + (v - 1) * k;
-    if (f === 'parar_corrida') { u.runDef *= m(1.05); u.coverage *= m(0.98); }
-    if (f === 'parar_passe') { u.coverage *= m(1.04); u.runDef *= m(0.97); }
+    if (f === 'parar_corrida') { u.runDef *= m(1.07); u.coverage *= m(0.99); }
+    if (f === 'parar_passe') { u.coverage *= m(1.08); u.runDef *= m(0.99); }
     if (f === 'pressao') { u.passRush *= m(1.06); u.coverage *= m(0.97); }
-    if (f === 'impor_corrida') { u.runOff *= m(1.05); u.passOff *= m(0.98); }
-    if (f === 'atacar_alto') { u.passOff *= m(1.05); u.passProt *= m(0.98); }
+    if (f === 'impor_corrida') { u.runOff *= m(1.07); u.passOff *= m(0.99); }
+    if (f === 'atacar_alto') { u.passOff *= m(1.05); u.passProt *= m(0.99); }
     if (f === 'proteger_qb') { u.passProt *= m(1.06); u.passOff *= m(0.98); }
   }
 

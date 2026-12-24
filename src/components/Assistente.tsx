@@ -52,3 +52,21 @@ export function AssistentePainel() {
     </>
   );
 }
+
+/** O que a comissão decidiu antes do último jogo e por quê. */
+export function ComissaoFez() {
+  const { st, dispatch } = useGame();
+  const g = st.game!, r = g.relatorioComissao;
+  if (!r || r.ano !== g.settings.temporada || !r.itens.length) return null;
+  return (
+    <div className="px-5 pb-2"><Dobra id="comissao-fez" painel={false} titulo="O que a comissão fez" resumo={r.itens.map(i => i.txt).join('. ')}>
+      <ul className="space-y-2 pb-1.5 text-[13px]" data-comissao-fez>
+        {r.itens.map((i, k) => { const t = i.tarefa; return (
+          <li key={k} className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <span className="min-w-[200px] flex-1"><b className="text-ink">{i.txt}</b> <span className="text-dim">porque {i.porque}.</span></span>
+            {t !== 'elenco' && g.assistente?.[t] && r.itens.findIndex(x => x.tarefa === t) === k && <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'ASSISTENTE', tarefa: t, ligar: false })}>Assumir {TAREFAS[t].label.toLowerCase()}</button>}
+          </li>); })}
+      </ul>
+    </Dobra></div>
+  );
+}

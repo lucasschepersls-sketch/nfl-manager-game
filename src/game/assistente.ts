@@ -8,8 +8,8 @@ import { fillStarterHoles, melhorarTitulares } from './formations';
 import { planoIA } from './training';
 import { ajustarEstilosDoTime } from './coordinators';
 import { capitaesPorUnidade, definirCapitao, derrotasSeguidas, sugestaoCapitaes } from './capitaes';
-import { UNIDADES } from './unidades';
-import { alternarFoco, focosAtivos, focoDefensivo } from './gameplan';
+import { UNIDADE_INFO, UNIDADES } from './unidades';
+import { alternarFoco, FOCOS, focosAtivos, focoDefensivo, motivoFoco } from './gameplan';
 import { lockerTalk, weekKey } from './locker';
 import { discursar, opcoesDiscurso } from './discurso';
 import { newSeed, Rng } from './rng';
@@ -29,35 +29,62 @@ export type Assistente = Partial<Record<Tarefa, boolean>>;
 export const assistenteCompleto = (): Assistente => Object.fromEntries(LISTA_TAREFAS.map(t => [t, true]));
 export const assistenteFaz = (s: GameState, t: Tarefa) => !!s.assistente?.[t];
 
+export interface RelatorioComissao { ano: number; fase: string; semana: number; itens: { tarefa: Tarefa | 'elenco'; txt: string; porque: string }[] }
+const FOCO_TREINO: Record<string, string> = { FISICO: 'físico', PASSE: 'ataque aéreo', DEFESA: 'defesa', CORRIDA: 'jogo corrido' };
+const nomesDe = (l: string[]) => l.length > 3 ? `${l.slice(0, 3).join(', ')} e mais ${l.length - 3}` : l.length > 1 ? `${l.slice(0, -1).join(', ')} e ${l[l.length - 1]}` : l[0] ?? '';
+
 /** Roda antes de cada jogo do usuário, sobre uma cópia do jogo. */
 export function prepararSemana(s: GameState): boolean {
   const { fase } = s.settings; let mexeu = false;
   if (fase === 'OFF') return false;
   const jogo = s.matches.find(m => !m.jogada && m.fase === fase && m.rodada === s.settings.semana && (m.casa === s.userTeam || m.fora === s.userTeam));
   if (segurarVestiario(s)) mexeu = true;
-  if (s.depthAuto !== false && fillStarterHoles(s, s.userTeam)) mexeu = true;
-  if (assistenteFaz(s, 'titulares') && melhorarTitulares(s, s.userTeam)) mexeu = true;
+  const itens: RelatorioComissao['itens'] = [], anota = (tarefa: RelatorioComissao['itens'][number]['tarefa'], txt: string, porque: string) => { itens.push({ tarefa, txt, porque }); };
+  const tit = () => new Map(s.players.filter(p => p.teamId === s.userTeam && p.status === 'TIT').map(p => [p.id, p]));
+  let antes = tit();
+  if (s.depthAuto !== false && fillStarterHoles(s, s.userTeam)) {
+    mexeu = true; const agora = tit(), entram = [...agora.values()].filter(p => !antes.has(p.id)), saem = [...antes.values()].filter(p => !agora.has(p.id));
+    const cobre = entram.filter(p => p.cobre), volta = entram.filter(p => !p.cobre && saem.some(x => x.pos === p.pos && !x.lesao));
+    if (volta.length) anota('elenco', `${nomesDe(volta.map(p => p.nome))} ${volta.length > 1 ? 'voltam' : 'volta'} a ser titular`, `${volta.length > 1 ? 'estão recuperados' : 'está recuperado'} da lesão`);
+    const novos = entram.filter(p => !volta.includes(p)), fora = saem.filter(p => p.lesao || p.holdout);
+    if (novos.length) anota('elenco', `${nomesDe(novos.map(p => `${p.nome} (${p.pos})`))} ${novos.length > 1 ? 'entram' : 'entra'} no time`, fora.length ? `${nomesDe(fora.map(p => p.nome))} ${fora.length > 1 ? 'estão' : 'está'} fora` : cobre.length ? 'o titular está machucado' : 'havia vaga aberta na posição');
+    antes = agora;
+  }
+  if (assistenteFaz(s, 'titulares') && melhorarTitulares(s, s.userTeam)) {
+    mexeu = true; const agora = tit(), entram = [...agora.values()].filter(p => !antes.has(p.id));
+    for (const p of entram.slice(0, 4)) { const sai = [...antes.values()].find(x => x.pos === p.pos && !agora.has(x.id)); anota('titulares', `${p.nome} (${p.pos}) vira titular${sai ? ` no lugar de ${sai.nome}` : ''}`, sai ? `tem nota ${p.ovr} contra ${sai.ovr}` : `tem nota ${p.ovr}`); }
+  }
   if (assistenteFaz(s, 'treino') && fase !== 'PO') {
     const p = planoIA(s, s.userTeam);
     Object.assign(s.trainingState, { focus: p.focus, intensity: p.intensity, playersTraining: p.playersTraining, planos: { ...s.trainingState.planos, ...p.planos } });
     s.focus = p.focus; mexeu = true;
-    if (s.settings.semana === 1 || s.settings.semana === 10) ajustarEstilosDoTime(s, s.userTeam);
+    const alvo = p.playersTraining.map(id => s.players.find(x => x.id === id)?.nome).filter((x): x is string => !!x);
+    anota('treino', `Treino de ${FOCO_TREINO[p.focus] ?? p.focus.toLowerCase()}${alvo.length ? `, com atenção a ${nomesDe(alvo)}` : ''}`, `${p.focus === 'DEFESA' ? 'a defesa está abaixo do ataque' : p.focus === 'PASSE' ? 'o ataque está abaixo da defesa' : 'ataque e defesa estão no mesmo nível'}${alvo.length ? `; ${alvo.length > 1 ? 'são os jovens' : 'é o jovem'} com mais a crescer` : ''}`);
+    if (s.settings.semana === 1 || s.settings.semana === 10) {
+      const est = () => s.staff.filter(x => x.teamId === s.userTeam && x.estilo).map(x => `${x.id}${x.estilo}`).join(), e0 = est();
+      ajustarEstilosDoTime(s, s.userTeam); if (est() !== e0) anota('treino', 'Mudou o estilo dos coordenadores', 'o novo combina mais com o elenco');
+    }
   }
   if (assistenteFaz(s, 'capitaes') && fase !== 'PRE') {
     const atual = capitaesPorUnidade(s);
-    for (const u of UNIDADES) { const p = !atual[u] && sugestaoCapitaes(s, u)[0]; if (p && definirCapitao(s, p.id, true, u).ok) mexeu = true; }
+    for (const u of UNIDADES) { const p = !atual[u] && sugestaoCapitaes(s, u)[0]; if (p && definirCapitao(s, p.id, true, u).ok) { mexeu = true; anota('capitaes', `${p.nome} é capitão`, `faltava alguém na unidade (${UNIDADE_INFO[u].label.toLowerCase()})`); } }
   }
-  if (!jogo) return mexeu;
+  const fecha = () => { if (itens.length || jogo) s.relatorioComissao = { ano: s.settings.temporada, fase, semana: s.settings.semana, itens }; return mexeu || !!jogo; };
+  if (!jogo) return fecha();
   if (assistenteFaz(s, 'plano') && !focosAtivos(s, s.userTeam).length) {
     // só a defesa: o segundo foco é vantagem de quem prepara o jogo pessoalmente
-    alternarFoco(s, focoDefensivo(s, jogo.casa === s.userTeam ? jogo.fora : jogo.casa)); mexeu = true;
+    const rival = jogo.casa === s.userTeam ? jogo.fora : jogo.casa, f = focoDefensivo(s, rival);
+    alternarFoco(s, f); mexeu = true; anota('plano', `Foco: ${FOCOS[f].label.toLowerCase()}`, motivoFoco(s, rival, f));
   }
   if (assistenteFaz(s, 'vestiario')) {
     const t = s.teams.find(x => x.id === s.userTeam)!;
     // só fala quando faz falta: um vestiário em dia não precisa de discurso toda semana
-    if (t.vestiario !== weekKey(s) && t.moral < MORAL_EM_DIA) { lockerTalk(s, fase === 'REG' && derrotasSeguidas(s) > 0 ? 'cobrar' : 'motivar'); mexeu = true; }
+    if (t.vestiario !== weekKey(s) && t.moral < MORAL_EM_DIA) {
+      const m = t.moral, seq = fase === 'REG' ? derrotasSeguidas(s) : 0; lockerTalk(s, seq > 0 ? 'cobrar' : 'motivar'); mexeu = true;
+      anota('vestiario', seq > 0 ? 'Cobrou o grupo' : 'Motivou o grupo', `a moral estava em ${Math.round(m)}${seq > 1 ? `, com ${seq} derrotas seguidas` : seq ? ', depois de uma derrota' : ''}`);
+    }
     const melhor = [...opcoesDiscurso(s)].sort((a, b) => b.chance - a.chance)[0];
-    if (melhor && melhor.chance >= 60 && discursar(s, melhor.unidade, new Rng(newSeed())).ok) mexeu = true;
+    if (melhor && melhor.chance >= 60 && discursar(s, melhor.unidade, new Rng(newSeed())).ok) { mexeu = true; anota('vestiario', `${melhor.p.nome} falou ao grupo`, 'é jogo grande'); }
   }
-  return mexeu;
+  return fecha();
 }

@@ -7,6 +7,7 @@ import { pesosEscolha, procuraIA } from './personalidade';
 import { valorPercebido } from './incentivos';
 import type { ContractOffer, GameState, IncentivoTipo, Player } from './types';
 import { Rng, clamp } from './rng';
+import { rivalPrepara } from './dificuldade';
 import { makeContract, calcExpectations, custoSaida } from './contracts';
 import { assina, capUsed, efetivarFA, fmtM, marketValue, playersOf, pushNews, teamById, teamStrength } from './season';
 
@@ -53,7 +54,7 @@ function gerarRivais(s: GameState, f: Player, rng: Rng): PropostaRival[] {
       return { t, k: (qtd <= 1 ? 3 : qtd <= 2 ? 2 : 0) + rng.f(0, 2) };
     })
     .sort((a, b) => b.k - a.k)
-    .slice(0, n + (rng.chance(0.4) ? 1 : 0))
+    .slice(0, n + (rng.chance(0.4) ? 1 : 0) + (rivalPrepara(s) ? 1 : 0))
     .map(({ t }) => {
       const base = Math.round(mv * rng.f(0.9, 1.12) * (1 + quer / 100) * 10) / 10;
       // ~40% dos rivais colocam um incentivo por desempenho na mesa
@@ -88,6 +89,30 @@ export function situacao(s: GameState, prop: PropostaLeilao) {
     if (n > notaRival) { notaRival = n; melhorRival = r; }
   }
   return { minha, notaRival, melhorRival, lidera: minha >= notaRival };
+}
+
+export interface LadoDisputa { teamId: string; eu: boolean; base: number; years: number; inc?: { tipo: IncentivoTipo; valor: number }; nota: number }
+const arred = (v: number) => Math.ceil(v * 10 - 1e-6) / 10;
+/** Menor salário por ano que passa da nota pedida, ou null se dinheiro sozinho não resolve. */
+function salarioPara(nota: (base: number) => number, de: number, alvo: number): number | null {
+  const passo = Math.max(0.1, de * 0.01);
+  for (let b = de; b <= de * 2 + 1; b += passo) if (nota(arred(b)) >= alvo) return arred(b);
+  return null;
+}
+/** Tudo que a tela do leilão mostra: quem está na disputa, em ordem, e o que falta (ou sobra) para vencer. */
+export function disputa(s: GameState, prop: PropostaLeilao): { lados: LadoDisputa[]; lidera: boolean; /** sua próxima oferta para assumir a ponta */ cobrir: { base: number; years: number } | null; /** quanto o segundo teria que pagar para passar você */ segundoPrecisa: { teamId: string; base: number } | null } {
+  const f = s.faPool.find(x => x.id === prop.playerId), st = situacao(s, prop);
+  if (!f) return { lados: [], lidera: false, cobrir: null, segundoPrecisa: null };
+  const minha = (base: number, years: number) => situacao(s, { ...prop, offer: { ...prop.offer, base, years } }).minha;
+  const deles = (r: PropostaRival, base: number) => notaProposta(s, f, r.teamId, base + valorPercebido(f, r.inc), r.years);
+  const lados: LadoDisputa[] = [{ teamId: s.userTeam, eu: true, base: prop.offer.base, years: prop.offer.years, inc: prop.offer.incentivo, nota: st.minha }, ...prop.rivais.map(r => ({ teamId: r.teamId, eu: false, base: r.base, years: r.years, inc: r.inc, nota: deles(r, r.base) }))].sort((a, b) => b.nota - a.nota);
+  let cobrir: { base: number; years: number } | null = null, segundoPrecisa: { teamId: string; base: number } | null = null;
+  if (!st.lidera) for (const years of [prop.offer.years, prop.offer.years + 1, prop.offer.years + 2]) {
+    if (years > 5) break;
+    const base = salarioPara(b => minha(b, years), prop.offer.base, st.notaRival + 0.002);
+    if (base != null) { cobrir = { base, years }; break; }
+  } else if (st.melhorRival) { const base = salarioPara(b => deles(st.melhorRival!, b), st.melhorRival.base, st.minha + 0.002); if (base != null) segundoPrecisa = { teamId: st.melhorRival.teamId, base }; }
+  return { lados, lidera: st.lidera, cobrir, segundoPrecisa };
 }
 
 export function retirarProposta(s: GameState, playerId: string): { ok: boolean; msg: string } {

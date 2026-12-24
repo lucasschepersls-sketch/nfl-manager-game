@@ -74,7 +74,7 @@ function dicaDe(g: GameState, tela: Screen): { id: string; txt: string } | null 
     if (fase === 'PRE') return { id: 'home-pre', txt: 'Comece por “Precisa de você”: é só o que espera uma decisão sua. O resto está com a comissão. Depois, jogue ou simule a semana no botão do topo.' };
     if (fase === 'REG') return { id: 'home-reg', txt: 'Agora vale. Em “Preparar a partida” você escolhe focos contra o adversário e ganha uma vantagem pequena. Quer ir rápido? Use “Simular”.' };
     if (fase === 'PO') return { id: 'home-po', txt: 'Playoffs: um jogo por semana, quem perde está fora.' };
-    return { id: 'home-off', txt: 'A temporada acabou. Siga para a offseason no botão do topo: são 4 fases até o próximo ano.' };
+    return { id: 'home-off', txt: 'A temporada acabou. “Por onde começar” traz o mais urgente. O botão do topo leva às 4 fases da offseason.' };
   }
   if (tela === 'offseason') return ([
     { id: 'off1', txt: 'Contratos venceram. Renove titulares primeiro; quem ficar sem acordo vai ao mercado. Na dúvida, “Resolver por mim” renova quem vale a pena.' },

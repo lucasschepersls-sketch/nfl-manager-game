@@ -4,8 +4,19 @@
  */
 const { arg, serve, relatorio, abrir, conferir, chromium } = require('./base.cjs');
 const port = +arg('porta', '4185'), rel = relatorio('estreia', 'npm run test:estreia');
+/** Entra na disputa por um free agent e cobre a melhor oferta com um clique. */
+async function leilao(pg, nome, passo) {
+  const b = (n, o) => pg.getByRole('button', { name: n, ...o }).first();
+  await pg.keyboard.press('g'); await pg.keyboard.press('m'); await pg.locator('main table').first().waitFor();
+  const l = pg.locator('[data-leilao]').first();
+  // o primeiro pode recusar a oferta padrão: tenta os seguintes
+  for (let i = 0; i < 6 && !(await l.count()); i++) { await pg.locator('main table').getByRole('button', { name: 'Ofertar' }).nth(i).click(); await pg.waitForTimeout(300); await b('Apresentar oferta').click(); await pg.waitForTimeout(400); }
+  await l.waitFor(); await l.scrollIntoViewIfNeeded(); if (process.env.FOTO) await pg.locator('.panel', { has: l }).last().screenshot({ path: `${process.env.FOTO}/es-${nome}-painel.png` }); rel.ok(await l.locator('ol[aria-label] li').count() >= 2, 'o leilão mostra todos na disputa', nome); await passo('leilão');
+  const cobrir = l.getByRole('button', { name: /^Cobrir por/ }); if (await cobrir.isEnabled().catch(() => false)) { await cobrir.click(); await pg.waitForTimeout(400); rel.ok(/Você lidera/.test(await l.innerText()), 'cobrir a oferta leva à liderança', nome); await passo('leilão coberto'); }
+  await l.getByRole('button', { name: 'Retirar' }).click(); await pg.locator('header [data-avancar]').click(); await pg.locator('[data-guia-off]').waitFor();
+}
 async function estreia(pg, nome, cel) {
-  const b = (n, o) => pg.getByRole('button', { name: n, ...o }).first(), passo = async p => { pg.onde = `${nome} ${p}`; await conferir(pg, rel, pg.onde); };
+  const b = (n, o) => pg.getByRole('button', { name: n, ...o }).first(), passo = async p => { pg.onde = `${nome} ${p}`; if (process.env.FOTO) await pg.screenshot({ path: `${process.env.FOTO}/es-${nome}-${p.replace(/\W+/g, '-')}.png` }); await conferir(pg, rel, pg.onde); };
   await pg.locator('button', { hasText: /^\s*DET\s*$/ }).first().click(); await pg.waitForTimeout(700);
   rel.ok(await pg.getByRole('radio', { name: 'Fácil' }).getAttribute('aria-checked') === 'true', 'o Fácil vem marcado', nome);
   rel.ok(await pg.locator('[data-nivel-time]').isVisible(), 'a tela diz se o time é bom para começar', nome);
@@ -25,19 +36,24 @@ async function estreia(pg, nome, cel) {
   // simular a semana volta direto à visão geral
   if (cel) { await b('Simular várias semanas').click(); await pg.getByRole('menuitem', { name: /Simular a semana/ }).click(); } else await pg.locator('[data-simular]').click();
   await pg.getByText('Sua semana').waitFor(); rel.ok(await pg.locator('#dobra-preparar').count() === 1, 'simular leva direto à próxima semana', nome); await passo('semana 2');
+  const fez = b(/^O que a comissão fez/); await fez.click(); rel.ok(await pg.locator('[data-comissao-fez] li').count() >= 1 && /porque/.test(await pg.locator('[data-comissao-fez]').innerText()), 'a comissão conta o que fez e por quê', nome); await passo('relatório da comissão');
   // parar no meio e seguir até o fim
   await b('Simular várias semanas').click(); await pg.getByRole('menuitem', { name: /playoffs/i }).click(); await pg.locator('[data-simulando]').waitFor(); await b('Parar aqui').click(); await pg.locator('[data-simulando]').waitFor({ state: 'detached' });
   rel.ok(await pg.locator('#dobra-preparar').count() === 1, 'dá para parar a simulação', nome); await passo('simulação parada');
   await b('Simular várias semanas').click(); await pg.getByRole('menuitem', { name: /temporada/i }).last().click(); await pg.locator('[data-simulando]').waitFor(); await passo('simulando');
   await pg.locator('[data-simulando]').waitFor({ state: 'detached', timeout: 60000 }); await passo('fim da temporada');
+  rel.ok(await pg.locator('[data-prioridades] > li').count() === 3, 'o fim do ano traz 3 prioridades', nome); rel.ok(await pg.locator('[data-fim-de-ano] ul li').count() >= 4, 'o fim do ano traz a nota por área', nome);
   // offseason só com o botão do topo
   const topo = pg.locator('header [data-avancar]'); await topo.click(); await pg.locator('[data-guia-off]').waitFor();
   for (let ph = 1; ph <= 4; ph++) {
+    if (ph === 2) await leilao(pg, nome, passo);
     const fase = await pg.locator('main h2').first().innerText(); await b('Resolver por mim').click(); await pg.waitForTimeout(700); await passo(`offseason ${ph}`);
     await topo.click(); await pg.waitForTimeout(700);
     if (ph < 4) rel.ok(await pg.locator('main h2').first().innerText() !== fase, 'o botão do topo avança a offseason', `${nome} fase ${ph}`);
   }
   await pg.locator('#dobra-preparar').waitFor(); rel.ok(/2027/.test(await pg.locator('header').first().innerText()) || cel, 'a segunda temporada começa', nome); await passo('ano 2');
+  await pg.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))); if (cel) await b('Abrir menu de navegação').click(); await pg.locator(cel ? '.mobile-nav-overlay' : 'aside').first().getByRole('button', { name: /^Carreira/ }).click(); await pg.locator('main button', { hasText: /^Seus drafts/ }).first().click();
+  await pg.locator('[data-classe="2026"]').waitFor(); rel.ok(await pg.locator('[data-classe="2026"] tbody tr').count() >= 4, 'o draft fica guardado com nota', nome); await passo('seus drafts');
 }
 (async () => {
   const server = await serve(port), browser = await chromium.launch();

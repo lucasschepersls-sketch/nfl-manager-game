@@ -1,4 +1,5 @@
-import { AssistentePainel } from '../components/Assistente';
+import { FimDeAno } from '../components/FimDeAno';
+import { AssistentePainel, ComissaoFez } from '../components/Assistente';
 import { abrirDobra, Dobra } from '../components/Dobra';
 import { ofertasBlocoAtivas } from '../game/bloco';
 import { nomeAsset } from '../game/trades';
@@ -38,7 +39,7 @@ import { prazosPerto } from '../game/resumoSemana';
 import { capitaes } from '../game/capitaes';
 import { discursoDaSemana, discursosRestantes, jogoGrande, opcoesDiscurso } from '../game/discurso';
 import { UNIDADE_INFO } from '../game/unidades';
-import { FOCOS, MAX_FOCOS, focosAtivos, focoSugerido, type FocoPlano } from '../game/gameplan';
+import { FOCOS, MAX_FOCOS, focosAtivos, focosDoRival, focoSugerido, type FocoPlano } from '../game/gameplan';
 import type { GameState, Team } from '../game/types';
 import { CorridaPlayoffs } from '../components/CorridaPlayoffs';
 import { SEMANA_CORRIDA } from '../game/corrida';
@@ -114,8 +115,9 @@ export function ClubHomeScreen() {
         )}
       </div>
 
-      {fase === 'OFF' && <SeasonRecap g={g} />}
-      {(fase === 'PO' || fase === 'OFF') && <HomePlayoffBracket g={g} />}
+      {fase === 'OFF' && <FimDeAno />}
+      {fase === 'PO' && <HomePlayoffBracket g={g} />}
+      {fase === 'OFF' && <Dobra id="chave-final" titulo="Chaveamento dos playoffs" resumo="Todos os resultados da chave"><HomePlayoffBracket g={g} /></Dobra>}
 
       {g.assistente === undefined && <AssistentePainel />}
       <ResumoSemana g={g} erros={chk.erros} podeDesfazer={!!st.semanaAnterior} />
@@ -124,7 +126,7 @@ export function ClubHomeScreen() {
         {/* próximo jogo, com estudo do adversário e conversa de vestiário */}
         {eliminado ? (
           <PlayoffTracker g={g} className="lg:col-span-2" />
-        ) : (
+        ) : fase === 'OFF' ? null : (
           <Panel title="Próximo jogo" className="lg:col-span-2">
             {opp && proximo ? (
               <>
@@ -184,7 +186,7 @@ export function ClubHomeScreen() {
               </>
             ) : (
               <p className="text-[13px] text-dim">
-                {fase === 'OFF' ? 'Sem jogos: janela de offseason (renovações, free agency e draft).' : 'Sem adversário definido para esta semana.'}
+                Sem adversário definido para esta semana.
               </p>
             )}
           </Panel>
@@ -220,32 +222,6 @@ export function ClubHomeScreen() {
         ))}
       </Panel>
     </div>
-  );
-}
-
-function SeasonRecap({ g }: { g: GameState }) {
-  const row = standings(g).find(r => r.teamId === g.userTeam);
-  const title = g.campeoes.find(c => c.temporada === g.settings.temporada);
-  const champ = title ? teamById(g, title.teamId) : null;
-  const sb = g.matches.find(m => m.fase === 'PO' && m.rodada === 4 && m.jogada);
-  const playoffGames = g.matches.filter(m => m.fase === 'PO' && m.jogada && (m.casa === g.userTeam || m.fora === g.userTeam)).length;
-  const madePlayoffs = playoffGames > 0;
-  return (
-    <Panel title={`Resumo da temporada ${g.settings.temporada}`} className="border-gold/40">
-      <div className="grid gap-4 md:grid-cols-[1fr_auto] md:items-center">
-        <div>
-          <div className="font-disp text-[24px] font-extrabold text-goldhi">{champ ? `${champ.cidade} ${champ.nome} é campeão` : 'Temporada encerrada'}</div>
-          <p className="mt-1 font-mono text-[12px] text-dim">
-            {row ? `Sua campanha: ${fmtRecord(row.v, row.d, row.e)} · ${row.pf} pontos feitos · ${row.pc} cedidos.` : 'Não foi possível recuperar a campanha desta temporada.'}
-            {' '}{madePlayoffs ? `Playoffs: ${playoffGames} jogo${playoffGames === 1 ? '' : 's'} disputado${playoffGames === 1 ? '' : 's'}.` : 'O time não chegou aos playoffs.'}
-          </p>
-        </div>
-        {sb && <div className="border border-line2 bg-panel2 px-4 py-2 text-center">
-          <div className="font-mono text-[11.5px] text-faint">Super Bowl</div>
-          <div className="mt-1 font-disp text-[20px] font-bold">{teamById(g, sb.casa).sigla} <span className="text-goldhi">{sb.placarCasa}–{sb.placarFora}</span> {teamById(g, sb.fora).sigla}</div>
-        </div>}
-      </div>
-    </Panel>
   );
 }
 
@@ -353,11 +329,15 @@ function DiscursoCapitao({ g }: { g: GameState }) {
   );
 }
 
+const proximoRival = (g: GameState) => { const m = g.matches.find(x => !x.jogada && x.fase === g.settings.fase && x.rodada === g.settings.semana && (x.casa === g.userTeam || x.fora === g.userTeam)); return m && (m.casa === g.userTeam ? m.fora : m.casa); };
+
 /** O que já está definido para o próximo jogo, em uma linha. */
 function resumoPreparo(g: GameState): string {
   const focos = focosAtivos(g, g.userTeam).map(f => FOCOS[f].label.toLowerCase()), falou = teamById(g, g.userTeam).vestiario === weekKey(g);
   const itens = [focos.length ? `Focos: ${focos.join(' e ')}` : g.assistente?.plano ? 'A comissão define o foco da defesa' : 'Sem foco definido'];
   if (falou) itens.push('vestiário já ouviu você'); else if (g.assistente?.vestiario) itens.push('a comissão cuida do vestiário');
+  const deles = proximoRival(g) ? focosDoRival(g, proximoRival(g)!).map(f => FOCOS[f].label.toLowerCase()) : [];
+  if (deles.length) itens.push(`o rival vem para ${deles.join(' e ')}`);
   if (jogoGrande(g)) itens.push('jogo grande');
   return itens.join(' · ');
 }
@@ -483,7 +463,9 @@ function ResumoSemana({ g, erros, podeDesfazer }: { g: GameState; erros: string[
     else if (r) linhas.push({ k: 'l', txt: 'Ninguém se machucou.' });
   }
   const ofertas = (g.ofertasTroca?.length ?? 0) + (g.ofertasBloco?.length ?? 0);
-  if (erros.length || ofertas) linhas.push({ k: 'p', txt: erros.length ? `Pendência: ${erros[0]}` : `${ofertas} oferta(s) de troca esperando resposta.`, cor: erros.length ? 'var(--color-blood)' : undefined });
+  // na offseason o elenco está em aberto: vaga de titular não é pendência
+  const cobrar = erros.length > 0 && g.settings.fase !== 'OFF';
+  if (cobrar || ofertas) linhas.push({ k: 'p', txt: cobrar ? `Pendência: ${erros[0]}` : `${ofertas} oferta(s) de troca esperando resposta.`, cor: cobrar ? 'var(--color-blood)' : undefined });
   const digest = g.digest && g.digest.temporada === g.settings.temporada ? g.digest : null;
   if (!r && !digest) return null;
   return (
@@ -505,6 +487,7 @@ function ResumoSemana({ g, erros, podeDesfazer }: { g: GameState; erros: string[
       </div>
     </div>
     {rs && <SemanasAnteriores g={g} atual={rs} />}
+    <ComissaoFez />
     </div>
   );
 }

@@ -99,10 +99,10 @@ export function offseasonGrades(s: GameState): Nota[] {
   out.push({ area: 'Free Agency', nota: nf, tom: tomDe(nf), detalhe: melhores.length
     ? `${l.contratados.length} contratado(s). Destaque: ${melhores[0].nome} (${melhores[0].pos}, ${melhores[0].ovr}).` + (meus.length ? ` Custo-benefício ${notaDe(rMeu)} (liga ${notaDe(rLiga)})${top25 ? `, ${top25} no top 25 da liga` : ''}.` : '')
     : 'Nenhuma contratação.' });
-  // draft: potencial das três primeiras escolhas
+  // draft: a mesma nota do dia da tela de drafts; sem classe guardada, o potencial das três primeiras escolhas
   const topo = [...l.draftados].sort((a, b) => (a.round ?? 9) - (b.round ?? 9)).slice(0, 3);
   const dr = topo.length ? clamp((topo.reduce((sum, x) => sum + (x.pot ?? x.ovr), 0) / topo.length - 58) * 3.2, 0, 100) : 30;
-  const nd = letra(dr);
+  const nd = s.classesDraft?.find(c => c.ano === s.settings.temporada && c.teamId === s.userTeam)?.notaDia ?? letra(dr);
   out.push({ area: 'Draft', nota: nd, tom: tomDe(nd), detalhe: topo.length ? `${l.draftados.length} novato(s). Melhor potencial: ${[...l.draftados].sort((a, b) => (b.pot ?? 0) - (a.pot ?? 0))[0].nome}.` : 'Nenhum novato escolhido.' });
   return out;
 }
