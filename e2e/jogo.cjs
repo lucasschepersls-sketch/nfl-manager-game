@@ -113,11 +113,14 @@ async function contratos(pg, nome) {
 }
 async function draft(pg, nome) {
   await menu(pg, 'Draft', /^(Sala do )?Draft/i); const a = pg.locator('[data-alvos=draft]'); await a.waitFor();
+  // o draft ao vivo anda a cada segundo: pausa para conferir com calma e retoma antes de esperar o telefone
+  const pausa = pg.getByRole('button', { name: /Pausar draft ao vivo/ }), pausou = await pausa.count() > 0; if (pausou) await pausa.click();
   const sg = pg.locator('.panel', { has: pg.locator('[data-plano]') }).last(); await sg.getByRole('button', { name: /Sugerir plano|Refazer/ }).click(); await pg.waitForTimeout(300); rel.ok(await pg.locator('[data-plano] select').evaluateAll(l => l.filter(e => e.value).length) >= 6, 'a sala de guerra sugere um plano', nome); pg.onde = `${nome} sala de guerra`; await conferir(pg, rel, pg.onde); await foto(pg, sg, `${nome} plano`);
   await a.getByRole('button', { name: /no seu board$/ }).first().click(); rel.ok(await a.locator('[aria-pressed=true]').count() > 0, 'o alvo do draft entra no board', nome); pg.onde = `${nome} alvos`; await conferir(pg, rel, pg.onde);
   // ligações: subir por telefone, atender quem quer subir, e tudo aparece nas trocas da carreira
   let n = 0; const sobe = pg.locator('[data-ligar-subir]').getByRole('button').first(), fone = pg.locator('[data-telefone]').getByRole('button', { name: 'Aceitar' }).first();
   if (await sobe.count()) { pg.onde = `${nome} subir`; await conferir(pg, rel, pg.onde); await foto(pg, pg.locator('[data-ligar-subir]'), `${nome} subir`); await sobe.click(); n++; await pg.waitForTimeout(300); }
+  if (pausou) { await pg.getByRole('button', { name: /Draft ao vivo/ }).click(); await pg.waitForTimeout(100); }
   const pula = pg.getByRole('button', { name: /Pular até minha escolha/ }); if (await pula.count()) { await pula.click(); await pg.waitForTimeout(600); }
   await fone.waitFor({ timeout: 12000 }).catch(() => {});   // ao vivo, a primeira ligação leva alguns segundos
   if (await fone.count()) { pg.onde = `${nome} telefone`; await conferir(pg, rel, pg.onde); await foto(pg, pg.locator('[data-telefone]'), `${nome} telefone`); await fone.click(); n++; await pg.waitForTimeout(300); }
