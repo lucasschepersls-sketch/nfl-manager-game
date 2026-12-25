@@ -42,7 +42,7 @@ const Cartao = ({ nota, p, linha, children }: { nota: ReactNode; p: Player; linh
 export function AlvosSugeridos({ g, sel, onOferta, simulados, onSimular }: { g: GameState; sel: Pos | 'ALL'; onOferta: (id: string) => void; simulados: ItemSim[]; /** só na offseason */ onSimular?: (p: Player) => void }) {
   const { livre, grupos } = useMemo(() => alvosFA(g), [g]), ver = grupos.filter(x => sel === 'ALL' || x.pos === sel);
   if (!ver.length) return null;
-  return <Lista nome="fa" titulo="Alvos para as carências" sub={`cabem nos ${fmtM(Math.max(0, livre))} livres no cap`} grupos={ver.map(x => ({ pos: x.pos, motivo: x.faltam === 1 ? 'falta 1' : `faltam ${x.faltam}`, itens: x.alvos.map(a => { const na = simulados.some(i => i.id === a.p.id); return (
+  return <Lista curta nome="fa" titulo="Alvos para as carências" sub={`cabem nos ${fmtM(Math.max(0, livre))} livres no cap`} grupos={ver.map(x => ({ pos: x.pos, motivo: x.faltam === 1 ? 'falta 1' : `faltam ${x.faltam}`, itens: x.alvos.map(a => { const na = simulados.some(i => i.id === a.p.id); return (
     <Cartao key={a.p.id} p={a.p} nota={<Ovr v={a.p.ovr} />} linha={`${a.p.idade} anos, pede ${fmtM(a.aav)} × ${a.anos}`}>
       <button className="btn btn-sm btn-ghost" onClick={() => onOferta(a.p.id)} aria-label={`Fazer proposta a ${a.p.nome}`}>Proposta</button>
       {onSimular && <button className={`btn btn-sm ${na ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={na} onClick={() => onSimular(a.p)} aria-label={`Simular ${a.p.nome} no cap`}>Simular</button>}

@@ -54,7 +54,7 @@ export function TradeMarketScreen() {
   const aberto = !prazoPassou(g);
   const ofertas = g.ofertasTroca ?? [];
   const nBoatos = useMemo(() => rumoresAtivos(g).length + entrevistasAtivas(g).length, [g]);
-  const recentes = g.tradeLog.filter(x => x.aceita && x.temporada === g.settings.temporada).slice(0, 10);
+  const recentes = g.tradeLog.filter(x => x.temporada === g.settings.temporada).slice(0, 20);
 
   return (
     <div className="space-y-4">
@@ -63,7 +63,7 @@ export function TradeMarketScreen() {
           <div className="font-disp text-[18px] font-bold text-goldhi">
             {g.settings.fase !== 'REG' ? 'Mercado de trocas' : aberto ? `Trade deadline: semana ${TRADE_DEADLINE_WEEK} (${sem === TRADE_DEADLINE_WEEK ? 'é nesta' : `faltam ${TRADE_DEADLINE_WEEK - sem}`})` : 'Trade deadline encerrado'}
           </div>
-          <p className="text-[13px] text-dim">Times em rebuild vendem veteranos por escolhas; quem briga pelo título compra. Seu time: <b className="text-ink">{MODO_TXT[meuModo].toLowerCase()}</b>.</p>
+          <p className="text-[13px] text-dim">Os rivais veem o seu time: <b className="text-ink">{MODO_TXT[meuModo].toLowerCase()}</b>.</p>
         </div>
       </div>
 
@@ -98,7 +98,7 @@ export function TradeMarketScreen() {
           ['postura', 'Quem vende e compra'],
           ['teto', 'Teto dos times'],
           ...(aberto && tags.length ? [['tags', 'Prováveis tags']] : []),
-          ['trocas', `Já fechadas (${recentes.length})`],
+          ['trocas', 'Histórico'],
         ] as [typeof aba, string][]).map(([k, label]) => (
           <button key={k} role="tab" aria-selected={aba === k} className={`btn btn-sm ${aba === k ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setAba(k)}>{label}</button>
         ))}
@@ -163,7 +163,7 @@ export function TradeMarketScreen() {
         <Panel title="Trocas da temporada" pad={false}>
           {recentes.length === 0 ? <p className="px-4 py-4 text-[13px] text-faint">Nenhuma troca ainda nesta temporada.</p> : recentes.map(x => (
             <div key={x.id} className="border-b border-line2 px-4 py-2 text-[12.5px] last:border-0">
-              <div className="font-mono text-[11px] text-faint">Semana {x.semana} · <TimeSigla t={teamById(g, x.a)} /> ↔ <TimeSigla t={teamById(g, x.b)} />{x.c && <> ↔ <TimeSigla t={teamById(g, x.c)} /></>}</div>
+              <div className="font-mono text-[11px] text-faint">Semana {x.semana} · <TimeSigla t={teamById(g, x.a)} /> ↔ <TimeSigla t={teamById(g, x.b)} />{x.c && <> ↔ <TimeSigla t={teamById(g, x.c)} /></>}{!x.aceita && <span className="text-blood"> · recusada</span>}</div>
               <div><b>{teamById(g, x.a).sigla}</b> entrega {x.aGives}; <b>{teamById(g, x.b).sigla}</b> entrega {x.bGives}{x.c && <>; <b>{teamById(g, x.c).sigla}</b> entrega {x.cGives}</>}</div>
             </div>
           ))}

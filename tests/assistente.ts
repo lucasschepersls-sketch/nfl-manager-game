@@ -303,6 +303,14 @@ t.ok(new Set(GLOSSARIO.map(x => x.k)).size === GLOSSARIO.length && GLOSSARIO.eve
   const v = calcularPremios(g).premios.find(x => x.id === 'coy')!.tecnico!; t.ok(tab.get(v.teamId)!.winPct > 0.5, 'o Técnico do Ano tem campanha positiva', () => v.linha);
 }
 {
+  // Ofensivo do Ano e Retorno: vale quem se destaca na própria posição, não quem joga na posição que soma mais
+  const g = novo('kc'), pos = (k: string) => g.players.filter(p => p.teamId && p.pos === k && p.ovr >= 76), base = { QB: { py: 4300, ptd: 30, int: 9 }, RB: { ry: 1200, rtd: 10, rec: 40, recYds: 300 }, WR: { rec: 85, recYds: 1150, recTD: 8 }, CB: { tackles: 50, intDef: 4, passesDefended: 12 } };
+  for (const [k, st] of Object.entries(base)) for (const p of pos(k)) Object.assign(p.stats, { jogos: 17, ...st });
+  const wr = pos('WR')[0], cb = pos('CB')[0]; Object.assign(wr.stats, { rec: 140, recYds: 1900, recTD: 16 }); Object.assign(cb.stats, { intDef: 10, passesDefended: 25 });
+  for (const p of [cb, pos('QB')[0]]) { p.rookie = false; p.hist = [[g.settings.temporada - 1, 'kc', p.ovr, 5] as never]; }
+  const pr = calcularPremios(g).premios, quem = (id: string) => pr.find(x => x.id === id)!.vencedor?.playerId; t.ok(quem('opoy') === wr.id, 'a temporada histórica de um WR vence o Ofensivo do Ano'); t.ok(quem('cpoy') === cb.id, 'um CB pode ser o Retorno do Ano', () => String(quem('cpoy')));
+}
+{
   // Senior Bowl: os olheiros vão sozinhos ao grupo que mais falta, uma vez por ano, com relatório até o segundo
   const g = novo('kc'); g.settings.fase = 'OFF'; g.offPhase = 1; for (const p of g.draftClass) p.scout!.reports = p.id.length % 2 ? 2 : 0;
   const antes = new Map(g.draftClass.map(p => [p.id, p.scout!.reports])); abrirSeniorBowl(g, new Rng(seed)); abrirSeniorBowl(g, new Rng(seed + 1));

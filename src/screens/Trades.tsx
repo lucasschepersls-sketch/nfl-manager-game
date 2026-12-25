@@ -23,7 +23,6 @@ import { SALARIO_CARO, tetoDe } from '../game/tetoRivais';
 import { textoMemoria } from '../game/gms';
 import { cobraDoGM, gmDe, PERFIL_GM, procuraDoGM } from '../game/donos';
 import { Rng, newSeed } from '../game/rng';
-import { Dobra } from '../components/Dobra';
 import { Panel, PosBadge, Ovr, Bar, TeamCrest, TimeSigla } from '../components/ui';
 import type { ConditionalPickCondition, Player, TradeAsset, PickOwner } from '../game/types';
 
@@ -88,6 +87,8 @@ export function TradesScreen({ alvo }: { alvo?: { teamId: string; playerId: stri
   const [abertos, setAbertos] = useState<'give' | 'get' | 'os dois' | null>(null);
   const [clausula, setClausula] = useState<{ pick: string; rodada: number; condition: ConditionalPickCondition; conditionPlayerId?: string } | null>(null);
 
+  // a mesa abre com um alvo, um parceiro ou o botão; fechada, a tela fica só com as sugestões
+  const [mesa, setMesa] = useState(false), montando = mesa || give.length > 0 || get.length > 0;
   const me = teamById(g, g.userTeam);
   const them = teamById(g, toId);
 
@@ -193,25 +194,23 @@ export function TradesScreen({ alvo }: { alvo?: { teamId: string; playerId: stri
       {/* cabeçalho da negociação */}
       <header className="relative overflow-hidden border border-line bg-panel">
         <div className="relative flex flex-wrap items-center gap-4 px-5 py-4">
-          <TeamCrest cor={me.cor} cor2={me.cor2} sigla={me.sigla} conf={me.conf} size={50} />
-          <span className="font-disp text-[26px] font-extrabold text-faint">×</span>
-          <TeamCrest cor={them.cor} cor2={them.cor2} sigla={them.sigla} conf={them.conf} size={50} />
-          <div>
-            <h1 className="font-disp text-[22px] font-extrabold leading-none">Montar troca</h1>
-          </div>
+          {montando && <><TeamCrest {...me} size={40} /><span className="font-disp text-[22px] font-extrabold text-faint">×</span><TeamCrest {...them} size={40} /></>}
+          <h1 className="font-disp text-[20px] font-extrabold leading-none">{montando ? 'Montar troca' : 'Montar do zero'}</h1>
           <label className="ml-auto flex items-center gap-2 font-mono text-[12px] text-dim">
-            Parceiro:
-            <select className="sel" value={toId} onChange={e => { setToId(e.target.value); setGet([]); }}>
+            Com
+            <select className="sel" aria-label="Time parceiro" value={montando ? toId : ''} onChange={e => { setToId(e.target.value); setGet([]); setMesa(true); }}>
+              {!montando && <option value="" disabled>Escolha um time</option>}
               {g.teams.filter(t => t.id !== g.userTeam).map(t => (
                 <option key={t.id} value={t.id}>{t.cidade} {t.nome}</option>
               ))}
             </select>
           </label>
+          {montando && <button className="btn btn-sm btn-ghost" onClick={() => { reset(); setMesa(false); }}>Fechar</button>}
         </div>
       </header>
 
       {/* colunas de seleção */}
-      <div className="grid gap-4 lg:grid-cols-2">
+      {montando && <div className="grid gap-4 lg:grid-cols-2">
         {([['give', 'Você oferece', me, myPlayers, myPicks, myFut, 'var(--color-blood)'], ['get', 'Você recebe', them, theirPlayers, theirPicks, theirFut, 'var(--color-grass)']] as const).map(([lado, titulo, time, jogs, picks, futs, cor]) => {
           const n = (lado === 'give' ? give : get).length, tudo = abertos === lado || abertos === 'os dois';
           const jogador = (p: Player): TradeAsset => ({ kind: 'player', playerId: p.id });
@@ -233,7 +232,7 @@ export function TradesScreen({ alvo }: { alvo?: { teamId: string; playerId: stri
               </div>
             </Panel>);
         })}
-      </div>
+      </div>}
 
       {/* cláusula: uma escolha da troca pode melhorar se a meta sair */}
       {candidatas.length > 0 && <Panel title="Escolha condicional">
@@ -247,7 +246,7 @@ export function TradesScreen({ alvo }: { alvo?: { teamId: string; playerId: stri
       </Panel>}
 
       {/* avaliação da proposta */}
-      {!give.length || !get.length ? <p className="panel px-4 py-3 text-[13px] text-dim">Escolha itens dos dois lados para ver a chance de o {them.sigla} aceitar.</p> : <Panel title="Avaliação da proposta">
+      {!montando ? null : !give.length || !get.length ? <p className="panel px-4 py-3 text-[13px] text-dim">Escolha itens dos dois lados para ver a chance de o {them.sigla} aceitar.</p> : <Panel title="Avaliação da proposta">
         {!val.ok ? (
           <ul className="space-y-1.5">
             {val.erros.map((e, i) => <li key={i} className="border-l-2 border-blood pl-3 font-mono text-[12px] text-blood">{e}</li>)}
@@ -296,27 +295,6 @@ export function TradesScreen({ alvo }: { alvo?: { teamId: string; playerId: stri
           <p className="font-mono text-[12.5px] text-faint">Monte a troca selecionando itens dos dois lados para ver a avaliação.</p>
         )}
       </Panel>}
-
-      {/* histórico de negociações */}
-      {g.tradeLog.length > 0 && (
-        <Dobra id="trocas-hist" titulo="Suas negociações e as da liga" resumo={`${g.tradeLog.length} registradas`}>
-          <div className="max-h-[260px] overflow-y-auto">
-            {g.tradeLog.slice(0, 20).map(tr => {
-              const a = teamById(g, tr.a); const b = teamById(g, tr.b);
-              return (
-                <div key={tr.id} className="flex items-center gap-3 border-b border-line2 px-4 py-2 font-mono text-[12px]">
-                  <span className={`tag shrink-0 ${tr.aceita ? 'border-grass/60 text-grass' : 'border-blood/60 text-blood'}`}>
-                    {tr.aceita ? 'FECHADA' : 'RECUSADA'}
-                  </span>
-                  <span className="inline-flex items-center gap-1.5"><TimeSigla t={a} className="font-bold" /><TimeSigla t={b} className="font-bold" />{tr.c && <TimeSigla t={teamById(g, tr.c)} className="font-bold" />}</span>
-                  <span className="truncate text-dim">{tr.c ? `troca de três: ${tr.aGives}; ${tr.bGives}; ${tr.cGives}` : `envia ${tr.aGives} e recebe ${tr.bGives}`}</span>
-                  <span className="ml-auto shrink-0 text-faint">Sem {tr.semana}</span>
-                </div>
-              );
-            })}
-          </div>
-        </Dobra>
-      )}
     </div>
   );
 }

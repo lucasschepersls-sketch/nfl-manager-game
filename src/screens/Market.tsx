@@ -17,11 +17,11 @@ import { textoMemoria } from '../game/gms';
 import type { PropostaLeilao } from '../game/fabid';
 import { disputa, FA_DIAS, FA_LEILAO_OVR, leilaoAtual, situacao } from '../game/fabid';
 import { canSign, capUsed, playersOf, faInSeason, faOpen, pendenteDoUsuario, FA_MAX_ANOS_TEMPORADA, fmtM, notaContratoFA, saldosFA, teamById } from '../game/season';
-import { marketValue, playerExpectations, playerHappiness } from '../game/negotiations';
+import { playerExpectations, playerHappiness } from '../game/negotiations';
 import { bonusPadrao, makeContract } from '../game/contracts';
 import { AvisoRepetida, ConversasCom } from '../components/Negociacoes';
 import { jaRecusou, msgRepetida } from '../game/aceite';
-import { Panel, PosBadge, Ovr, AttrCell, Bar, TimeSigla } from '../components/ui';
+import { Panel, PosBadge, Ovr, Bar, TimeSigla } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import { ATTR_KEYS, OVR_WEIGHTS } from '../game/data';
 import { Legend, LineChart, Radar, SERIES } from '../components/charts';
@@ -85,6 +85,9 @@ export function MarketScreen() {
   const simular = (p: Player, oferta?: ContractOffer) => setSim(l => l.some(i => i.id === p.id) && !oferta ? l.filter(i => i.id !== p.id) : [...l.filter(i => i.id !== p.id), { id: p.id, offer: oferta ?? ofertaPadrao(p) }]);
 
   const mesa = useRef<HTMLDivElement>(null);
+  // no celular a oferta fica embaixo da lista: leva a tela até ela
+  const painel = useRef<HTMLDivElement>(null);
+  const irOferta = () => { if (window.innerWidth < 1024) setTimeout(() => painel.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 50); };
   const irMesa = () => setTimeout(() => mesa.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 50);
   const proporA = (id: string, oferta?: ContractOffer) => {
     const p = g.faPool.find(x => x.id === id);
@@ -109,8 +112,8 @@ export function MarketScreen() {
       {emTemporada ? (
         <div className="panel flex flex-wrap items-center justify-between gap-3 border-l-2 border-l-grass px-4 py-3">
           <div>
-            <div className="font-disp text-[18px] font-bold text-goldhi">Free agents disponíveis na temporada</div>
-            <p className="font-body text-[13px] text-dim">Quem ficou sem time aceita contrato de 1 ou 2 anos e pede bem menos. Elenco cheio? Dispense alguém no Elenco antes de contratar.</p>
+            <div className="font-disp text-[18px] font-bold text-goldhi">Free agents</div>
+            <p className="font-body text-[13px] text-dim">Aceitam 1 ou 2 anos, por bem menos.</p>
           </div>
           <span className="font-mono text-[12px] text-dim">Espaço no cap: <b className="text-goldhi">{fmtM(space)}</b></span>
         </div>
@@ -129,28 +132,28 @@ export function MarketScreen() {
       <QuadroPosicoes g={g} sel={position} onSel={setPosition} />
       {marketOpen && <AlvosSugeridos g={g} sel={position} onOferta={id => { proporA(id); irMesa(); }} simulados={sim} onSimular={emTemporada ? undefined : p => simular(p)} />}
       {marketOpen && !emTemporada && <SimuladorCap g={g} lista={sim} onTirar={id => setSim(l => l.filter(i => i.id !== id))} onLimpar={() => setSim([])} onOferta={i => { proporA(i.id, i.offer); irMesa(); }} />}
-      <div ref={mesa} className="grid scroll-mt-20 gap-4 lg:grid-cols-[1fr_340px]">
+      <div ref={mesa} className={`grid scroll-mt-20 gap-4 ${sel ? 'lg:grid-cols-[1fr_340px]' : ''}`}>
         <Panel title={<span className="whitespace-nowrap">Agentes livres</span>} pad={false}
           right={
             <div className="flex flex-wrap items-center justify-end gap-2 font-mono text-[11px]">
-              <span className="whitespace-nowrap text-faint">{pool.length} de {g.faPool.length} ·</span>
+              <span className="whitespace-nowrap text-faint">{pool.length} jogadores</span>
               <input type="search" aria-label="Buscar free agent por nome" className="min-w-[150px] flex-1 border border-line bg-panel px-2 py-1.5 font-mono text-[11px] text-ink placeholder:text-faint focus:border-gold focus:outline-none sm:flex-none" placeholder="Buscar por nome..." value={busca} onChange={e => setBusca(e.target.value)} />
               <select className="sel" aria-label="Ordenar free agents" value={ord} onChange={e => setOrd(e.target.value as typeof ord)}>
                 <option value="ovr">Melhores</option><option value="idade">Mais jovens</option><option value="salario">Mais baratos</option>
               </select>
-              <button className={`btn btn-sm whitespace-nowrap ${soCarencias ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={soCarencias} title={`Posições abaixo do ideal: ${[...faltam].join(', ') || 'nenhuma'}`} onClick={() => setSoCarencias(v => !v)}>Só carências</button>
+              <select className="sel" aria-label="Quais free agents mostrar" title={`Posições abaixo do ideal: ${[...faltam].join(', ') || 'nenhuma'}`} value={soCarencias ? 'carencias' : todos ? 'todos' : 'uteis'} onChange={e => { setSoCarencias(e.target.value === 'carencias'); setTodos(e.target.value === 'todos'); }}>
+                <option value="uteis">OVR 50 ou mais</option><option value="carencias">Só carências</option><option value="todos">Todos</option>
+              </select>
               <button className={`btn btn-sm whitespace-nowrap ${comparando ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={comparando} title="Marque até 3 jogadores para ver lado a lado" onClick={() => { setComparando(v => !v); setCmp([]); }}>Comparar</button>
-              <button className={`btn btn-sm whitespace-nowrap ${todos ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={todos} title="Por padrão, jogadores com OVR abaixo de 50 ficam escondidos" onClick={() => setTodos(v => !v)}>Com OVR &lt; 50</button>
             </div>
           }>
           <div className="max-h-[600px] overflow-y-auto">
             <table className="tbl">
-              <thead><tr>{comparando && <th title="Comparar (até 3)">⚖</th>}<th>POS</th><th>Jogador</th><th className="num">Idade</th><th className="num">OVR</th><th className="num">Atributos</th><th className="num">Valor mercado</th><th /></tr></thead>
+              <thead><tr>{comparando && <th title="Comparar (até 3)">⚖</th>}<th>POS</th><th>Jogador</th><th className="num">Idade</th><th className="num">OVR</th><th className="num">Pede por ano</th><th /></tr></thead>
               <tbody>
                 {pool.slice(0, limite).map(p => {
                   const leilao = leilaoAtual(g);
                   const chk = canSign(g, p);
-                  const keys = keyAttrs(p.pos);
                   return (
                     <tr key={p.id} className={cmp.includes(p.id) ? 'bg-[rgba(200,160,40,0.07)]' : undefined}>
                       {comparando && <td><input type="checkbox" aria-label={`Comparar ${p.nome}`} checked={cmp.includes(p.id)} onChange={() => togCmp(p.id)} /></td>}
@@ -158,10 +161,7 @@ export function MarketScreen() {
                       <td><PlayerLink p={p} face /></td>
                       <td className="num">{p.idade}</td>
                       <td className="num"><Ovr v={p.ovr} /></td>
-                      <td className="num">
-                        {keys.map((k, i) => <span key={k}>{i > 0 && <span className="text-faint"> </span>}<AttrCell v={p.attrs[k]} /></span>)}
-                      </td>
-                      <td className="num text-goldhi">{fmtM(emTemporada ? playerExpectations(p, g.settings.inflacao, true).aav : marketValue(p.ovr, p.idade, g.settings.inflacao, p.pos))}</td>
+                      <td className="num text-goldhi">{fmtM(playerExpectations(p, g.settings.inflacao, emTemporada).aav)}</td>
                       <td>
                         {p.waiver ? (
                           <button className={`btn btn-sm ${(g.waiverPedidos ?? []).includes(p.id) ? 'btn-gold' : ''}`} disabled={p.waiver.de === g.userTeam}
@@ -172,16 +172,16 @@ export function MarketScreen() {
                           const prop = leilao?.propostas.find(x => x.playerId === p.id);
                           if (prop) { const st = situacao(g, prop); return (
                             <button className={`btn btn-sm ${st.lidera ? 'btn-gold' : ''}`} title={`Em leilão · ${st.lidera ? 'você lidera' : `atrás do ${st.melhorRival ? teamById(g, st.melhorRival.teamId).sigla : 'rival'}`} · decide no dia ${prop.decideDia}`}
-                              onClick={() => openOffer(p)}>{st.lidera ? 'Liderando' : 'Melhorar'}</button>); }
+                              onClick={() => { openOffer(p); irOferta(); }}>{st.lidera ? 'Liderando' : 'Melhorar'}</button>); }
                           return (
                         <button className="btn btn-sm btn-gold" disabled={!marketOpen && !pendenteDoUsuario(g, p)} title={!marketOpen && !pendenteDoUsuario(g, p) ? 'A Free Agency abre na fase 2' : chk.ok ? 'Fazer oferta' : chk.motivo}
-                          onClick={() => openOffer(p)}>Ofertar</button>); })()
+                          onClick={() => { openOffer(p); irOferta(); }}>Ofertar</button>); })()
                         )}
                       </td>
                     </tr>
                   );
                 })}
-                {!pool.length && <tr><td colSpan={8} className="py-6 text-center text-faint">Mercado vazio.</td></tr>}
+                {!pool.length && <tr><td colSpan={7} className="py-6 text-center text-faint">Mercado vazio.</td></tr>}
               </tbody>
             </table>
             {pool.length > limite && <button className="btn btn-sm btn-ghost m-2" onClick={() => setLimite(l => l + 30)}>Mostrar mais {Math.min(30, pool.length - limite)} de {pool.length - limite}</button>}
@@ -189,8 +189,8 @@ export function MarketScreen() {
         </Panel>
 
         {/* montador de oferta */}
-        <div className="space-y-4 lg:sticky lg:top-6 lg:self-start">
-          {sel && offer && hap ? (
+        <div ref={painel} className={sel ? 'scroll-mt-20 space-y-4 lg:sticky lg:top-6 lg:self-start' : 'hidden'}>
+          {sel && offer && hap && (
             <Panel title={`Oferta — ${sel.nome}`}>
               <div className="mb-3 flex items-center gap-3">
                 <PosBadge pos={sel.pos} />
@@ -243,14 +243,6 @@ export function MarketScreen() {
                 Apresentar oferta »
               </button>
               <button className="btn btn-ghost mt-2 w-full" onClick={() => { setSelId(null); setOffer(null); }}>Cancelar</button>
-            </Panel>
-          ) : (
-            <Panel title="Como contratar">
-              <p className="font-mono text-[12.5px] leading-relaxed text-dim">
-                Clique em <b className="text-gold">Ofertar</b> num agente livre para montar uma proposta.
-                Escolha entre três propostas prontas ou acerte salário e duração você mesmo.
-              </p>
-              <p className="mt-2 font-mono text-[11.5px] text-faint">Espaço no cap: <b className="text-goldhi">{fmtM(space)}</b></p>
             </Panel>
           )}
         </div>

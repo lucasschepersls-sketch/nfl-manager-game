@@ -89,6 +89,12 @@ export function pontosDefesa(st: PlayerStats): number {
 const PESO_DEF: Partial<Record<Pos, number>> = { DL: 1.08, LB: 0.84, CB: 1.15, S: 1.03 };
 const pontosPremioDef = (p: Player): number => (pontosDefesa(p.stats) - p.stats.tackles * 0.2) * (PESO_DEF[p.pos] ?? 1);
 
+/** Quantos líderes de cada posição formam a régua do prêmio de Ofensivo do Ano e do Retorno do Ano. */
+const ELITE: Partial<Record<Pos, number>> = { QB: 8, RB: 8, WR: 12, TE: 6, DL: 12, LB: 10, CB: 8, S: 8 };
+/** Ajustes finos: RB e WR dividem o Ofensivo do Ano, com QB atrás; no Retorno, QB leva perto de metade, como na NFL. */
+const PESO_OPOY: Partial<Record<Pos, number>> = { QB: 1.01, RB: 1.04, WR: 0.99, TE: 0.92 };
+const PESO_RETORNO: Partial<Record<Pos, number>> = { QB: 1.04, RB: 1.1, WR: 1.1, LB: 0.94, CB: 0.92, S: 0.88 };
+
 /** Calouros do ano: poucos candidatos, então o peso por posição segue quem costuma vencer (QB, RB e WR dividem; pass rusher leva boa parte da defesa). */
 const PESO_CALOURO: Partial<Record<Pos, number>> = { QB: 0.86, RB: 0.76, WR: 1.2, TE: 1.2, DL: 1.2, LB: 0.86, CB: 1.1, S: 1.02 };
 const notaCalouro = (p: Player): number => (ATAQUE.includes(p.pos) ? pontosAtaque(p.stats) : pontosDefesa(p.stats) - p.stats.tackles * 0.2) * (PESO_CALOURO[p.pos] ?? 1);
@@ -148,8 +154,11 @@ export function calcularPremios(s: GameState, minJogos = 10): PremiosTemporada {
 
   // MVP: produção × campanha, com o peso histórico do QB (quase todo MVP da NFL é QB)
   const mvp = top(atq, p => notaMvp(p.stats, winPct(p), p.pos));
-  // OPOY: só produção, com pesos que deixam RB e WR parelhos e o QB como azarão, como nas votações reais
-  const opoy = top(atq, p => pontosAtaque(p.stats) * (p.pos === 'QB' ? 0.74 : p.pos === 'RB' ? 0.88 : p.pos === 'TE' ? 1.25 : 1));
+  // OPOY e Retorno: cada um contra os melhores da própria posição (100 = nível dos líderes), para nenhuma posição sair na frente só pela conta
+  const bruto = (p: Player) => ATAQUE.includes(p.pos) ? pontosAtaque(p.stats) : pontosDefesa(p.stats) - p.stats.tackles * 0.2;
+  const nivel = new Map((Object.keys(ELITE) as Pos[]).map(k => { const l = ativos.filter(p => p.pos === k).map(bruto).sort((a, b) => b - a).slice(0, ELITE[k]!); return [k, l.length ? l.reduce((a, v) => a + v, 0) / l.length : 0]; }));
+  const relativo = (p: Player, peso: Partial<Record<Pos, number>>) => { const n = nivel.get(p.pos) ?? 0; return n > 0 ? bruto(p) / n * 100 * (peso[p.pos] ?? 1) : 0; };
+  const opoy = top(atq, p => relativo(p, PESO_OPOY));
   const dpoy = top(def, p => pontosPremioDef(p) * (0.85 + winPct(p) * 0.3));
   const oroy = top(atq.filter(p => p.rookie), notaCalouro);
   const droy = top(def.filter(p => p.rookie), notaCalouro);
@@ -157,7 +166,7 @@ export function calcularPremios(s: GameState, minJogos = 10): PremiosTemporada {
   const cpoy = top(ativos.filter(p => {
     const ant = p.hist?.[p.hist.length - 1];
     return !p.rookie && p.id !== mvp[0]?.playerId && !!ant && ant[0] === s.settings.temporada - 1 && ant[3] <= 8 && p.stats.jogos >= Math.round(min * 1.3) && p.ovr >= 76;
-  }), p => (ATAQUE.includes(p.pos) ? pontosAtaque(p.stats) : DEFESA.includes(p.pos) ? pontosDefesa(p.stats) * 2.2 : p.ovr) + (8 - (p.hist![p.hist!.length - 1][3])) * 6);
+  }), p => { const v = relativo(p, PESO_RETORNO); return v && v + (8 - p.hist![p.hist!.length - 1][3]) * 2; });
 
   // Técnico do ano: só com campanha positiva; salto em relação à campanha anterior + campanha atual
   const coyRank = s.teams.map(t => {
