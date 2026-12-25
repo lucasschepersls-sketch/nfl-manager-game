@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import type { Player } from '../game/types';
 import { useGame } from '../state/store';
 import { MARCOS, marcosProximos, patchesAgrupados, patchInfo, type LiderId, type PatchId } from '../game/premios';
@@ -86,7 +86,7 @@ export function tituloPatch(id: PatchId, anos: number[]): string {
  * mais de uma conquista. Os anos aparecem no tooltip.
  */
 export function Patch({ id, anos, size = 56, legenda = true }: { id: PatchId; anos: number[]; size?: number; legenda?: boolean }) {
-  const info = patchInfo(id);
+  const info = patchInfo(id), grad = `pt-${useId().replace(/[^a-zA-Z0-9]/g, '')}`; // único por insígnia: a mesma pode aparecer duas vezes na página
   const lider = id.startsWith('lider_') ? LIDER_PATCH[id.slice(6) as LiderId] : null;
   const faixa = lider ? `${lider[0]} ${lider[1]}`.trim() : SIGLA_CURTA[id] ?? info.label;
   const fs = faixa.length > 11 ? 5.6 : faixa.length > 7 ? 6.6 : 8;
@@ -96,12 +96,12 @@ export function Patch({ id, anos, size = 56, legenda = true }: { id: PatchId; an
     <figure className={`relative flex shrink-0 flex-col items-center gap-1 ${legenda ? 'w-[70px]' : ''}`} title={dica}>
       <svg width={size} height={size} viewBox="0 0 56 56" role="img" aria-label={dica}>
         <defs>
-          <linearGradient id={`pt-${id}`} x1="0" y1="0" x2="1" y2="1">
+          <linearGradient id={grad} x1="0" y1="0" x2="1" y2="1">
             <stop offset="0" stopColor={info.cor} />
             <stop offset="1" stopColor={info.cor} stopOpacity="0.72" />
           </linearGradient>
         </defs>
-        <rect x="1" y="1" width="54" height="54" rx="7" fill={`url(#pt-${id})`} />
+        <rect x="1" y="1" width="54" height="54" rx="7" fill={`url(#${grad})`} />
         <rect x="1" y="1" width="54" height="54" rx="7" fill="none" stroke="rgba(0,0,0,.35)" strokeWidth="1.2" />
         <rect x="3.5" y="3.5" width="49" height="49" rx="5" fill="none" stroke="rgba(255,255,255,.35)" strokeWidth="1" />
         {info.tipo === 'lider' && <text x="7" y="12" fontSize="7" fontWeight="800" fill="#fff" opacity=".85">#1</text>}
