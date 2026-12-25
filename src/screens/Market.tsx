@@ -9,15 +9,15 @@ import { carencias } from '../game/offseason';
 import { QuadroPosicoes } from '../components/QuadroPosicoes';
 import { AlvosSugeridos, SimuladorCap } from '../components/Alvos';
 import type { ItemSim } from '../game/alvos';
-import { IncentivoEditor } from '../components/IncentivoEditor';
-import { SaidaEditor } from '../components/SaidaEditor';
+import { corChance, MontarOferta } from '../components/Oferta';
 import { textoIncentivo } from '../game/incentivos';
 import { nivelRival } from '../game/rivalidade';
 import { textoMemoria } from '../game/gms';
 import type { PropostaLeilao } from '../game/fabid';
 import { disputa, FA_DIAS, FA_LEILAO_OVR, leilaoAtual, situacao } from '../game/fabid';
 import { canSign, capUsed, playersOf, faInSeason, faOpen, pendenteDoUsuario, FA_MAX_ANOS_TEMPORADA, fmtM, notaContratoFA, saldosFA, teamById } from '../game/season';
-import { marketValue, playerExpectations, playerHappiness, makeContract, STRUCT_LABEL } from '../game/negotiations';
+import { marketValue, playerExpectations, playerHappiness } from '../game/negotiations';
+import { bonusPadrao, makeContract } from '../game/contracts';
 import { AvisoRepetida, ConversasCom } from '../components/Negociacoes';
 import { jaRecusou, msgRepetida } from '../game/aceite';
 import { Panel, PosBadge, Ovr, AttrCell, Bar, TimeSigla } from '../components/ui';
@@ -70,7 +70,7 @@ export function MarketScreen() {
 
   const ofertaPadrao = (p: Player): ContractOffer => {
     const exp = playerExpectations(p, g.settings.inflacao, emTemporada);
-    return { years: exp.anos, base: Math.max(1, Math.round(exp.aav)), bonus: emTemporada ? 0 : Math.round(exp.aav * exp.anos * 0.1), structure: 'BALANCED' };
+    return { years: exp.anos, base: exp.aav, bonus: emTemporada ? 0 : bonusPadrao({ base: exp.aav, years: exp.anos }), structure: 'BALANCED' };
   };
   const openOffer = (p: Player) => {
     setSelId(p.id);
@@ -95,9 +95,12 @@ export function MarketScreen() {
     if (st.foco) proporA(st.foco.playerId);
   }, [st.foco?.n]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const hap = sel && offer ? playerHappiness(sel, offer, g.settings.inflacao, teamById(g, g.userTeam).reputacao, emTemporada) : null, vontade = boaVontade(g);
+  const vontade = boaVontade(g), pedido = sel ? playerExpectations(sel, g.settings.inflacao, emTemporada) : null;
+  const hap = sel && offer ? playerHappiness(sel, offer, g.settings.inflacao, teamById(g, g.userTeam).reputacao, emTemporada) : null;
+  const chance = (o: ContractOffer) => Math.max(0, Math.min(100, playerHappiness(sel!, o, g.settings.inflacao, teamById(g, g.userTeam).reputacao, emTemporada).value + vontade));
   if (hap) hap.value = Math.max(0, Math.min(100, hap.value + vontade));
-  const repetida = !!sel && !!offer && !pendenteDoUsuario(g, sel) && jaRecusou(g, sel, offer, o => playerHappiness(sel, o, g.settings.inflacao, teamById(g, g.userTeam).reputacao, emTemporada).value + vontade);
+  const repetida = !!sel && !!offer && !pendenteDoUsuario(g, sel) && jaRecusou(g, sel, offer, chance);
+  const hit = offer ? makeContract(offer).capHits[0] : 0, estoura = hit > space + 0.05;
 
   return (
     <div className="space-y-4">
@@ -201,57 +204,20 @@ export function MarketScreen() {
                 <PosBadge pos={sel.pos} />
                 <div>
                   <div className="font-disp text-[17px] font-bold ">{sel.nome}</div>
-                  <div className="font-mono text-[11px] text-faint">OVR {sel.ovr} · {sel.idade} anos · pede ~{fmtM(playerExpectations(sel, g.settings.inflacao, emTemporada).aav)}/ano</div>
+                  <div className="font-mono text-[11px] text-faint">OVR {sel.ovr} · {sel.idade} anos · pede {fmtM(pedido!.aav)}/ano</div>
                 </div>
               </div>
 
-              <label className="block">
-                <div className="mb-1 flex justify-between font-mono text-[11.5px] text-dim"><span>Duração</span><b className="text-ink">{offer.years} ano{offer.years > 1 ? 's' : ''}</b></div>
-                <input type="range" min={1} max={maxAnos} aria-label="Anos de contrato" value={Math.min(offer.years, maxAnos)} className="w-full"
-                  onChange={e => setOffer({ ...offer, years: +e.target.value })} />
-              </label>
-              <label className="mt-3 block">
-                <div className="mb-1 flex justify-between font-mono text-[11.5px] text-dim"><span>Salário/ano</span><b className="text-goldhi">{fmtM(offer.base)}</b></div>
-                <input type="range" min={1} max={60} aria-label="Salário base por ano" value={offer.base} className="w-full"
-                  onChange={e => setOffer({ ...offer, base: +e.target.value })} />
-              </label>
-              <label className="mt-3 block">
-                <div className="mb-1 flex justify-between font-mono text-[11.5px] text-dim"><span>Bônus assinatura</span><b className="text-ink">{fmtM(offer.bonus)}</b></div>
-                <input type="range" min={0} max={30} aria-label="Bônus de assinatura" value={offer.bonus} className="w-full"
-                  onChange={e => setOffer({ ...offer, bonus: +e.target.value })} />
-              </label>
-              <IncentivoEditor p={sel} base={offer.base} valor={offer.incentivo} onChange={inc => setOffer({ ...offer, incentivo: inc })} />
-              <SaidaEditor offer={offer} onChange={n => setOffer({ ...offer, saidaApos: n })} />
-              <div className="mt-3">
-                <div className="mb-1 font-mono text-[11.5px] text-dim">Estrutura</div>
-                <div className="flex gap-1.5">
-                  {(['FRONT', 'BALANCED', 'BACK'] as ContractStructure[]).map(s2 => (
-                    <button key={s2} className={`btn btn-sm flex-1 ${offer.structure === s2 ? 'btn-gold' : 'btn-ghost'}`}
-                      onClick={() => setOffer({ ...offer, structure: s2 })}>{STRUCT_LABEL[s2]}</button>
-                  ))}
-                </div>
-              </div>
+              <MontarOferta p={sel} offer={offer} onChange={setOffer} pedido={{ ...pedido!, structure: 'BALANCED' }} chance={chance} maxBase={Math.min(60, Math.max(5, pedido!.aav * 2))} maxAnos={maxAnos} comBonus={!emTemporada} />
 
-              <div className="mt-4">
-                <div className="mb-1 flex justify-between font-mono text-[11.5px] text-dim">
-                  <span>Probabilidade de aceite</span><b className="text-ink">{repetida ? 'já recusada' : `${hap.value}%`}</b>
-                </div>
-                <Bar pct={repetida ? 0 : hap.value} color={hap.value >= 70 ? 'var(--color-grass)' : hap.value >= 40 ? 'var(--color-gold)' : 'var(--color-blood)'} />
-                <div className="mt-1 font-mono text-[11px] text-faint">
-                  Salário {hap.partes.salario} · Duração {hap.partes.duracao} · Situação {hap.partes.situacao} · Moral {hap.partes.moral} · Reputação {hap.partes.reputacao! > 0 ? '+' : ''}{hap.partes.reputacao}
-                </div>
+              <div className="mt-4 flex items-center gap-3">
+                <b className="text-[30px] leading-none" style={{ color: corChance(repetida ? 0 : hap.value) }}>{repetida ? 0 : hap.value}%</b>
+                <span className="text-[12.5px] text-dim">{repetida ? 'Já recusada' : 'chance de aceitar'}<br /><span className={estoura ? 'text-blood' : ''}>{estoura ? `Passa do teto em ${fmtM(hit - space)}` : `Pesa ${fmtM(hit)} no teto; sobram ${fmtM(space - hit)}`}</span></span>
               </div>
+              <details className="mt-2"><summary className="cursor-pointer text-[12.5px] text-dim">Por que {hap.value}%</summary>
+                <p className="mt-1 text-[12px] text-faint">Salário {hap.partes.salario} (vale 40%), situação {hap.partes.situacao} (25%), duração {hap.partes.duracao} (20%), moral {hap.partes.moral} (15%). Reputação do clube: {hap.partes.reputacao! > 0 ? '+' : ''}{hap.partes.reputacao}.</p></details>
 
               {marketOpen && <button className="btn btn-sm btn-ghost mt-3 w-full" onClick={() => simular(sel, offer)}>{sim.some(i => i.id === sel.id) ? 'Atualizar na simulação do cap' : 'Pôr na simulação do cap'}</button>}
-              <div className="mt-3 border-t border-line2 pt-2 font-mono text-[11.5px] text-dim">
-                <div className="flex justify-between"><span>Cap hit ano 1</span><b className="text-ink">{fmtM(offer.base + offer.bonus / Math.max(1, offer.years))}</b></div>
-                <div className="flex justify-between"><span>Espaço após assinar</span>
-                  <b style={{ color: space - (offer.base + offer.bonus / Math.max(1, offer.years)) < 0 ? 'var(--color-blood)' : 'var(--color-grass)' }}>
-                    {fmtM(space - (offer.base + offer.bonus / Math.max(1, offer.years)))}
-                  </b>
-                </div>
-              </div>
-
               {g.offPhase === 2 && off && sel.ovr >= FA_LEILAO_OVR && !sel.rfa && (
                 (() => {
                   const prop = leilaoAtual(g)?.propostas.find(x => x.playerId === sel.id);
@@ -280,7 +246,7 @@ export function MarketScreen() {
               {repetida && <AvisoRepetida g={g} playerId={sel.id} msg={msgRepetida(sel.nome)} className="mt-3 text-[12.5px] text-blood" />}
               <ConversasCom g={g} playerId={sel.id} />
               <button className="btn btn-gold mt-4 w-full"
-                disabled={repetida || (!marketOpen && !pendenteDoUsuario(g, sel)) || !canSign(g, sel).ok}
+                disabled={repetida || estoura || (!marketOpen && !pendenteDoUsuario(g, sel)) || !canSign(g, sel).ok}
                 onClick={() => { dispatch({ type: 'SIGN_OFFER', playerId: sel.id, offer }); setSelId(null); setOffer(null); }}>
                 Apresentar oferta »
               </button>
@@ -290,8 +256,7 @@ export function MarketScreen() {
             <Panel title="Como contratar">
               <p className="font-mono text-[12.5px] leading-relaxed text-dim">
                 Clique em <b className="text-gold">Ofertar</b> num agente livre para montar uma proposta.
-                A probabilidade de aceite considera salário pedido, duração, momento e moral.
-                Contratos usam estruturas <b className="text-ink">frontloaded / balanceada / backloaded</b> com bônus amortizado.
+                Escolha entre três propostas prontas ou acerte salário e duração você mesmo.
               </p>
               <p className="mt-2 font-mono text-[11.5px] text-faint">Espaço no cap: <b className="text-goldhi">{fmtM(space)}</b></p>
             </Panel>

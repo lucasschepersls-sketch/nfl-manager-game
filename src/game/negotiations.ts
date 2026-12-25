@@ -7,42 +7,9 @@
 
 import { ajusteSalario } from './personalidade';
 import { valorPercebido } from './incentivos';
-import type { ContractOffer, ContractStructure, Player, PlayerContract, Pos, Staff } from './types';
-import { custoSaida, salaryCurve } from './contracts';
+import type { ContractOffer, Player, Pos, Staff } from './types';
+import { custoSaida, limiteSalario, salaryCurve } from './contracts';
 import { Rng, clamp } from './rng';
-
-/* ---------- contrato estruturado ---------- */
-/** Pesos de distribuição do salário-base por estrutura (normalizados p/ qualquer duração). */
-function structureWeights(structure: ContractStructure, years: number): number[] {
-  if (years <= 1) return [100];
-  const t = years - 1; // 0..4
-  const w: number[] = [];
-  for (let i = 0; i < years; i++) {
-    const frac = i / t; // 0 (ano 1) .. 1 (último ano)
-    if (structure === 'FRONT') w.push(1.5 - frac);        // decrescente
-    else if (structure === 'BACK') w.push(0.5 + frac);    // crescente
-    else w.push(1);                                        // uniforme
-  }
-  const sum = w.reduce((a, b) => a + b, 0);
-  return w.map(x => (x / sum) * 100);
-}
-
-/** Constrói um PlayerContract a partir da oferta (cap hits incluem bônus amortizado). */
-export function makeContract(o: ContractOffer): PlayerContract {
-  const years = clamp(o.years, 1, 5);
-  const total = Math.round(o.base * years * 10) / 10;
-  const ws = structureWeights(o.structure, years);
-  const amort = o.bonus / years;
-  const capHits = ws.map(pct => Math.round((total * pct / 100 + amort) * 10) / 10);
-  const baseAno1 = total * ws[0] / 100;
-  const guaranteedSalaryByYear = [Math.round(baseAno1 * 10) / 10, ...Array(years - 1).fill(0)];
-  const guaranteed = Math.round((o.bonus + guaranteedSalaryByYear.reduce((sum, value) => sum + value, 0)) * 10) / 10;
-  return { years, total, bonus: o.bonus, bonusPerYear: Math.round(amort * 10) / 10, bonusRemaining: o.bonus, guaranteedSalaryByYear, structure: o.structure, capHits, guaranteed };
-}
-
-export const STRUCT_LABEL: Record<ContractStructure, string> = {
-  FRONT: 'Frontloaded', BALANCED: 'Balanceado', BACK: 'Backloaded',
-};
 
 /* ---------- valor de mercado ---------- */
 export function marketValue(ovr: number, idade: number, inflacao = 1, pos?: Pos): number {
@@ -93,7 +60,7 @@ function yearsScore(oferta: number, pedido: number): number {
 /** Negociação com JOGADOR. */
 export function playerHappiness(p: Player, o: ContractOffer, inflacao = 1, franchiseRep = 50, emTemporada = false): Happiness {
   const exp = playerExpectations(p, inflacao, emTemporada);
-  const salario = salaryScore(o.base + valorPercebido(p, o.incentivo) - custoSaida(o), exp.aav);
+  const oferecido = o.base + valorPercebido(p, o.incentivo) - custoSaida(o), salario = salaryScore(oferecido, exp.aav);
   const duracao = yearsScore(o.years, exp.anos);
   // situação: último ano de contrato aceita mais fácil; estrela é exigente; sem time na temporada, quer jogar
   const situacao = emTemporada ? 92 : p.contrato <= 1 ? 90 : p.ovr >= 85 ? 60 : 75;
@@ -101,7 +68,7 @@ export function playerHappiness(p: Player, o: ContractOffer, inflacao = 1, franc
   const moral = clamp(p.moral + (o.bonus > 0 ? 8 : 0), 0, 100);
   const reputacao = clamp(Math.round((franchiseRep - 50) / 10), -3, 5);
   const atrito = Math.round((p.atrito ?? 0) / 4);
-  const value = Math.round(clamp(salario * 0.40 + duracao * 0.20 + situacao * 0.25 + moral * 0.15 + reputacao + ajusteSalario(p, salario) - atrito, 0, 100));
+  const value = Math.round(clamp(salario * 0.40 + duracao * 0.20 + situacao * 0.25 + moral * 0.15 + reputacao + ajusteSalario(p, salario) - atrito, 0, limiteSalario(oferecido / Math.max(0.1, exp.aav))));
   return { value, partes: { salario: Math.round(salario), duracao: Math.round(duracao), situacao: Math.round(situacao), moral: Math.round(moral), reputacao } };
 }
 
@@ -112,7 +79,7 @@ export function staffHappiness(st: Staff, o: ContractOffer): Happiness {
   const duracao = yearsScore(o.years, exp.anos);
   const situacao = st.contrato <= 1 ? 90 : st.nivel >= 4 ? 60 : 75;
   const moral = clamp(st.moral + (o.bonus > 0 ? 8 : 0), 0, 100);
-  const value = Math.round(clamp(salario * 0.40 + duracao * 0.20 + situacao * 0.25 + moral * 0.15, 0, 100));
+  const value = Math.round(clamp(salario * 0.40 + duracao * 0.20 + situacao * 0.25 + moral * 0.15, 0, limiteSalario(o.base / Math.max(0.1, exp.aav))));
   return { value, partes: { salario: Math.round(salario), duracao: Math.round(duracao), situacao: Math.round(situacao), moral: Math.round(moral) } };
 }
 

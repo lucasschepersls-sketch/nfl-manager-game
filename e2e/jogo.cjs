@@ -119,9 +119,11 @@ async function trocas(pg, nome) {
 async function contratos(pg, nome) {
   await menu(pg, 'Contratos'); const linhas = pg.locator('main button', { hasText: 'OVR' }), bt = pg.getByRole('button', { name: /^Apresentar oferta/ }), aviso = pg.locator('[data-repetida]'), sal = pg.getByLabel('Salário base por ano'); let n = 0;
   for (let i = 0; i < 6 && !n; i++) { await linhas.nth(i).click(); await pg.waitForTimeout(150); await sal.press('Home'); await pg.waitForTimeout(100); if (!await bt.isEnabled()) continue; await bt.click(); await pg.waitForTimeout(300); if (await bt.count()) n = await aviso.count(); }
+  const prontas = pg.getByRole('group', { name: 'Propostas prontas' }).getByRole('button'), qtd = await prontas.count(); rel.ok(qtd >= 1 && qtd <= 3 && await pg.getByLabel('Bônus de assinatura').count() === 0 && !(await pg.locator('[data-ajustes]').getAttribute('open')), 'a oferta traz propostas prontas e guarda os ajustes finos', nome);
   rel.ok(n === 1 && await bt.isDisabled(), 'a oferta recusada não pode ser repetida', nome); if (!n) return;
   await aviso.scrollIntoViewIfNeeded(); pg.onde = `${nome} recusa`; rel.ok(/Pesou na recusa: \w/.test(await aviso.innerText()) && await pg.locator('[data-negociacoes] li').count() >= 1, 'a recusa diz o que pesou e entra no histórico', nome); await conferir(pg, rel, pg.onde); await foto(pg, null, nome); await foto(pg, pg.locator('.panel', { has: pg.locator('[data-negociacoes]') }).last(), `${nome} hist`);
   await sal.press('End'); await pg.waitForTimeout(200); rel.ok(await aviso.count() === 0 && await bt.isEnabled(), 'uma oferta melhor reabre a conversa', nome);
+  await prontas.first().click(); rel.ok(await prontas.first().getAttribute('aria-pressed') === 'true' && await bt.isEnabled(), 'a proposta segura fica escolhida', nome); await pg.locator('[data-ajustes] summary').click(); await pg.waitForTimeout(200); pg.onde = `${nome} ajustes finos`; await conferir(pg, rel, pg.onde);
 }
 async function draft(pg, nome) {
   await menu(pg, 'Draft', /^(Sala do )?Draft/i); const a = pg.locator('[data-alvos=draft]'); await a.waitFor();

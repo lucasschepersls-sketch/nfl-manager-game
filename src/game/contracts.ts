@@ -14,14 +14,14 @@ import { Rng, clamp } from './rng';
 
 /* ---------- estruturas de pagamento ---------- */
 export const STRUCT_LABEL: Record<ContractStructure, string> = {
-  FRONT: 'Frontloaded',
-  BALANCED: 'Balanceado',
-  BACK: 'Backloaded',
+  FRONT: 'Mais no começo',
+  BALANCED: 'Igual todo ano',
+  BACK: 'Mais no fim',
 };
 export const STRUCT_DESC: Record<ContractStructure, string> = {
-  FRONT: 'Mais dinheiro no início — preferido por veteranos 30+',
-  BALANCED: 'Distribuição uniforme (25%/ano) — preferido aos 27–30',
-  BACK: 'Mais dinheiro no final — preferido por jovens 22–27',
+  FRONT: 'Pesa mais no teto agora e menos depois. Veteranos de 30 anos ou mais preferem assim.',
+  BALANCED: 'O mesmo peso no teto em todos os anos. Quem tem de 27 a 29 anos prefere assim.',
+  BACK: 'Alivia o teto agora e pesa depois. Jovens de até 26 anos preferem assim.',
 };
 
 /** pesos (%) por ano, indexados por duração (1..5) */
@@ -81,6 +81,20 @@ export function makeContract(o: ContractOffer): PlayerContract {
   const guaranteedSalaryByYear = [Math.round(baseAno1 * GUARANTEED_FACTOR[o.structure] * 10) / 10, ...Array(years - 1).fill(0)];
   const guaranteed = Math.round((o.bonus + guaranteedSalaryByYear.reduce((sum, value) => sum + value, 0)) * 10) / 10;
   return { years, total, bonus: o.bonus, bonusPerYear: Math.round(amort * 10) / 10, bonusRemaining: o.bonus, guaranteedSalaryByYear, structure: o.structure, capHits, guaranteed, ...(saida ? { saidaApos: saida } : {}) };
+}
+/** Luvas automáticas: 10% do valor do contrato. O jogador não decide por elas, então não viram um controle. */
+export const bonusPadrao = (o: Pick<ContractOffer, 'base' | 'years'>): number => Math.round(o.base * o.years) / 10;
+/** Metas das propostas prontas: 88 é a nota em que ninguém recusa. */
+export const METAS_PRONTAS = [88, 70, 50];
+/** Da mais segura à mais arriscada: o menor salário que chega a cada chance, nos termos que o jogador pede. */
+export function propostasProntas(pedido: { anos: number; aav: number; structure: ContractStructure }, chance: (o: ContractOffer) => number, teto: number, comBonus = true): ContractOffer[] {
+  const com = (base: number): ContractOffer => { const o = { years: pedido.anos, base, structure: pedido.structure, bonus: 0 }; return { ...o, bonus: comBonus ? bonusPadrao(o) : 0 }; };
+  const out: ContractOffer[] = [], ultimo = Math.max(8, Math.round(teto * 10));
+  for (const meta of METAS_PRONTAS) {
+    let d = 8; while (d < ultimo && chance(com(d / 10)) < meta) d++;
+    if (!out.some(o => o.base === d / 10)) out.push(com(d / 10));
+  }
+  return out;
 }
 /** Quanto o jogador desconta da oferta por aceitar anos sem garantia (cláusula de corte): 5% do salário por ano livre. */
 export const custoSaida = (o: ContractOffer): number =>
@@ -194,6 +208,9 @@ export function calcExpectations(p: Player, inflacao = 1): Expectations {
   return { anos, aav, structure, total: Math.round(aav * anos * 10) / 10 };
 }
 
+/** Oferta irrisória não se salva com prazo nem moral: abaixo de 85% do pedido a chance máxima cai, e some em 55%. */
+export const limiteSalario = (razao: number): number => clamp(Math.round((razao - 0.55) / 0.3 * 100), 0, 100);
+
 /* ---------- fórmula de happiness ---------- */
 export interface Happiness {
   salary: number;      // 0..100
@@ -227,9 +244,9 @@ export function negotiationHappiness(
 
   const lealdade = opts?.lealdade ? lealdadeDe(p) : 0;
   const atrito = Math.round((p.atrito ?? 0) / 4);   // multas de holdout azedam a relação com o agente
-  const total = clamp(Math.round(
+  const total = Math.min(limiteSalario(ratio), clamp(Math.round(
     salary * 0.40 + years * 0.20 + structure * 0.20 + situation * 0.20 + lealdade + ajusteSalario(p, salary) + (opts?.palavra ?? 0) - atrito,
-  ), 0, 100);
+  ), 0, 100));
 
   return { salary, years, structure, situation, lealdade, total };
 }

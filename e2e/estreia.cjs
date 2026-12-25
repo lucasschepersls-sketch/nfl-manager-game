@@ -10,7 +10,10 @@ async function leilao(pg, nome, passo) {
   await pg.keyboard.press('g'); await pg.keyboard.press('m'); await pg.locator('main table').first().waitFor();
   const l = pg.locator('[data-leilao]').first();
   // o primeiro pode recusar a oferta padrão: tenta os seguintes
-  for (let i = 0; i < 6 && !(await l.count()); i++) { await pg.locator('main table').getByRole('button', { name: 'Ofertar' }).nth(i).click(); await pg.waitForTimeout(300); await b('Apresentar oferta').click(); await pg.waitForTimeout(400); }
+  for (let i = 0; i < 6 && !(await l.count()); i++) { await pg.locator('main table').getByRole('button', { name: 'Ofertar' }).nth(i).click(); await pg.waitForTimeout(300); const enviar = b('Apresentar oferta');
+    // quem não cabe no teto vem com o envio travado e o motivo escrito: passa para o próximo
+    if (await enviar.isDisabled()) { rel.ok(/Passa do teto em/.test(await pg.locator('main').innerText()), 'a oferta travada diz por quê', nome); await b('Cancelar').click(); continue; }
+    await enviar.click(); await pg.waitForTimeout(400); }
   await l.waitFor(); await l.scrollIntoViewIfNeeded(); if (process.env.FOTO) await pg.locator('.panel', { has: l }).last().screenshot({ path: `${process.env.FOTO}/es-${nome}-painel.png` }); rel.ok(await l.locator('ol[aria-label] li').count() >= 2, 'o leilão mostra todos na disputa', nome); await passo('leilão');
   const cobrir = l.getByRole('button', { name: /^Cobrir por/ }); if (await cobrir.isEnabled().catch(() => false)) { await cobrir.click(); await pg.waitForTimeout(400); rel.ok(/Você lidera/.test(await l.innerText()), 'cobrir a oferta leva à liderança', nome); await passo('leilão coberto'); }
   await l.getByRole('button', { name: 'Definir limite' }).click(); await pg.waitForTimeout(400); rel.ok(/cobre sozinha até/.test(await l.locator('[data-limite]').innerText()), 'dá para definir o limite do leilão', nome); await l.scrollIntoViewIfNeeded(); await passo('leilão com limite');

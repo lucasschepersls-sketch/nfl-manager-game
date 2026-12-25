@@ -10,8 +10,10 @@ import { vestiario } from '../src/game/holdout';
 import { efeitoVestiario } from '../src/game/vestiario';
 import { lockerTalk } from '../src/game/locker';
 import { reunirElenco } from '../src/game/reuniaoElenco';
-import type { GameResult } from '../src/game/types';
-import { makeContract } from '../src/game/contracts';
+import type { ContractOffer, GameResult } from '../src/game/types';
+import { bonusPadrao, makeContract, METAS_PRONTAS, negotiationHappiness, propostasProntas } from '../src/game/contracts';
+import { playerHappiness } from '../src/game/negotiations';
+import { bonusPalavra } from '../src/game/palavra';
 import { newGame, buildWorldFor } from '../src/game/generate';
 import * as S from '../src/game/season';
 import { assistenteCompleto, prepararSemana } from '../src/game/assistente';
@@ -303,6 +305,21 @@ t.ok(new Set(GLOSSARIO.map(x => x.k)).size === GLOSSARIO.length && GLOSSARIO.eve
   const vistas = new Set<string>(); for (let i = 0; i < 12; i++) { g = S.advance(g).state; for (const n of g.news) vistas.add(`${n.id}|${n.rotulo}|${n.texto}`); }
   const riv = [...vistas].filter(x => x.includes('|RIVALIDADE|')); t.ok(riv.every(x => /\bKC\b/.test(x)), 'clássico dos outros não vira notícia', () => riv.find(x => !/\bKC\b/.test(x)) ?? ''); t.ok(vistas.size > 30 && vistas.size < 150, 'volume de notícias', () => `${vistas.size} em 12 semanas`);
   const res = S.playersOf(g, 'kc').find(p => p.status === 'RES' && p.pos === 'QB'), tit = S.playersOf(g, 'kc').find(p => p.status === 'TIT' && p.pos === 'QB'); if (res && tit && S.playersOf(g, 'kc').filter(p => p.status === 'TIT' && ['QB', 'RB', 'WR', 'TE', 'OL'].includes(p.pos)).length === 11) { t.ok(!!S.motivoStatus(g, res, 'TIT'), 'com 11 titulares, a reserva espera'); S.setStatus(g, res.id, 'TIT'); t.ok(res.status === 'RES', 'e não entra à força'); S.setStatus(g, tit.id, 'RES'); S.setStatus(g, res.id, 'TIT'); t.ok(res.status === 'TIT', 'abriu a vaga, entra'); }
+}
+{
+  // propostas prontas: da mais segura à mais arriscada, com a chance prometida, e a segura fecha mesmo
+  const g = novo('phi'), infl = g.settings.inflacao, rep = S.teamById(g, 'phi').reputacao; let vistos = 0;
+  for (const p of [...S.playersOf(g, 'phi'), ...g.faPool.slice(0, 40)]) {
+    const e = calcExpectations(p, infl), nota = (o: ContractOffer) => p.teamId ? negotiationHappiness(p, o, infl, { lealdade: true }).total : playerHappiness(p, o, infl, rep).value;
+    const l = propostasProntas(e, nota, Math.max(5, e.aav * 2)); vistos += l.length;
+    t.ok(l.length >= 1 && l.length <= 3 && l.every((o, i) => o.years === e.anos && o.bonus === bonusPadrao(o) && (!i || o.base < l[i - 1].base && nota(o) <= nota(l[i - 1]))), 'propostas prontas vão da segura à arriscada', () => `${p.nome}: ${l.map(o => `${o.base}=${nota(o)}`).join(' ')}`);
+    t.ok(l.every((o, i) => l.length < 3 || nota(o) >= METAS_PRONTAS[i] || i === 0), 'cada proposta entrega a chance da faixa', () => `${p.nome}: ${l.map(nota).join(' ')}`);
+  }
+  for (const p of S.playersOf(g, 'phi').filter(x => calcExpectations(x, infl).aav > 3)) { const e = calcExpectations(p, infl), o = { years: e.anos, base: e.aav * 0.5, structure: e.structure, bonus: 0 }; t.ok(negotiationHappiness(p, o, infl, { lealdade: true }).total <= 10 && playerHappiness(p, o, infl, rep).value <= 10, 'metade do pedido é recusada', () => p.nome); }
+  { const p = S.playersOf(g, 'phi').sort((a, b) => b.ovr - a.ovr)[0], e = calcExpectations(p, infl), nota = (o: ContractOffer) => negotiationHappiness(p, o, infl, { lealdade: true }).total, l = propostasProntas(e, nota, e.aav * 0.7); t.ok(l.length === 1 && l[0].base <= e.aav * 0.7 + 0.06 && nota(l[0]) < 65, 'com pouco teto sobra só a maior oferta que cabe', () => l.map(o => `${o.base}=${nota(o)}`).join(' ')); }
+  t.ok(vistos > 150, 'quase todo jogador tem escolha', () => `${vistos}`);
+  g.settings.fase = 'REG'; g.dificuldade = 'normal'; const p = S.playersOf(g, 'phi').filter(x => x.contrato === 1 && !x.tag && x.status !== 'PS').sort((a, b) => a.ovr - b.ovr)[0], q = propostasProntas(calcExpectations(p, infl), o => negotiationHappiness(p, o, infl, { lealdade: true, palavra: bonusPalavra(g, p.id) + boaVontade(g) }).total, 40)[0];
+  const r = S.negotiateContract(g, p.id, q); t.ok(r.ok, 'a proposta segura fecha na hora', () => `${p.nome}: ${r.msg}`);
 }
 {
   // vestiário: um número, uma ação por semana, efeito pequeno em campo

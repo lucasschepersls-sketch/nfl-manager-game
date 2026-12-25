@@ -1,7 +1,7 @@
 import { useGame } from '../state/store';
 import { contrapropostasAtivas, MAX_TENTATIVAS } from '../game/agente';
 import { fmtM } from '../game/season';
-import { STRUCT_LABEL } from '../game/negotiations';
+import { STRUCT_LABEL } from '../game/contracts';
 import { Panel } from './ui';
 
 /** Contrapropostas abertas dos agentes: aceitar fecha o contrato na hora. */
