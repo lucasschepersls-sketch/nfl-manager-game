@@ -86,7 +86,7 @@ export function pontosDefesa(st: PlayerStats): number {
 }
 
 /** Peso do prêmio por posição: LB vive de tackles e DB de cobertura, então cada um é medido pelo que se espera dele. */
-const PESO_DEF: Partial<Record<Pos, number>> = { DL: 1.17, LB: 0.89, CB: 1, S: 0.96 };
+const PESO_DEF: Partial<Record<Pos, number>> = { DL: 1.06, LB: 0.88, CB: 1.1, S: 0.99 };
 const pontosPremioDef = (p: Player): number => (pontosDefesa(p.stats) - p.stats.tackles * 0.2) * (PESO_DEF[p.pos] ?? 1);
 
 export function linhaStats(p: Player): string {

@@ -5,7 +5,7 @@ import type { Dificuldade } from '../game/dificuldade';
 import { useGame } from '../state/store';
 import { SavesPanel } from '../components/SavesPanel';
 import { newGame } from '../game/generate';
-import { teamStrength, capUsed, playersOf } from '../game/season';
+import { colocacaoForca, teamStrength, capUsed, playersOf } from '../game/season';
 import { teamStage } from '../game/franchise';
 import { TEAMS_DEF, DIV_NAMES, CONF_LABEL } from '../game/data';
 import type { Conf } from '../game/types';
@@ -34,7 +34,7 @@ export default function StartScreen() {
       const t = g.teams.find(x => x.id === id);
       if (!t) return null;
       const stg = teamStage(g, id);
-      const lugar = g.teams.filter(x => teamStrength(g, x.id) > teamStrength(g, id)).length + 1;
+      const lugar = colocacaoForca(g, id);
       return {
         t, forca: teamStrength(g, id), cap: capUsed(g, id), capMax: g.settings.cap,
         elenco: playersOf(g, id).length,

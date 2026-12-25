@@ -45,6 +45,7 @@ export function RosterScreen() {
   const [search, setSearch] = useState('');
   const [sort, setSort] = usePersistentState<{ k: SortKey; dir: 1 | -1 }>('roster.sort', { k: 'ovr', dir: -1 });
   const [atributos, setAtributos] = usePersistentState('roster.attrs', false);
+  const [banco, setBanco] = usePersistentState('roster.banco', false);
 
   const roster = useMemo(() => {
     let ps = playersOf(g, t.id);
@@ -68,11 +69,15 @@ export function RosterScreen() {
     });
   }, [g, t.id, filter, position, playerStatus, search, sort]);
 
+  // sem filtro, a lista abre só com quem joga e quem está fora por lesão ou punição
+  const semFiltro = filter === 'ALL' && position === 'ALL' && playerStatus === 'ALL' && !search.trim();
+  const visiveis = semFiltro && !banco ? roster.filter(p => p.status === 'TIT' || p.lesao > 0 || p.suspenso) : roster;
   const fullRoster = playersOf(g, t.id);
   const ativos = fullRoster.filter(p => (p.status !== 'PS' && p.status !== 'IR'));
   const titularAtaque = ativos.filter(p => p.status === 'TIT' && ['QB', 'RB', 'WR', 'TE', 'OL'].includes(p.pos)).length;
   const titularDefesa = ativos.filter(p => p.status === 'TIT' && ['DL', 'LB', 'CB', 'S'].includes(p.pos)).length;
   const psCount = playersOf(g, t.id).filter(p => p.status === 'PS');
+  const tristes = ativos.filter(p => p.moral < 50).length;
   const folha = capUsed(g, t.id);
   const capPct = (folha / g.settings.cap) * 100;
 
@@ -112,7 +117,7 @@ export function RosterScreen() {
             </select>
           </label>
           {(search || position !== 'ALL' || playerStatus !== 'ALL' || filter !== 'ALL') && <button className="btn btn-sm btn-ghost" onClick={() => { setSearch(''); setPosition('ALL'); setPlayerStatus('ALL'); setFilter('ALL'); }}>Limpar</button>}
-          <span className="ml-auto"><button className="btn btn-sm btn-ghost mr-2" aria-pressed={atributos} onClick={() => setAtributos(!atributos)}>{atributos ? 'Esconder atributos' : 'Ver atributos'}</button><LinkSiglas grupo="Elenco" /></span><span className="whitespace-nowrap font-mono text-[11.5px] text-dim">Exibindo <b className="text-ink">{roster.length}</b> de {fullRoster.length}</span>
+          <span className="ml-auto"><button className="btn btn-sm btn-ghost mr-2" aria-pressed={atributos} onClick={() => setAtributos(!atributos)}>{atributos ? 'Esconder atributos' : 'Ver atributos'}</button><LinkSiglas grupo="Elenco" /></span><span className="whitespace-nowrap font-mono text-[11.5px] text-dim">Exibindo <b className="text-ink">{visiveis.length}</b> de {fullRoster.length}</span>
         </div>
       </div>
 
@@ -149,7 +154,7 @@ export function RosterScreen() {
               </tr>
             </thead>
             <tbody>
-              {roster.map(p => (
+              {visiveis.map(p => (
                 <tr key={p.id} className={p.lesao > 0 ? 'opacity-60' : ''}>
                   <td><PosBadge pos={p.pos} /></td>
                   <td className="max-w-[190px] truncate">
@@ -177,8 +182,9 @@ export function RosterScreen() {
             </tbody>
           </table>
         </div>
+        {semFiltro && (banco || visiveis.length < roster.length) && <div className="border-t border-line2 px-3.5 py-2"><button className="btn btn-sm btn-ghost" aria-expanded={banco} onClick={() => setBanco(!banco)}>{banco ? 'Mostrar só quem joga' : `Ver os ${roster.length - visiveis.length} reservas`}</button></div>}
       </Panel>
-      <TermometroVestiario />
+      <Dobra id="vestiario" titulo="Termômetro do vestiário" resumo={tristes ? `${tristes} ${tristes === 1 ? 'jogador' : 'jogadores'} com moral abaixo de 50` : 'Ninguém com moral baixa'} solto><TermometroVestiario /></Dobra>
     </div>
   );
 }

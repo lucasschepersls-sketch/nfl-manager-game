@@ -67,6 +67,10 @@ const shortName = (nome: string) => {
   return parts.length > 1 ? `${parts[0][0]}. ${parts[parts.length - 1]}` : nome;
 };
 /** Peso de cada alvo do passe, do titular ao reserva. */
+/** Quanto a casa vale: calibrado para o mandante vencer perto de 55% dos jogos, como na NFL. */
+const MANDO = 0.25;
+/** Quem costuma aparecer em cada jogada de defesa. */
+const SACK = { dl: 1, lb: 0.75, cb: 0, s: 0 }, TACKLE_CORRIDA = { dl: 0.75, lb: 1.25, cb: 0, s: 1 }, TACKLE_PASSE = { dl: 0, lb: 1.2, cb: 0.9, s: 1.05 };
 const FATIA = { WR: [27, 21, 13, 5, 3], TE: [18, 5], RB: [11, 5] };
 const ORD = ['1ª', '2ª', '3ª', '4ª'];
 
@@ -167,7 +171,7 @@ export class NFLMatchEngine {
   private momentum = { casa: 50, fora: 50 };
   private lastMomentumResult = 'kickoff';
   private timeouts = { casa: 3, fora: 3 };
-  /** Fim do período em jogo: a campanha para quando o relógio chega aqui (na prorrogação, só depois das posses garantidas). */
+  /** Fim do período em jogo: a campanha para quando o relógio chega aqui (nos playoffs a prorrogação não tem limite). */
   private limite = 3600;
   private prorroga = false;
   /** segunda posse da prorrogação em diante: ficar na frente encerra o jogo */
@@ -196,7 +200,7 @@ export class NFLMatchEngine {
     private casa: Side,
     private fora: Side,
     private rng: Rng,
-    private opts?: { neutro?: boolean; /** público fixo (estádio fora dos EUA) */ publico?: number; /** nota perdida por viagem e pouco descanso */ desgaste?: { casa: number; fora: number }; clima?: ClimaDef; rivalry?: Rivalry; attendanceBoost?: number; opponentScouted?: boolean; postseason?: boolean;
+    private opts?: { neutro?: boolean; /** pré-temporada: empate fica empate */ semProrrogacao?: boolean; /** público fixo (estádio fora dos EUA) */ publico?: number; /** nota perdida por viagem e pouco descanso */ desgaste?: { casa: number; fora: number }; clima?: ClimaDef; rivalry?: Rivalry; attendanceBoost?: number; opponentScouted?: boolean; postseason?: boolean;
       /** Time controlado lance a lance e as escolhas já feitas, na ordem. */
       control?: { teamId: string; decisions: PlayCall[]; /** sem escolha registrada, decide o coordenador */ fillAuto?: boolean; modo?: ModoPartida; mudos?: Pergunta[]; /** jogadas ensaiadas na semana (rendem mais) */ ensaiadas?: OffPlayId[] } },
   ) {
@@ -319,7 +323,8 @@ export class NFLMatchEngine {
       if (quarter === 3 && clock >= 3600) break;
     }
 
-    if (this.scoreC === this.scoreF) {
+    if (this.scoreC === this.scoreF && this.opts?.semProrrogacao) this.say('Fim de jogo: amistoso empatado não tem prorrogação.', 'info');
+    else if (this.scoreC === this.scoreF) {
       const postseason = this.opts?.postseason ?? false;
       const periodLength = postseason ? 900 : 600;
       this.say(`Tempo esgotado com empate — PRORROGAÇÃO${postseason ? ' dos playoffs' : ''}!`, 'info');
@@ -328,7 +333,7 @@ export class NFLMatchEngine {
       // sorteio: quem ganha escolhe; com a posse garantida, muita gente prefere chutar e saber do que precisa
       const ganhou: 'casa' | 'fora' = this.rng.chance(0.5) ? 'casa' : 'fora';
       const iaRecebe = this.rng.chance(0.45), uG = ganhou === 'casa' ? this.uc : this.uf;
-      this.prorroga = true; this.timeouts = { casa: 2, fora: 2 }; this.clock = 3600;
+      this.prorroga = true; this.timeouts = postseason ? { casa: 3, fora: 3 } : { casa: 2, fora: 2 }; this.clock = 3600;
       const esc = this.ask(uG, 'sorteio', 0, 0, 35), recebe = esc === 'receber' || (esc !== 'chutar' && iaRecebe);
       this.say(`O ${uG.team.sigla} vence o sorteio e escolhe ${recebe ? 'receber' : 'chutar'}.`, 'info');
       let nextSide: 'casa' | 'fora' = recebe === (ganhou === 'casa') ? 'casa' : 'fora';
@@ -339,11 +344,13 @@ export class NFLMatchEngine {
 
       // Cada equipe recebe uma posse inicial, mesmo que a primeira marque.
       // Depois dessas duas posses, qualquer pontuação encerra o jogo.
-      while (postseason || elapsed < periodLength || possessionsInOpeningPeriod === 1) {
+      // Na temporada regular os 10 minutos mandam: se o tempo acaba na segunda posse, vale o placar.
+      while (postseason || elapsed < periodLength) {
         const periodNow = Math.floor(elapsed / periodLength);
         while (period < periodNow) {
           period++;
           qC.push(0); qF.push(0);
+          if (period % 2 === 0) this.timeouts = { casa: 3, fora: 3 };   // três por metade, e cada metade tem dois períodos
           // As duas posses garantidas valem uma vez só: no período seguinte o jogo continua em morte súbita.
           this.say(`Início da ${period + 1}ª prorrogação.`, 'info');
         }
@@ -354,7 +361,7 @@ export class NFLMatchEngine {
         const beforeC = this.scoreC;
         const beforeF = this.scoreF;
         this.morteSubita = possessionsInOpeningPeriod >= 1;
-        this.limite = !postseason && possessionsInOpeningPeriod >= 2 ? 3600 + periodLength : Infinity;
+        this.limite = postseason ? Infinity : 3600 + periodLength;
         const res = this.drive(offense, defense, nextStart);
         elapsed += res.secs;
         // A prorrogação também faz parte das estatísticas finais da partida.
@@ -460,7 +467,7 @@ export class NFLMatchEngine {
     }
     return call;
   }
-  private restaJogo() { return this.prorroga ? 240 : 3600 - this.clock; }
+  private restaJogo() { return this.prorroga ? Math.min(240, Math.max(0, this.limite - this.clock)) : 3600 - this.clock; }
   /** Um novo lance (ou o fim do jogo) mostra no que deram as decisões em aberto. */
   private fechaDecisoes(off?: Unit, ball = 0, down = 1, toGo = 10) {
     if (!this.abertas.length) return;
@@ -582,7 +589,7 @@ export class NFLMatchEngine {
     // vestiário em um número só: até 1 ponto de nota para cada lado
     const vest = efeitoVestiario(this.vest(side));
     // "12º homem" balanceado: +1.0 a +2.2 de rating (≈ +3 pts reais), cresce com a pressão
-    const home = isCasa && !this.opts?.neutro ? clamp(1.0 + side.pressao / 85, 1.0, 2.2) : 0;
+    const home = isCasa && !this.opts?.neutro ? clamp(1.0 + side.pressao / 85, 1.0, 2.2) * MANDO : 0;
     const cansaco = this.opts?.desgaste?.[isCasa ? 'casa' : 'fora'] ?? 0;
     const fit = encaixeEstilo(side.players, side.staff);   // estilo que combina com o elenco rende mais
     const oc = (staffLvl('Coordenador Ofensivo') - 3) * 1.4 + fit.oc;
@@ -669,7 +676,7 @@ export class NFLMatchEngine {
     const rosterEdge = (rating(this.uc) - rating(this.uf)) * 0.1;
     const coachingEdge = (coaching(this.casa) - coaching(this.fora)) * 0.7;
     const formEdge = form(this.casa) - form(this.fora);
-    const homeEdge = 1.5 + this.casa.team.estadio * 0.15 + this.casa.pressao * 0.008;
+    const homeEdge = (1.5 + this.casa.team.estadio * 0.15 + this.casa.pressao * 0.008) * MANDO;
     return rosterEdge + coachingEdge + formEdge + homeEdge;
   }
 
@@ -1191,7 +1198,7 @@ export class NFLMatchEngine {
     if (sneak) yds = this.rng.weighted([0, 1, 2, 3, 5], [Math.max(4, 16 - qn * 10), 34, 28 + qn * 6, 14, 5]);
     yds = Math.min(yds, 100 - res.ball);   // o ganho acaba na linha do gol
 
-    const tackler = this.rng.pick([...def.lb, ...def.dl, ...def.s]);
+    const tackler = this.defensor(def, TACKLE_CORRIDA, 60);
     res.safetyPlayer = tackler ?? undefined;
     if (tackler && yds < 8) this.addStat(tackler.id, 'tackles', 1);
 
@@ -1246,6 +1253,13 @@ export class NFLMatchEngine {
     this.maybeInjury(off, def, 0.006);
   }
 
+  /** Sorteia o defensor da jogada: a posição pesa, e o craque aparece mais do que o companheiro mediano. */
+  private defensor(def: Unit, peso: Record<'dl' | 'lb' | 'cb' | 's', number>, escala: number): Player | undefined {
+    const l: Player[] = [], w: number[] = [];
+    for (const k of ['dl', 'lb', 'cb', 's'] as const) if (peso[k]) for (const p of def[k]) { l.push(p); w.push(peso[k] * Math.exp((p.ovr - 75) / escala)); }
+    return l.length ? this.rng.weighted(l, w) : undefined;
+  }
+
   private playPass(off: Unit, def: Unit, dn: string, spot: string, res: ScrimRes, nerv: number) {
     const qb = off.qb;
     if (!qb) { this.playRun(off, def, dn, spot, res, nerv); return; }
@@ -1269,7 +1283,7 @@ export class NFLMatchEngine {
     const intP = clamp(0.0207 + pressure * 0.0045 - qn * 0.005 + nerv * 0.007
       + (script === 'aggressive' ? 0.004 : script === 'conservative' ? -0.006 : 0)
       + (this.forced === 'deep' ? 0.02 : this.forced === 'short' ? -0.005 : 0) - cm * 0.006, 0.004, 0.14);
-    const rusher = this.rng.pick([...def.dl, ...def.lb]);
+    const rusher = this.defensor(def, SACK, 22);
 
     if (this.rng.chance(sackP)) {
       const loss = -(5 + this.rng.int(0, 5));
@@ -1330,7 +1344,7 @@ export class NFLMatchEngine {
     }
 
     const alvo = this.receiver(off); res.q = alvo.id;
-    const tackler = this.rng.pick([...def.lb, ...def.cb, ...def.s]);
+    const tackler = this.defensor(def, TACKLE_PASSE, 60);
     if (tackler) {
       this.addStat(tackler.id, 'tackles', 1);
       const tackleLine = this.line(tackler);

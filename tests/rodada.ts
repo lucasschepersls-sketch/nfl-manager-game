@@ -181,6 +181,13 @@ for (const [f, x] of mundos(seed)) {
         alternarBloco(y, o.playerId); t.ok(!y.ofertasBloco!.some(q => q.playerId === o.playerId), 'tirar do bloco apaga as ofertas', () => f); } }
     if (f !== 'reta') t.ok(contras > 0, 'recusas trazem contraproposta', () => f);
   }
+    // o teto previsto na proposta é o teto de verdade depois da troca, bônus incluído
+    if (f === 'off1' || f === 'off2') t.ok(x.faPool.every(p => !p.rfa || p.idade <= 27), 'veterano nunca vira agente restrito', () => x.faPool.filter(p => p.rfa && p.idade > 27).map(p => `${p.nome} ${p.idade}`).slice(0, 4).join(', '));
+    if (f === 'regular' || f === 'off4') { const pesa = (p: Player) => Math.abs(S.capHitOf(p) - p.salario), meus = S.playersOf(x, x.userTeam).sort((a, b) => pesa(b) - pesa(a)); let fez = 0, bonus = 0;
+      for (const q of x.teams.filter(z => z.id !== x.userTeam)) { const p = S.playersOf(x, q.id).sort((a, b) => pesa(b) - pesa(a))[0], d = meus[fez % 20], pr = { from: x.userTeam, to: q.id, give: [{ kind: 'player' as const, playerId: d.id }], get: [{ kind: 'player' as const, playerId: p.id }] }, v = validateProposal(x, pr); if (!v.ok) continue;
+        const y: GameState = structuredClone(x); if (!executeProposal(y, pr, new Rng(1), true).aceita) continue; fez++; if (S.capHitOf(p) !== p.salario || S.capHitOf(d) !== d.salario) bonus++;
+        t.ok(Math.abs(S.capUsed(y, y.userTeam) - v.capDepois) < 0.11 && S.capUsed(y, q.id) <= Math.max(y.settings.cap, S.capUsed(x, q.id)) + 0.11, 'o teto previsto na troca é o real', () => `${d.nome} por ${p.nome}: ${v.capDepois} e ${S.capUsed(y, y.userTeam)}`); }
+      t.ok(fez > 3 && (f !== 'off4' || bonus > 0), 'a conta do teto foi testada com bônus', () => `${f} ${fez}/${bonus}`); }
   if (f === 'regular') {
     // rival de divisão cobra mais; rumor verdadeiro barateia e o falso não
     for (const x2 of x.teams.filter(q => q.id !== x.userTeam)) { const p = S.playersOf(x, x2.id)[0], it = { kind: 'player' as const, playerId: p.id }, neutro: GameState = { ...x, userTeam: x.teams.find(q => q.conf !== x2.conf)!.id };

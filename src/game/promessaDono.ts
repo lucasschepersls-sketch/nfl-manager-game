@@ -5,7 +5,7 @@ import { anotarMarco } from './linhaTempo';
 import { notify } from './messaging';
 import { metaCumprida } from './ownership';
 import { clamp } from './rng';
-import { fmtM, teamById, teamStrength } from './season';
+import { fmtM, teamById, colocacaoForca } from './season';
 import type { GameState } from './types';
 
 export type AlvoPromessa = 'make_playoffs' | 'win_division' | 'reach_super_bowl' | 'win_super_bowl';
@@ -18,7 +18,7 @@ const FATOR: Record<AlvoPromessa, number> = { make_playoffs: 1, win_division: 0.
 
 /** Quanto o dono acredita nisso: quanto menos provável, maior o prêmio. */
 export function premioDaPromessa(s: GameState, alvo: AlvoPromessa, anos: number): number {
-  const lugar = s.teams.filter(t => teamStrength(s, t.id) > teamStrength(s, s.userTeam)).length + 1;
+  const lugar = colocacaoForca(s, s.userTeam);
   const ano = clamp(0.86 - (lugar - 1) * 0.027, 0.1, 0.86) * FATOR[alvo];
   return Math.max(3, Math.round((1 - ano) ** anos * 40));
 }

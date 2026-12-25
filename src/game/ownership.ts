@@ -2,7 +2,7 @@ import type { GameState, OwnerGoal, OwnerGoalKind, OwnerStyle, Team } from './ty
 import { PERSONA, personaDe } from './donos';
 import { Rng, clamp } from './rng';
 import { tabelaComSeeds } from './tiebreakers';
-import { teamStrength } from './season';
+import { colocacaoForca } from './season';
 import { cobrancaDoDono } from './dificuldade';
 
 export const OWNER_STYLE_LABEL: Record<OwnerStyle, string> = {
@@ -74,7 +74,7 @@ function createGoal(s: GameState, team: Team): OwnerGoal {
     kind = 'make_playoffs';
   }
   // o dono sabe em que lugar da liga está o elenco: time fraco não recebe cobrança de título (a dificuldade mexe na régua)
-  const lugar = s.teams.filter(t => teamStrength(s, t.id) > teamStrength(s, team.id)).length + 1 + (team.id === s.userTeam ? cobrancaDoDono(s) : 0);
+  const lugar = colocacaoForca(s, team.id) + (team.id === s.userTeam ? cobrancaDoDono(s) : 0);
   if (lugar > 10 && (kind === 'win_super_bowl' || kind === 'reach_super_bowl' || kind === 'win_division')) kind = 'make_playoffs';
   if (lugar > 22 && kind === 'make_playoffs') { kind = 'win_games'; target = lugar > 28 ? 6 : 7; }
   const details = goalDetails(kind, target);

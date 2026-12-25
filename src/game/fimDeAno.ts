@@ -4,7 +4,7 @@ import { calcExpectations } from './contracts';
 import { startersFor } from './data';
 import { ALVO_POS } from './offseason';
 import { activeOwnerGoal } from './ownership';
-import { capUsed, fmtM, pendentesDoUsuario, playersOf, teamStrength } from './season';
+import { capUsed, fmtM, pendentesDoUsuario, playersOf, colocacaoForca } from './season';
 import { tabelaComSeeds } from './tiebreakers';
 import type { GameState, Pos, Screen } from './types';
 
@@ -20,7 +20,7 @@ const plural = (n: number, um: string, mais: string) => `${n} ${n === 1 ? um : m
 /** Roda no fim da temporada, antes de o elenco envelhecer. Só pesa o que você controla no ano. */
 export function fecharAno(s: GameState): BalancoAno {
   const id = s.userTeam, st = tabelaComSeeds(s), me = st.get(id)!, ano = s.settings.temporada;
-  const forca = s.teams.filter(t => teamStrength(s, t.id) > teamStrength(s, id)).length + 1, pos = [...st.values()].filter(x => x.winPct > me.winPct).length + 1;
+  const forca = colocacaoForca(s, id), pos = [...st.values()].filter(x => x.winPct > me.winPct).length + 1;
   const areas: AreaAno[] = [{ area: 'Campanha', pts: lim(me.winPct * 80 + 16 + (forca - pos) * 1.2), txt: `${me.wins}-${me.losses}${me.ties ? `-${me.ties}` : ''}: ${pos}ª campanha da liga com o ${forca}º elenco.` }];
   const po = s.matches.filter(m => m.fase === 'PO' && m.jogada && (m.casa === id || m.fora === id)), campeao = s.campeoes.some(c => c.temporada === ano && c.teamId === id), ult = Math.max(0, ...po.map(m => m.rodada));
   areas.push({ area: 'Playoffs', pts: campeao ? 100 : ult ? [0, 62, 74, 86, 94][ult] : me.playoffSeed != null ? 62 : lim(42 - Math.max(0, me.gamesBehind) * 5), txt: campeao ? 'Campeão do Super Bowl.' : ult ? `Parou ${['', 'no Wild Card', 'na rodada divisional', 'na final de conferência', 'no Super Bowl'][ult]}.` : 'Não se classificou.' });

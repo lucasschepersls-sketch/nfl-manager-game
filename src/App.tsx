@@ -29,6 +29,7 @@ import { BotaoPendencias } from './components/Pendencias';
 import { SimPainel } from './components/SimPainel';
 import { AvancarOffseason, ModoJogoSelect, PlayControl, Shortcuts, UndoBar } from './components/Controls';
 import { exportSave, writeSlot } from './state/saves';
+import { enviarJa, marcarMudou, useNuvem } from './state/nuvem';
 import { vestiario } from './game/holdout';
 import { abrirDobra, Dobra } from './components/Dobra';
 import { usePersistentState } from './state/persist';
@@ -350,16 +351,16 @@ function Sidebar() {
 }
 
 function SaveActions() {
-  const { st, dispatch } = useGame();
+  const { st, dispatch } = useGame(), nuvem = useNuvem();
   const g = st.game!;
   return (
     <div className="mt-5 space-y-2 px-4 text-center">
       {st.saveOk === false
         ? <div className="font-mono text-[11.5px] font-semibold text-blood" role="status">Save automático falhou: sem espaço no navegador. Exporte o save.</div>
-        : <div className="font-mono text-[11.5px] text-faint">Salvo automaticamente ✓</div>}
+        : <div className="font-mono text-[11.5px] text-faint" data-salvo>{!nuvem.ligada ? 'Salvo neste navegador ✓' : nuvem.erro === 'cheia' ? 'Salvo aqui; sua conta está sem espaço' : nuvem.erro ? 'Salvo aqui; tentando a conta de novo' : 'Salvo aqui e na sua conta ✓'}</div>}
       <div className="flex justify-center gap-1.5">
         <button className="btn btn-ghost btn-sm" onClick={() => exportSave(g, `tagm-${g.userTeam}-${g.settings.temporada}`)} title="Baixar arquivo do save">Exportar</button>
-        <button className="btn btn-ghost btn-sm" onClick={async () => { if (st.slotId) await writeSlot(st.slotId, g); dispatch({ type: 'QUIT' }); }} title="Voltar à escolha de carreira">Menu inicial</button>
+        <button className="btn btn-ghost btn-sm" onClick={async () => { if (st.slotId && await writeSlot(st.slotId, g)) { marcarMudou(st.slotId); enviarJa(); } dispatch({ type: 'QUIT' }); }} title="Voltar à escolha de carreira">Menu inicial</button>
       </div>
     </div>
   );

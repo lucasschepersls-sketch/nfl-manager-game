@@ -16,7 +16,7 @@ import { playerHappiness } from '../src/game/negotiations';
 import { bonusPalavra } from '../src/game/palavra';
 import { newGame, buildWorldFor } from '../src/game/generate';
 import * as S from '../src/game/season';
-import { assistenteCompleto, prepararSemana } from '../src/game/assistente';
+import { assistenteCompleto, prepararSemana, resolverRotina } from '../src/game/assistente';
 import { boaVontade, pacienciaDificuldade } from '../src/game/dificuldade';
 import { autoStarters, fillStarterHoles, melhorarTitulares } from '../src/game/formations';
 import { focosAtivos } from '../src/game/gameplan';
@@ -89,6 +89,12 @@ t.ok(new Set(GLOSSARIO.map(x => x.k)).size === GLOSSARIO.length && GLOSSARIO.eve
     t.ok(nivelRival(y, 'buf') === 2 && assetValueFor(y, 'buf', a) > antes && /cobra 6% a mais/.test(textoMemoria(y, 'buf')), 'rival cobra mais nas trocas', () => textoMemoria(y, 'buf'));
     virarAnoRivais(y); t.ok(nivelRival(y, 'buf') === 2, 'no mesmo ano a rivalidade fica'); y.settings.temporada += 2; virarAnoRivais(y); virarAnoRivais(y); t.ok(!nivelRival(y, 'buf') && !textoMemoria(y, 'buf'), 'sem atrito, a rivalidade esfria');
     irritarGM(y, 'buf', 'x'); trocarGM(y, 'buf', new Rng(1), new Set()); t.ok(!nivelRival(y, 'buf'), 'GM novo não herda a rivalidade'); }
+  { // rotina do vestiário: com a comissão ligada nada fica à espera; desligada, tudo segue com você; e ela nunca promete
+    const monta = (liga: boolean) => { const x = copia(g); x.settings.fase = 'REG'; x.settings.semana = 5; x.coachFired = false; x.assistente = { vestiario: liga }; x.conversas = {}; x.promessas = []; x.homemDoAno = { ano: x.settings.temporada, indicados: {} };
+      const l = S.playersOf(x, x.userTeam).filter(p => p.status === 'TIT' && !p.lesao); x.pedidoConversa = { pid: l[0].id, ano: x.settings.temporada, prazo: 7 }; x.conflito = { a: l[1].id, b: l[2].id, tipo: 'briga', ano: x.settings.temporada, prazo: 7 }; resolverRotina(x, new Rng(4)); return x; };
+    const com = monta(true), sem = monta(false);
+    t.ok(!com.pedidoConversa && !com.conflito && !!com.homemDoAno!.indicados[com.userTeam] && !com.promessas!.length && com.relatorioComissao!.itens.filter(i => i.tarefa === 'vestiario').length >= 3, 'a comissão resolve a rotina do vestiário e conta o que fez');
+    t.ok(!!sem.pedidoConversa && !!sem.conflito && !sem.homemDoAno!.indicados[sem.userTeam], 'sem a comissão, a rotina fica com você'); }
   { const lado = (nivel: 'facil' | 'normal' | 'dificil', id: string) => { const x = copia(g); x.dificuldade = nivel; return S.sideOf(x, id).ajuda ?? 0; }, eu = g.userTeam, outro = g.teams.find(x => x.id !== eu)!.id;
     t.ok(lado('facil', eu) > 0 && lado('facil', outro) === 0 && lado('normal', eu) === 0 && lado('dificil', eu) === 0, 'só o Fácil ajuda em campo, e só o seu time'); }
   const n = copia(g); n.dificuldade = undefined; t.ok(boaVontade(n) === 0 && pacienciaDificuldade(n) === 0, 'save antigo continua no Normal');
@@ -96,6 +102,7 @@ t.ok(new Set(GLOSSARIO.map(x => x.k)).size === GLOSSARIO.length && GLOSSARIO.eve
   const cai = (pos: string) => { const y = copia(g); for (const p of y.players) if (p.teamId === 'kc' && p.pos === pos) p.ovr -= 20; return S.teamStrength(g, 'kc') - S.teamStrength(y, 'kc'); };
   t.ok(cai('QB') > cai('K') && cai('OL') > cai('S'), 'a força do time pesa por posição', () => `QB ${cai('QB')} K ${cai('K')} OL ${cai('OL')} S ${cai('S')}`);
   // metas: time fraco não recebe cobrança de título
+  t.ok(new Set(g.teams.map(x => S.colocacaoForca(g, x.id))).size === 32 && g.teams.every(a => g.teams.every(b => S.teamStrength(g, a.id) <= S.teamStrength(g, b.id) || S.colocacaoForca(g, a.id) < S.colocacaoForca(g, b.id))), 'a força da liga vai de 1º a 32º sem empate e respeita a nota');
   const ordem = [...g.teams].sort((a, b) => S.teamStrength(g, b.id) - S.teamStrength(g, a.id));
   for (const tm of ordem.slice(-8)) { const y = novo(tm.id), m = y.ownerGoals!.find(x => x.teamId === tm.id)!; t.ok(!/super_bowl|division/.test(m.kind), 'time fraco não recebe meta de título', () => `${tm.sigla}: ${m.kind}`); }
   // titular machucado volta à vaga quando sara

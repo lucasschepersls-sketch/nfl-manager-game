@@ -11,7 +11,7 @@ import { itensDaTroca } from './balanco';
 import { aoSairDoTime } from './pedidoTroca';
 import { publishNews, sendTradeMessage } from './messaging';
 import { Rng, clamp } from './rng';
-import { capUsed, playersOf, teamById } from './season';
+import { capHitOf, capUsed, playersOf, teamById } from './season';
 import { computeStandings } from './tiebreakers';
 import { assetValueFor, chanceFirme, combinacoes, escolhasDe, escolhasFechadas, freshPickOwners, nomeAsset, pickCell, ROSTER_MIN_ACTIVE, semanaDaTroca } from './trades';
 import { TITULARES_POS } from './valor';
@@ -34,8 +34,8 @@ export function validarTripla(s: GameState, t: Tripla): string | null {
   const meu = s.players.find(p => p.id === t.meu), alvo = s.players.find(p => p.id === t.alvo), pagos = t.paga.filter(a => a.kind === 'player').map(a => s.players.find(p => p.id === a.playerId));
   if (meu?.teamId !== s.userTeam || alvo?.teamId !== t.dono || !t.paga.length || pagos.some(p => p?.teamId !== t.terceiro)) return 'Alguém desta troca já mudou de time.';
   for (const a of t.paga) if (a.kind === 'pick') { const c = pickCell(s, a); if (escolhasFechadas(s)) return 'O prazo passou: só dá para trocar jogador por jogador.'; if (c?.owner !== t.terceiro || c.consumed) return 'Uma das escolhas já foi negociada.'; }
-  const sal = pagos.reduce((x, p) => x + p!.salario, 0);
-  for (const [id, entra, sai, nEntra, nSai] of [[s.userTeam, alvo.salario, meu.salario, 1, 1], [t.terceiro, meu.salario, sal, 1, pagos.length], [t.dono, sal, alvo.salario, pagos.length, 1]] as const) {
+  const sal = pagos.reduce((x, p) => x + capHitOf(p!), 0), hMeu = capHitOf(meu), hAlvo = capHitOf(alvo);
+  for (const [id, entra, sai, nEntra, nSai] of [[s.userTeam, hAlvo, hMeu, 1, 1], [t.terceiro, hMeu, sal, 1, pagos.length], [t.dono, sal, hAlvo, pagos.length, 1]] as const) {
     if (entra > sai && capUsed(s, id) + entra - sai > s.settings.cap) return `${teamById(s, id).sigla} não tem espaço no cap.`;
     if (s.settings.fase !== 'OFF' && nSai > nEntra && playersOf(s, id).filter(p => p.status !== 'PS' && p.status !== 'IR').length + nEntra - nSai < ROSTER_MIN_ACTIVE) return `${teamById(s, id).sigla} ficaria com menos de ${ROSTER_MIN_ACTIVE} jogadores.`;
   }

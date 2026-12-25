@@ -41,7 +41,8 @@ import { refazerMeta } from '../game/ownership';
 import { colocarNoIr, voltarDoIr } from '../game/injuries';
 import { alternarFoco, type FocoPlano } from '../game/gameplan';
 import { DEF_FORMS, OFF_FORMS, TEAMS_DEF } from '../game/data';
-import { newSlotId, writeSlot } from './saves';
+import { newSlotId, protegerSaves, writeSlot } from './saves';
+import { marcarMudou } from './nuvem';
 import { runCombine } from '../game/combine';
 import { aiAjustarEstilos, setCoordStyle } from '../game/coordinators';
 import { acceptTradeDown, acceptTradeUp, onClock, pedirMaisDraft } from '../game/livedraft';
@@ -1190,12 +1191,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
     toast: null,
   }));
 
+  useEffect(() => { if (st.slotId) protegerSaves(); }, [st.slotId]);
+
   // autosave: agrupa cliques seguidos e avisa se o navegador recusar (cota cheia)
   useEffect(() => {
     if (!st.game || !st.slotId) return;
     const game = st.game, slot = st.slotId;
     const t = setTimeout(() => {
-      writeSlot(slot, game).then(ok => dispatch({ type: 'SAVE_STATUS', ok }));
+      writeSlot(slot, game).then(ok => { dispatch({ type: 'SAVE_STATUS', ok }); if (ok) marcarMudou(slot); });
     }, 500);
     return () => clearTimeout(t);
   }, [st.game, st.slotId]);
@@ -1207,7 +1210,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     prevGame.current = st.game;
     if (!st.game || !st.slotId || !prev) return;
     if (!prev.draftState && st.game.draftState && prev.settings.temporada === st.game.settings.temporada)
-      writeSlot(`${st.slotId}-draft`, prev, 'Backup antes do draft');
+      { const id = `${st.slotId}-draft`; writeSlot(id, prev, 'Backup antes do draft').then(ok => { if (ok) marcarMudou(id); }); }
   }, [st.game, st.slotId]);
 
   // auto-dismiss toast

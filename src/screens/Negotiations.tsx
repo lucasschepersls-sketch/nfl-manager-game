@@ -56,6 +56,7 @@ export function NegotiationsScreen() {
   const [quemHist, setQuemHist] = useState<'ele' | 'todos'>('ele');
   const conversas = g.negociacoes ?? [];
   const [position, setPosition] = useState<Pos | 'ALL'>('ALL');
+  const [todosNeg, setTodosNeg] = useState(false);
   const visibleRows = rows.filter(r => position === 'ALL' || r.p.pos === position);
   const sel = visibleRows.find(r => r.p.id === selId)?.p ?? visibleRows[0]?.p ?? null;
 
@@ -184,7 +185,7 @@ export function NegotiationsScreen() {
                 Ninguém para negociar agora.<br />Renovações abrem quando um contrato entra nos 2 últimos anos (ou em holdout).
               </p>
             )}
-            {visibleRows.map(({ p, kind }) => {
+            {visibleRows.filter((r, i) => todosNeg || i < 10 || r.kind === 'holdout' || r.p.id === sel?.id).map(({ p, kind }) => {
               const isSel = sel?.id === p.id;
               return (
                 <button key={p.id}
@@ -208,6 +209,7 @@ export function NegotiationsScreen() {
                 </button>
               );
             })}
+            {visibleRows.length > 10 && <button className="btn btn-sm btn-ghost m-3" aria-expanded={todosNeg} onClick={() => setTodosNeg(!todosNeg)}>{todosNeg ? 'Mostrar só os 10 primeiros' : `Ver os ${visibleRows.length}`}</button>}
           </div>
         </Panel>
 

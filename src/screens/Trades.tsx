@@ -69,7 +69,7 @@ function PickChip({ label, value, sel, accent, onClick }: { label: string; value
 }
 
 /** Jogadores de cada lado antes de "ver todos". */
-const NA_VISTA = 8;
+const NA_VISTA = 6;
 export function TradesScreen({ alvo }: { alvo?: { teamId: string; playerId: string; /** o que oferecer, já montado */ dar?: TradeAsset[]; receber?: TradeAsset[]; n: number } } = {}) {
   const { st, dispatch } = useGame();
   const g = st.game!;

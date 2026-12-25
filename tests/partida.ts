@@ -61,7 +61,9 @@ for (let i = 0; i < JOGOS; i++) {
   confere(r, sm, po); liga.n++; liga.pts += r.placarCasa + r.placarFora; liga.tos += r.rich.casa.tos + r.rich.fora.tos; liga.les += r.lesoes.length;
   for (const l of r.rich.lines) { liga.tdc += l.rtd ?? 0; liga.tdp += l.ptd ?? 0; if (s.players.find(p => p.id === l.id)?.pos === 'QB') liga.tdqb += l.rtd ?? 0; }
   liga.int += soma(r.rich.lines.map(l => l.int ?? 0)); liga.alvos += r.rich.lines.filter(l => l.rec).length; liga.passe += r.rich.casa.passYds + r.rich.fora.passYds; liga.corrida += r.rich.casa.rushYds + r.rich.fora.rushYds;
-  if (r.box.quartos.casa.length > 4) liga.ot++; if (r.placarCasa === r.placarFora) liga.emp++; if (r.placarCasa > r.placarFora) liga.casa++;
+  if (r.box.quartos.casa.length > 4) { liga.ot++; const seg = r.rich.casa.possSecs + r.rich.fora.possSecs;
+    t.ok(po ? r.placarCasa !== r.placarFora : seg <= 4202, po ? 'playoff sempre tem vencedor' : 'a prorrogação da temporada regular acaba em 10 minutos', () => `semente ${sm}: ${seg} s`);
+    limpa(); const am = new NFLMatchEngine(sideOf(s, a), sideOf(s, b), new Rng(sm), { semProrrogacao: true }).simulate('x', 'Teste'); if (!po) t.ok(am.placarCasa === am.placarFora && am.box.quartos.casa.length === 4, 'amistoso empatado não tem prorrogação', () => `semente ${sm}`); } if (r.placarCasa === r.placarFora) liga.emp++; if (r.placarCasa > r.placarFora) liga.casa++;
 }
 const m = (x: number) => x / liga.n;
 t.faixa(m(liga.pts), 37, 48, 'pontos por jogo');
@@ -76,7 +78,7 @@ t.faixa(m(liga.les), 0.4, 1.5, 'lesões por jogo');
 t.faixa(m(liga.passe) / 2, 185, 245, 'jardas aéreas por time');
 t.faixa(m(liga.alvos) / 2, 5.5, 9, 'jogadores com recepção por time');
 t.faixa(m(liga.corrida) / 2, 105, 135, 'jardas terrestres por time');
-t.faixa(m(liga.casa) * 100, 47, 65, '% de vitórias do mandante');
+t.faixa(m(liga.casa) * 100, 48, 62, '% de vitórias do mandante');
 console.log('médias:', JSON.stringify(Object.fromEntries(Object.entries(liga).map(([k, v]) => [k, k === 'n' ? v : +m(v).toFixed(2)]))));
 
 // ---- 2) você no comando, em cada modo: decisões válidas ao acaso e replay idêntico

@@ -21,12 +21,15 @@ import { reagirTroca } from './reacoes';
 import type { GameState, PickOwner, Player, Pos, TradeAsset, TradeProposal } from './types';
 import { addChurn } from './franchise';
 import { Rng, clamp } from './rng';
-import { playersOf, capUsed, teamById } from './season';
+import { capHitOf, playersOf, capUsed, teamById } from './season';
+
 import { publishNews, sendTradeMessage } from './messaging';
 
 import { acalmarGM } from './rivalidade';
 export const TRADE_DEADLINE_WEEK = 9;
 export const ROSTER_MIN_ACTIVE = 44;
+/** O que o jogador pesa no teto deste ano: salário mais a parte do bônus. */
+const hit = (s: GameState, id?: string) => { const p = s.players.find(x => x.id === id); return p ? capHitOf(p) : 0; };
 /** O prazo acabou: passou da semana 9 ou você encerrou o dia do prazo. */
 export const prazoPassou = (s: GameState) => s.settings.fase === 'REG' && (s.settings.semana > TRADE_DEADLINE_WEEK || (s.settings.semana === TRADE_DEADLINE_WEEK && !!s.diaPrazo?.fim && s.diaPrazo.ano === s.settings.temporada));
 export const ROUNDS = 7;
@@ -184,9 +187,9 @@ export function validateProposal(s: GameState, p: TradeProposal): TradeValidatio
 
   // salary cap do usuário após receber contratos
   const capSaindo = p.give.filter(a => a.kind === 'player')
-    .reduce((sum, a) => sum + (s.players.find(x => x.id === a.playerId)?.salario ?? 0), 0);
+    .reduce((sum, a) => sum + hit(s, a.playerId), 0);
   const capEntrando = p.get.filter(a => a.kind === 'player')
-    .reduce((sum, a) => sum + (s.players.find(x => x.id === a.playerId)?.salario ?? 0), 0);
+    .reduce((sum, a) => sum + hit(s, a.playerId), 0);
   const capDepois = Math.round((capUsed(s, me) - capSaindo + capEntrando) * 10) / 10;
   if (capDepois > s.settings.cap)
     erros.push(`Seu cap ficaria em $${capDepois}M, acima do teto de $${s.settings.cap}M.`);

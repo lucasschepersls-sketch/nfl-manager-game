@@ -11,6 +11,8 @@ export interface SaveMeta {
   rotulo?: string;   // ex.: "Backup antes do draft"
 }
 
+export interface Slot { meta: SaveMeta; data: GameState }
+
 const DB = 'tagm-saves';
 const STORE = 'slots';
 const LEGACY_KEY = 'gridiron-nfl-save-v1';
@@ -65,24 +67,30 @@ export function compactSave(g: GameState): GameState {
 }
 
 export async function writeSlot(id: string, g0: GameState, rotulo?: string): Promise<boolean> {
-  const meta = { ...metaOf(id, g0), ...(rotulo ? { rotulo } : {}) };
-  const g = compactSave(g0);
+  return putSlot({ meta: { ...metaOf(id, g0), ...(rotulo ? { rotulo } : {}) }, data: compactSave(g0) });
+}
+/** Grava um save como ele veio, com a data original. */
+export async function putSlot(slot: Slot): Promise<boolean> {
   const d = await db();
   try {
-    if (d) { await tx(d, 'readwrite', s => s.put({ meta, data: g })); return true; }
-    localStorage.setItem(LS_PREFIX + id, JSON.stringify({ meta, data: g }));
+    if (d) await tx(d, 'readwrite', s => s.put(slot));
+    else localStorage.setItem(LS_PREFIX + slot.meta.id, JSON.stringify(slot));
     return true;
   } catch { return false; }
 }
 
-export async function readSlot(id: string): Promise<GameState | null> {
+/** Pede ao navegador para não apagar os saves quando faltar espaço. */
+export const protegerSaves = () => { try { navigator.storage?.persist?.().catch(() => {}); } catch { /* navegador antigo */ } };
+
+export async function readFull(id: string): Promise<Slot | null> {
   const d = await db();
   try {
-    if (d) return ((await tx(d, 'readonly', s => s.get(id))) as { data: GameState } | undefined)?.data ?? null;
+    if (d) return ((await tx(d, 'readonly', s => s.get(id))) as Slot | undefined) ?? null;
     const raw = localStorage.getItem(LS_PREFIX + id);
-    return raw ? (JSON.parse(raw) as { data: GameState }).data : null;
+    return raw ? JSON.parse(raw) as Slot : null;
   } catch { return null; }
 }
+export const readSlot = async (id: string): Promise<GameState | null> => (await readFull(id))?.data ?? null;
 
 export async function deleteSlot(id: string): Promise<void> {
   const d = await db();
@@ -129,8 +137,12 @@ async function migrateLegacy() {
 }
 
 /** Arquivo .json para guardar ou levar o save para outro navegador. */
-export function exportSave(g: GameState, nome: string) {
+export async function exportSave(g: GameState, nome: string) {
   const blob = new Blob([JSON.stringify({ format: 'tagm-save', version: 1, game: compactSave(g) })], { type: 'application/json' });
+  // dentro do Claude quem baixa arquivos é ele; fora, o navegador
+  const w = (window as unknown as { claude?: { use(n: string): Promise<{ save(r: { filename: string; data: Blob }): Promise<unknown> } | null> } }).claude;
+  const baixa = await w?.use('downloads').catch(() => null);
+  if (baixa) { await baixa.save({ filename: `${nome}.json`, data: blob }).catch(() => {}); return; }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url; a.download = `${nome}.json`;

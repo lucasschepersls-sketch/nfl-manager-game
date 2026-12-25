@@ -27,7 +27,7 @@ export const boaVontade = (s: GameState) => regras(s).contratos;
 export const cobrancaDoDono = (s: GameState) => regras(s).cobranca;
 /** No Difícil, quem joga contra você chega com plano de jogo e os leilões têm um time a mais. */
 export const rivalPrepara = (s: GameState) => regras(s).rivalPrepara;
-/** Mandar no próprio campo vale de 1 a 2,2 destes pontos: a ajuda do Fácil fica nessa ordem. */
+/** A ajuda do Fácil vale cerca de 1,5 vitória por temporada. */
 export const ajudaEmCampo = (s: GameState) => regras(s).campo;
 /** No Fácil, ninguém é demitido na primeira temporada da carreira. */
 export const semDemissao = (s: GameState) => regras(s).poupaAno1 && s.settings.temporada === ANO_INICIAL;

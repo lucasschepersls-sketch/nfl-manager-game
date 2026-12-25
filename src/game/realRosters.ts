@@ -95,7 +95,7 @@ function toPlayer(r: Row, teamId: string | null, rng: Rng): Player {
     moral: rng.int(58, 80),
     clutchRating: clamp(70 + (real > 85 ? 10 : 0) + rng.int(-5, 5), 0, 100),
     tag: false, rookie: exp === 0,
-    jogosCarreira: careerStats.jogos || exp * 15,
+    jogosCarreira: Math.max(careerStats.jogos, exp * 15),
     careerProBowls: 0, careerChampionships: 0,
     anosNoTime: teamId ? rng.int(0, Math.min(exp, 6)) : 0,
     stats: zeroStats(), careerStats,

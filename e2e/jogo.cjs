@@ -64,6 +64,7 @@ async function gestao(pg, nome) {
   for (const d of ['Contratos jogador a jogador', 'Análise do elenco', 'Receitas e despesas', 'Estádio, CT']) { await pg.locator('main button', { hasText: d }).first().click(); await pg.waitForTimeout(250); } pg.onde = `${nome} cap aberto`; await conferir(pg, rel, pg.onde);
   await vai('e'); const linhas = pg.locator('[data-elenco] tbody tr'); await linhas.first().waitFor(); rel.ok(await pg.locator('main button').count() < 160, 'o elenco não enche a tela de botões', nome);
   await pg.getByRole('button', { name: 'Ver atributos' }).click(); await pg.getByRole('button', { name: 'Esconder atributos' }).click();
+  const abre = pg.getByRole('button', { name: /^Ver os \d+ reservas/ }); if (await abre.count()) { rel.ok(await linhas.count() < 45, 'o elenco abre só com quem joga', nome); await abre.click(); }
   const alvo = linhas.filter({ hasText: /\bRES\b/ }).last().locator('button').first(), quem = (await alvo.innerText()).trim(), n = await linhas.count(); await alvo.click();
   const cartao = pg.locator('[data-situacao]'); await cartao.waitFor(); rel.ok(await cartao.getByRole('button', { name: 'Reserva', exact: true }).getAttribute('aria-pressed') === 'true', 'o cartão mostra a situação', nome);
   await cartao.getByRole('button', { name: /^Cortar/ }).click(); rel.ok(/dead cap/.test(await cartao.innerText()), 'o corte mostra o custo antes', nome); pg.onde = `${nome} corte`; await conferir(pg, rel, pg.onde);

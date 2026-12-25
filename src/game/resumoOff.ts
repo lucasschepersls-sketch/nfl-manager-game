@@ -1,6 +1,6 @@
 /** Resumo da offseason: o elenco do fim da temporada contra o de agora. */
 import { startersFor } from './data';
-import { playersOf, teamById, teamStrength } from './season';
+import { playersOf, teamById, colocacaoForca, teamStrength } from './season';
 import type { GameState, Pos } from './types';
 
 type Medida = { media: number; lugar: number };
@@ -15,7 +15,7 @@ export function medirPosicoes(s: GameState): Partial<Record<Pos, Medida>> {
   const media = (id: string, pos: Pos) => { const n = Math.max(1, startersFor(teamById(s, id).tactics)[pos] ?? 1), l = (por.get(id + pos) ?? []).sort((a, b) => b - a).slice(0, n); return (l.reduce((a, v) => a + v, 0) + 50 * (n - l.length)) / n; };
   return Object.fromEntries(POSICOES.map(pos => { const eu = media(s.userTeam, pos); return [pos, { media: Math.round(eu), lugar: s.teams.filter(t => media(t.id, pos) > eu).length + 1 }]; }));
 }
-const forcaDe = (s: GameState) => { const f = teamStrength(s, s.userTeam); return { forca: f, lugar: s.teams.filter(t => teamStrength(s, t.id) > f).length + 1 }; };
+const forcaDe = (s: GameState) => ({ forca: teamStrength(s, s.userTeam), lugar: colocacaoForca(s, s.userTeam) });
 
 /** Fim de temporada, antes de contratos vencerem e do elenco envelhecer. */
 export function fotografarElenco(s: GameState) {

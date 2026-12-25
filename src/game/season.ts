@@ -59,6 +59,7 @@ import { registrarMapa } from './mapaAno';
 import { tickInjuries } from './injuries';
 import { focosAtivos } from './gameplan';
 import { ajudaEmCampo, boaVontade } from './dificuldade';
+import { resolverRotina } from './assistente';
 import { addEvento, assinouAgora, aiCortesJunho, aiCorteParaEspaco, aiExtensoes, aiOpcao5, avisoHoldout, autoResolveOfferSheets, ensureStaffMarket, logOff, registrarCarreiraCoordenadores, avaliacaoCoordenadores, offseasonGrades, rollOfferSheets, suggestBase } from './offseason';
 import type {
   Conf, ContractOffer, ContractStructure, Focus, FranchiseHistory, GameResult, GameState, LiveEvent, Match, Player, Pos, PowerRankingEntry, Rivalry, Screen, SeasonRecord, Staff, Team, TeamBox, TeamSeasonStats,
@@ -146,8 +147,8 @@ export const sideOf = (s: GameState, teamId: string): Side => ({
 
 /** Quanto cada posição pesa no saldo de pontos, medido em 1.800 campanhas simuladas com elencos embaralhados. */
 const PESO_FORCA: Record<Pos, number> = { QB: 14, RB: 3, WR: 12, TE: 4, OL: 16, DL: 18, LB: 17, CB: 9, S: 8, K: 1, P: 0 };
-/** Força do time que entra em campo: os titulares saudáveis (ou quem os cobre), com o peso de cada posição. */
-export function teamStrength(s: GameState, teamId: string): number {
+/** Força do time que entra em campo, sem arredondar: os titulares saudáveis (ou quem os cobre), com o peso de cada posição. */
+function forcaExata(s: GameState, teamId: string): number {
   const ativos = playersOf(s, teamId).filter(p => (p.status !== 'PS' && p.status !== 'IR') && p.lesao === 0);
   if (!ativos.length) return 50;
   let soma = 0;
@@ -157,7 +158,13 @@ export function teamStrength(s: GameState, teamId: string): number {
     soma += PESO_FORCA[pos] * (l.reduce((a, p) => a + p.ovr, 0) + 45 * (n - l.length)) / n;   // vaga sem ninguém conta como improviso
   }
   const pesos = (Object.keys(PESO_FORCA) as Pos[]).filter(p => startersFor(teamById(s, teamId).tactics)[p]).reduce((a, p) => a + PESO_FORCA[p], 0);
-  return clamp(Math.round(soma / pesos), 40, 95);
+  return soma / pesos;
+}
+export const teamStrength = (s: GameState, teamId: string): number => clamp(Math.round(forcaExata(s, teamId)), 40, 95);
+/** Colocação de 1 a 32, sem empate: notas iguais se decidem nos decimais e, se preciso, pela reputação e pela sigla. */
+export function colocacaoForca(s: GameState, teamId: string): number {
+  const f = new Map(s.teams.map(t => [t.id, forcaExata(s, t.id)]));
+  return [...s.teams].sort((a, b) => f.get(b.id)! - f.get(a.id)! || b.reputacao - a.reputacao || a.sigla.localeCompare(b.sigla)).findIndex(t => t.id === teamId) + 1;
 }
 
 export const pushNews = (s: GameState, rotulo: string, texto: string) => {
@@ -445,7 +452,7 @@ function motorDaPartida(s: GameState, m: Match, rng: Rng, plan?: LivePlan, fillA
   const { fase, semana } = s.settings, rivalry = rivalidadeDe(s, m), neutro = fase === 'PO' && semana === 4;
   const homeRow = standings(s).find(row => row.teamId === m.casa);
   return new NFLMatchEngine(sideOf(s, m.casa), sideOf(s, m.fora), rng, {
-    neutro: neutro || !!m.sede, publico: m.sede ? SEDES[m.sede].publico : undefined, desgaste: { casa: desgaste(s, m, m.casa), fora: desgaste(s, m, m.fora) }, rivalry, postseason: fase === 'PO',
+    neutro: neutro || !!m.sede, publico: m.sede ? SEDES[m.sede].publico : undefined, desgaste: { casa: desgaste(s, m, m.casa), fora: desgaste(s, m, m.fora) }, rivalry, postseason: fase === 'PO', semProrrogacao: fase === 'PRE',
     attendanceBoost: ((homeRow?.v ?? 0) >= 10 ? 0.10 : 0) + (rivalry ? 0.15 : 0) + (teamStrength(s, m.fora) >= 84 ? 0.05 : 0) + (m.feriado || m.nobre || despedidasDoJogo(s, m).length ? 0.10 : 0),
     opponentScouted: s.opponentScouting.some(r => r.teamId === (m.casa === s.userTeam ? m.fora : m.casa) && r.season === s.settings.temporada),
     clima: climaDoJogo(m, teamById(s, m.casa).sigla, mesDaRodada(fase, semana), neutro),
@@ -597,7 +604,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
     else s.settings.semana++;
     if (userRes) { const c = userRes.casaId === s.userTeam; semanaDoDono(s, c ? userRes.foraId : userRes.casaId, (userRes.placarCasa - userRes.placarFora) * (c ? 1 : -1), semana); }
     atualizarMemoria(s); vencerDisputa(s); if (semana === 12) porAVenda(s, rng);
-    anunciarDespedidas(s, rng); revisarNobre(s); rivaisPoupam(s); abrirIndicacao(s); semanaDeSuspensoes(s, rng); semanaDeRetorno(s, rng);
+    anunciarDespedidas(s, rng); revisarNobre(s); rivaisPoupam(s); abrirIndicacao(s); semanaDeSuspensoes(s, rng); semanaDeRetorno(s, rng); resolverRotina(s, rng);
     semanaDeRumores(s, rng); semanaDePedidosTroca(s, rng); semanaDoBloco(s, rng);
   } else if (fase === 'PO') {
     if (semana >= 3) anunciarPremios(s);   // NFL Honors: semana do Super Bowl
@@ -1118,7 +1125,8 @@ function endSeason(s: GameState, rng: Rng) {
     p.contract = undefined;
     // RFA: menos de 3 temporadas completas (~51 jogos) — time de origem tem direito de match.
     // UFA: 3+ temporadas — livre para assinar com qualquer franquia.
-    p.rfa = p.jogosCarreira < 51;
+    // A idade cobre veteranos reais com poucos jogos no cadastro (a linha ofensiva quase não tem estatística).
+    p.rfa = p.jogosCarreira < 51 && p.idade <= 26;
     s.faPool.push(p);
     s.players = s.players.filter(x => x.id !== p.id);
   }

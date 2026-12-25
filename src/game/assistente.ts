@@ -13,6 +13,10 @@ import { alternarFoco, FOCOS, focosAtivos, focoDefensivo, motivoFoco } from './g
 import { definirMentoria, MAX_MENTORIAS, mentorias, paresPossiveis } from './mentores';
 import { lockerTalk, weekKey } from './locker';
 import { vestiario } from './holdout';
+import { conversarJogador } from './termometro';
+import { resolverConflito } from './conflitos';
+import { candidatosSociais, responderIndicacao } from './homemDoAno';
+import type { Rng } from './rng';
 
 const MORAL_EM_DIA = 62;
 
@@ -21,7 +25,7 @@ export const TAREFAS: Record<Tarefa, { label: string; desc: string; assumiu: str
   titulares: { label: 'Titulares', desc: 'Escala os melhores saudáveis de cada posição antes do jogo.', assumiu: 'a escalação' },
   treino: { label: 'Treino', desc: 'Escolhe foco, jovens do plano individual, mentores e o estilo dos coordenadores.', assumiu: 'o treino e os coordenadores' },
   plano: { label: 'Plano de jogo', desc: 'Escolhe um foco de defesa contra o adversário. O segundo foco fica para você.', assumiu: 'o plano de jogo' },
-  vestiario: { label: 'Vestiário', desc: 'Fala com o grupo quando o clima cai.', assumiu: 'as conversas do vestiário' },
+  vestiario: { label: 'Vestiário', desc: 'Fala com o grupo quando o clima cai, ouve quem pede conversa, media brigas e indica o Homem do Ano. Promessas ficam com você.', assumiu: 'as conversas do vestiário' },
 };
 export const LISTA_TAREFAS = Object.keys(TAREFAS) as Tarefa[];
 export type Assistente = Partial<Record<Tarefa, boolean>>;
@@ -31,6 +35,23 @@ export const assistenteFaz = (s: GameState, t: Tarefa) => !!s.assistente?.[t];
 export interface RelatorioComissao { ano: number; fase: string; semana: number; itens: { tarefa: Tarefa | 'elenco'; txt: string; porque: string }[] }
 const FOCO_TREINO: Record<string, string> = { FISICO: 'físico', PASSE: 'ataque aéreo', DEFESA: 'defesa', CORRIDA: 'jogo corrido' };
 const nomesDe = (l: string[]) => l.length > 3 ? `${l.slice(0, 3).join(', ')} e mais ${l.length - 3}` : l.length > 1 ? `${l.slice(0, -1).join(', ')} e ${l[l.length - 1]}` : l[0] ?? '';
+
+/** Depois da rodada: resolve o que é rotina do vestiário para não virar mensagem à espera de resposta. Nunca promete nada em seu nome. */
+export function resolverRotina(s: GameState, rng: Rng): void {
+  if (!assistenteFaz(s, 'vestiario') || s.coachFired) return;
+  const itens: RelatorioComissao['itens'] = [], nome = (id: string) => s.players.find(p => p.id === id)?.nome ?? '';
+  const pd = s.pedidoConversa, c = s.conflito, h = s.homemDoAno;
+  if (pd && conversarJogador(s, pd.pid, 'ouvir').ok) itens.push({ tarefa: 'vestiario', txt: `Ouviu ${nome(pd.pid)}`, porque: 'ele pediu uma conversa' });
+  if (c) { const r = resolverConflito(s, 'mediar', rng); if (r.ok) itens.push({ tarefa: 'vestiario', txt: r.msg.replace(/\.$/, ''), porque: 'os dois se desentenderam e a comissão mediou' }); }
+  if (h && h.ano === s.settings.temporada && !h.indicados[s.userTeam]) {
+    const p = candidatosSociais(s, s.userTeam)[0];
+    if (p && responderIndicacao(s, p.id).ok) itens.push({ tarefa: 'vestiario', txt: `Indicou ${p.nome} ao Homem do Ano`, porque: 'é quem mais faz pela comunidade' });
+  }
+  if (!itens.length) return;
+  const r = s.relatorioComissao;
+  if (r && r.ano === s.settings.temporada) r.itens.push(...itens);
+  else s.relatorioComissao = { ano: s.settings.temporada, fase: s.settings.fase, semana: s.settings.semana, itens };
+}
 
 /** Roda antes de cada jogo do usuário, sobre uma cópia do jogo. */
 export function prepararSemana(s: GameState): boolean {
