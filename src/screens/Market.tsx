@@ -1,3 +1,4 @@
+import { Dobra } from '../components/Dobra';
 import { TeamCrest } from '../components/ui';
 import type { GameState } from '../game/types';
 import { boaVontade } from '../game/dificuldade';
@@ -41,7 +42,7 @@ const keyAttrs = (pos: Player['pos']) => {
 export function MarketScreen() {
   const { st, dispatch } = useGame();
   const g = st.game!;
-  const off = g.settings.fase === 'OFF';
+  const off = g.settings.fase === 'OFF', fora = !off;
   const marketOpen = faOpen(g);
   const emTemporada = faInSeason(g);
   const maxAnos = emTemporada ? FA_MAX_ANOS_TEMPORADA : 5;
@@ -49,7 +50,7 @@ export function MarketScreen() {
   const [position, setPosition] = usePersistentState<Pos | 'ALL'>('market.pos', 'ALL');
   const [soCarencias, setSoCarencias] = usePersistentState<boolean>('market.carencias', false);
   const [todos, setTodos] = usePersistentState<boolean>('market.todos', false);
-  const [limite, setLimite] = useState(60);
+  const [limite, setLimite] = useState(20);
   const [busca, setBusca] = useState('');
   const faltam = useMemo(() => new Set(carencias(g).map(c => c.pos)), [g]);
   const [selId, setSelId] = useState<string | null>(null);
@@ -123,10 +124,6 @@ export function MarketScreen() {
       </div>
       )}
       <LeilaoPainel abrir={id => { const p = g.faPool.find(x => x.id === id); if (p) openOffer(p); }} />
-      {g.settings.fase !== 'OFF' && <ProximaClasse />}
-      {g.settings.fase === 'OFF' && (g.offPhase ?? 1) <= 2 && <TagsDaIA />}
-      <RankingFA />
-      <RelatorioFAPorTime />
       {cmp.length > 0 && <Comparador ids={cmp} limpar={() => setCmp([])} remover={togCmp} ofertar={id => { const p = g.faPool.find(x => x.id === id); if (p) openOffer(p); }} space={space} emTemporada={emTemporada} />}
       <QuadroPosicoes g={g} sel={position} onSel={setPosition} />
       {marketOpen && <AlvosSugeridos g={g} sel={position} onOferta={id => { proporA(id); irMesa(); }} simulados={sim} onSimular={p => simular(p)} />}
@@ -192,7 +189,7 @@ export function MarketScreen() {
                 {!pool.length && <tr><td colSpan={8} className="py-6 text-center text-faint">Mercado vazio.</td></tr>}
               </tbody>
             </table>
-            {pool.length > limite && <button className="btn btn-sm btn-ghost m-2" onClick={() => setLimite(l => l + 60)}>Mostrar mais {Math.min(60, pool.length - limite)} de {pool.length - limite}</button>}
+            {pool.length > limite && <button className="btn btn-sm btn-ghost m-2" onClick={() => setLimite(l => l + 40)}>Mostrar mais {Math.min(40, pool.length - limite)} de {pool.length - limite}</button>}
           </div>
         </Panel>
 
@@ -263,6 +260,15 @@ export function MarketScreen() {
           )}
         </div>
       </div>
+      <Dobra id="fa-liga" titulo="Movimento da liga" resumo={fora ? 'Quem está no último ano de contrato e como foi a última Free Agency' : 'Tags, maiores contratos e quem se reforçou melhor'} solto>
+        <div className="space-y-4">
+          {fora && <ProximaClasse />}
+          {!fora && (g.offPhase ?? 1) <= 2 && <TagsDaIA />}
+          <RankingFA />
+          <RelatorioFAPorTime />
+          {!fora && !g.faAssinaturas?.lista.length && !g.tagsIA?.lista.length && <p className="panel px-4 py-3 text-[13px] text-dim">Nenhuma assinatura ainda nesta Free Agency.</p>}
+        </div>
+      </Dobra>
     </div>
   );
 }

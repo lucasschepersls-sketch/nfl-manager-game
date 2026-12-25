@@ -23,6 +23,7 @@ import { SALARIO_CARO, tetoDe } from '../game/tetoRivais';
 import { textoMemoria } from '../game/gms';
 import { cobraDoGM, gmDe, PERFIL_GM, procuraDoGM } from '../game/donos';
 import { Rng, newSeed } from '../game/rng';
+import { Dobra } from '../components/Dobra';
 import { Panel, PosBadge, Ovr, Bar, TeamCrest, TimeSigla } from '../components/ui';
 import type { ConditionalPickCondition, Player, TradeAsset, PickOwner } from '../game/types';
 
@@ -67,6 +68,8 @@ function PickChip({ label, value, sel, accent, onClick }: { label: string; value
   );
 }
 
+/** Jogadores de cada lado antes de "ver todos". */
+const NA_VISTA = 8;
 export function TradesScreen({ alvo }: { alvo?: { teamId: string; playerId: string; /** o que oferecer, já montado */ dar?: TradeAsset[]; receber?: TradeAsset[]; n: number } } = {}) {
   const { st, dispatch } = useGame();
   const g = st.game!;
@@ -82,6 +85,7 @@ export function TradesScreen({ alvo }: { alvo?: { teamId: string; playerId: stri
     if (alvo.teamId === g.userTeam) { setGive([item]); setGet([]); return; }
     setToId(alvo.teamId); setGive(alvo.dar ?? []); setGet([item]);
   }, [alvo?.n]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [abertos, setAbertos] = useState<'give' | 'get' | 'os dois' | null>(null);
   const [clausula, setClausula] = useState<{ pick: string; rodada: number; condition: ConditionalPickCondition; conditionPlayerId?: string } | null>(null);
 
   const me = teamById(g, g.userTeam);
@@ -213,77 +217,27 @@ export function TradesScreen({ alvo }: { alvo?: { teamId: string; playerId: stri
 
       {/* colunas de seleção */}
       <div className="grid gap-4 lg:grid-cols-2">
-        {/* VOCÊ OFERECE */}
-        <Panel
-          title={`Você oferece — ${me.sigla}`}
-          pad={false}
-          right={<span className="tag border-blood/50 text-blood">{give.length} item(ns)</span>}
-        >
-          <div className="max-h-[400px] overflow-y-auto">
-            <div className="px-3.5 pt-2 font-disp text-[12px] font-bold text-faint">Jogadores</div>
-            <div className="flex flex-wrap gap-1.5 px-3.5 py-2">
-              {myPlayers.map(p => (
-                <PlayerChip key={p.id} p={p} sel={isSelected('give', { kind: 'player', playerId: p.id })} accent="var(--color-blood)" onClick={() => toggle('give', { kind: 'player', playerId: p.id })} />
-              ))}
-            </div>
-            {!picksLocked && (
-              <>
-                <div className="px-3.5 pt-1 font-disp text-[12px] font-bold text-faint">Picks de draft</div>
-                <div className="flex flex-wrap gap-1.5 px-3.5 pb-3 pt-2">
-                  {myPicks.length === 0 && <span className="font-mono text-[11px] text-faint">Nenhuma pick disponível.</span>}
-                  {myPicks.map(pk => (
-                    <PickChip key={`${pk.round}-${pk.slot}`} label={pickLabel(pk)} value={pickValue(pk.round)} sel={isSelected('give', pickAsset(pk))} accent="var(--color-blood)" onClick={() => toggle('give', pickAsset(pk))} />
-                  ))}
-                </div>
-                <div className="px-3.5 pt-1 font-disp text-[12px] font-bold text-faint">Picks de {anoFut} <span className="font-normal">(valem ~18% menos)</span></div>
-                <div className="flex flex-wrap gap-1.5 px-3.5 pb-3 pt-2">
-                  {myFut.map(pk => (
-                    <PickChip key={`f${pk.round}-${pk.slot}`} label={futLabel(pk)} value={Math.round(pickValue(pk.round) * 0.82)} sel={isSelected('give', futAsset(pk))} accent="var(--color-blood)" onClick={() => toggle('give', futAsset(pk))} />
-                  ))}
-                </div>
-              </>
-            )}
-            {picksLocked && (
-              <div className="px-3.5 pb-3 font-mono text-[11px] text-faint">🔒 Picks bloqueadas (deadline/playoffs).</div>
-            )}
-          </div>
-        </Panel>
-
-        {/* VOCÊ RECEBE */}
-        <Panel
-          title={`Você recebe — ${them.sigla}`}
-          pad={false}
-          right={<span className="tag border-grass/50 text-grass">{get.length} item(ns)</span>}
-        >
-          <div className="max-h-[400px] overflow-y-auto">
-            <div className="px-3.5 pt-2 font-disp text-[12px] font-bold text-faint">Jogadores</div>
-            <div className="flex flex-wrap gap-1.5 px-3.5 py-2">
-              {theirPlayers.map(p => (
-                <PlayerChip key={p.id} p={p} sel={isSelected('get', { kind: 'player', playerId: p.id })} accent="var(--color-grass)" onClick={() => toggle('get', { kind: 'player', playerId: p.id })} />
-              ))}
-            </div>
-            {!picksLocked && (
-              <>
-                <div className="px-3.5 pt-1 font-disp text-[12px] font-bold text-faint">Picks de draft</div>
-                <div className="flex flex-wrap gap-1.5 px-3.5 pb-3 pt-2">
-                  {theirPicks.length === 0 && <span className="font-mono text-[11px] text-faint">Nenhuma pick disponível.</span>}
-                  {theirPicks.map(pk => (
-                    <PickChip key={`${pk.round}-${pk.slot}`} label={pickLabel(pk)} value={pickValue(pk.round)} sel={isSelected('get', pickAsset(pk))} accent="var(--color-grass)" onClick={() => toggle('get', pickAsset(pk))} />
-                  ))}
-                </div>
-                <div className="px-3.5 pt-1 font-disp text-[12px] font-bold text-faint">Picks de {anoFut} <span className="font-normal">(valem ~18% menos)</span></div>
-                <div className="flex flex-wrap gap-1.5 px-3.5 pb-3 pt-2">
-                  {theirFut.map(pk => (
-                    <PickChip key={`f${pk.round}-${pk.slot}`} label={futLabel(pk)} value={Math.round(pickValue(pk.round) * 0.82)} sel={isSelected('get', futAsset(pk))} accent="var(--color-grass)" onClick={() => toggle('get', futAsset(pk))} />
-                  ))}
-                </div>
-              </>
-            )}
-            {picksLocked && (
-              <div className="px-3.5 pb-3 font-mono text-[11px] text-faint">🔒 Picks bloqueadas (deadline/playoffs).</div>
-            )}
-          </div>
-        </Panel>
+        {([['give', 'Você oferece', me, myPlayers, myPicks, myFut, 'var(--color-blood)'], ['get', 'Você recebe', them, theirPlayers, theirPicks, theirFut, 'var(--color-grass)']] as const).map(([lado, titulo, time, jogs, picks, futs, cor]) => {
+          const n = (lado === 'give' ? give : get).length, tudo = abertos === lado || abertos === 'os dois';
+          const jogador = (p: Player): TradeAsset => ({ kind: 'player', playerId: p.id });
+          const js = jogs.filter((p, i) => tudo || i < NA_VISTA || isSelected(lado, jogador(p))), fs = futs.filter(pk => tudo || isSelected(lado, futAsset(pk)));
+          return (
+            <Panel key={lado} title={`${titulo} — ${time.sigla}`} pad={false} right={<span className={`tag ${lado === 'give' ? 'border-blood/50 text-blood' : 'border-grass/50 text-grass'}`}>{n === 1 ? '1 item' : `${n} itens`}</span>}>
+              <div className="max-h-[440px] space-y-2 overflow-y-auto px-3.5 py-3" data-lado={lado}>
+                <div className="flex flex-wrap gap-1.5">{js.map(p => <PlayerChip key={p.id} p={p} sel={isSelected(lado, jogador(p))} accent={cor} onClick={() => toggle(lado, jogador(p))} />)}</div>
+                {picksLocked ? <div className="font-mono text-[11px] text-faint">🔒 Picks bloqueadas (deadline/playoffs).</div> : <>
+                  <div className="font-disp text-[12px] font-bold text-faint">Escolhas de draft</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {!picks.length && <span className="font-mono text-[11px] text-faint">Nenhuma escolha disponível.</span>}
+                    {picks.map(pk => <PickChip key={`${pk.round}-${pk.slot}`} label={pickLabel(pk)} value={pickValue(pk.round)} sel={isSelected(lado, pickAsset(pk))} accent={cor} onClick={() => toggle(lado, pickAsset(pk))} />)}
+                  </div>
+                  {fs.length > 0 && <><div className="font-disp text-[12px] font-bold text-faint">Escolhas de {anoFut} <span className="font-normal">(valem cerca de 18% menos)</span></div>
+                    <div className="flex flex-wrap gap-1.5">{fs.map(pk => <PickChip key={`f${pk.round}-${pk.slot}`} label={futLabel(pk)} value={Math.round(pickValue(pk.round) * 0.82)} sel={isSelected(lado, futAsset(pk))} accent={cor} onClick={() => toggle(lado, futAsset(pk))} />)}</div></>}
+                </>}
+                <button className="btn btn-sm btn-ghost" aria-expanded={tudo} onClick={() => setAbertos(x => tudo ? (x === 'os dois' ? (lado === 'give' ? 'get' : 'give') : null) : x ? 'os dois' : lado)}>{tudo ? 'Mostrar só os principais' : `Ver os ${jogs.length} jogadores${picksLocked ? '' : ` e as escolhas de ${anoFut}`}`}</button>
+              </div>
+            </Panel>);
+        })}
       </div>
 
       {/* cláusula: uma escolha da troca pode melhorar se a meta sair */}
@@ -350,7 +304,7 @@ export function TradesScreen({ alvo }: { alvo?: { teamId: string; playerId: stri
 
       {/* histórico de negociações */}
       {g.tradeLog.length > 0 && (
-        <Panel title="📜 Histórico de negociações" pad={false}>
+        <Dobra id="trocas-hist" titulo="Suas negociações e as da liga" resumo={`${g.tradeLog.length} registradas`}>
           <div className="max-h-[260px] overflow-y-auto">
             {g.tradeLog.slice(0, 20).map(tr => {
               const a = teamById(g, tr.a); const b = teamById(g, tr.b);
@@ -366,7 +320,7 @@ export function TradesScreen({ alvo }: { alvo?: { teamId: string; playerId: stri
               );
             })}
           </div>
-        </Panel>
+        </Dobra>
       )}
     </div>
   );

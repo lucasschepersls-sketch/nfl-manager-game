@@ -12,7 +12,7 @@ import type {
 import { Rng, clamp } from './rng';
 import { INJ_TYPES, startersFor } from './data';
 
-export interface Side { team: Team; players: Player[]; staff: Staff[]; pressao: number; focos?: import('./gameplan').FocoPlano[]; capitaes?: import('./unidades').CapitaesUnidade;  }
+export interface Side { team: Team; players: Player[]; staff: Staff[]; pressao: number; focos?: import('./gameplan').FocoPlano[]; capitaes?: import('./unidades').CapitaesUnidade; /** pontos de nota a mais em todos os setores (Fácil) */ ajuda?: number }
 
 interface ScrimRes {
   yds: number; ball: number; secs: number; turnover: boolean; td: boolean;
@@ -48,7 +48,7 @@ interface Unit {
   especial?: number;   // força do capitão dos especialistas
   team: Team;
   qb: Player | null; qbBackup: boolean; qbs: Player[];
-  rbs: Player[]; wrs: Player[]; te: Player | null; ol: Player[];
+  rbs: Player[]; wrs: Player[]; te: Player | null; tes: Player[]; ol: Player[];
   k: Player | null; p: Player | null;
   dl: Player[]; lb: Player[]; cb: Player[]; s: Player[];
   passOff: number; runOff: number; passProt: number;
@@ -66,6 +66,8 @@ const shortName = (nome: string) => {
   if (parts.length > 2 && /^(jr\.?|sr\.?|i{2,3}|iv|v)$/i.test(parts[parts.length - 1])) parts.pop();   // "Kenneth Walker III" é K. Walker
   return parts.length > 1 ? `${parts[0][0]}. ${parts[parts.length - 1]}` : nome;
 };
+/** Peso de cada alvo do passe, do titular ao reserva. */
+const FATIA = { WR: [27, 21, 13, 5, 3], TE: [18, 5], RB: [11, 5] };
 const ORD = ['1ª', '2ª', '3ª', '4ª'];
 
 function buildUnit(side: Side): Unit {
@@ -100,7 +102,7 @@ function buildUnit(side: Side): Unit {
   const db = (ps: Player[]) => ps.map(x => x.attrs.tackle * 0.45 + x.attrs.velocidade * 0.3 + x.attrs.recepcao * 0.25);
 
   return {
-    team: side.team, qb, qbBackup, qbs, rbs, wrs, te, ol, k, p, dl, lb, cb, s,
+    team: side.team, qb, qbBackup, qbs, rbs, wrs, te, tes, ol, k, p, dl, lb, cb, s,
     passOff: qb ? qb.attrs.passe * 0.5 + wrRec * 0.22 + teRec * 0.1 + olBlo * 0.18 : 25,
     runOff: rbCor * 0.55 + olBlo * 0.35 + (qb ? qb.attrs.corrida * 0.1 : 0),
     passProt: olBlo * 0.62 + (te ? avg(tes, 'bloqueio', SL.TE ?? 1) * 0.18 : 10) + rbBlo * 0.2,
@@ -257,7 +259,7 @@ export class NFLMatchEngine {
     this.say('Bola no ar! Começa a partida.', 'info');
 
     for (const u of [this.uc, this.uf])
-      for (const arr of [u.qb ? [u.qb] : [], u.rbs, u.wrs, u.te ? [u.te] : [], u.ol, u.dl, u.lb, u.cb, u.s, u.k ? [u.k] : [], u.p ? [u.p] : []])
+      for (const arr of [u.qb ? [u.qb] : [], u.rbs, u.wrs, u.te ? [u.te] : [], u.tes.slice(0, 2), u.ol, u.dl, u.lb, u.cb, u.s, u.k ? [u.k] : [], u.p ? [u.p] : []])
         for (const p of arr) this.partes.add(p.id);
 
     const qC = [0, 0, 0, 0]; const qF = [0, 0, 0, 0];
@@ -585,6 +587,8 @@ export class NFLMatchEngine {
     const fit = encaixeEstilo(side.players, side.staff);   // estilo que combina com o elenco rende mais
     const oc = (staffLvl('Coordenador Ofensivo') - 3) * 1.4 + fit.oc;
     const dc = (staffLvl('Coordenador Defensivo') - 3) * 1.2 + fit.dc;
+    const ajuda = side.ajuda ?? 0;
+    for (const k of ['passOff', 'runOff', 'passProt', 'runDef', 'passRush', 'coverage'] as const) u[k] += ajuda;
     u.passOff += home - cansaco + vest + this.clima.pass + oc;
     u.runOff += home - cansaco + vest + this.clima.run + oc * 0.7;
     u.runDef += home - cansaco + vest * 0.8 + this.clima.run * 0.4 + dc;
@@ -1069,7 +1073,7 @@ export class NFLMatchEngine {
       return res;
     }
 
-    let runProb = t.tactics.corrida / 100 + 0.03;
+    let runProb = t.tactics.corrida / 100 + 0.05;
     const ocs = styleOf(off === this.uc ? this.casa.staff : this.fora.staff, 'Coordenador Ofensivo');
     if (ocs === 'agressivo') runProb -= 0.06;
     if (ocs === 'conservador') runProb += 0.07;
@@ -1347,7 +1351,7 @@ export class NFLMatchEngine {
     else if (this.forced === 'deep') { weights[0] = 0.5; weights[1] = 1; weights[2] = 3; weights[4] += 10; weights[5] += 16; weights[6] += 12; weights[7] += 9; }
     const gains = [4, 6, 8, 12, 16, 22, 30, 42];
     let yds = this.rng.weighted(gains, weights.map(w => Math.max(0.5, w)));
-    const yac = clamp(Math.round((alvo.attrs.velocidade - 72) * 0.06 + this.rng.int(0, 2)), 0, 5);
+    const yac = clamp(Math.round((alvo.attrs.velocidade - 72) * 0.06 + this.rng.int(0, 2) - 0.25), 0, 5);
     yds = Math.max(2, Math.round((yds + yac) * clutch * this.momentumMultiplier(off)));
     yds = Math.min(yds, 100 - res.ball);
 
@@ -1374,13 +1378,14 @@ export class NFLMatchEngine {
   }
 
   private receiver(off: Unit): Player {
-    let opts: Player[] = [...off.wrs.slice(0, 3)];
-    if (off.te) opts.push(off.te);
-    if (off.rbs[0]) opts.push(off.rbs[0]);
-    opts = opts.filter(p => p.lesao === 0);
+    // fatia dos passes como na NFL: o principal recebe 1 em cada 4 e o resto se espalha pelo elenco
+    const saos = (l: Player[]) => l.filter(p => p.lesao === 0), tes = [...new Set([...(off.te ? [off.te] : []), ...off.tes])];
+    const fatias = new Map<Player, number>();
+    for (const [l, f] of [[off.wrs, FATIA.WR], [tes, FATIA.TE], [off.rbs, FATIA.RB]] as const) saos(l).slice(0, f.length).forEach((p, i) => fatias.set(p, f[i]));
+    let opts = [...fatias.keys()];
     if (!opts.length) opts = [...off.wrs, ...(off.te ? [off.te] : [])];
     if (!opts.length) return off.qb!;
-    const w = opts.map((p, i) => (i < 3 ? 30 : off.te === p ? 16 : 9) * (0.6 + p.attrs.recepcao / 100));
+    const w = opts.map(p => (fatias.get(p) ?? 10) * (0.6 + p.attrs.recepcao / 100));
     return this.rng.weighted(opts, w);
   }
 
@@ -1681,7 +1686,7 @@ export class NFLMatchEngine {
     const leader = (key: keyof PlayerStats, unit: Unit, label: string) => {
       let best: Player | null = null; let bv = 0;
       const seen = new Set<string>();
-      for (const arr of [unit.qb ? [unit.qb] : [], unit.rbs, unit.wrs, unit.te ? [unit.te] : [], unit.ol, unit.dl, unit.lb, unit.cb, unit.s])
+      for (const arr of [unit.qb ? [unit.qb] : [], unit.rbs, unit.wrs, unit.te ? [unit.te] : [], unit.tes, unit.ol, unit.dl, unit.lb, unit.cb, unit.s])
         for (const p of arr) {
           const v = (this.deltas[p.id]?.[key] ?? 0) as number;
           if (v > bv && !seen.has(p.id)) { bv = v; best = p; }

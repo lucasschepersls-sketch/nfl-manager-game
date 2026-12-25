@@ -58,7 +58,7 @@ import { buildDigest } from './weekly';
 import { registrarMapa } from './mapaAno';
 import { tickInjuries } from './injuries';
 import { focosAtivos } from './gameplan';
-import { boaVontade } from './dificuldade';
+import { ajudaEmCampo, boaVontade } from './dificuldade';
 import { addEvento, assinouAgora, aiCortesJunho, aiCorteParaEspaco, aiExtensoes, aiOpcao5, avisoHoldout, autoResolveOfferSheets, ensureStaffMarket, logOff, registrarCarreiraCoordenadores, avaliacaoCoordenadores, offseasonGrades, rollOfferSheets, suggestBase } from './offseason';
 import type {
   Conf, ContractOffer, ContractStructure, Focus, FranchiseHistory, GameResult, GameState, LiveEvent, Match, Player, Pos, PowerRankingEntry, Rivalry, Screen, SeasonRecord, Staff, Team, TeamBox, TeamSeasonStats,
@@ -141,6 +141,7 @@ export const sideOf = (s: GameState, teamId: string): Side => ({
   pressao: crowdPressure(teamById(s, teamId)),
   focos: focosAtivos(s, teamId),
   capitaes: capitaesPorUnidade(s, teamId),
+  ajuda: teamId === s.userTeam ? ajudaEmCampo(s) : 0,
 });
 
 /** Quanto cada posição pesa no saldo de pontos, medido em 1.800 campanhas simuladas com elencos embaralhados. */

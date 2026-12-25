@@ -85,6 +85,10 @@ export function pontosDefesa(st: PlayerStats): number {
   return st.sacks * 4 + st.intDef * 5 + st.ff * 3 + st.fumbleRec * 2 + st.passesDefended * 1.2 + st.tackles * 0.35 + st.safeties * 4;
 }
 
+/** Peso do prêmio por posição: LB vive de tackles e DB de cobertura, então cada um é medido pelo que se espera dele. */
+const PESO_DEF: Partial<Record<Pos, number>> = { DL: 1.17, LB: 0.89, CB: 1, S: 0.96 };
+const pontosPremioDef = (p: Player): number => (pontosDefesa(p.stats) - p.stats.tackles * 0.2) * (PESO_DEF[p.pos] ?? 1);
+
 export function linhaStats(p: Player): string {
   const st = p.stats;
   const n = (v: number) => v.toLocaleString('pt-BR');
@@ -120,9 +124,9 @@ export function corrida(s: GameState, id: CorridaId, minJogos: number): Finalist
   const wp = (p: Player) => tab.get(p.teamId!)?.winPct ?? 0.5;
   const ataque = id === 'mvp' || id === 'oroy';
   const nota = (p: Player) => id === 'mvp' ? notaMvp(p.stats, wp(p), p.pos)
-    : id === 'dpoy' ? pontosDefesa(p.stats) * (0.85 + wp(p) * 0.3)
+    : id === 'dpoy' ? pontosPremioDef(p) * (0.85 + wp(p) * 0.3)
     : id === 'oroy' ? pontosAtaque(p.stats) * (p.pos === 'QB' ? 0.8 : 1)
-    : pontosDefesa(p.stats);
+    : pontosPremioDef(p);
   return s.players
     .filter(p => p.teamId && p.stats.jogos >= minJogos && (ataque ? ATAQUE : DEFESA).includes(p.pos) && (id === 'oroy' || id === 'droy' ? p.rookie : true))
     .map(p => ({ p, v: nota(p) })).filter(x => x.v > 0).sort((a, b) => b.v - a.v).map(x => fin(x.p, x.v));
@@ -143,9 +147,9 @@ export function calcularPremios(s: GameState, minJogos = 10): PremiosTemporada {
   const mvp = top(atq, p => notaMvp(p.stats, winPct(p), p.pos));
   // OPOY: só produção; o QB entra com desconto (o prêmio costuma ir para RB/WR)
   const opoy = top(atq, p => pontosAtaque(p.stats) * (p.pos === 'QB' ? 0.62 : 1));
-  const dpoy = top(def, p => pontosDefesa(p.stats) * (0.85 + winPct(p) * 0.3));
+  const dpoy = top(def, p => pontosPremioDef(p) * (0.85 + winPct(p) * 0.3));
   const oroy = top(atq.filter(p => p.rookie), p => pontosAtaque(p.stats) * (p.pos === 'QB' ? 0.8 : 1));
-  const droy = top(def.filter(p => p.rookie), p => pontosDefesa(p.stats));
+  const droy = top(def.filter(p => p.rookie), p => pontosPremioDef(p));
   // Retorno do ano: temporada anterior curta ou fraca, agora em alto nível
   const cpoy = top(ativos.filter(p => {
     const ant = p.hist?.[p.hist.length - 1];

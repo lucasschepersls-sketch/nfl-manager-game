@@ -1,3 +1,4 @@
+import { linhaStats } from '../game/premios';
 import { jaFalou } from '../game/locker';
 import { Dobra } from '../components/Dobra';
 import { LinkSiglas } from '../components/Ajuda';
@@ -892,7 +893,7 @@ export function LeagueRostersScreen() {
       return b.ovr - a.ovr || a.idade - b.idade;
     });
   }, [g, teamId, position, sort]);
-  const stats = (player: Player) => `${player.stats.jogos}J · ${player.stats.py + player.stats.ry + player.stats.recYds} jardas · ${player.stats.ptd + player.stats.rtd + player.stats.recTD} TD`;
+  const stats = (p: Player) => !p.stats.jogos ? 'Não jogou' : p.pos === 'OL' ? `${p.stats.jogos} jogo${p.stats.jogos > 1 ? 's' : ''}` : `${p.stats.jogos}J: ${linhaStats(p)}`;
 
   return (
     <div className="space-y-5">

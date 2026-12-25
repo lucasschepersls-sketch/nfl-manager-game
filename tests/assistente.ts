@@ -89,6 +89,8 @@ t.ok(new Set(GLOSSARIO.map(x => x.k)).size === GLOSSARIO.length && GLOSSARIO.eve
     t.ok(nivelRival(y, 'buf') === 2 && assetValueFor(y, 'buf', a) > antes && /cobra 6% a mais/.test(textoMemoria(y, 'buf')), 'rival cobra mais nas trocas', () => textoMemoria(y, 'buf'));
     virarAnoRivais(y); t.ok(nivelRival(y, 'buf') === 2, 'no mesmo ano a rivalidade fica'); y.settings.temporada += 2; virarAnoRivais(y); virarAnoRivais(y); t.ok(!nivelRival(y, 'buf') && !textoMemoria(y, 'buf'), 'sem atrito, a rivalidade esfria');
     irritarGM(y, 'buf', 'x'); trocarGM(y, 'buf', new Rng(1), new Set()); t.ok(!nivelRival(y, 'buf'), 'GM novo não herda a rivalidade'); }
+  { const lado = (nivel: 'facil' | 'normal' | 'dificil', id: string) => { const x = copia(g); x.dificuldade = nivel; return S.sideOf(x, id).ajuda ?? 0; }, eu = g.userTeam, outro = g.teams.find(x => x.id !== eu)!.id;
+    t.ok(lado('facil', eu) > 0 && lado('facil', outro) === 0 && lado('normal', eu) === 0 && lado('dificil', eu) === 0, 'só o Fácil ajuda em campo, e só o seu time'); }
   const n = copia(g); n.dificuldade = undefined; t.ok(boaVontade(n) === 0 && pacienciaDificuldade(n) === 0, 'save antigo continua no Normal');
   // força: o quarterback pesa mais que o kicker
   const cai = (pos: string) => { const y = copia(g); for (const p of y.players) if (p.teamId === 'kc' && p.pos === pos) p.ovr -= 20; return S.teamStrength(g, 'kc') - S.teamStrength(y, 'kc'); };

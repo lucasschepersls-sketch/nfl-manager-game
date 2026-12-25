@@ -30,7 +30,7 @@ export function ScoutingScreen() {
   const [needF, setNeedF] = usePersistentState('scout.need', false);
   const [boardF, setBoardF] = usePersistentState('scout.board', false);
   const [busca, setBusca] = useState('');
-  const [ord, setOrd] = usePersistentState<'proj' | 'pot' | 'ovr' | 'need'>('scout.ord', 'proj');
+  const [ord, setOrd] = usePersistentState<'time' | 'proj' | 'pot' | 'ovr' | 'need'>('scout.ordem', 'time');
   const proj = useMemo(() => projectedPicks(g), [g.draftClass, g.draftState?.projecao]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // seu board: o mesmo cálculo do consenso, mas com as SUAS estimativas de scouting
@@ -58,15 +58,18 @@ export function ScoutingScreen() {
     if (needF) list = list.filter(r => GRADE_RANK[r.need] >= GRADE_RANK['B+']);
     if (boardF) list = list.filter(r => r.p.scout?.onBoard);
     if (busca.trim()) list = list.filter(r => nomeBate(r.p.nome, busca));
+    // para o seu time: a sua avaliação do prospecto com um empurrão para as posições que faltam
+    const notaTime = (r: (typeof list)[number]) => (GRADE_RANK[r.need] - 1) * 1.4 - 9 * Math.log2(meuRank.get(r.p.id) ?? 999);
     return list.sort((a, b) =>
-      ord === 'proj' ? (proj.get(a.p.id) ?? 999) - (proj.get(b.p.id) ?? 999)
+      ord === 'time' ? notaTime(b) - notaTime(a)
+      : ord === 'proj' ? (proj.get(a.p.id) ?? 999) - (proj.get(b.p.id) ?? 999)
       : ord === 'pot' ? b.pot.center - a.pot.center
         : ord === 'ovr' ? b.ovr.center - a.ovr.center
           : GRADE_RANK[b.need] - GRADE_RANK[a.need]);
   }, [g.draftClass, myRoster, posF, needF, boardF, ord, proj, meuRank, busca]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // a lista cresce ao rolar: desenhar todos de uma vez travava a abertura da tela
-  const [limite, setLimite] = useState(50);
+  // só os 20 primeiros: desenhar todos de uma vez travava a abertura da tela
+  const [limite, setLimite] = useState(20);
   const visitas = visitasRestantes(g);
   const eliteCount = useMemo(
     () => g.draftClass.filter(p => eliteConfirmado(p)).length,
@@ -104,24 +107,19 @@ export function ScoutingScreen() {
 
       <div className="flex flex-wrap items-center gap-2">
         <input type="search" aria-label="Buscar prospecto por nome" className="min-w-[150px] flex-1 border border-line bg-panel px-2 py-1.5 font-mono text-[11px] text-ink placeholder:text-faint focus:border-gold focus:outline-none sm:flex-none" placeholder="Buscar por nome..." value={busca} onChange={e => setBusca(e.target.value)} />
-        <button className={`btn btn-sm ${posF === 'ALL' ? 'btn-gold' : ''}`} onClick={() => setPosF('ALL')}>Todas pos</button>
-        {(['QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'CB', 'S', 'K', 'P'] as Pos[]).map(p => (
-          <button key={p} className={`btn btn-sm ${posF === p ? 'btn-gold' : ''}`} onClick={() => setPosF(p)}>{p}</button>
-        ))}
-        <span className="mx-1 h-5 w-px bg-line" />
+        <select className="sel" aria-label="Posição do prospecto" value={posF} onChange={e => setPosF(e.target.value as 'ALL' | Pos)}><option value="ALL">Todas as posições</option>
+          {(['QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'CB', 'S', 'K', 'P'] as Pos[]).map(p => <option key={p} value={p}>{p}</option>)}</select>
+        <label className="flex items-center gap-1.5 text-[12.5px] text-dim">Ordem <select className="sel" aria-label="Ordem dos prospectos" value={ord} onChange={e => setOrd(e.target.value as typeof ord)}>
+          {([['time', 'Melhores para o seu time'], ['proj', 'Projeção'], ['pot', 'Potencial'], ['ovr', 'Overall'], ['need', 'Necessidade']] as const).map(([o, l]) => <option key={o} value={o}>{l}</option>)}</select></label>
         <button className={`btn btn-sm ${needF ? 'btn-gold' : ''}`} onClick={() => setNeedF(v => !v)}>Só carências</button>
         <button className={`btn btn-sm ${boardF ? 'btn-gold' : ''}`} onClick={() => setBoardF(v => !v)}>Só no board</button>
         {(posF !== 'ALL' || needF || boardF || busca) &&
           <button className="btn btn-sm btn-ghost" onClick={() => { setPosF('ALL'); setNeedF(false); setBoardF(false); setBusca(''); }}>Limpar</button>}
-        <span className="mx-1 h-5 w-px bg-line" />
-        {([['proj', 'Projeção'], ['pot', 'Potencial'], ['ovr', 'Overall'], ['need', 'Necessidade']] as const).map(([o, l]) => (
-          <button key={o} className={`btn btn-sm ${ord === o ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setOrd(o)}>{l}</button>
-        ))}
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
-        <Panel title={`Prospectos — ${rows.length} de ${g.draftClass.length}`} pad={false}>
-          <div className="max-h-[600px] overflow-auto" onScroll={e => { const x = e.currentTarget; if (limite < rows.length && x.scrollTop + x.clientHeight > x.scrollHeight - 500) setLimite(limite + 50); }}>
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_280px] xl:items-start">
+        <Panel title={ord === 'time' ? 'Os melhores para o seu time' : 'Prospectos'} right={<span className="text-[12px] text-faint">{Math.min(limite, rows.length)} de {rows.length}</span>} pad={false}>
+          <div className="overflow-x-auto">
             <table className="tbl">
               <thead>
                 <tr>
@@ -202,15 +200,15 @@ export function ScoutingScreen() {
                 )}
               </tbody>
             </table>
-            {rows.length > limite && <button className="btn btn-sm btn-ghost m-2" onClick={() => setLimite(limite + 50)}>Mostrar mais {Math.min(50, rows.length - limite)} de {rows.length - limite}</button>}
+            {rows.length > limite && <button className="btn btn-sm btn-ghost m-2" onClick={() => setLimite(limite + 40)}>Mostrar mais {Math.min(40, rows.length - limite)} de {rows.length - limite}</button>}
           </div>
         </Panel>
 
         <div className="space-y-4">
-          <SalaDeGuerra />
           <BoardPanel />
-          <Rumores />
-          <MockDraftPanel />
+          <Dobra id="scout-plano" titulo="Plano por rodada" resumo="Posição e alvo de cada escolha" solto><SalaDeGuerra /></Dobra>
+          {!!g.rumores?.length && <Dobra id="scout-rumores" titulo="Rumores do draft" resumo={`${g.rumores.length} vazados`} solto><Rumores /></Dobra>}
+          <Dobra id="scout-mock" titulo="Mock draft" resumo="Projeção da 1ª rodada" solto><MockDraftPanel /></Dobra>
           <Dobra id="scout-ajuda" titulo="Como ler o scouting" resumo="Investigar, visitar e a escala de notas">
             <ul className="space-y-2 px-4 py-3 text-[12.5px] leading-relaxed text-dim">
               <li><b className="text-ink">Investigar</b> custa 1 ponto e estreita a nota: ±15, ±10, ±5 e então exata. Depois do combine, também revela personalidade e histórico.</li>
