@@ -69,8 +69,11 @@ export function realContract(salario: number, anos: number, garantidoPorAno: num
 }
 
 let rid = 0;
+/** Nota mínima de um calouro real pela escolha: quem sai cedo chega pronto para jogar (QBs fora do top 10 levam mais tempo). */
+const pisoCalouro = (pick: number, pos: Pos) => (pick <= 5 ? 78 : pick <= 10 ? 76 : pick <= 32 ? 76 - (pick - 10) * 0.25 : pick <= 64 ? 67 : pick <= 105 ? 62 : 0) - (pos === 'QB' && pick > 10 ? 6 : 0);
 function toPlayer(r: Row, teamId: string | null, rng: Rng): Player {
-  const [nome, pos, idade, exp, pick, , , ovr, capPct, anos, garantidoPorAno] = r;
+  const [nome, pos, idade, exp, pick, , , nota, capPct, anos, garantidoPorAno] = r;
+  const ovr = exp === 0 && pick != null ? Math.max(nota, Math.round(pisoCalouro(pick, pos))) : nota;
   const attrs = attrsForOvr(pos, ovr, rng);
   const real = computeOvr(pos, attrs);
   const rookieDeal = exp <= 3 && pick != null;

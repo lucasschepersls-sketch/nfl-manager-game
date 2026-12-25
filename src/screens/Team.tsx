@@ -604,6 +604,8 @@ function CentroTreino() {
   const resumo = resumoTreino(g);
   const recs = recomendacoesTreino(g);
   const lesoes = ts.lesoesTreino ?? [];
+  const [todosJovens, setTodosJovens] = useState(false);
+  const naLista = todosJovens ? jovens.slice(0, 12) : jovens.filter((x, i) => i < 4 || ts.playersTraining.includes(x.p.id));
   return (
     <Panel title="Centro de treinamento" right={<span className="text-[12px] text-faint">CT nível {t.centroTreino} · {jovens.length} jovens em evolução</span>}>
       <div className="mb-1.5 text-[12px] text-dim">Foco da semana</div>
@@ -614,7 +616,7 @@ function CentroTreino() {
             <button key={f} className={`btn flex-col items-start ${ts.focus === f ? 'btn-gold' : 'btn-ghost'}`} style={{ textTransform: 'none', letterSpacing: 0 }}
               onClick={() => dispatch({ type: 'FOCUS', focus: f })}>
               <b className="text-[13.5px]">{FOCUS_INFO[f].label}</b>
-              <span className="text-[11px] opacity-80">{FOCUS_INFO[f].desc} · serve {enc}% aos seus jovens</span>
+              <span className="text-[11px] opacity-80">{FOCUS_INFO[f].desc} · encaixe {enc}%</span>
             </button>
           );
         })}
@@ -628,9 +630,9 @@ function CentroTreino() {
       <p className="mt-1.5 text-[12px] text-faint">{INTENSIDADE_INFO[ts.intensity].desc} Evolução ×{INTENSIDADE_INFO[ts.intensity].ganho}, risco de lesão no treino {Math.round(INTENSIDADE_INFO[ts.intensity].lesao * 100)}% por semana.</p>
 
       <div className="mt-4 mb-1 flex items-baseline justify-between"><span className="text-[12px] text-dim">Programa individual ({ts.playersTraining.length}/{MAX_INDIVIDUAL})</span><span className="text-[11px] text-faint">rende 60% a mais · pontos de atributo por semana</span></div>
-      <div className="max-h-[220px] overflow-y-auto">
+      <div className="overflow-x-auto">
         <table className="tbl"><tbody>
-          {jovens.slice(0, 12).map(({ p, ganho }) => {
+          {naLista.map(({ p, ganho }) => {
             const no = ts.playersTraining.includes(p.id);
             return <tr key={p.id}>
               <td><PosBadge pos={p.pos} /></td><td><PlayerLink p={p} /> <span className="text-[11px] text-faint">{p.idade} anos</span>
@@ -648,20 +650,21 @@ function CentroTreino() {
           })}
           {!jovens.length && <tr><td className="py-3 text-faint">Nenhum jogador de até 26 anos abaixo do potencial.</td></tr>}
         </tbody></table>
+        {jovens.length > 4 && <button className="btn btn-sm btn-ghost mt-2" aria-expanded={todosJovens} onClick={() => setTodosJovens(!todosJovens)}>{todosJovens ? 'Mostrar menos' : 'Ver mais jovens'}</button>}
       </div>
 
       <PainelMentores />
       {recs.length > 0 && <ul className="mt-3 space-y-1 border-l-2 border-gold pl-3 text-[12.5px]">{recs.map(r => <li key={r}>{r}</li>)}</ul>}
 
-      <div className="mt-4 mb-1 text-[12px] text-dim">O que o treino rendeu nesta temporada</div>
+      <Dobra id="treino-rendeu" titulo="O que o treino rendeu" painel={false} resumo={resumo.length ? `${resumo.length} jogadores evoluíram${resumo[0].ovr > 0 ? `, com destaque para ${resumo[0].nome} (+${resumo[0].ovr})` : ''}` : 'Ainda nada nesta temporada'}>
       {!resumo.length ? <p className="text-[12.5px] text-faint">Ainda nada. O resumo da semana, na Visão Geral, mostra quem sobe de nota.</p> : (
-        <table className="tbl"><tbody>
+        <div className="overflow-x-auto"><table className="tbl"><tbody>
           {resumo.slice(0, 8).map(r => <tr key={r.playerId}>
             <td><PosBadge pos={r.pos} /></td><td>{r.nome}{r.individual && <span className="ml-1 text-[10.5px] text-gold">individual</span>}</td>
             <td className="text-[11.5px] text-dim">{textoAttrs(r.attrs)}</td>
             <td className="num font-semibold text-grass">{r.ovr > 0 ? `+${r.ovr} OVR` : ''}</td>
           </tr>)}
-        </tbody></table>)}
+        </tbody></table></div>)}
       {lesoes.length > 0 && <p className="mt-2 text-[12px] text-blood">Lesões no treino: {lesoes.map(l => `${l.nome} (${l.semanas} sem.)`).join(', ')}.</p>}
       {(ts.balancos?.length ?? 0) > 0 && <div className="mt-4">
         <div className="mb-1 text-[12px] text-dim">Balanços do preparador</div>
@@ -671,6 +674,7 @@ function CentroTreino() {
             <p className="mt-1 whitespace-pre-line text-dim">{b.texto}</p>
           </details>))}
       </div>}
+      </Dobra>
     </Panel>
   );
 }
@@ -745,14 +749,10 @@ export function TacticsScreen() {
           </div>
         </Panel>
 
-        <CentroTreino />
-      </div>
-
-      <div className="space-y-5">
         <CoordinatorsPanel />
 
-        <Panel title="Guia de posições" pad={false}>
-          <div className="max-h-[380px] overflow-y-auto">
+        <Dobra id="guia-posicoes" titulo="Guia de posições" resumo="O que quer dizer QB, WR, CB…">
+          <div>
             {Object.entries(POS_LABEL).map(([pos, label]) => (
               <div key={pos} className="flex items-center gap-3 border-b border-line2 px-3.5 py-2">
                 <PosBadge pos={pos as never} />
@@ -763,8 +763,10 @@ export function TacticsScreen() {
               </div>
             ))}
           </div>
-        </Panel>
+        </Dobra>
       </div>
+
+      <div className="space-y-5"><CentroTreino /></div>
     </div>
   );
 }
@@ -890,6 +892,7 @@ export function LeagueRostersScreen() {
   const [teamId, setTeamId] = useState(g.userTeam);
   const [position, setPosition] = useState<'ALL' | Player['pos']>('ALL');
   const [sort, setSort] = usePersistentState<LeagueRosterSort>('league.sort', 'rating');
+  const [banco, setBanco] = useState(false);
   const team = teamById(g, teamId);
   const roster = useMemo(() => {
     const players = playersOf(g, teamId).filter(player => position === 'ALL' || player.pos === position);
@@ -899,11 +902,13 @@ export function LeagueRostersScreen() {
       return b.ovr - a.ovr || a.idade - b.idade;
     });
   }, [g, teamId, position, sort]);
+  // sem filtro de posição, abre só com quem joga
+  const vis = banco || position !== 'ALL' ? roster : roster.filter(p => p.status === 'TIT');
   const stats = (p: Player) => !p.stats.jogos ? 'Não jogou' : p.pos === 'OL' ? `${p.stats.jogos} jogo${p.stats.jogos > 1 ? 's' : ''}` : `${p.stats.jogos}J: ${linhaStats(p)}`;
 
   return (
     <div className="space-y-5">
-      <Panel title="Elencos da Liga" right={<span className="font-mono text-[12px] text-dim">{roster.length} jogadores</span>}>
+      <Panel title={`${team.cidade} ${team.nome}`} right={<span className="text-[12px] text-dim">{team.conf} · {roster.length} jogadores</span>}>
         <div className="grid gap-3 md:grid-cols-[1fr_180px_auto] md:items-end">
           <label className="block font-mono text-[11px] text-faint">
             Franquia
@@ -919,28 +924,25 @@ export function LeagueRostersScreen() {
             </select>
           </label>
           <div className="flex gap-1.5">
-            {([['rating', 'Rating'], ['idade', 'Idade'], ['contrato', 'Contrato']] as const).map(([key, label]) => (
+            {([['rating', 'Nota'], ['idade', 'Idade'], ['contrato', 'Contrato']] as const).map(([key, label]) => (
               <button key={key} className={`btn btn-sm ${sort === key ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setSort(key)}>{label}</button>
             ))}
           </div>
         </div>
-      </Panel>
-
-      <Panel title={`${team.cidade} ${team.nome}`} pad={false} right={<span className="font-mono text-[12px] text-dim">{team.conf} · Divisão {team.div + 1}</span>}>
-        <div className="overflow-x-auto">
+        <div className="mt-4 overflow-x-auto">
           <table className="tbl">
-            <thead><tr><th>POS</th><th>Jogador</th><th className="num">Idade</th><th className="num">OVR</th><th>Contrato</th><th>Stats da temporada</th><th>Status</th></tr></thead>
-            <tbody>{roster.map(player => <tr key={player.id} className={player.lesao > 0 ? 'opacity-65' : undefined}>
+            <thead><tr><th>POS</th><th>Jogador</th><th className="num">Idade</th><th className="num">OVR</th><th>Contrato</th><th>Na temporada</th></tr></thead>
+            <tbody>{vis.map(player => <tr key={player.id} className={player.lesao > 0 ? 'opacity-65' : undefined}>
               <td><PosBadge pos={player.pos} /></td>
-              <td><b><PlayerLink p={player} /></b><TagCapitao p={player} />{player.status === 'TIT' && <span className="tag ml-2 border-grass/60 text-grass">TIT</span>}</td>
+              <td><b><PlayerLink p={player} /></b><TagCapitao p={player} />{banco && player.status === 'TIT' && <span className="tag ml-2 border-grass/60 text-grass">TIT</span>}{player.lesao > 0 && <span className="ml-2 text-[11.5px] text-blood">fora {player.lesao} sem.</span>}</td>
               <td className="num">{player.idade}</td>
               <td className="num"><Ovr v={player.ovr} /></td>
               <td><span className="font-mono text-ink">{player.contrato} ano{player.contrato === 1 ? '' : 's'}</span><span className="ml-2 font-mono text-[11px] text-goldhi">{fmtM(player.salario)}</span></td>
               <td className="font-mono text-[11.5px] text-dim">{stats(player)}</td>
-              <td>{player.lesao > 0 ? <span className="tag border-blood/60 text-blood">Lesionado · {player.lesao} sem.</span> : <span className="tag border-grass/60 text-grass">Saudável</span>}</td>
             </tr>)}</tbody>
           </table>
         </div>
+        {position === 'ALL' && <button className="btn btn-sm btn-ghost mt-3" aria-expanded={banco} onClick={() => setBanco(!banco)}>{banco ? 'Mostrar só os titulares' : `Ver os ${roster.length - vis.length} reservas`}</button>}
       </Panel>
     </div>
   );

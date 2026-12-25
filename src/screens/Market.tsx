@@ -50,7 +50,8 @@ export function MarketScreen() {
   const [position, setPosition] = usePersistentState<Pos | 'ALL'>('market.pos', 'ALL');
   const [soCarencias, setSoCarencias] = usePersistentState<boolean>('market.carencias', false);
   const [todos, setTodos] = usePersistentState<boolean>('market.todos', false);
-  const [limite, setLimite] = useState(20);
+  const [limite, setLimite] = useState(10);
+  const [comparando, setComparando] = useState(false);
   const [busca, setBusca] = useState('');
   const faltam = useMemo(() => new Set(carencias(g).map(c => c.pos)), [g]);
   const [selId, setSelId] = useState<string | null>(null);
@@ -126,31 +127,25 @@ export function MarketScreen() {
       <LeilaoPainel abrir={id => { const p = g.faPool.find(x => x.id === id); if (p) openOffer(p); }} />
       {cmp.length > 0 && <Comparador ids={cmp} limpar={() => setCmp([])} remover={togCmp} ofertar={id => { const p = g.faPool.find(x => x.id === id); if (p) openOffer(p); }} space={space} emTemporada={emTemporada} />}
       <QuadroPosicoes g={g} sel={position} onSel={setPosition} />
-      {marketOpen && <AlvosSugeridos g={g} sel={position} onOferta={id => { proporA(id); irMesa(); }} simulados={sim} onSimular={p => simular(p)} />}
-      {marketOpen && <SimuladorCap g={g} lista={sim} onTirar={id => setSim(l => l.filter(i => i.id !== id))} onLimpar={() => setSim([])} onOferta={i => { proporA(i.id, i.offer); irMesa(); }} />}
+      {marketOpen && <AlvosSugeridos g={g} sel={position} onOferta={id => { proporA(id); irMesa(); }} simulados={sim} onSimular={emTemporada ? undefined : p => simular(p)} />}
+      {marketOpen && !emTemporada && <SimuladorCap g={g} lista={sim} onTirar={id => setSim(l => l.filter(i => i.id !== id))} onLimpar={() => setSim([])} onOferta={i => { proporA(i.id, i.offer); irMesa(); }} />}
       <div ref={mesa} className="grid scroll-mt-20 gap-4 lg:grid-cols-[1fr_340px]">
         <Panel title={<span className="whitespace-nowrap">Agentes livres</span>} pad={false}
           right={
             <div className="flex flex-wrap items-center justify-end gap-2 font-mono text-[11px]">
               <span className="whitespace-nowrap text-faint">{pool.length} de {g.faPool.length} ·</span>
               <input type="search" aria-label="Buscar free agent por nome" className="min-w-[150px] flex-1 border border-line bg-panel px-2 py-1.5 font-mono text-[11px] text-ink placeholder:text-faint focus:border-gold focus:outline-none sm:flex-none" placeholder="Buscar por nome..." value={busca} onChange={e => setBusca(e.target.value)} />
-              {(['ovr', 'idade', 'salario'] as const).map(o => (
-                <button key={o} className={`btn btn-sm ${ord === o ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setOrd(o)}>
-                  {o === 'ovr' ? 'OVR' : o === 'idade' ? 'Idade' : 'Salário'}
-                </button>
-              ))}
-              <button className={`btn btn-sm whitespace-nowrap ${soCarencias ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={soCarencias} title={`Posições abaixo do ideal: ${[...faltam].join(', ') || 'nenhuma'}`} onClick={() => setSoCarencias(v => !v)}>Só carências</button>
-              <button className={`btn btn-sm whitespace-nowrap ${todos ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={todos} title="Por padrão, jogadores com OVR abaixo de 50 ficam escondidos" onClick={() => setTodos(v => !v)}>Com OVR &lt; 50</button>
-              <select className="sel" aria-label="Filtrar free agents por posição" value={position}
-                onChange={e => setPosition(e.target.value as Pos | 'ALL')}>
-                <option value="ALL">Todas posições</option>
-                {(['QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'CB', 'S', 'K', 'P'] as Pos[]).map(pos => <option key={pos} value={pos}>{pos}</option>)}
+              <select className="sel" aria-label="Ordenar free agents" value={ord} onChange={e => setOrd(e.target.value as typeof ord)}>
+                <option value="ovr">Melhores</option><option value="idade">Mais jovens</option><option value="salario">Mais baratos</option>
               </select>
+              <button className={`btn btn-sm whitespace-nowrap ${soCarencias ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={soCarencias} title={`Posições abaixo do ideal: ${[...faltam].join(', ') || 'nenhuma'}`} onClick={() => setSoCarencias(v => !v)}>Só carências</button>
+              <button className={`btn btn-sm whitespace-nowrap ${comparando ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={comparando} title="Marque até 3 jogadores para ver lado a lado" onClick={() => { setComparando(v => !v); setCmp([]); }}>Comparar</button>
+              <button className={`btn btn-sm whitespace-nowrap ${todos ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={todos} title="Por padrão, jogadores com OVR abaixo de 50 ficam escondidos" onClick={() => setTodos(v => !v)}>Com OVR &lt; 50</button>
             </div>
           }>
           <div className="max-h-[600px] overflow-y-auto">
             <table className="tbl">
-              <thead><tr><th title="Comparar (até 3)">⚖</th><th>POS</th><th>Jogador</th><th className="num">Idade</th><th className="num">OVR</th><th className="num">Atributos</th><th className="num">Valor mercado</th><th /></tr></thead>
+              <thead><tr>{comparando && <th title="Comparar (até 3)">⚖</th>}<th>POS</th><th>Jogador</th><th className="num">Idade</th><th className="num">OVR</th><th className="num">Atributos</th><th className="num">Valor mercado</th><th /></tr></thead>
               <tbody>
                 {pool.slice(0, limite).map(p => {
                   const leilao = leilaoAtual(g);
@@ -158,7 +153,7 @@ export function MarketScreen() {
                   const keys = keyAttrs(p.pos);
                   return (
                     <tr key={p.id} className={cmp.includes(p.id) ? 'bg-[rgba(200,160,40,0.07)]' : undefined}>
-                      <td><input type="checkbox" aria-label={`Comparar ${p.nome}`} checked={cmp.includes(p.id)} onChange={() => togCmp(p.id)} /></td>
+                      {comparando && <td><input type="checkbox" aria-label={`Comparar ${p.nome}`} checked={cmp.includes(p.id)} onChange={() => togCmp(p.id)} /></td>}
                       <td><PosBadge pos={p.pos} /></td>
                       <td><PlayerLink p={p} face /></td>
                       <td className="num">{p.idade}</td>
@@ -189,7 +184,7 @@ export function MarketScreen() {
                 {!pool.length && <tr><td colSpan={8} className="py-6 text-center text-faint">Mercado vazio.</td></tr>}
               </tbody>
             </table>
-            {pool.length > limite && <button className="btn btn-sm btn-ghost m-2" onClick={() => setLimite(l => l + 40)}>Mostrar mais {Math.min(40, pool.length - limite)} de {pool.length - limite}</button>}
+            {pool.length > limite && <button className="btn btn-sm btn-ghost m-2" onClick={() => setLimite(l => l + 30)}>Mostrar mais {Math.min(30, pool.length - limite)} de {pool.length - limite}</button>}
           </div>
         </Panel>
 

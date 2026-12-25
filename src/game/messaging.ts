@@ -1054,20 +1054,20 @@ export function sendBoardUpdate(s: GameState, perf: CoachPerformance): void {
 
 /** Coletiva pós-jogo: três perguntas montadas a partir da partida, respondidas uma de cada vez. */
 /** Coletiva só em jogo grande ou crise: até 4 na temporada regular, com 3 semanas de folga entre elas, e todas as dos playoffs. */
-export const MAX_COLETIVAS = 4;
+export const MAX_COLETIVAS = 2;
 export function motivoColetiva(s: GameState, r: GameResult, rivalry: boolean): string | null {
   const { fase, semana, temporada } = s.settings;
   if (fase === 'PO') return semana === 4 ? 'depois do Super Bowl' : 'depois de um jogo de playoff';
   const c = s.imprensa?.coletivas?.ano === temporada ? s.imprensa.coletivas : undefined;
-  if (fase !== 'REG' || (c && (c.n >= MAX_COLETIVAS || semana - c.ult < 3))) return null;
+  if (fase !== 'REG' || (c && (c.n >= MAX_COLETIVAS || semana - c.ult < 5))) return null;
   const casa = r.casaId === s.userTeam, saldo = (r.placarCasa - r.placarFora) * (casa ? 1 : -1), rival = casa ? r.foraId : r.casaId;
   const seq = derrotasSeguidas(s);
   if (seq >= 3) return `${seq} derrotas seguidas`;
   if (saldo <= -21) return 'uma derrota pesada';
   const x = computeStandings(s).get(rival);
-  if (x && x.wins + x.losses + x.ties >= 6 && x.winPct >= 0.75) return 'jogo contra um dos melhores da liga';
-  // clássico na primeira metade guarda espaço para a reta final
-  return rivalry && (semana >= 10 || !c) ? 'clássico' : null;
+  if (saldo > 0 && x && x.wins + x.losses + x.ties >= 6 && x.winPct >= 0.75) return 'vitória sobre um dos melhores da liga';
+  // clássico só rende coletiva se foi decidido em uma posse, já na segunda metade
+  return rivalry && semana >= 10 && Math.abs(saldo) <= 8 ? 'clássico decidido no fim' : null;
 }
 
 export function sendPostgameInterview(s: GameState, result: GameResult, rivalry: boolean, rng: Rng): void {

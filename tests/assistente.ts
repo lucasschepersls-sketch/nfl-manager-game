@@ -14,7 +14,7 @@ import type { ContractOffer, GameResult } from '../src/game/types';
 import { bonusPadrao, makeContract, METAS_PRONTAS, negotiationHappiness, propostasProntas } from '../src/game/contracts';
 import { playerHappiness } from '../src/game/negotiations';
 import { bonusPalavra } from '../src/game/palavra';
-import { newGame, buildWorldFor } from '../src/game/generate';
+import { newGame, buildDraftClass, buildWorldFor } from '../src/game/generate';
 import * as S from '../src/game/season';
 import { assistenteCompleto, prepararSemana, resolverRotina } from '../src/game/assistente';
 import { boaVontade, pacienciaDificuldade } from '../src/game/dificuldade';
@@ -336,9 +336,16 @@ t.ok(new Set(GLOSSARIO.map(x => x.k)).size === GLOSSARIO.length && GLOSSARIO.eve
   t.ok(lockerTalk(g, 'motivar').ok && vestiario(g, 'det') > v && !lockerTalk(g, 'cobrar').ok && !reunirElenco(g, new Rng(seed)).ok, 'uma ação de vestiário por semana'); g.settings.semana++; t.ok(lockerTalk(g, 'motivar').ok, 'na semana seguinte dá para falar de novo');
 }
 {
+  // calouros: a 1ª rodada real chega pronta para jogar e os craques gerados não chegam no auge
+  const g = novo('kc'), real = g.players.filter(p => p.rookie), dl = Math.max(...real.filter(p => p.pos === 'DL').map(p => p.ovr));
+  t.ok(real.filter(p => p.ovr >= 70 && p.pos !== 'K' && p.pos !== 'P').length >= 28 && dl >= 70, 'a 1ª rodada real chega pronta', () => `${dl}`);
+  for (let i = 0; i < 6; i++) { const c = buildDraftClass(new Rng(seed * 10 + i)).filter(p => p.pos !== 'K' && p.pos !== 'P'), topo = c.filter(p => p.ovr >= 84); t.ok(topo.length >= 3 && topo.length <= 14 && c.every(p => p.ovr <= 94) && c.filter(p => p.pot >= 92).length >= 3, 'classe gerada tem craques sem exagero', () => `${topo.length} ${Math.max(...c.map(p => p.ovr))}`); }
+}
+{
   // coletiva só em jogo grande ou crise
   const g = novo('buf'); g.settings.fase = 'REG'; g.settings.semana = 5; const r = (casaId: string, foraId: string, placarCasa: number, placarFora: number) => ({ casaId, foraId, placarCasa, placarFora } as GameResult);
-  t.ok(!motivoColetiva(g, r('buf', 'chi', 24, 20), false), 'jogo comum não tem coletiva'); t.ok(!!motivoColetiva(g, r('buf', 'chi', 3, 34), false) && !!motivoColetiva(g, r('mia', 'buf', 20, 23), true), 'derrota pesada e clássico têm');
+  t.ok(!motivoColetiva(g, r('buf', 'chi', 24, 20), false), 'jogo comum não tem coletiva'); t.ok(!!motivoColetiva(g, r('buf', 'chi', 3, 34), false), 'derrota pesada tem'); t.ok(!motivoColetiva(g, r('mia', 'buf', 20, 23), true), 'clássico no começo do ano não tem');
+  g.settings.semana = 12; t.ok(!!motivoColetiva(g, r('mia', 'buf', 20, 23), true) && !motivoColetiva(g, r('mia', 'buf', 10, 27), true), 'clássico na reta final só tem se foi decidido no fim'); g.settings.semana = 5;
   g.imprensa = { n: 1, temas: {}, frases: {}, decl: [], coletivas: { ano: g.settings.temporada, n: 1, ult: 4 } }; t.ok(!motivoColetiva(g, r('buf', 'chi', 3, 34), false), 'há folga entre coletivas');
   g.imprensa.coletivas = { ano: g.settings.temporada, n: MAX_COLETIVAS, ult: 1 }; g.settings.semana = 15; t.ok(!motivoColetiva(g, r('buf', 'chi', 3, 34), false), 'há um limite por ano'); g.settings.fase = 'PO'; g.settings.semana = 1; t.ok(!!motivoColetiva(g, r('buf', 'chi', 24, 20), false), 'nos playoffs sempre tem');
 }

@@ -89,6 +89,10 @@ export function pontosDefesa(st: PlayerStats): number {
 const PESO_DEF: Partial<Record<Pos, number>> = { DL: 1.06, LB: 0.88, CB: 1.1, S: 0.99 };
 const pontosPremioDef = (p: Player): number => (pontosDefesa(p.stats) - p.stats.tackles * 0.2) * (PESO_DEF[p.pos] ?? 1);
 
+/** Calouros do ano: poucos candidatos, então o peso por posição segue quem costuma vencer (QB, RB e WR dividem; pass rusher leva boa parte da defesa). */
+const PESO_CALOURO: Partial<Record<Pos, number>> = { QB: 0.86, RB: 0.76, WR: 1.2, TE: 1.2, DL: 1.15, LB: 0.92, CB: 1.03, S: 0.98 };
+const notaCalouro = (p: Player): number => (ATAQUE.includes(p.pos) ? pontosAtaque(p.stats) : pontosDefesa(p.stats) - p.stats.tackles * 0.2) * (PESO_CALOURO[p.pos] ?? 1);
+
 export function linhaStats(p: Player): string {
   const st = p.stats;
   const n = (v: number) => v.toLocaleString('pt-BR');
@@ -125,8 +129,7 @@ export function corrida(s: GameState, id: CorridaId, minJogos: number): Finalist
   const ataque = id === 'mvp' || id === 'oroy';
   const nota = (p: Player) => id === 'mvp' ? notaMvp(p.stats, wp(p), p.pos)
     : id === 'dpoy' ? pontosPremioDef(p) * (0.85 + wp(p) * 0.3)
-    : id === 'oroy' ? pontosAtaque(p.stats) * (p.pos === 'QB' ? 0.8 : 1)
-    : pontosPremioDef(p);
+    : notaCalouro(p);
   return s.players
     .filter(p => p.teamId && p.stats.jogos >= minJogos && (ataque ? ATAQUE : DEFESA).includes(p.pos) && (id === 'oroy' || id === 'droy' ? p.rookie : true))
     .map(p => ({ p, v: nota(p) })).filter(x => x.v > 0).sort((a, b) => b.v - a.v).map(x => fin(x.p, x.v));
@@ -148,8 +151,8 @@ export function calcularPremios(s: GameState, minJogos = 10): PremiosTemporada {
   // OPOY: só produção; o QB entra com desconto (o prêmio costuma ir para RB/WR)
   const opoy = top(atq, p => pontosAtaque(p.stats) * (p.pos === 'QB' ? 0.62 : 1));
   const dpoy = top(def, p => pontosPremioDef(p) * (0.85 + winPct(p) * 0.3));
-  const oroy = top(atq.filter(p => p.rookie), p => pontosAtaque(p.stats) * (p.pos === 'QB' ? 0.8 : 1));
-  const droy = top(def.filter(p => p.rookie), p => pontosPremioDef(p));
+  const oroy = top(atq.filter(p => p.rookie), notaCalouro);
+  const droy = top(def.filter(p => p.rookie), notaCalouro);
   // Retorno do ano: temporada anterior curta ou fraca, agora em alto nível
   const cpoy = top(ativos.filter(p => {
     const ant = p.hist?.[p.hist.length - 1];

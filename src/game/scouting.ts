@@ -4,7 +4,7 @@
  * - Ranges de precisão por nível de investigação (±15/±10/±5/exato)
  * - Budget de scouting (10 + olheiros), reset na offseason
  * - Surpresas no draft (3 relatórios → 10% de chance, ±5 rating)
- * - Apenas 3-5 prospectos A+ por classe
+ * - Apenas 3-5 craques (85+) por classe; A+ de verdade é raro
  * ============================================================ */
 
 import type { Attrs, GameState, GradeLetter, OpponentScoutingReport, Player, Pos, Staff } from './types';
@@ -127,7 +127,7 @@ export function focarRegiao(s: GameState): void {
 }
 
 /** Craque confirmado: só com os relatórios completos. */
-export const eliteConfirmado = (p: Player) => p.ovr >= 90 && estimateAspect(p, 'ovr').exact;
+export const eliteConfirmado = (p: Player) => p.ovr >= 85 && estimateAspect(p, 'ovr').exact;
 
 /* ---------- entrevistas no combine ---------- */
 export const MAX_ENTREVISTAS = 12;
@@ -228,21 +228,22 @@ export function applyDraftSurprise(p: Player, rng: Rng): string | null {
     : `😬 BALDE DE ÁGUA FRIA: ${p.nome} decepciona nos testes (−5 OVR → ${p.ovr}).`;
 }
 
-/* ---------- balanceamento: 3-5 prospectos A+ por classe ---------- */
+/* ---------- balanceamento: 3-5 craques por classe ----------
+ * Chegam prontos para ser titulares (85 a 91), e o teto de elite vem com o tempo: antes entravam com 90 a 95 e a liga inflava. */
 export function balanceElite(rng: Rng, list: Player[]): void {
   const want = rng.int(3, 5);
   const sorted = [...list].sort((a, b) => b.pot - a.pot);
   let elevated = 0;
   for (const p of sorted) {
     if (elevated >= want) break;
-    if (p.ovr >= 90) { elevated++; continue; }
-    const target = 90 + rng.int(0, 5);
+    if (p.ovr >= 86) { elevated++; continue; }
+    const target = 85 + rng.int(0, 6);
     const boost = target - p.ovr;
     if (boost <= 0) continue;
     const attrs = p.attrs as Record<keyof Attrs, number>;
     for (const k of Object.keys(attrs) as (keyof Attrs)[]) attrs[k] = clamp(attrs[k] + boost, 20, 99);
     p.ovr = computeOvr(p.pos, p.attrs);
-    p.pot = clamp(Math.max(p.pot, p.ovr + rng.int(2, 7)), 20, 99);
+    p.pot = clamp(Math.max(p.pot, 92 + rng.int(0, 6)), 20, 99);
     elevated++;
   }
 }

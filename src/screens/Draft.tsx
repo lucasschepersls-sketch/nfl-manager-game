@@ -39,7 +39,7 @@ const Linhas = memo(function Linhas({ g, l, max, proj, carencias, isUser, aoVivo
                         <PlayerLink p={p} face />
                         {p.scout?.entrevista && <span className="ml-1.5"><TagPersonalidade p={p} sempre /></span>}
                         <span className="ml-1"><TagFicha p={p} /> <TagEncaixe p={p} /></span>
-                        {isElite && <span className="tag ml-2 border-goldhi/70 text-goldhi">★ A+</span>}
+                        {isElite && <span className="tag ml-2 border-goldhi/70 text-goldhi">★ Craque</span>}
                         {carPos.has(p.pos) && carPos.get(p.pos)! < 3 && <span className="tag ml-1.5 border-blood/60 text-blood" title={carencias[carPos.get(p.pos)!].motivos.join('; ')}>carência</span>}
                         <button type="button" className={`ml-1.5 text-[11px] ${p.scout?.onBoard ? '' : 'opacity-30 grayscale hover:opacity-80'}`} aria-pressed={!!p.scout?.onBoard}
                           title={p.scout?.onBoard ? 'No seu board (clique para tirar)' : 'Pôr no seu board'} onClick={() => dispatch({ type: 'TOGGLE_BOARD', playerId: p.id })}>📌</button>

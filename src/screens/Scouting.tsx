@@ -98,7 +98,7 @@ export function ScoutingScreen() {
             {Icons.staff} Olheiro extra · {fmtM(SCOUT_HIRE_COST)}/ano
           </button>
           <span className="tag">{temCombine ? `${visitas} de ${MAX_VISITAS} visitas` : 'Visitas abrem depois do combine'}</span>
-          <span className="tag border-gold/50 text-gold">{eliteCount} A+ confirmado(s)</span>
+          <span className="tag border-gold/50 text-gold">{eliteCount} {eliteCount === 1 ? "craque confirmado" : "craques confirmados"}</span>
           <span className="tag border-grass/50 text-grass">{onBoardCount} no board</span>
         </div>
       </div>
@@ -149,7 +149,7 @@ export function ScoutingScreen() {
                       <td><PosBadge pos={p.pos} /></td>
                       <td>
                         <PlayerLink p={p} face />
-                        {isElite && <span className="tag ml-2 border-goldhi/70 text-goldhi" title="Franchise player (A+)">★ A+</span>}
+                        {isElite && <span className="tag ml-2 border-goldhi/70 text-goldhi" title="Relatórios completos e nota 85 ou mais">★ Craque</span>}
                         {sc.onBoard && <span className="ml-1.5 text-grass" title="No board">📌</span>}
                       </td>
                       <td className="text-dim">{sc.college}{sc.regional && <span className="ml-1 text-grass" title="Região de foco dos olheiros">●</span>}{sc.senior && <span className="tag ml-1.5 whitespace-nowrap border-ice/50 text-ice" title="Treinou na semana do Senior Bowl">Senior Bowl</span>}
