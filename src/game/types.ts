@@ -62,7 +62,6 @@ export interface ProspectInfo {
   /** treinou no Senior Bowl */
   senior?: boolean;
   /** você vazou interesse e os rivais acreditaram */
-  vazado?: boolean;
   /** visita ao CT: encaixe medido */
   visita?: import('./visitas').Encaixe;
 }
@@ -850,10 +849,6 @@ export interface GameState {
   jaMentor?: string[];
   treinadores?: import('./treinadores').TreinadorPosicao[];
   visitasDraft?: number;
-  /** discurso do capitão: o último e quantos nesta temporada */
-  discurso?: import('./discurso').Discurso;
-  /** interesses vazados neste ciclo e quanto a liga acredita em você (0 a 100) */
-  blefes?: string[];
   /** suas decisões em campo por temporada (as últimas 6) */
   decisoesAnos?: import('./decisoes').DecisoesAno[];
   /** interesses que os rivais deixaram vazar neste ciclo */

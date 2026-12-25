@@ -22,7 +22,7 @@ import { weeksPlayed } from '../game/seasonStats';
 import { usePersistentState } from '../state/persist';
 import { chancesReuniao, META_TXT, ORCAMENTO_TXT, PEDIDO_TXT, reuniaoPendente, type MetaPosicao, type Orcamento, type Pedido } from '../game/donoreuniao';
 import { useGame } from '../state/store';
-import { LOCKER_INFO, weekKey, type LockerTalk } from '../game/locker';
+import { jaFalou, LOCKER_INFO, type LockerTalk } from '../game/locker';
 import { climaDoJogo, FERIADO, motivoDesgaste } from '../game/especiais';
 import { quandoNobre } from '../game/nobre';
 import { SEDES } from '../game/sedes';
@@ -33,7 +33,7 @@ import {
   teamById, playersOf, capUsed, teamStrength, standings, validateRoster, fmtM,
   conferenceSeeds, playoffZone, fmtRecord,
 } from '../game/season';
-import { teamStage, teamChemistry, STAGE_ZONES, chemistryLabel, stageLabel } from '../game/franchise';
+import { teamStage, STAGE_ZONES, stageLabel } from '../game/franchise';
 import { activeOwnerGoal, OWNER_STYLE_LABEL } from '../game/ownership';
 import { donoDe, PERSONA, personaDe } from '../game/donos';
 import { humorDe, nomeHumor } from '../game/dono';
@@ -41,9 +41,7 @@ import { TeamCrest, Bar, Panel, SeqBadge } from '../components/ui';
 import { DeadlineChip } from '../components/DeadlineChip';
 import { isInformativa } from '../game/messaging';
 import { prazosPerto } from '../game/resumoSemana';
-import { capitaes } from '../game/capitaes';
-import { discursoDaSemana, discursosRestantes, jogoGrande, opcoesDiscurso } from '../game/discurso';
-import { UNIDADE_INFO } from '../game/unidades';
+import { jogoGrande } from '../game/jogoGrande';
 import { FOCOS, MAX_FOCOS, focosAtivos, focosDoRival, focoSugerido, type FocoPlano } from '../game/gameplan';
 import type { GameState, Team } from '../game/types';
 import { CorridaPlayoffs } from '../components/CorridaPlayoffs';
@@ -179,20 +177,7 @@ export function ClubHomeScreen() {
                 <RelatorioDoRival g={g} oppId={opp.id} />
                 <PlanoDeJogo g={g} oppId={opp.id} />
 
-                <div className="mt-3 border-t border-line2 pt-3">
-                  {t.vestiario === weekKey(g)
-                    ? <p className="flex flex-wrap items-center gap-2 text-[13px] text-dim">Conversa de vestiário feita nesta semana · moral {t.moral} · química {t.quimica} <VestiarioChip /></p>
-                    : <div className="flex flex-wrap items-center gap-2">
-                        <VestiarioChip className="mr-1" />
-                        {(Object.keys(LOCKER_INFO) as LockerTalk[]).map(k => (
-                          <button key={k} className="btn btn-sm btn-ghost" title={LOCKER_INFO[k].desc} onClick={() => dispatch({ type: 'LOCKER', talk: k })}>
-                            {LOCKER_INFO[k].label}
-                          </button>
-                        ))}
-                      </div>}
-                  <DiscursoCapitao g={g} />
-                  {fase === 'REG' && <ReuniaoElenco g={g} />}
-                </div>
+                <AcaoVestiario g={g} />
                 </Dobra>
               </>
             ) : (
@@ -270,10 +255,9 @@ function HomePlayoffBracket({ g }: { g: GameState }) {
   );
 }
 
-/* ============ Momento da franquia: REBUILD ↔ CONTENDER + química ============ */
+/* ============ Momento da franquia: REBUILD ↔ CONTENDER + entrosamento ============ */
 export function FranchiseMomentPanel({ g, teamId }: { g: GameState; teamId: string }) {
   const stage = teamStage(g, teamId);
-  const chem = teamChemistry(g, teamId);
   const needleColor = stage.score >= 70 ? 'var(--color-goldhi)' : stage.score >= 40 ? 'var(--color-grass)' : 'var(--color-ice)';
 
   return (
@@ -298,11 +282,9 @@ export function FranchiseMomentPanel({ g, teamId }: { g: GameState; teamId: stri
         </div>
       </div>
 
-      {/* química */}
+      {/* entrosamento */}
       <div className="border-t border-line2 pt-3">
-        <div className="mb-1 flex justify-between font-mono text-[11.5px] text-dim"><span>Química do vestiário</span><b className="text-ink">{chem.score}/100</b></div>
-        <Bar pct={chem.score} color="var(--color-grass)" />
-        <div className="mt-1 font-mono text-[11px] text-faint">{chemistryLabel(chem.score)} · QB–WR1: {chem.qbLink} ano{chem.qbLink === 1 ? '' : 's'}</div>
+        <div className="mb-1 text-[12px] text-dim">Entrosamento por setor</div>
         <div className="mt-3 grid gap-3 sm:grid-cols-3">
           {unitChemistry(g.players.filter(p => p.teamId === teamId)).map(u => (
             <div key={u.k} title={`Titulares juntos há ${u.anos} ano(s) em média. Efeito em campo: ${u.bonus >= 0 ? '+' : ''}${u.bonus.toFixed(1)} de rating.`}>
@@ -321,23 +303,19 @@ export function FranchiseMomentPanel({ g, teamId }: { g: GameState; teamId: stri
 }
 
 /* ============ Mini classificação da conferência ============ */
-/** Antes de um jogo grande, um capitão pode falar ao grupo. */
-function DiscursoCapitao({ g }: { g: GameState }) {
+/** O número do vestiário e a única ação da semana. */
+function AcaoVestiario({ g }: { g: GameState }) {
   const { dispatch } = useGame();
-  const motivo = jogoGrande(g), feito = discursoDaSemana(g), ops = opcoesDiscurso(g), restam = discursosRestantes(g);
-  if (!motivo) return null;
-  const nome = feito && g.players.find(p => p.id === feito.pid)?.nome;
   return (
-    <div className="mt-3 border-t border-line2 pt-3 text-[13px]" data-discurso>
-      <div className="text-dim">Jogo grande: {motivo}</div>
-      {feito ? <p className={`mt-1 ${feito.ok ? 'text-grass' : 'text-blood'}`}>{nome} {feito.ok ? 'incendiou o grupo' : 'falou, mas a fala não pegou'}: {UNIDADE_INFO[feito.unidade].artigo} {feito.ok ? 'entra mais forte' : 'entra abaixo do normal'}.</p>
-        : restam <= 0 ? <p className="mt-1 text-faint">Os capitães já fizeram todos os discursos desta temporada.</p>
-        : !ops.length ? <p className="mt-1 text-faint">Sem capitão em condições de falar. Nomeie um em Elenco.</p>
-        : <>
-          <div className="mt-1.5 flex flex-wrap gap-2">{ops.map(o => (
-            <button key={o.unidade} className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'DISCURSO', unidade: o.unidade })}>{o.p.nome} fala, {UNIDADE_INFO[o.unidade].label.toLowerCase()} ({o.chance}%)</button>))}</div>
-          <p className="mt-1.5 text-[12px] text-faint">Se pegar, a unidade joga melhor e a moral sobe 2. Se não, acontece o contrário. Restam {restam} nesta temporada.</p>
-        </>}
+    <div className="mt-3 border-t border-line2 pt-3" data-vestiario>
+      <div className="flex flex-wrap items-center gap-2 text-[13px]">
+        <VestiarioChip className="mr-1" />
+        {jaFalou(g) ? <span className="text-dim">Ação da semana feita.</span> : (Object.keys(LOCKER_INFO) as LockerTalk[]).map(k => (
+          <button key={k} className="btn btn-sm btn-ghost" title={LOCKER_INFO[k].desc} onClick={() => dispatch({ type: 'LOCKER', talk: k })}>{LOCKER_INFO[k].label}</button>
+        ))}
+      </div>
+      {!jaFalou(g) && <p className="mt-1.5 text-[12px] text-faint">Uma ação por semana: falar com o grupo aqui ou conversar com um jogador em Elenco.</p>}
+      {g.settings.fase === 'REG' && <ReuniaoElenco g={g} />}
     </div>
   );
 }
@@ -346,7 +324,7 @@ const proximoRival = (g: GameState) => { const m = g.matches.find(x => !x.jogada
 
 /** O que já está definido para o próximo jogo, em uma linha. */
 function resumoPreparo(g: GameState): string {
-  const focos = focosAtivos(g, g.userTeam).map(f => FOCOS[f].label.toLowerCase()), falou = teamById(g, g.userTeam).vestiario === weekKey(g);
+  const focos = focosAtivos(g, g.userTeam).map(f => FOCOS[f].label.toLowerCase()), falou = jaFalou(g);
   const itens = [focos.length ? `Focos: ${focos.join(' e ')}` : g.assistente?.plano ? 'A comissão define o foco da defesa' : 'Sem foco definido'];
   if (falou) itens.push('vestiário já ouviu você'); else if (g.assistente?.vestiario) itens.push('a comissão cuida do vestiário');
   const deles = proximoRival(g) ? focosDoRival(g, proximoRival(g)!).map(f => FOCOS[f].label.toLowerCase()) : [];
@@ -558,12 +536,13 @@ function ReuniaoElenco({ g }: { g: GameState }) {
   const [aberto, setAberto] = useState(false);
   const feita = reuniaoFeita(g);
   if (feita) return feita.semana === g.settings.semana ? <p className="mt-2 text-[12.5px] text-dim">Reunião de elenco feita: {feita.deu ? <span className="text-grass">o clima virou</span> : <span className="text-blood">saiu do controle</span>}. Sem treino nesta semana.</p> : null;
+  if (jaFalou(g)) return null;
   const { chance, fatores } = chanceReuniao(g);
   return (
     <div className="mt-2 text-[12.5px]" data-reuniao-elenco>
       <button className="btn btn-sm btn-ghost" aria-expanded={aberto} onClick={() => setAberto(v => !v)}>Reunião de elenco (1 por temporada)</button>
       {aberto && <div className="mt-2 border border-line2 px-3 py-2">
-        <p><b>{chance}% de dar certo.</b> <span className="text-dim">Se der: moral do elenco +8 e química +3. Se não: −5 e −2. Nos dois casos, o time fica sem treino nesta semana.</span></p>
+        <p><b>{chance}% de dar certo.</b> <span className="text-dim">Se der, o vestiário sobe uns 7 pontos. Se não, cai uns 4. Nos dois casos, o time fica sem treino nesta semana.</span></p>
         <ul className="mt-1 text-dim">{fatores.map(f => <li key={f.txt}><b className={f.v > 0 ? 'text-grass' : 'text-blood'}>{f.v > 0 ? '+' : '−'}{Math.abs(f.v)}</b> {f.txt}</li>)}</ul>
         <button className="btn btn-sm btn-gold mt-2" onClick={() => dispatch({ type: 'REUNIAO_ELENCO' })}>Convocar a reunião</button>
       </div>}

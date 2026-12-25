@@ -4,12 +4,12 @@ import { rivalPrepara } from './dificuldade';
 
 export type FocoPlano = 'parar_corrida' | 'parar_passe' | 'pressao' | 'impor_corrida' | 'atacar_alto' | 'proteger_qb';
 export const FOCOS: Record<FocoPlano, { label: string; desc: string; lado: 'def' | 'atq' }> = {
-  parar_corrida: { label: 'Parar a corrida', desc: '+7% contra a corrida, −1% na cobertura', lado: 'def' },
-  parar_passe: { label: 'Fechar o passe', desc: '+8% na cobertura, −1% contra a corrida', lado: 'def' },
-  pressao: { label: 'Pressionar o QB', desc: '+6% no pass rush, −3% na cobertura', lado: 'def' },
-  impor_corrida: { label: 'Impor a corrida', desc: '+7% no jogo corrido, −1% no passe', lado: 'atq' },
-  atacar_alto: { label: 'Atacar pelo alto', desc: '+5% no passe, −1% na proteção', lado: 'atq' },
-  proteger_qb: { label: 'Proteger o QB', desc: '+6% na proteção, −2% no passe', lado: 'atq' },
+  parar_corrida: { label: 'Parar a corrida', desc: '+3,5% contra a corrida, −0,5% na cobertura', lado: 'def' },
+  parar_passe: { label: 'Fechar o passe', desc: '+4% na cobertura, −0,5% contra a corrida', lado: 'def' },
+  pressao: { label: 'Pressionar o QB', desc: '+3% no pass rush, −1,5% na cobertura', lado: 'def' },
+  impor_corrida: { label: 'Impor a corrida', desc: '+3,5% no jogo corrido, −0,5% no passe', lado: 'atq' },
+  atacar_alto: { label: 'Atacar pelo alto', desc: '+2,5% no passe, −0,5% na proteção', lado: 'atq' },
+  proteger_qb: { label: 'Proteger o QB', desc: '+3% na proteção, −1% no passe', lado: 'atq' },
 };
 export const MAX_FOCOS = 2;
 

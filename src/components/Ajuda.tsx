@@ -94,7 +94,7 @@ function dicaDe(g: GameState, tela: Screen): { id: string; txt: string } | null 
     planejamento: 'O teto salarial vale para todos os times. Dead cap é o que você paga por quem já saiu.',
     draft: 'OVR é o que o jogador rende hoje; potencial é até onde pode chegar. Novatos custam pouco por 4 anos.',
     scouting: 'Cada relatório gasta um ponto e deixa a nota do novato mais precisa.',
-    inbox: 'Mensagens informativas somem sozinhas. Só as que têm botão pedem uma decisão.',
+    inbox: 'Aqui só chega o que pede uma decisão sua. Os avisos do clube saem no Jornal.',
   };
   return fixas[tela] ? { id: tela, txt: fixas[tela]! } : null;
 }

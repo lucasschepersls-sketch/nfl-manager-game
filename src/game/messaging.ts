@@ -1,3 +1,4 @@
+import { vestiario } from './holdout';
 import { registrarRamo } from './treinadores';
 import { FOCUS_LABEL, INTENSIDADE_INFO, recomendacoesTreino, resumoTreino, textoAttrs, type ResultadoTreino } from './training';
 /* ============================================================
@@ -13,6 +14,7 @@ import type {
 } from './types';
 import { Rng, clamp } from './rng';
 import { computeStandings, tabelaComSeeds } from './tiebreakers';
+import { derrotasSeguidas } from './capitaes';
 import { ATTR_FULL, genName, genNameUnico } from './data';
 import { nomesStaff } from './offseason';
 import { pacienciaReuniao } from './donoreuniao';
@@ -184,15 +186,9 @@ export function toggleArchive(s: GameState, id: number): void {
 export function removeMessage(s: GameState, id: number): void {
   s.messages = s.messages.filter(x => x.id !== id);
 }
-export function markAllRead(s: GameState, category?: MessageCategory): void {
-  for (const m of s.messages) {
-    if (category && m.category !== category) continue;
-    if (!m.isRead) { m.isRead = true; m.readAt = Date.now(); }
-  }
-}
-/** Mensagens informativas: sem ação pendente, não urgentes, sem estrela. */
+/** Mensagens informativas: sem ação pendente, não urgentes, sem estrela. A avaliação semanal já aparece no topo da caixa. */
 export const isInformativa = (m: Message): boolean =>
-  !m.isStarred && m.priority !== 'urgent' && !(m.availableActions ?? []).some(a => a.kind !== 'dismiss' && a.kind !== 'goto');
+  !m.isStarred && (m.priority !== 'urgent' || !!m.dataPayload?.perf) && !(m.availableActions ?? []).some(a => a.kind !== 'dismiss' && a.kind !== 'goto');
 /** Arquiva informativas com mais de 1 semana. */
 export function autoArchiveInfo(s: GameState, todas = false): number {
   const agora = s.settings.temporada * 40 + s.settings.semana;
@@ -210,15 +206,6 @@ export const coletivaPendente = (m: Message): boolean => !!m.dataPayload?.pressC
 /** Coletiva encerrada ou resumo de temporada: só aparece na tela Mídia. */
 export const soNaMidia = (m: Message): boolean =>
   (!!m.dataPayload?.pressConference && !m.availableActions?.length) || (m.sender === 'Sala de imprensa' && m.senderIcon === '🗂️');
-export const unreadCount = (s: GameState): number => s.messages.filter(m => !m.isRead && !m.isArchived).length;
-export const unreadByCategory = (s: GameState): Partial<Record<MessageCategory, number>> => {
-  const out: Partial<Record<MessageCategory, number>> = {};
-  for (const m of s.messages) {
-    if (m.isRead || m.isArchived) continue;
-    out[m.category] = (out[m.category] ?? 0) + 1;
-  }
-  return out;
-};
 
 /* ================= avaliação da diretoria ================= */
 export function evaluateCoach(s: GameState): CoachPerformance {
@@ -1060,6 +1047,23 @@ export function sendBoardUpdate(s: GameState, perf: CoachPerformance): void {
 }
 
 /** Coletiva pós-jogo: três perguntas montadas a partir da partida, respondidas uma de cada vez. */
+/** Coletiva só em jogo grande ou crise: até 4 na temporada regular, com 3 semanas de folga entre elas, e todas as dos playoffs. */
+export const MAX_COLETIVAS = 4;
+export function motivoColetiva(s: GameState, r: GameResult, rivalry: boolean): string | null {
+  const { fase, semana, temporada } = s.settings;
+  if (fase === 'PO') return semana === 4 ? 'depois do Super Bowl' : 'depois de um jogo de playoff';
+  const c = s.imprensa?.coletivas?.ano === temporada ? s.imprensa.coletivas : undefined;
+  if (fase !== 'REG' || (c && (c.n >= MAX_COLETIVAS || semana - c.ult < 3))) return null;
+  const casa = r.casaId === s.userTeam, saldo = (r.placarCasa - r.placarFora) * (casa ? 1 : -1), rival = casa ? r.foraId : r.casaId;
+  const seq = derrotasSeguidas(s);
+  if (seq >= 3) return `${seq} derrotas seguidas`;
+  if (saldo <= -21) return 'uma derrota pesada';
+  const x = computeStandings(s).get(rival);
+  if (x && x.wins + x.losses + x.ties >= 6 && x.winPct >= 0.75) return 'jogo contra um dos melhores da liga';
+  // clássico na primeira metade guarda espaço para a reta final
+  return rivalry && (semana >= 10 || !c) ? 'clássico' : null;
+}
+
 export function sendPostgameInterview(s: GameState, result: GameResult, rivalry: boolean, rng: Rng): void {
   const promessa = resolvePressPromise(s, result);
   if (promessa) {
@@ -1073,12 +1077,16 @@ export function sendPostgameInterview(s: GameState, result: GameResult, rivalry:
     m.body += '\n\nA coletiva terminou com perguntas sem resposta.';
     m.dataPayload = { ...m.dataPayload, fase: 'fim', done: true };
   }
-  const { questions, won, empate, my, against, opp } = buildPressQuestions(s, result, rivalry, rng);
+  const motivo = motivoColetiva(s, result, rivalry);
+  if (!motivo) return;
+  const ano = s.settings.temporada, { questions, won, empate, my, against, opp } = buildPressQuestions(s, result, rivalry, rng);
+  const c = s.imprensa!.coletivas;
+  s.imprensa!.coletivas = { ano, n: (c?.ano === ano ? c.n : 0) + (s.settings.fase === 'REG' ? 1 : 0), ult: s.settings.semana };
   const responder = Math.min(RESPOSTAS_COLETIVA, questions.length);
   notify(s, {
     category: 'media', sender: 'Sala de imprensa', senderIcon: '🎙️',
     subject: `Coletiva ${empate ? `após o empate com ${opp.sigla}` : won ? `após a vitória sobre ${opp.sigla}` : `após a derrota para ${opp.sigla}`} · ${my}–${against}`,
-    body: `Jogo contra ${opp.cidade} ${opp.nome}. ${questions.length} repórteres levantaram a mão e há tempo para ${responder} resposta(s). Escolha a quem responder: o resto sai nas manchetes como pergunta que você evitou.`,
+    body: `${motivo[0].toUpperCase()}${motivo.slice(1)}. Jogo contra ${opp.cidade} ${opp.nome}. ${questions.length} repórteres levantaram a mão e há tempo para ${responder} resposta(s). Escolha a quem responder: o resto sai nas manchetes como pergunta que você evitou.`,
     priority: (!won && !empate && Math.abs(my - against) >= 20) || rivalry ? 'normal' : 'low',
     dataPayload: { pressConference: true, matchId: result.matchId, teamId: s.userTeam, outcome: won ? 'win' : empate ? 'tie' : 'loss', questions, fase: 'escolha', feitas: [], responder },
     availableActions: pressPicks(questions, []),
@@ -1140,7 +1148,7 @@ export function answerPressResponse(s: GameState, messageId: number, response: P
     message.body += `\n\nSem resposta, nas manchetes:\n${ignoradas.map(x => x.startsWith('📱') ? x : `• ${x}`).join('\n')}`;
     for (const txt of ignoradas) publishNews(s, txt.startsWith('📱') ? 'REDES' : 'ENTREVISTA', txt.replace(/^📱 /, ''), { teamIds: [team.id] });
   }
-  message.body += `\n\nFim da coletiva. Moral do time ${team.moral}/100 · química ${team.quimica} · reputação ${team.reputacao}.`;
+  message.body += `\n\nFim da coletiva. Vestiário ${vestiario(s, team.id)} · reputação ${team.reputacao}.`;
   return { ok: true, msg: `${TONE_LABEL[response]}: ${efeito}. Coletiva encerrada.` };
 }
 
@@ -1172,7 +1180,6 @@ function answerLegacyPress(s: GameState, messageId: number, response: PressRespo
   const team = teamOf(s, s.userTeam);
   const teamMoralBefore = team.moral;
   const teamReputationBefore = team.reputacao;
-  const quimicaBefore = team.quimica;
   // o vestiário ouve a coletiva: elogiar une o grupo, expor jogadores racha
   team.quimica = clamp(team.quimica + (response === 'credit_team' ? 2 : response === 'accountability' ? 1 : -2), 0, 100);
   let playersAffected = 0;
@@ -1198,7 +1205,7 @@ function answerLegacyPress(s: GameState, messageId: number, response: PressRespo
   const teamMoralChange = team.moral - teamMoralBefore;
   const reputationChange = team.reputacao - teamReputationBefore;
   const signed = (value: number) => value > 0 ? `+${value}` : String(value);
-  const effects = [`Moral da equipe ${signed(teamMoralChange)}`, `Química ${signed(team.quimica - quimicaBefore)}`];
+  const effects = [`Moral da equipe ${signed(teamMoralChange)}`];
   if (reputationChange) effects.push(`reputação ${signed(reputationChange)}`);
   if (playersAffected) effects.push(`moral ${signed(playerMoraleChange / playersAffected)} em ${playersAffected} jogador(es) que atuaram`);
   const effectText = effects.join(' · ');

@@ -28,7 +28,7 @@ async function estreia(pg, nome, cel) {
   rel.ok(await pg.evaluate(() => document.body.scrollHeight) < (cel ? 1700 : 1200), 'a tela inicial é curta', nome); await passo('visão geral');
   // dispensar a dica vale para sempre; a comissão devolve a tarefa quando o usuário mexe
   await b('Entendi').click(); rel.ok(!(await pg.locator('[data-dica=home-pre]').count()), 'a dica some', nome);
-  await b(/Comissão e dificuldade/).click(); const caixas = pg.locator('#dobra-assistente input[type=checkbox]'); rel.ok(await caixas.count() === 5 && await caixas.first().isChecked(), 'a comissão começa cuidando de tudo', nome);
+  await b(/Comissão e dificuldade/).click(); const caixas = pg.locator('#dobra-assistente input[type=checkbox]'); rel.ok(await caixas.count() === 4 && await caixas.first().isChecked(), 'a comissão começa cuidando de tudo', nome);
   await caixas.first().click(); rel.ok(!(await caixas.first().isChecked()), 'dá para assumir uma tarefa', nome); await caixas.first().click();
   await pg.getByRole('radio', { name: 'Difícil' }).click(); rel.ok(await pg.getByRole('radio', { name: 'Difícil' }).getAttribute('aria-checked') === 'true', 'a dificuldade muda no meio da carreira', nome); await pg.getByRole('radio', { name: 'Fácil' }).click(); await passo('comissão');
   await b('Aceitar').click(); await pg.waitForTimeout(300); rel.ok(await pg.getByRole('button', { name: 'Negociar' }).count() === 0, 'aceitar a meta do dono resolve em um clique', nome);
@@ -65,9 +65,9 @@ async function estreia(pg, nome, cel) {
   const assume = pg.locator('[data-alivio]').getByRole('button', { name: 'Assumir' }).first(); if (await assume.count()) { await assume.click(); await pg.waitForTimeout(400); rel.ok(/1\/3 neste ano/.test(await pg.locator('[data-teto-times]').innerText()), 'assumir um contrato conta no limite do ano', nome); }
   await pg.keyboard.press('g'); await pg.keyboard.press('h'); await pg.locator('#dobra-preparar').waitFor(); await af.click(); await lista.waitFor(); await passo('a fazer no ano 2'); await pg.keyboard.press('Escape');
 
-  await pg.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))); if (cel) await b('Abrir menu de navegação').click(); await pg.locator(cel ? '.mobile-nav-overlay' : 'aside').first().getByRole('button', { name: /^Carreira/ }).click(); await pg.locator('main button', { hasText: /^Seus drafts/ }).first().click();
+  await pg.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))); if (cel) await b('Abrir menu de navegação').click(); await pg.locator(cel ? '.mobile-nav-overlay' : 'aside').first().getByRole('button', { name: /^Carreira/ }).click(); await pg.locator('main button', { hasText: /^Sua história/ }).first().click(); await pg.locator('[data-nesta-pagina] button', { hasText: 'Seus drafts' }).click();
   await pg.locator('[data-classe="2026"]').waitFor(); rel.ok(await pg.locator('[data-classe="2026"] tbody tr').count() >= 4, 'o draft fica guardado com nota', nome); await passo('seus drafts');
-  await pg.locator('main button', { hasText: /^Linha do tempo/ }).first().click(); await pg.locator('[data-por-clube]').waitFor(); rel.ok(await pg.locator('[data-por-clube] tbody tr').count() === 1, 'os números por clube aparecem', nome); await passo('por clube');
+  await pg.locator('[data-por-clube]').waitFor(); rel.ok(await pg.locator('[data-por-clube] tbody tr').count() === 1, 'os números por clube aparecem', nome); await passo('por clube');
 }
 (async () => {
   const server = await serve(port), browser = await chromium.launch();

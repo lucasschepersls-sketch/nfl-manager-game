@@ -12,18 +12,16 @@ import { UNIDADE_INFO, UNIDADES } from './unidades';
 import { alternarFoco, FOCOS, focosAtivos, focoDefensivo, motivoFoco } from './gameplan';
 import { definirMentoria, MAX_MENTORIAS, mentorias, paresPossiveis } from './mentores';
 import { lockerTalk, weekKey } from './locker';
-import { discursar, opcoesDiscurso } from './discurso';
-import { newSeed, Rng } from './rng';
+import { vestiario } from './holdout';
 
 const MORAL_EM_DIA = 62;
 
-export type Tarefa = 'titulares' | 'treino' | 'plano' | 'vestiario' | 'capitaes';
+export type Tarefa = 'titulares' | 'treino' | 'plano' | 'vestiario';
 export const TAREFAS: Record<Tarefa, { label: string; desc: string; assumiu: string }> = {
   titulares: { label: 'Titulares', desc: 'Escala os melhores saudáveis de cada posição antes do jogo.', assumiu: 'a escalação' },
   treino: { label: 'Treino', desc: 'Escolhe foco, jovens do plano individual, mentores e o estilo dos coordenadores.', assumiu: 'o treino e os coordenadores' },
   plano: { label: 'Plano de jogo', desc: 'Escolhe um foco de defesa contra o adversário. O segundo foco fica para você.', assumiu: 'o plano de jogo' },
-  vestiario: { label: 'Vestiário', desc: 'Conversa com o grupo quando a moral cai e chama um capitão para falar nos jogos grandes.', assumiu: 'as conversas do vestiário' },
-  capitaes: { label: 'Capitães', desc: 'Nomeia quem falta em cada unidade.', assumiu: 'a escolha dos capitães' },
+  vestiario: { label: 'Vestiário', desc: 'Fala com o grupo quando o clima cai.', assumiu: 'as conversas do vestiário' },
 };
 export const LISTA_TAREFAS = Object.keys(TAREFAS) as Tarefa[];
 export type Assistente = Partial<Record<Tarefa, boolean>>;
@@ -71,9 +69,10 @@ export function prepararSemana(s: GameState): boolean {
       ajustarEstilosDoTime(s, s.userTeam); if (est() !== e0) anota('treino', 'Mudou o estilo dos coordenadores', 'o novo combina mais com o elenco');
     }
   }
-  if (assistenteFaz(s, 'capitaes') && fase !== 'PRE') {
+  // braçadeira nunca fica vaga: se você não escolheu, o grupo escolhe
+  if (fase !== 'PRE') {
     const atual = capitaesPorUnidade(s);
-    for (const u of UNIDADES) { const p = !atual[u] && sugestaoCapitaes(s, u)[0]; if (p && definirCapitao(s, p.id, true, u).ok) { mexeu = true; anota('capitaes', `${p.nome} é capitão`, `faltava alguém na unidade (${UNIDADE_INFO[u].label.toLowerCase()})`); } }
+    for (const u of UNIDADES) { const p = !atual[u] && sugestaoCapitaes(s, u)[0]; if (p && definirCapitao(s, p.id, true, u).ok) { mexeu = true; anota('elenco', `${p.nome} é capitão`, `faltava alguém na unidade (${UNIDADE_INFO[u].label.toLowerCase()})`); } }
   }
   const fecha = () => { if (itens.length || jogo) s.relatorioComissao = { ano: s.settings.temporada, fase, semana: s.settings.semana, itens }; return mexeu || !!jogo; };
   if (!jogo) return fecha();
@@ -85,12 +84,10 @@ export function prepararSemana(s: GameState): boolean {
   if (assistenteFaz(s, 'vestiario')) {
     const t = s.teams.find(x => x.id === s.userTeam)!;
     // só fala quando faz falta: um vestiário em dia não precisa de discurso toda semana
-    if (t.vestiario !== weekKey(s) && t.moral < MORAL_EM_DIA) {
-      const m = t.moral, seq = fase === 'REG' ? derrotasSeguidas(s) : 0; lockerTalk(s, seq > 0 ? 'cobrar' : 'motivar'); mexeu = true;
-      anota('vestiario', seq > 0 ? 'Cobrou o grupo' : 'Motivou o grupo', `a moral estava em ${Math.round(m)}${seq > 1 ? `, com ${seq} derrotas seguidas` : seq ? ', depois de uma derrota' : ''}`);
+    if (t.vestiario !== weekKey(s) && vestiario(s, s.userTeam) < MORAL_EM_DIA) {
+      const m = vestiario(s, s.userTeam), seq = fase === 'REG' ? derrotasSeguidas(s) : 0; lockerTalk(s, seq > 0 ? 'cobrar' : 'motivar'); mexeu = true;
+      anota('vestiario', seq > 0 ? 'Cobrou o grupo' : 'Motivou o grupo', `o vestiário estava em ${m}${seq > 1 ? `, com ${seq} derrotas seguidas` : seq ? ', depois de uma derrota' : ''}`);
     }
-    const melhor = [...opcoesDiscurso(s)].sort((a, b) => b.chance - a.chance)[0];
-    if (melhor && melhor.chance >= 60 && discursar(s, melhor.unidade, new Rng(newSeed())).ok) { mexeu = true; anota('vestiario', `${melhor.p.nome} falou ao grupo`, 'é jogo grande'); }
   }
   return fecha();
 }

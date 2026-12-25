@@ -57,7 +57,7 @@ export function semanaDePedidosTroca(s: GameState, rng: Rng) {
   p.pedidoTroca = { ano: temporada, semana, motivo, destinos, estado: 'aberto' };
   publishNews(s, 'RUMOR', `${p.nome} (${p.pos}) pediu para ser trocado pelo ${teamById(s, s.userTeam).sigla}.`, { teamIds: [s.userTeam] });
   notify(s, { category: 'front_office', priority: 'urgent', sender: `Agente de ${p.nome}`, senderIcon: '🚪', subject: `${p.nome} pediu para ser trocado`,
-    body: `${p.nome} (${p.pos}, OVR ${p.ovr}, moral ${p.moral}) ${motivo} e aceita ir para:\n${destinos.map(d => `• ${teamById(s, d.teamId).sigla}: ${d.motivo}`).join('\n')}\n\nProcurar uma troca: entra no bloco sem perder moral, e esses times ligam primeiro.\nNegar: moral −${custoNegar(p)} e química −1.\nPara outro time, ele sai magoado e vale 10% menos. Se a moral dele passar de 62, o pedido cai.`,
+    body: `${p.nome} (${p.pos}, OVR ${p.ovr}, moral ${p.moral}) ${motivo} e aceita ir para:\n${destinos.map(d => `• ${teamById(s, d.teamId).sigla}: ${d.motivo}`).join('\n')}\n\nProcurar uma troca: entra no bloco sem perder moral, e esses times ligam primeiro.\nNegar: moral −${custoNegar(p)}.\nPara outro time, ele sai magoado e vale 10% menos. Se a moral dele passar de 62, o pedido cai.`,
     dataPayload: { pedidoTroca: p.id }, availableActions: [{ id: 'pt_sim', label: 'Procurar uma troca', kind: 'pedido_troca', playerId: p.id, segurar: false }, { id: 'pt_nao', label: 'Negar', kind: 'pedido_troca', playerId: p.id, segurar: true }] });
 }
 

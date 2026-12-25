@@ -9,7 +9,6 @@ import { podeAbrirDia } from './diaPrazo';
 import { reuniaoPendente } from './donoreuniao';
 import { donoDe } from './donos';
 import { activeOwnerGoal } from './ownership';
-import { capitaes } from './capitaes';
 import { reencontros } from './magoas';
 import { contrapropostasAtivas } from './agente';
 import { riscoHoldout } from './contracts';
@@ -51,7 +50,6 @@ export function pendencias(g: GameState): Pendencia[] {
   for (const o of g.ofertasTroca ?? []) p({ k: o.id, txt: `${sigla(o.teamId)} ${o.tipo === 'vender' ? 'quer' : 'oferece'} ${nome(o.playerId)} por uma ${o.round}ª rodada`, tom: 'depois', vai: { tela: 'mercado-trocas' }, botao: 'Ver oferta' });
   for (const o of ofertasBlocoAtivas(g)) p({ k: o.id, txt: `${sigla(o.teamId)} paga ${o.receber.map(a => nomeAsset(g, a)).join(' e ')} por ${nome(o.playerId)}`, tom: 'depois', vai: { tela: 'mercado-trocas' }, botao: 'Ver' });
   if (reuniaoPendente(g)) p({ k: 'dono', txt: `${donoDe(g, teamById(g, g.userTeam)).nome} propõe a meta do ano: ${activeOwnerGoal(g)!.title}`, tom: 'depois', vai: { dobra: 'reuniao' }, botao: 'Negociar', alt: { txt: 'Aceitar', vai: { acao: 'aceitar-dono' } } });
-  if (!capitaes(g).length && !assistenteFaz(g, 'capitaes') && (fase === 'PRE' || (fase === 'REG' && semana <= 3))) p({ k: 'cap', txt: 'O time está sem capitães: escolha até 3', tom: 'depois', vai: { tela: 'elenco' }, botao: 'Escolher' });
   if ((fase === 'PRE' || fase === 'REG') && (g.mentoriasMinhas || !assistenteFaz(g, 'treino')) && mentorias(g).length < MAX_MENTORIAS) {
     const x = paresPossiveis(g)[0]; if (x) p({ k: 'mentor', txt: `${x.mentor.nome} pode ser mentor de ${x.pupilo.nome} (${x.pupilo.pos})`, tom: 'depois', vai: { tela: 'taticas' }, botao: 'Ver' });
   }

@@ -12,7 +12,7 @@ import type {
 import { Rng, clamp } from './rng';
 import { INJ_TYPES, startersFor } from './data';
 
-export interface Side { team: Team; players: Player[]; staff: Staff[]; pressao: number; focos?: import('./gameplan').FocoPlano[]; capitaes?: import('./unidades').CapitaesUnidade; discurso?: { unidade: Unidade; efeito: number } }
+export interface Side { team: Team; players: Player[]; staff: Staff[]; pressao: number; focos?: import('./gameplan').FocoPlano[]; capitaes?: import('./unidades').CapitaesUnidade;  }
 
 interface ScrimRes {
   yds: number; ball: number; secs: number; turnover: boolean; td: boolean;
@@ -28,11 +28,12 @@ interface ScrimRes {
 interface DriveOutcome { pts: number; secs: number; net: number; passY: number; rushY: number; tos: number; firstDowns: number; safety?: boolean; kickoff?: boolean; nextStart?: number; }
 
 import { CLIMA, type ClimaDef } from './weather';
-import { forcaCapitao, UNIDADE_INFO, UNIDADES, type Unidade } from './unidades';
+import { forcaCapitao, UNIDADE_INFO, UNIDADES } from './unidades';
 import { encaixeEstilo, styleOf } from './coordinators';
 import { chanceVitoria, leituraIntervalo, melhorAjuste, perguntaDe, pontosEsperados, quartaDecisiva, resumirDecisoes, tendencias, type LanceRival, type Pergunta, type Tendencias, type AjusteIntervalo, type DecisaoFeita, type MeioTempo } from './decisoes';
 import { DEF_PLAYS, OFF_PLAYS, confronto, defPlay, iaAtaque, iaDefesa, isDefPlay, isOffPlay, offPlay, type DefPlayId, type OffPlayId } from './playbook';
 import { unitChemistry } from './unitchem';
+import { efeitoVestiario, notaVestiario } from './vestiario';
 import { FOCOS, type FocoPlano } from './gameplan';
 const CLIMAS: { c: ClimaDef; w: number }[] = [
   { c: CLIMA.sol, w: 50 }, { c: CLIMA.nublado, w: 20 }, { c: CLIMA.chuva, w: 13 }, { c: CLIMA.vento, w: 9 }, { c: CLIMA.neve, w: 8 },
@@ -221,8 +222,7 @@ export class NFLMatchEngine {
     const pressao = this.casa.pressao;
     const quente = pressao >= 80 ? 'CALDEIRÃO FERVENDO' : pressao >= 65 ? 'torcida barulhenta' : pressao >= 45 ? 'bom público' : 'casa vazia';
     this.say(`Pressão da torcida: ${pressao}/100 — ${quente}.`, pressao >= 80 ? 'big' : 'info');
-    const moralDesc = (m: number) => m >= 75 ? 'em alta — vestiário confiante' : m >= 55 ? 'estável' : m >= 40 ? 'abalada — clima tenso' : 'em crise';
-    this.say(`Moral: ${t.sigla} ${Math.round(t.moral)} (${moralDesc(t.moral)}) × ${o.sigla} ${Math.round(o.moral)} (${moralDesc(o.moral)}).`, 'info');
+    this.say(`Vestiário: ${t.sigla} ${this.vest(this.casa)} × ${o.sigla} ${this.vest(this.fora)}.`, 'info');
     for (const [a, b] of [[this.casa, this.fora], [this.fora, this.casa]]) {
       const m = magoados(a.players, a.staff, b.team.id), l = [...m.jogadores, ...m.staff];
       if (l.length) this.say(`Reencontro: ${l.map(x => x.nome).join(', ')} (${a.team.sigla}) ${l.length > 1 ? 'têm' : 'tem'} contas a acertar com o ${b.team.sigla}.`, 'info');
@@ -254,9 +254,6 @@ export class NFLMatchEngine {
       this.say(`Desfalque no ${u.team.sigla}: ${g}!`, 'pen');
     if (this.uc.qbBackup) this.say(`${t.sigla}: QB reserva em campo — ataque limitado.`, 'pen');
     if (this.uf.qbBackup) this.say(`${o.sigla}: QB reserva em campo — ataque limitado.`, 'pen');
-    const chC = this.casa.team.quimica ?? 65; const chF = this.fora.team.quimica ?? 65;
-    const quenteChem = Math.max(chC, chF) >= 80 ? ' — há vestiário em sincronia hoje!' : '';
-    this.say(`Entrosamento: ${t.sigla} ${chC}/100 × ${o.sigla} ${chF}/100${quenteChem}.`, 'info');
     this.say('Bola no ar! Começa a partida.', 'info');
 
     for (const u of [this.uc, this.uf])
@@ -541,12 +538,12 @@ export class NFLMatchEngine {
   /** Cada foco ganha de um lado e cede do outro; k regula a força. */
   private aplicaFoco(u: Unit, f: FocoPlano, k = 1) {
     const m = (v: number) => 1 + (v - 1) * k;
-    if (f === 'parar_corrida') { u.runDef *= m(1.07); u.coverage *= m(0.99); }
-    if (f === 'parar_passe') { u.coverage *= m(1.08); u.runDef *= m(0.99); }
-    if (f === 'pressao') { u.passRush *= m(1.06); u.coverage *= m(0.97); }
-    if (f === 'impor_corrida') { u.runOff *= m(1.07); u.passOff *= m(0.99); }
-    if (f === 'atacar_alto') { u.passOff *= m(1.05); u.passProt *= m(0.99); }
-    if (f === 'proteger_qb') { u.passProt *= m(1.06); u.passOff *= m(0.98); }
+    if (f === 'parar_corrida') { u.runDef *= m(1.035); u.coverage *= m(0.995); }
+    if (f === 'parar_passe') { u.coverage *= m(1.04); u.runDef *= m(0.995); }
+    if (f === 'pressao') { u.passRush *= m(1.03); u.coverage *= m(0.985); }
+    if (f === 'impor_corrida') { u.runOff *= m(1.035); u.passOff *= m(0.995); }
+    if (f === 'atacar_alto') { u.passOff *= m(1.025); u.passProt *= m(0.995); }
+    if (f === 'proteger_qb') { u.passProt *= m(1.03); u.passOff *= m(0.99); }
   }
 
   /**
@@ -576,23 +573,23 @@ export class NFLMatchEngine {
     return errada;
   }
 
+  private vest(sd: Side) { return notaVestiario(sd.team, sd.players.filter(p => p.teamId === sd.team.id)); }
+
   private applyMods(u: Unit, side: Side, isCasa: boolean) {
     const staffLvl = (fn: string) => side.staff.find(s => s.funcao === fn)?.nivel ?? 3;
-    // moral suavizado (±1.4, antes ±2.5) — não pode transformar jogo em elástico
-    const moral = (side.team.moral - 55) / 25;
+    // vestiário em um número só: até 1 ponto de nota para cada lado
+    const vest = efeitoVestiario(this.vest(side));
     // "12º homem" balanceado: +1.0 a +2.2 de rating (≈ +3 pts reais), cresce com a pressão
     const home = isCasa && !this.opts?.neutro ? clamp(1.0 + side.pressao / 85, 1.0, 2.2) : 0;
     const cansaco = this.opts?.desgaste?.[isCasa ? 'casa' : 'fora'] ?? 0;
-    // química de vestiário: elencos estáveis executam melhor (±1.6 de rating)
-    const chem = ((side.team.quimica ?? 65) - 60) / 25;
     const fit = encaixeEstilo(side.players, side.staff);   // estilo que combina com o elenco rende mais
     const oc = (staffLvl('Coordenador Ofensivo') - 3) * 1.4 + fit.oc;
     const dc = (staffLvl('Coordenador Defensivo') - 3) * 1.2 + fit.dc;
-    u.passOff += home - cansaco + moral + chem + this.clima.pass + oc;
-    u.runOff += home - cansaco + moral + chem + this.clima.run + oc * 0.7;
-    u.runDef += home - cansaco + moral * 0.6 + chem * 0.8 + this.clima.run * 0.4 + dc;
-    u.passRush += home - cansaco + moral * 0.6 + chem * 0.8 + dc;
-    u.coverage += home - cansaco + moral * 0.6 + chem * 0.8 + this.clima.pass * 0.3 + dc;
+    u.passOff += home - cansaco + vest + this.clima.pass + oc;
+    u.runOff += home - cansaco + vest + this.clima.run + oc * 0.7;
+    u.runDef += home - cansaco + vest * 0.8 + this.clima.run * 0.4 + dc;
+    u.passRush += home - cansaco + vest * 0.8 + dc;
+    u.coverage += home - cansaco + vest * 0.8 + this.clima.pass * 0.3 + dc;
     const uc = unitChemistry(side.players.filter(p => p.teamId === side.team.id));
     const bonus = (k: string) => uc.find(x => x.k === k)?.bonus ?? 0;
     u.passProt += bonus('ol'); u.runOff += bonus('ol') * 0.6;
@@ -602,11 +599,10 @@ export class NFLMatchEngine {
     for (const f of side.focos ?? []) this.aplicaFoco(u, f);
     u.runDef += bonus('frente');
     // capitães: cada um puxa a sua unidade, para cima ou para baixo
-    const fala = (un: Unidade) => side.discurso?.unidade === un ? side.discurso.efeito : 0;   // discurso do capitão antes do jogo
-    const ca = forcaCapitao(side.capitaes?.ataque) + fala('ataque'), cd = forcaCapitao(side.capitaes?.defesa) + fala('defesa');
+    const ca = forcaCapitao(side.capitaes?.ataque), cd = forcaCapitao(side.capitaes?.defesa);
     u.passOff += ca; u.runOff += ca; u.passProt += ca;
     u.runDef += cd; u.passRush += cd; u.coverage += cd;
-    u.especial = forcaCapitao(side.capitaes?.especialistas) + fala('especialistas');
+    u.especial = forcaCapitao(side.capitaes?.especialistas);
     // contas a acertar com o ex-time
     const mag = magoados(side.players, side.staff, (isCasa ? this.fora : this.casa).team.id);
     for (const p of mag.jogadores) {
@@ -634,22 +630,10 @@ export class NFLMatchEngine {
       u.runDef *= 1.03; u.passRush *= 1.03; u.coverage *= 1.03;
     }
     if (this.opts?.opponentScouted) {
-      u.runDef *= 1.03;
-      u.passRush *= 1.03;
-      u.coverage *= 1.03;
+      u.runDef *= 1.015;
+      u.passRush *= 1.015;
+      u.coverage *= 1.015;
     }
-
-    const ativos = side.players.filter(p => p.lesao === 0 && (p.status !== 'PS' && p.status !== 'IR'));
-    const moralMedia = ativos.length
-      ? ativos.reduce((sum, p) => sum + p.moral, 0) / ativos.length
-      : side.team.moral;
-    const moraleMultiplier = moralMedia >= 80 ? 1.05 : moralMedia <= 40 ? 0.92 : 1;
-    u.passOff *= moraleMultiplier;
-    u.runOff *= moraleMultiplier;
-    u.passProt *= moraleMultiplier;
-    u.runDef *= moraleMultiplier;
-    u.passRush *= moraleMultiplier;
-    u.coverage *= moraleMultiplier;
   }
 
   /**
@@ -677,7 +661,7 @@ export class NFLMatchEngine {
       ? side.staff.reduce((sum, member) => sum + member.nivel, 0) / side.staff.length
       : 3;
     const form = (side: Side) =>
-      (side.team.moral - 50) * 0.035 + ((side.team.histCampanha?.[0] ?? 0.5) - 0.5) * 5;
+      (this.vest(side) - 55) * 0.035 + ((side.team.histCampanha?.[0] ?? 0.5) - 0.5) * 5;
     const rosterEdge = (rating(this.uc) - rating(this.uf)) * 0.1;
     const coachingEdge = (coaching(this.casa) - coaching(this.fora)) * 0.7;
     const formEdge = form(this.casa) - form(this.fora);

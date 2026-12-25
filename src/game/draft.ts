@@ -1,5 +1,4 @@
 /* Draft: contratação de olheiros e escolhas (IA e usuário), extraído de season.ts. */
-import { PESO_VAZADO } from './blefe';
 import { PESO_RUMOR } from './rumores';
 import { PESO_VISITA_IA, aplicarEncaixe } from './visitas';
 import { pesoFicha } from './ficha';
@@ -13,7 +12,7 @@ import { draftValue, logPick, overallPick, pickOwnerAt, POS_DRAFT_BONUS, roundSi
 import { addEvento } from './offseason';
 import { applyDraftSurprise, scoutBudgetMaxFor } from './scouting';
 import { sendDraftMessage } from './messaging';
-import { addChurn, adjustReputation, teamChemistry } from './franchise';
+import { addChurn, adjustReputation } from './franchise';
 import { makeContract } from './contracts';
 import { capUsed, fmtM, playersOf, pushNews, teamById } from './season';
 export const SCOUT_HIRE_COST = 3.5; // $M por temporada
@@ -76,7 +75,6 @@ export function aiPickFor(s: GameState, teamId: string, ruido = 6): Player | nul
     score: (bpa ? draftValue(p) : p.pot * 0.4 + p.ovr * 0.3 + POS_DRAFT_BONUS[p.pos] * 0.5 + need(p.pos) * 22 - pesoFicha(p))
       + GOSTO_IA[personalidade(p)]
       + (p.scout?.visitasIA?.includes(teamId) ? PESO_VISITA_IA : 0)
-      + (p.scout?.vazado && teamId !== s.userTeam ? PESO_VAZADO : 0)
       + (s.rumores?.some(r => r.verdade && r.pid === p.id && r.teamId === teamId) ? PESO_RUMOR : 0)
       - ((p.pos === 'K' || p.pos === 'P') ? (round <= 3 ? 60 : round <= 5 ? 34 : 8) : 0)
       + Math.min(10, (p.scout?.aiHeat ?? 0) * 0.8) + Math.random() * ruido,
@@ -137,7 +135,6 @@ export function userDraftPick(s: GameState, playerId: string, live = false): { o
   const ativos = playersOf(s, s.userTeam).filter(x => (x.status !== 'PS' && x.status !== 'IR')).length;
   if (ativos >= 53) return { ok: false, msg: 'Elenco cheio (53). Dispense alguém antes de draftar.' };
   const capBefore = s.settings.cap - capUsed(s, s.userTeam);
-  const chemBefore = teamChemistry(s, s.userTeam).score;
   const rng = new Rng(newSeed());
   const round = d.round;
   logPick(s, s.userTeam, p);
@@ -145,8 +142,7 @@ export function userDraftPick(s: GameState, playerId: string, live = false): { o
   addChurn(s, s.userTeam, 3);   // novato entra no vestiário — leve ajuste de química
   const reputation = adjustReputation(s, s.userTeam, p.pot >= 88 ? 1 : 0);
   const capAfter = s.settings.cap - capUsed(s, s.userTeam);
-  const chemAfter = teamChemistry(s, s.userTeam).score;
-  pushNews(s, 'DRAFT', `Rodada ${round}: você escolhe ${p.nome} (${p.pos}, OVR ${p.ovr}, POT ${p.pot}). Cap livre: ${fmtM(capBefore)} → ${fmtM(capAfter)}; química: ${chemBefore} → ${chemAfter}; reputação ${reputation.before} → ${reputation.after}.`);
+  pushNews(s, 'DRAFT', `Rodada ${round}: você escolhe ${p.nome} (${p.pos}, OVR ${p.ovr}, POT ${p.pot}). Cap livre: ${fmtM(capBefore)} → ${fmtM(capAfter)}; reputação ${reputation.before} → ${reputation.after}.`);
   sendDraftMessage(s, round, p.nome, p.pos, p.scout?.college ?? 'universidade');
   if (surprise) pushNews(s, 'COMBINE', surprise);
   advanceDraft(s, live);

@@ -83,7 +83,7 @@ async function run() {
       await tela('l', 'liga');
       await tela('x', 'graficos', 'Comparar temporadas');
       await tela('v', 'vagas', 'Mercado de técnicos');
-      await tela('s', 'scouting', 'Foco regional');
+      await tela('s', 'scouting', 'Seus olheiros cuidam do resto');
       await pg.close();
     }
   } finally {

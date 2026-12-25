@@ -2,6 +2,7 @@
  * Holdout de verdade: o jogador mal pago falta ao camp e aos jogos, perde moral e treino toda semana.
  * Termina com extensão, troca ou quando ele se apresenta contrariado (semana 8) para não perder o ano.
  */
+import { lideresDe, notaVestiario } from './vestiario';
 import { anotarMoral } from './termometro';
 import type { GameState, Player } from './types';
 import type { Rng } from './rng';
@@ -83,17 +84,14 @@ export function multarHoldout(s: GameState, p: Player) {
 
 /* ---------- moral do vestiário ---------- */
 
+const semImpasse = (s: GameState, teamId: string) => s.players.filter(x => x.teamId === teamId && x.status !== 'PS' && !emImpasse(x));
 /** Líderes do vestiário: veteranos (29+), 3+ anos no clube, bons e de moral alta. Até 3. */
-export function lideresVestiario(s: GameState, teamId: string): Player[] {
-  return s.players.filter(x => x.teamId === teamId && x.status !== 'PS' && !emImpasse(x) && x.idade >= 29 && (x.anosNoTime ?? 0) >= 3 && x.moral >= 70 && x.ovr >= 76)
-    .sort((a, b) => b.ovr - a.ovr).slice(0, 3);
-}
+export const lideresVestiario = (s: GameState, teamId: string): Player[] => lideresDe(semImpasse(s, teamId));
 
-/** Moral média dos 22 jogadores de maior OVR do time (fora quem está em impasse), +2 por líder. */
+/** O número do vestiário de um time, sem quem está em impasse. */
 export function vestiario(s: GameState, teamId: string): number {
-  const ps = s.players.filter(x => x.teamId === teamId && x.status !== 'PS' && !emImpasse(x)).sort((a, b) => b.ovr - a.ovr).slice(0, 22);
-  if (!ps.length) return 60;
-  return Math.min(99, Math.round(ps.reduce((t, x) => t + x.moral, 0) / ps.length) + lideresVestiario(s, teamId).length * 2);
+  const t = s.teams.find(x => x.id === teamId);
+  return t ? notaVestiario(t, semImpasse(s, teamId)) : 60;
 }
 
 export type NivelVestiario = 'unido' | 'estavel' | 'dividido';

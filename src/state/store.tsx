@@ -5,7 +5,6 @@ import { resolverConflito, type LadoConflito } from '../game/conflitos';
 import { assumirContrato } from '../game/tetoRivais';
 import { definirMentoria } from '../game/mentores';
 import { reunirElenco } from '../game/reuniaoElenco';
-import { entrevistarBoard, entrevistarProspecto } from '../game/scouting';
 import { FOCUS_LABEL, MAX_INDIVIDUAL } from '../game/training';
 import { responderDespedida } from '../game/despedida';
 import { responderRetorno } from '../game/retorno';
@@ -20,11 +19,11 @@ import { aposentarCamisa, chamarMentor, entrarRing, marcarDiaDaLenda, nomearEmba
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode, type Dispatch } from 'react';
 import type { ModoPartida } from '../game/engine';
 import { fazerPacto, responderImprensa, type RespostaImprensa } from '../game/holdout';
-import type { AttrKey, ContractOffer, Focus, GameState, JobInterviewResponse, MessageCategory, Player, Pos, PressResponse, PStatus, Screen, TradeAsset } from '../game/types';
+import type { AttrKey, ContractOffer, Focus, GameState, JobInterviewResponse, Player, Pos, PressResponse, PStatus, Screen, TradeAsset } from '../game/types';
 import { zeroStats } from '../game/types';
 import { newGame, buildWorldFor, buildRivalries } from '../game/generate';
 import type { PlayCall } from '../game/engine';
-import { cancelPlayThrough, lockerTalk, playThroughPain, type LockerTalk } from '../game/locker';
+import { cancelPlayThrough, jaFalou, lockerTalk, usarAcao, playThroughPain, type LockerTalk } from '../game/locker';
 import {
   advance, advanceOffPhase, applyTag, tagPendingFA, autoDraftAll, autoDraftUntilUser, autoFixRoster,
   enforceAllCompliance, generateNFLSchedule, hireScoutStaff, negotiateContract, newSeason, recordFranchiseHistories,
@@ -49,14 +48,11 @@ import { acceptTradeDown, acceptTradeUp, onClock, pedirMaisDraft } from '../game
 import { conversarJogador, type OpcaoConversa } from '../game/termometro';
 import { definirCapitao } from '../game/capitaes';
 import type { Unidade } from '../game/unidades';
-import { vazarInteresse } from '../game/blefe';
 import { MUDOS_PADRAO, PERGUNTAS, type Pergunta } from '../game/decisoes';
 import { responderDono, type RespostaDono } from '../game/dono';
 import { proporComDisputa, responderDisputa } from '../game/disputa';
 import { definirPlano, escolhaDoPlano, sugerirPlano } from '../game/planoDraft';
 import { responderPedido } from '../game/pedidoTroca';
-import { apurarRumor } from '../game/rumores';
-import { discursar } from '../game/discurso';
 import { resolverAssedio } from '../game/messaging';
 import { abrirDia, avancarHora, fecharDia } from '../game/diaPrazo';
 import { cotacaoDespejo, despejarContrato, responderOferta } from '../game/aitrades';
@@ -73,9 +69,9 @@ import { alternarProtecao, rebaixarAoPS } from '../game/practicesquad';
 import { alternarBloco, responderBloco } from '../game/bloco';
 import { proporTripla, type Tripla } from '../game/tripla';
 import { aceitarContraproposta, recusarContraproposta } from '../game/agente';
-import { boardOrdenado, investigate, moverNoBoard, studyOpponent, toggleBoard, definirRegiao } from '../game/scouting';
+import { boardOrdenado, investigate, moverNoBoard, studyOpponent, toggleBoard, entrevistasDoCombine } from '../game/scouting';
 import { initializeOwnerGoals } from '../game/ownership';
-import { answerJobInterview, answerPressResponse, pickPressQuestion, autoArchiveInfo, markRead, toggleStar, toggleArchive, removeMessage, markAllRead, applyToJob, publishNews, responderEntrevista, assinarContrato, desistirEntrevista } from '../game/messaging';
+import { answerJobInterview, answerPressResponse, pickPressQuestion, markRead, toggleStar, toggleArchive, removeMessage, applyToJob, publishNews, responderEntrevista, assinarContrato, desistirEntrevista } from '../game/messaging';
 
 
 /** Completa campos que saves de versões antigas não têm. Devolve null se não for um save válido. */
@@ -102,7 +98,7 @@ export function normalizeSave(s: GameState | null): GameState | null {
     }
     for (const t of s.teams) { const d = TEAMS_DEF.find(x => x.sigla === t.sigla); if (d) { t.cor = d.cor; t.cor2 = d.cor2; } }
     if (s.settings.fase === 'OFF') ensureStaffMarket(s);
-    if (s.settings.fase === 'OFF' && (s.offPhase ?? 0) >= 2 && s.draftClass?.length && !s.draftClass.some(p => p.scout?.combine)) runCombine(s, new Rng(newSeed()));
+    if (s.settings.fase === 'OFF' && (s.offPhase ?? 0) >= 2 && s.draftClass?.length && !s.draftClass.some(p => p.scout?.combine)) { runCombine(s, new Rng(newSeed())); entrevistasDoCombine(s); }
     for (const history of Object.values(s.historico)) {
       history.superBowls ??= 0;
       history.superBowlAppearances ??= 0;
@@ -317,12 +313,8 @@ export type Action =
   | { type: 'REUNIAO_ELENCO' }
   | { type: 'TREINADOR'; playerId: string; acao: 'contratar' | 'recusar' | 'dispensar' | 'promover' | 'liberar' }
   | { type: 'VISITA'; playerId: string }
-  | { type: 'VAZAR'; playerId: string }
-  | { type: 'APURAR'; playerId: string }
-  | { type: 'DISCURSO'; unidade: Unidade }
   | { type: 'FISIO'; playerId: string; entrar: boolean }
-  | { type: 'ENTREVISTAR'; playerId?: string }
-  | { type: 'CONVERSAR'; playerId: string; opcao: OpcaoConversa }
+  | { type: 'CONVERSAR'; playerId: string; opcao: OpcaoConversa; iniciativa?: boolean }
   | { type: 'DRAFT_TRADE_DOWN'; teamId: string }
   | { type: 'DRAFT_TRADE_UP'; idx?: number }
   | { type: 'RESPONDER_DONO'; resposta: RespostaDono }
@@ -353,7 +345,6 @@ export type Action =
   | { type: 'BLOCO_RESP'; id: string; aceitar: boolean }
   | { type: 'TRADE_PROPOSE'; to: string; give: TradeAsset[]; get: TradeAsset[] }
   | { type: 'INVESTIGATE'; playerId: string }
-  | { type: 'SCOUT_REGIAO'; regiao: string }
   | { type: 'STUDY_OPPONENT'; teamId: string }
   | { type: 'TOGGLE_BOARD'; playerId: string }
   | { type: 'HIRE_SCOUT' }
@@ -364,12 +355,10 @@ export type Action =
   | { type: 'MSG_READ'; id: number }
   | { type: 'MSG_STAR'; id: number }
   | { type: 'MSG_ARCHIVE'; id: number }
-  | { type: 'MSG_ARCHIVE_INFO' }
   | { type: 'TENDER_RFA'; playerId: string; nivel: 0 | 1 | 2 }
   | { type: 'OFFER_SHEET'; playerId: string; igualar: boolean }
   | { type: 'OPCAO5'; playerId: string }
   | { type: 'MSG_DELETE'; id: number }
-  | { type: 'MSG_READ_ALL'; category?: MessageCategory }
   | { type: 'APPLY_JOB'; jobId: number }
   | { type: 'PRESS_RESPONSE'; messageId: number; response: PressResponse }
   | { type: 'PRESS_PICK'; messageId: number; pick: number }
@@ -743,20 +732,16 @@ function reducerCore(st: StoreState, a: Action): StoreState {
     }
     case 'TREINADOR':
     case 'VISITA':
-    case 'VAZAR':
-    case 'APURAR':
-    case 'DISCURSO':
     case 'FISIO':
     case 'CONFLITO':
     case 'MENTORIA':
-    case 'REUNIAO_ELENCO':
-    case 'ENTREVISTAR': {
+    case 'REUNIAO_ELENCO': {
       if (!st.game) return st;
       if (st.live) return { ...st, toast: 'Termine a partida em andamento antes.' };
       const g = structuredClone(st.game), rng = new Rng(newSeed());
-      const r = a.type === 'VISITA' ? visitarProspecto(g, a.playerId) : a.type === 'VAZAR' ? vazarInteresse(g, a.playerId, rng) : a.type === 'APURAR' ? apurarRumor(g, a.playerId, rng) : a.type === 'DISCURSO' ? discursar(g, a.unidade, rng) : a.type === 'FISIO' ? definirFisio(g, a.playerId, a.entrar)
+      const r = a.type === 'VISITA' ? visitarProspecto(g, a.playerId) : a.type === 'FISIO' ? definirFisio(g, a.playerId, a.entrar)
         : a.type === 'TREINADOR' ? (a.acao === 'promover' ? promoverTreinador(g, a.playerId) : a.acao === 'liberar' ? liberarTreinador(g, a.playerId) : a.acao === 'dispensar' ? dispensarTreinador(g, a.playerId) : responderTreinador(g, a.playerId, a.acao === 'contratar')) : a.type === 'CONFLITO' ? resolverConflito(g, a.lado, rng) : a.type === 'MENTORIA' ? (g.mentoriasMinhas = true, definirMentoria(g, a.mentor, a.pupilo, a.criar))
-        : a.type === 'REUNIAO_ELENCO' ? reunirElenco(g, rng) : a.playerId ? entrevistarProspecto(g, a.playerId) : entrevistarBoard(g);
+        : reunirElenco(g, rng);
       return { ...st, game: r.ok ? g : st.game, toast: r.msg };
     }
     case 'CAPITAO':
@@ -769,7 +754,11 @@ function reducerCore(st: StoreState, a: Action): StoreState {
     case 'CONVERSAR': {
       if (!st.game) return st;
       const g = structuredClone(st.game);
+      // conversa que parte de você gasta a ação de vestiário da semana; responder a quem procurou, não
+      const gasta = a.iniciativa && g.settings.fase !== 'OFF';
+      if (gasta && jaFalou(g)) return { ...st, toast: 'Você já usou a ação de vestiário desta semana.' };
       const r = conversarJogador(g, a.playerId, a.opcao);
+      if (r.ok && gasta) usarAcao(g);
       return { ...st, game: r.ok ? g : st.game, toast: r.msg };
     }
     case 'BOARD_MOVE': {
@@ -902,12 +891,6 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       const g = structuredClone(st.game), r = responderContra(g, a.aceitar, new Rng(newSeed()));
       return { ...st, game: g, toast: r.msg };
     }
-    case 'SCOUT_REGIAO': {
-      if (!st.game) return st;
-      const g = structuredClone(st.game);
-      const r = definirRegiao(g, a.regiao);
-      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
-    }
     case 'INVESTIGATE': {
       if (!st.game) return st;
       const g = structuredClone(st.game);
@@ -1038,12 +1021,6 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       toggleArchive(g, a.id);
       return { ...st, game: g };
     }
-    case 'MSG_ARCHIVE_INFO': {
-      if (!st.game) return st;
-      const g = structuredClone(st.game);
-      const n = autoArchiveInfo(g, true);
-      return { ...st, game: g, toast: n ? `${n} mensagens informativas arquivadas.` : 'Nada a arquivar.' };
-    }
     case 'TENDER_RFA': {
       if (!st.game) return st;
       const g = structuredClone(st.game);
@@ -1066,12 +1043,6 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       if (!st.game) return st;
       const g = structuredClone(st.game);
       removeMessage(g, a.id);
-      return { ...st, game: g };
-    }
-    case 'MSG_READ_ALL': {
-      if (!st.game) return st;
-      const g = structuredClone(st.game);
-      markAllRead(g, a.category);
       return { ...st, game: g };
     }
     case 'APPLY_JOB': {
@@ -1157,7 +1128,7 @@ const recusas = (g: GameState | null, id: string | null | undefined) => JSON.str
 
 /** Mexer numa tarefa da comissão devolve essa tarefa a você. */
 const TAREFA_DA_ACAO: Partial<Record<Action['type'], Tarefa>> = {
-  SWAP_STARTER: 'titulares', FORMATION: 'titulares', FOCUS: 'treino', TRAINING_INTENSITY: 'treino', TRAINING_PLANO: 'treino', TRAINING_INDIVIDUAL: 'treino', COORD_STYLE: 'treino', CAPITAO: 'capitaes',
+  SWAP_STARTER: 'titulares', FORMATION: 'titulares', FOCUS: 'treino', TRAINING_INTENSITY: 'treino', TRAINING_PLANO: 'treino', TRAINING_INDIVIDUAL: 'treino', COORD_STYLE: 'treino',
 };
 function assumirTarefa(st: StoreState, a: Action, antes: GameState | null): StoreState {
   const t = a.type === 'SET_STATUS' && a.status !== 'PS' ? 'titulares' : TAREFA_DA_ACAO[a.type], g = st.game;

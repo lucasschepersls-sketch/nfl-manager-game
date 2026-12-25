@@ -3,6 +3,7 @@
  * técnica, free agents, classe do draft e calendário.
  * ============================================================ */
 
+import { focarRegiao } from './scouting';
 import type { Attrs, GameState, Match, Player, Pos, Rivalry, Staff, StaffRole, Team } from './types';
 import { zeroStats } from './types';
 import { Rng, clamp } from './rng';
@@ -284,5 +285,6 @@ export function newGame(userTeamId: string, seed: number): GameState {
   };
   initializeOwnerGoals(game, rng);
   for (const t of game.teams) { t.tactics = { ...t.tactics, ...bestFormations(game, t.id) }; autoStarters(game, t.id); }
+  focarRegiao(game);
   return game;
 }

@@ -11,11 +11,9 @@ import { teamById, fmtM } from '../game/season';
 import { donoDe, PERSONA, personaDe } from '../game/donos';
 import { folgaDoDono, humorDe, nomeHumor } from '../game/dono';
 import { activeOwnerGoal, OWNER_STYLE_LABEL } from '../game/ownership';
-import { CATEGORY_META, PRIORITY_META, coletivaPendente, soNaMidia, unreadByCategory, ROSTER_QUALITY_LABEL, chanceEntrevista, opcoesContrato } from '../game/messaging';
-import type { CoachPerformance, JobInterviewResponse, JobOpening, Message, MessageCategory } from '../game/types';
+import { CATEGORY_META, PRIORITY_META, coletivaPendente, isInformativa, soNaMidia, ROSTER_QUALITY_LABEL, chanceEntrevista, opcoesContrato } from '../game/messaging';
+import type { CoachPerformance, JobInterviewResponse, JobOpening, Message } from '../game/types';
 import { Panel, TeamCrest, Bar } from '../components/ui';
-
-const CATS = Object.keys(CATEGORY_META) as MessageCategory[];
 
 function securityZone(overall: number): { label: string; color: string } {
   if (overall >= 60) return { label: 'Cargo seguro', color: 'var(--color-grass)' };
@@ -120,28 +118,52 @@ function SuperBowlPayload({ msg }: { msg: Message }) {
   );
 }
 
+/** Avisos sem decisão: relatórios, prazos e resultados que antes enchiam a caixa. */
+export function AvisosDoClube() {
+  const { st, dispatch } = useGame();
+  const g = st.game!;
+  const [todos, setTodos] = useState(false);
+  const l = useMemo(() => g.messages.filter(m => isInformativa(m) && !soNaMidia(m)).sort((a, b) => b.createdAt - a.createdAt), [g.messages]);
+  return (
+    <Panel title="Avisos do clube" pad={false} right={l.length > 6 ? <button className="btn btn-sm btn-ghost" onClick={() => setTodos(!todos)}>{todos ? 'Só os recentes' : `Todos (${l.length})`}</button> : undefined}>
+      {!l.length && <p className="p-4 text-[13px] text-faint">Nenhum aviso ainda.</p>}
+      <div data-avisos>{l.slice(0, todos ? undefined : 6).map(m => (
+        <details key={m.id} className="border-b border-line2 px-4 py-2 last:border-b-0">
+          <summary className="cursor-pointer text-[13px]"><b className="text-ink">{m.subject}</b> <span className="text-[11.5px] text-faint">{m.sender}, {m.season === g.settings.temporada ? '' : `${m.season}, `}sem. {m.week}</span></summary>
+          <CorpoMensagem m={m} />
+          {(m.availableActions ?? []).filter(a => a.kind === 'goto' && a.screen).map(a => <button key={a.id} className="btn btn-sm btn-ghost mt-2" onClick={() => dispatch({ type: 'SCREEN', screen: a.screen! })}>{a.label}</button>)}
+        </details>))}</div>
+    </Panel>
+  );
+}
+
+function CorpoMensagem({ m }: { m: Message }) {
+  return <>
+    <p className="mt-1.5 whitespace-pre-line text-[13px] leading-relaxed text-dim">{m.body}</p>
+    {m.category === 'front_office' && m.dataPayload?.perf ? <PerfPayload perf={m.dataPayload.perf as CoachPerformance} /> : null}
+    {m.category === 'pro_bowl' && <ProBowlPayload msg={m} />}
+    {m.category === 'training' && <TrainingPayload msg={m} />}
+    {m.category === 'super_bowl' && <SuperBowlPayload msg={m} />}
+  </>;
+}
+
 export function InboxScreen() {
   const { st, dispatch } = useGame();
   const g = st.game!;
-  const [cat, setCat] = useState<MessageCategory | 'all'>('all');
-  const [showArchived, setShowArchived] = useState(false);
+  const [arquivo, setArquivo] = useState(false);
   const [boletim, setBoletim] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
 
-  const byCat = unreadByCategory(g);
-  const totalUnread = g.messages.filter(m => !m.isRead && !m.isArchived).length;
   const lastPerf = g.coachHistory[g.coachHistory.length - 1];
   const prevPerf = g.coachHistory[g.coachHistory.length - 2];
   const trend = lastPerf && prevPerf ? lastPerf.overallRating - prevPerf.overallRating : 0;
 
   const filtered = useMemo(() => {
     return g.messages
-      .filter(m => (showArchived ? m.isArchived : !m.isArchived))
-      .filter(m => cat === 'all' || m.category === cat)
-      // coletiva encerrada mora na tela Mídia; a que você acabou de responder fica até trocar de mensagem
-      .filter(m => !soNaMidia(m) || m.id === selectedId)
+      // a caixa guarda só o que pede decisão, o que é urgente e o que você marcou; a que acabou de ser respondida fica até trocar
+      .filter(m => arquivo ? m.isArchived || isInformativa(m) : (!m.isArchived && !isInformativa(m)) || m.id === selectedId)
       .sort((a, b) => b.createdAt - a.createdAt);
-  }, [g.messages, cat, showArchived, selectedId]);
+  }, [g.messages, arquivo, selectedId]);
 
   const selected = filtered.find(m => m.id === selectedId) ?? filtered[0] ?? null;
   
@@ -213,52 +235,17 @@ export function InboxScreen() {
 
       {lastPerf && boletim && <PerfPayload perf={lastPerf} />}
 
-      <div className="grid gap-4 lg:grid-cols-[220px_1fr_1fr]">
-        {/* trilho de categorias */}
-        <div className="space-y-1.5">
-          <button
-            onClick={() => { setCat('all'); setShowArchived(false); }}
-            className={`flex w-full items-center justify-between border px-3 py-2 text-left transition-colors ${cat === 'all' && !showArchived ? 'border-gold bg-panel' : 'border-line2 bg-panel2 hover:border-line'}`}
-          >
-            <span className="font-disp text-[14px] font-bold text-ink">📥 Todas</span>
-            {totalUnread > 0 && <span className="rounded-full bg-gold px-1.5 font-mono text-[11px] font-bold text-pitcho">{totalUnread}</span>}
-          </button>
-          {CATS.map(c => {
-            const meta = CATEGORY_META[c];
-            const n = byCat[c] ?? 0;
-            return (
-              <button
-                key={c}
-                onClick={() => { setCat(c); setShowArchived(false); }}
-                className={`flex w-full items-center justify-between border px-3 py-1.5 text-left transition-colors ${cat === c && !showArchived ? 'border-gold bg-panel' : 'border-line2 bg-panel2 hover:border-line'}`}
-              >
-                <span className="font-mono text-[12px] text-dim">{meta.icon} {meta.label}</span>
-                {n > 0 && <span className="rounded-full bg-gold px-1.5 font-mono text-[11.5px] font-bold text-pitcho">{n}</span>}
-              </button>
-            );
-          })}
-          <button
-            onClick={() => setShowArchived(v => !v)}
-            className={`mt-2 flex w-full items-center justify-between border px-3 py-1.5 text-left transition-colors ${showArchived ? 'border-gold bg-panel' : 'border-line2 bg-panel2 hover:border-line'}`}
-          >
-            <span className="font-mono text-[12px] text-dim">🗄 Arquivadas</span>
-          </button>
-          <button
-            onClick={() => dispatch({ type: 'MSG_READ_ALL', category: cat === 'all' ? undefined : cat })}
-            className="btn btn-ghost mt-2 w-full text-[12px]"
-          >
-            Marcar todas como lidas
-          </button>
-          <button onClick={() => dispatch({ type: 'MSG_ARCHIVE_INFO' })} className="btn btn-ghost mt-1 w-full text-[12px]" title="Arquiva tudo que não pede ação (sem estrela e não urgente)">
-            Arquivar informativas
-          </button>
-          <p className="mt-2 text-[11px] leading-snug text-faint">Informativas lidas são arquivadas sozinhas após 2 semanas.</p>
-        </div>
+      <div className="flex flex-wrap items-center gap-2 text-[13px]">
+        <button className={`btn btn-sm ${arquivo ? 'btn-ghost' : 'btn-gold'}`} aria-pressed={!arquivo} onClick={() => { setArquivo(false); setSelectedId(null); }}>Para decidir</button>
+        <button className={`btn btn-sm ${arquivo ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={arquivo} onClick={() => { setArquivo(true); setSelectedId(null); }}>Arquivo</button>
+        <span className="text-dim">Os avisos do clube saem no <button className="text-gold hover:underline" onClick={() => dispatch({ type: 'SCREEN', screen: 'jornal' })}>Jornal</button>.</span>
+      </div>
 
+      <div className="grid gap-4 lg:grid-cols-2">
         {/* lista de mensagens */}
         <div className="max-h-[640px] overflow-y-auto border border-line bg-panel">
           {filtered.length === 0 && (
-            <div className="p-6 text-center font-mono text-[12px] text-faint">Nenhuma mensagem aqui.</div>
+            <div className="p-6 text-center font-mono text-[12px] text-faint">{arquivo ? 'Nada no arquivo.' : 'Nada para decidir agora.'}</div>
           )}
           {filtered.map(m => {
             const meta = CATEGORY_META[m.category];
@@ -316,7 +303,7 @@ export function InboxScreen() {
               <p className="whitespace-pre-line font-mono text-[13px] leading-relaxed text-ink/90">{selected.body}</p>
 
               {soNaMidia(selected) && (
-                <button className="btn btn-ghost btn-sm mt-3" onClick={() => dispatch({ type: 'SCREEN', screen: 'midia' })}>Ver na tela Mídia</button>
+                <button className="btn btn-ghost btn-sm mt-3" onClick={() => dispatch({ type: 'SCREEN', screen: 'midia' })}>Ver em Mídia, no Jornal</button>
               )}
               {selected.category === 'front_office' && selected.dataPayload?.perf ? (
                 <PerfPayload perf={selected.dataPayload.perf as CoachPerformance} />

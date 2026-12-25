@@ -29,6 +29,8 @@ export const TONE_LABEL: Record<PressResponse, string> = {
 
 /** Memória da imprensa (fica no save). */
 export interface MemoriaImprensa {
+  /** coletivas da temporada regular: quantas e a semana da última */
+  coletivas?: { ano: number; n: number; ult: number };
   n: number;                              // coletivas já feitas
   temas: Record<string, number>;          // tema → nº da coletiva em que foi usado
   frases: Record<string, number>;         // variante → nº da coletiva em que foi usada
@@ -601,7 +603,7 @@ export const pressActions = (q: PressQuestion, step: number): MessageAction[] =>
 /** Efeito de uma resposta. Devolve o texto do efeito. */
 export function applyPressTone(s: GameState, q: PressQuestion, tone: PressResponse, won: boolean): string {
   const team = s.teams.find(t => t.id === s.userTeam)!;
-  const antes = { moral: team.moral, rep: team.reputacao, quim: team.quimica };
+  const antes = { moral: team.moral, rep: team.reputacao };
   const player = q.playerId ? s.players.find(p => p.id === q.playerId) : undefined;
   const jogaram = s.players.filter(p => p.teamId === s.userTeam && (p.status !== 'PS' && p.status !== 'IR') && p.stats.jogos > 0);
   const notas: string[] = [];
@@ -642,8 +644,7 @@ export function applyPressTone(s: GameState, q: PressQuestion, tone: PressRespon
   }
   const sg = (v: number) => (v > 0 ? `+${v}` : String(v));
   const fx = [
-    team.moral !== antes.moral && `moral ${sg(team.moral - antes.moral)}`,
-    team.quimica !== antes.quim && `química ${sg(team.quimica - antes.quim)}`,
+    team.moral !== antes.moral && `clima do grupo ${sg(team.moral - antes.moral)}`,
     team.reputacao !== antes.rep && `reputação ${sg(team.reputacao - antes.rep)}`,
     ...notas,
   ].filter(Boolean);

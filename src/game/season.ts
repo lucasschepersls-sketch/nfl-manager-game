@@ -8,7 +8,6 @@ import { fecharMentorias, revisarMentorias } from './mentores';
 import { replacementPlayer } from './replacement';
 import { resolvePlayThrough } from './locker';
 import { diaDeVisitas } from './visitas';
-import { efeitoDiscurso } from './discurso';
 import { somarGrupos, type Pergunta } from './decisoes';
 import { espalharRumores } from './rumores';
 import { runCombine, mockDraft, type MockPick } from './combine';
@@ -72,7 +71,7 @@ export { autoStarters, bestFormations, setFormation, fillStarterHoles } from './
 import { autoStarters as autoStartersF } from './formations';
 import type { Side } from './engine';
 import { NFLMatchEngine, NeedDecision, type DecisionPoint, type ModoPartida, type PlayCall } from './engine';
-import { applyDraftSurprise, resetScouting, scoutBudgetMaxFor } from './scouting';
+import { applyDraftSurprise, entrevistasDoCombine, focarRegiao, resetScouting, scoutBudgetMaxFor } from './scouting';
 import { registrarAposentado, registrarLideres } from './lideresFranquia';
 import { alertaEnvelhecimento } from './valor';
 import { anotarMoral, fecharPromessas, novaTemporadaMoral, pedidosDeConversa, registrarMoralSemana } from './termometro';
@@ -94,7 +93,7 @@ import {
   checkUserFiring, checkEndSeasonFiring, generateAiCoachFirings, sendProBowlResults, sendSuperBowlMessage,
   sendInjuryMessage, sendDraftMessage, sendFreeAgentMessage, sendContractMessage, sendPostgameInterview, notify, resolveCoachVacancies, blackMonday, publishNews, autoArchiveInfo, ownerFiresCoordinator,
 } from './messaging';
-import { addChurn, adjustReputation, recalcChemistry, teamChemistry } from './franchise';
+import { addChurn, adjustReputation, recalcChemistry } from './franchise';
 import { junhoSplit,
   calcExpectations, franchiseTagValue, happinessVerdict,
   makeContract, makeTagContract, negotiationHappiness, comporExtensao, extensaoAdiada, shouldHoldout, shouldHoldin, deadCapIfCut, migrateLegacyContract,
@@ -142,7 +141,6 @@ export const sideOf = (s: GameState, teamId: string): Side => ({
   pressao: crowdPressure(teamById(s, teamId)),
   focos: focosAtivos(s, teamId),
   capitaes: capitaesPorUnidade(s, teamId),
-  discurso: efeitoDiscurso(s, teamId),
 });
 
 /** Quanto cada posição pesa no saldo de pontos, medido em 1.800 campanhas simuladas com elencos embaralhados. */
@@ -1450,6 +1448,7 @@ function passaFase(s: GameState): { ok: boolean; msg: string } {
     s.faMov = [];
     const combine = runCombine(s, rng);
     if (combine) pushNews(s, 'COMBINE', combine);
+    focarRegiao(s); entrevistasDoCombine(s);
     diaDeVisitas(s, rng);
     espalharRumores(s, rng);
     aiScoutingWave(s, rng);
@@ -2070,7 +2069,6 @@ export function signFA(s: GameState, playerId: string): { ok: boolean; msg: stri
   const chk = canSign(s, p);
   if (!chk.ok) return { ok: false, msg: chk.motivo };
   const capBefore = s.settings.cap - capUsed(s, s.userTeam);
-  const chemBefore = teamChemistry(s, s.userTeam).score;
   s.faPool = s.faPool.filter(x => x.id !== playerId);
   p.teamId = s.userTeam; p.status = 'RES'; p.contrato = Math.max(1, p.contrato); p.origem = undefined;
   p.anosNoTime = 0;              // acabou de chegar — sem entrosamento ainda
@@ -2078,10 +2076,9 @@ export function signFA(s: GameState, playerId: string): { ok: boolean; msg: stri
   s.players.push(p);
   addChurn(s, s.userTeam, 8);    // contratação mexe com a química do vestiário
   const reputation = adjustReputation(s, s.userTeam, p.ovr >= 85 ? 2 : p.ovr >= 75 ? 1 : 0);
-  const chemAfter = teamChemistry(s, s.userTeam).score;
   const capAfter = s.settings.cap - capUsed(s, s.userTeam);
   const t = teamById(s, s.userTeam);
-  pushNews(s, 'CONTRATAÇÃO', `${t.cidade} ${t.nome} contrata ${p.nome} (${p.pos}, OVR ${p.ovr}) por ${fmtM(p.salario)}/ano. Cap livre: ${fmtM(capBefore)} → ${fmtM(capAfter)}; química: ${chemBefore} → ${chemAfter}; reputação: ${reputation.before} → ${reputation.after}.`);
+  pushNews(s, 'CONTRATAÇÃO', `${t.cidade} ${t.nome} contrata ${p.nome} (${p.pos}, OVR ${p.ovr}) por ${fmtM(p.salario)}/ano. Cap livre: ${fmtM(capBefore)} → ${fmtM(capAfter)}; reputação: ${reputation.before} → ${reputation.after}.`);
   sendFreeAgentMessage(s, p.nome, p.pos, p.ovr, p.salario);
   return { ok: true, msg: `${p.nome} contratado!` };
 }
@@ -2094,7 +2091,6 @@ export function releasePlayer(s: GameState, playerId: string): { ok: boolean; ms
   const deadCap = deadCapIfCut(p);
   const team = teamById(s, s.userTeam);
   team.deadCap = Math.round(((team.deadCap ?? 0) + deadCap) * 10) / 10;
-  const chemBefore = teamChemistry(s, s.userTeam).score;
   const importantStarter = p.status === 'TIT' && p.ovr >= 80;
   s.players = s.players.filter(x => x.id !== playerId);
   if (importantStarter || p.moral < 50) guardarMagoa(s, p, 'dispensado');
@@ -2103,9 +2099,8 @@ export function releasePlayer(s: GameState, playerId: string): { ok: boolean; ms
   s.faPool.push(p); aoDispensar(s, p, s.userTeam);
   addChurn(s, s.userTeam, 6);    // corte abala o vestiário
   const reputation = importantStarter ? adjustReputation(s, s.userTeam, -2) : { before: team.reputacao, after: team.reputacao };
-  const chemAfter = teamChemistry(s, s.userTeam).score;
   const capAfter = s.settings.cap - capUsed(s, s.userTeam);
-  const msg = `${p.nome} dispensado — dead cap ${fmtM(deadCap)}, cap livre ${fmtM(capBefore)} → ${fmtM(capAfter)}, química ${chemBefore} → ${chemAfter}${importantStarter ? `, reputação ${reputation.before} → ${reputation.after}` : ''}.`;
+  const msg = `${p.nome} dispensado — dead cap ${fmtM(deadCap)}, cap livre ${fmtM(capBefore)} → ${fmtM(capAfter)}${importantStarter ? `, reputação ${reputation.before} → ${reputation.after}` : ''}.`;
   pushNews(s, 'DISPENSA', msg);
   return { ok: true, msg };
 }
@@ -2162,7 +2157,6 @@ export function efetivarFA(s: GameState, p: Player, offer: ContractOffer, hapVal
   const hap = { value: hapValue };
   const usado = capUsed(s, s.userTeam);
   const capBefore = s.settings.cap - usado;
-  const chemBefore = teamChemistry(s, s.userTeam).score;
   anotarNegociacao(s, p, offer, hapValue, 'aceitou');
   s.faPool = s.faPool.filter(x => x.id !== p.id);
   if (!renovacao) registrarAssinatura(s, p, s.userTeam, offer.base + offer.bonus / Math.max(1, offer.years), offer.years);
@@ -2188,9 +2182,8 @@ export function efetivarFA(s: GameState, p: Player, offer: ContractOffer, hapVal
   logOff(s, 'contratados', p);
   addChurn(s, s.userTeam, 8);
   const reputation = adjustReputation(s, s.userTeam, p.ovr >= 85 ? 2 : p.ovr >= 75 ? 1 : 0);
-  const chemAfter = teamChemistry(s, s.userTeam).score;
   const capAfter = s.settings.cap - capUsed(s, s.userTeam);
-  pushNews(s, 'CONTRATAÇÃO', `${team.cidade} ${team.nome} contrata ${p.nome} (${p.pos}, OVR ${p.ovr}): ${offer.years} ano(s), ${fmtM(offer.base)}/ano, ${STRUCT_LABEL[offer.structure].toLowerCase()}${offer.bonus > 0 ? `, ${fmtM(offer.bonus)} de luvas` : ''} (felicidade ${hap.value}%). Cap livre: ${fmtM(capBefore)} → ${fmtM(capAfter)}; química: ${chemBefore} → ${chemAfter}; reputação: ${reputation.before} → ${reputation.after}.`);
+  pushNews(s, 'CONTRATAÇÃO', `${team.cidade} ${team.nome} contrata ${p.nome} (${p.pos}, OVR ${p.ovr}): ${offer.years} ano(s), ${fmtM(offer.base)}/ano, ${STRUCT_LABEL[offer.structure].toLowerCase()}${offer.bonus > 0 ? `, ${fmtM(offer.bonus)} de luvas` : ''} (felicidade ${hap.value}%). Cap livre: ${fmtM(capBefore)} → ${fmtM(capAfter)}; reputação: ${reputation.before} → ${reputation.after}.`);
   sendContractMessage(s, p.nome, p.pos, offer.years, offer.base);
   return { ok: true, msg: `✍️ ${p.nome} contratado! (${hap.value}%)` };
 }

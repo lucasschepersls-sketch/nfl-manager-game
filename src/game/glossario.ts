@@ -34,8 +34,8 @@ export const GLOSSARIO: Verbete[] = [
     ['CHU', 'Chute', 'Field goals e punts.'],
     ['VEL', 'Velocidade', 'Quanto o jogador corre.'],
     ['Depth chart', 'Ordem do elenco', 'Quem é titular e quem entra no lugar, posição por posição.'],
-    ['Química', 'Entrosamento', 'Cresce quando o elenco fica junto e cai com muitas trocas. Ajuda em campo.'],
-    ['Moral', 'Moral', 'Sobe com vitórias e tempo de jogo. Baixa, atrapalha em campo e nas renovações.'],
+    ['Vestiário', 'Vestiário', 'Um número de 0 a 99 com o clima do grupo: moral dos principais jogadores, líderes e tempo de elenco junto. Vale até 1 ponto de nota em campo.'],
+    ['Moral', 'Moral', 'Sobe com vitórias e tempo de jogo. De cada jogador. Baixa, atrapalha nas renovações e puxa o vestiário para baixo.'],
     ['Força', 'Força do time', 'Média dos titulares saudáveis, com mais peso para quarterback e as duas linhas.'],
   ]),
   ...v('Contratos', [

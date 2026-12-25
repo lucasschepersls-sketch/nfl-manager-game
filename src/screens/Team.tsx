@@ -1,3 +1,4 @@
+import { jaFalou } from '../game/locker';
 import { Dobra } from '../components/Dobra';
 import { LinkSiglas } from '../components/Ajuda';
 import { bonusEncaixe } from '../game/visitas';
@@ -138,7 +139,7 @@ export function RosterScreen() {
         </div>
       </div>
 
-      <Dobra id="capitaes" titulo="Capitães" resumo={capitaes(g).map(p => p.nome).join(', ') || (g.assistente?.capitaes ? 'A comissão nomeia na primeira semana' : 'Nenhum: escolha até 3')}><PainelCapitaes /></Dobra>
+      <Dobra id="capitaes" titulo="Capitães" resumo={capitaes(g).map(p => p.nome).join(', ') || 'O grupo escolhe na primeira semana, se você não escolher'}><PainelCapitaes /></Dobra>
       <Panel
         title={`Elenco — ${t.cidade} ${t.nome}`}
         pad={false}
@@ -294,7 +295,7 @@ function TermometroVestiario() {
   const g = st.game!;
   const [todos, setTodos] = useState(false);
   const [aberto, setAberto] = useState<string | null>(null);
-  const linhas = useMemo(() => termometro(g), [g]);
+  const linhas = useMemo(() => termometro(g), [g]), semAcao = g.settings.fase !== 'OFF' && jaFalou(g);
   const vis = todos ? linhas : linhas.slice(0, 10);
   const cor = (m: number) => m < 50 ? 'text-blood' : m < 65 ? 'text-goldhi' : 'text-grass';
   return (
@@ -316,14 +317,14 @@ function TermometroVestiario() {
                   promessa: {promessa.tipo === 'snaps' ? `titular até sem. ${promessa.prazo}` : 'renovação'}</span>}
                 {(() => { const esp = esperaConversa(g, p.id); return esp
                   ? <span className="text-[11px] text-faint" title="Conversas seguidas perdem efeito">conversa em {esp} sem.</span>
-                  : <button className="btn btn-sm btn-ghost" aria-expanded={aberto === p.id} onClick={() => setAberto(aberto === p.id ? null : p.id)}>Conversar</button>; })()}
+                  : <button className="btn btn-sm btn-ghost" disabled={semAcao && g.pedidoConversa?.pid !== p.id} title={semAcao ? 'Você já usou a ação de vestiário desta semana' : 'Usa a ação de vestiário da semana'} aria-expanded={aberto === p.id} onClick={() => setAberto(aberto === p.id ? null : p.id)}>Conversar</button>; })()}
               </td>
             </tr>
             {aberto === p.id && <tr><td colSpan={6} className="bg-panel2">
               <div className="flex flex-wrap gap-2 py-1">
                 {opcoesConversa(g, p).map(o => (
                   <button key={o.id} disabled={!o.ok} className="btn btn-sm btn-ghost flex-col items-start text-left" title={o.ok ? o.desc : 'Não cabe agora'}
-                    onClick={() => { dispatch({ type: 'CONVERSAR', playerId: p.id, opcao: o.id }); setAberto(null); }}>
+                    onClick={() => { dispatch({ type: 'CONVERSAR', playerId: p.id, opcao: o.id, iniciativa: g.pedidoConversa?.pid !== p.id }); setAberto(null); }}>
                     <span className="font-semibold">{o.label}</span><span className="text-[11px] font-normal text-faint">{o.desc}</span>
                   </button>))}
               </div>
@@ -331,7 +332,7 @@ function TermometroVestiario() {
           </Fragment>))}</tbody>
         </table>
       </div>
-      <p className="px-4 py-2 text-[11.5px] text-faint">Ordenado por risco: moral baixa ou em queda primeiro. Cada jogador tende a um ponto próprio, que depende da campanha, da química, do papel dele, do contrato e da personalidade. A moral mexe com o rendimento, os impasses de contrato e as respostas à imprensa.</p>
+      <p className="px-4 py-2 text-[11.5px] text-faint">Ordenado por risco: moral baixa ou em queda primeiro. Cada jogador tende a um ponto próprio, que depende da campanha, do entrosamento, do papel dele, do contrato e da personalidade. A moral mexe com o rendimento, os impasses de contrato e as respostas à imprensa.</p>
       <Palavra />
     </Panel>
   );

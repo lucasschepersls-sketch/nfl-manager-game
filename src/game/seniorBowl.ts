@@ -1,4 +1,4 @@
-/** Senior Bowl: cerca de 100 formandos treinam uma semana diante dos 32 times, e você escolhe que grupo acompanhar. */
+/** Senior Bowl: cerca de 100 formandos treinam uma semana diante dos 32 times, e os seus olheiros acompanham o grupo que mais falta ao elenco. */
 import type { GameState, Player, Pos } from './types';
 import { notify, publishNews } from './messaging';
 import { needScore } from './scouting';
@@ -26,10 +26,10 @@ export function abrirSeniorBowl(s: GameState, rng: Rng) {
   mvp.scout!.aiHeat = (mvp.scout!.aiHeat ?? 0) + 2;
   s.seniorBowl = { ano, mvp: mvp.id };
   publishNews(s, 'SENIOR BOWL', `${mvp.nome} (${mvp.pos}, ${mvp.scout!.college}) é o destaque da semana do Senior Bowl, em Mobile, e sobe na lista dos GMs.`, { teamIds: [s.userTeam] });
-  const n = (g: GrupoSenior) => l.filter(p => GRUPOS[g].pos.includes(p.pos)).length;
-  notify(s, { category: 'scouting', priority: 'normal', sender: 'Departamento de scouting', senderIcon: '🔎', subject: 'Senior Bowl: que grupo acompanhar?',
-    body: `${l.length} prospectos treinam a semana inteira diante dos 32 times. Seus olheiros conseguem acompanhar um grupo, e cada um dele ganha um relatório grátis (até o segundo).\n\n${(Object.keys(GRUPOS) as GrupoSenior[]).map(g => `• ${GRUPOS[g].nome}: ${n(g)} prospectos`).join('\n')}\n\nSem resposta até a Free Agency abrir, eles escolhem pela sua maior carência.`,
-    dataPayload: { senior: 1 }, availableActions: (Object.keys(GRUPOS) as GrupoSenior[]).map(g => ({ id: `sb_${g}`, label: GRUPOS[g].nome.split(' (')[0], kind: 'camp' as const })) });
+  // os olheiros vão atrás do que falta no elenco
+  const g = maiorFalta(s), txt = acompanharSenior(s, g).msg;
+  notify(s, { category: 'scouting', priority: 'normal', sender: 'Departamento de scouting', senderIcon: '🔎', subject: 'Relatório do Senior Bowl',
+    body: `${l.length} prospectos treinaram a semana inteira diante dos 32 times. ${txt}`, dataPayload: { senior: 1 }, availableActions: [{ id: 'goto_scout', label: 'Ver no scouting', kind: 'goto', screen: 'scouting' }] });
 }
 
 export function acompanharSenior(s: GameState, grupo: GrupoSenior): { ok: boolean; msg: string } {
@@ -41,9 +41,10 @@ export function acompanharSenior(s: GameState, grupo: GrupoSenior): { ok: boolea
   return { ok: true, msg: txt };
 }
 
-/** Sem resposta: o grupo com a maior carência média do elenco. */
-export function fecharSenior(s: GameState) {
-  if (!aberto(s)) return;
+/** O grupo com a maior carência média do elenco. */
+function maiorFalta(s: GameState): GrupoSenior {
   const elenco = playersOf(s, s.userTeam), falta = (g: GrupoSenior) => GRUPOS[g].pos.reduce((a, p) => a + needScore(p, elenco), 0) / GRUPOS[g].pos.length;
-  acompanharSenior(s, (Object.keys(GRUPOS) as GrupoSenior[]).sort((a, b) => falta(b) - falta(a))[0]);
+  return (Object.keys(GRUPOS) as GrupoSenior[]).sort((a, b) => falta(b) - falta(a))[0];
 }
+/** Save antigo com a escolha em aberto: a comissão decide. */
+export function fecharSenior(s: GameState) { if (aberto(s)) acompanharSenior(s, maiorFalta(s)); }

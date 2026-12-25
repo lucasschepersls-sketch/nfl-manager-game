@@ -2,6 +2,15 @@
  * Quem deixa tudo com a comissão: um ano inteiro no Fácil, da pré-temporada à temporada seguinte, sem travar,
  * e as regras que a primeira revisão do jogo achou quebradas. Uso: npm run test:assistente -- --seed 1
  */
+import { isInformativa, MAX_COLETIVAS, motivoColetiva } from '../src/game/messaging';
+import { entrevistasDoCombine, focarRegiao, investigate, MAX_ENTREVISTAS } from '../src/game/scouting';
+import { runCombine } from '../src/game/combine';
+import { espalharRumores } from '../src/game/rumores';
+import { vestiario } from '../src/game/holdout';
+import { efeitoVestiario } from '../src/game/vestiario';
+import { lockerTalk } from '../src/game/locker';
+import { reunirElenco } from '../src/game/reuniaoElenco';
+import type { GameResult } from '../src/game/types';
 import { makeContract } from '../src/game/contracts';
 import { newGame, buildWorldFor } from '../src/game/generate';
 import * as S from '../src/game/season';
@@ -271,12 +280,33 @@ t.ok(new Set(GLOSSARIO.map(x => x.k)).size === GLOSSARIO.length && GLOSSARIO.eve
   const q = g.players.find(x => x.id === v.playerId)!; t.ok(q.patches?.some(x => x.id === 'moy') && S.teamById(g, v.teamId).reputacao >= Math.min(100, rep + 2) && !candidatosSociais(g, v.teamId).includes(q), 'quem vence ganha o patch, e não concorre de novo');
 }
 {
-  // Senior Bowl: um grupo por ano, relatório grátis até o segundo, e a comissão escolhe se você não responder
-  const g = novo('kc'); g.settings.fase = 'OFF'; g.offPhase = 1; abrirSeniorBowl(g, new Rng(seed)); abrirSeniorBowl(g, new Rng(seed + 1));
-  const l = g.draftClass.filter(p => p.scout?.senior); t.ok(l.length === 100 && g.messages.filter(m => m.dataPayload?.senior).length === 1 && l.some(p => p.id === g.seniorBowl!.mvp), '100 prospectos vão ao Senior Bowl');
-  const a = copia(g), dois = a.draftClass.find(p => p.scout?.senior && GRUPOS.linhas.pos.includes(p.pos))!; dois.scout!.reports = 2;
-  t.ok(acompanharSenior(a, 'linhas').ok && dois.scout!.reports === 2 && a.draftClass.every(p => p.id === dois.id || p.scout!.reports === (p.scout!.senior && GRUPOS.linhas.pos.includes(p.pos) ? 1 : 0)) && !acompanharSenior(a, 'defesa').ok, 'só o grupo escolhido ganha relatório, uma vez');
-  fecharSenior(g); t.ok(!!g.seniorBowl!.grupo, 'sem resposta a comissão escolhe'); const f = copia(g); f.seniorBowl = undefined; fecharSenior(f); t.ok(!f.seniorBowl, 'save antigo passa sem Senior Bowl');
+  // Senior Bowl: os olheiros vão sozinhos ao grupo que mais falta, uma vez por ano, com relatório até o segundo
+  const g = novo('kc'); g.settings.fase = 'OFF'; g.offPhase = 1; for (const p of g.draftClass) p.scout!.reports = p.id.length % 2 ? 2 : 0;
+  const antes = new Map(g.draftClass.map(p => [p.id, p.scout!.reports])); abrirSeniorBowl(g, new Rng(seed)); abrirSeniorBowl(g, new Rng(seed + 1));
+  const l = g.draftClass.filter(p => p.scout?.senior), pos = GRUPOS[g.seniorBowl!.grupo!].pos, m = g.messages.filter(x => x.dataPayload?.senior); t.ok(l.length === 100 && l.some(p => p.id === g.seniorBowl!.mvp), '100 prospectos vão ao Senior Bowl');
+  t.ok(m.length === 1 && isInformativa(m[0]) && g.draftClass.every(p => p.scout!.reports === (p.scout!.senior && pos.includes(p.pos) && antes.get(p.id)! < 2 ? antes.get(p.id)! + 1 : antes.get(p.id))) && !acompanharSenior(g, 'defesa').ok, 'só um grupo ganha relatório, uma vez, sem pedir decisão');
+  const f = copia(g); f.seniorBowl!.grupo = undefined; fecharSenior(f); t.ok(!!f.seniorBowl!.grupo, 'save antigo com a escolha em aberto: a comissão decide'); f.seniorBowl = undefined; fecharSenior(f); t.ok(!f.seniorBowl, 'save antigo passa sem Senior Bowl');
+}
+{
+  // scouting enxuto: região e entrevistas acontecem sozinhas, o board vem primeiro, e investigar depois do combine traz a conversa
+  const g = novo('chi'), alvo = [...g.draftClass].sort((a, b) => a.pot - b.pot)[0]; alvo.scout!.onBoard = true; focarRegiao(g); const reg = g.scoutRegiao; focarRegiao(g);
+  t.ok(!!reg && g.scoutRegiao === reg && g.draftClass.filter(p => p.scout!.regional).every(p => p.scout!.reports >= 1) && g.draftClass.some(p => p.scout!.regional), 'os olheiros escolhem a região sozinhos');
+  runCombine(g, new Rng(seed)); entrevistasDoCombine(g); entrevistasDoCombine(g);
+  t.ok(g.draftClass.filter(p => p.scout!.entrevista).length === MAX_ENTREVISTAS && !!alvo.scout!.entrevista, 'o combine entrevista 12, com o board primeiro');
+  const p = g.draftClass.find(x => !x.scout!.entrevista && x.scout!.reports < 2)!; g.scoutBudget = 1; t.ok(investigate(g, p.id).ok && !!p.scout!.entrevista, 'investigar depois do combine revela a personalidade');
+  espalharRumores(g, new Rng(seed)); t.ok(!!g.rumores?.length && g.rumores.every(r => !!r.parecer), 'os rumores já chegam com a opinião dos olheiros');
+}
+{
+  // vestiário: um número, uma ação por semana, efeito pequeno em campo
+  const g = novo('det'); g.settings.fase = 'REG'; const v = vestiario(g, 'det'); t.ok(v > 0 && v <= 99 && Math.abs(efeitoVestiario(v)) <= 1 && efeitoVestiario(99) === 1 && efeitoVestiario(0) === -1, 'o vestiário vale no máximo 1 ponto');
+  t.ok(lockerTalk(g, 'motivar').ok && vestiario(g, 'det') > v && !lockerTalk(g, 'cobrar').ok && !reunirElenco(g, new Rng(seed)).ok, 'uma ação de vestiário por semana'); g.settings.semana++; t.ok(lockerTalk(g, 'motivar').ok, 'na semana seguinte dá para falar de novo');
+}
+{
+  // coletiva só em jogo grande ou crise
+  const g = novo('buf'); g.settings.fase = 'REG'; g.settings.semana = 5; const r = (casaId: string, foraId: string, placarCasa: number, placarFora: number) => ({ casaId, foraId, placarCasa, placarFora } as GameResult);
+  t.ok(!motivoColetiva(g, r('buf', 'chi', 24, 20), false), 'jogo comum não tem coletiva'); t.ok(!!motivoColetiva(g, r('buf', 'chi', 3, 34), false) && !!motivoColetiva(g, r('mia', 'buf', 20, 23), true), 'derrota pesada e clássico têm');
+  g.imprensa = { n: 1, temas: {}, frases: {}, decl: [], coletivas: { ano: g.settings.temporada, n: 1, ult: 4 } }; t.ok(!motivoColetiva(g, r('buf', 'chi', 3, 34), false), 'há folga entre coletivas');
+  g.imprensa.coletivas = { ano: g.settings.temporada, n: MAX_COLETIVAS, ult: 1 }; g.settings.semana = 15; t.ok(!motivoColetiva(g, r('buf', 'chi', 3, 34), false), 'há um limite por ano'); g.settings.fase = 'PO'; g.settings.semana = 1; t.ok(!!motivoColetiva(g, r('buf', 'chi', 24, 20), false), 'nos playoffs sempre tem');
 }
 {
   // volta da aposentadoria

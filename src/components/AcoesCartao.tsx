@@ -6,16 +6,13 @@ import { cabeNaUnidade, UNIDADE_INFO, UNIDADES } from '../game/unidades';
 import { emFisio, motivoFisio, noPlano, vagasFisio } from '../game/fisio';
 import { esperaConversa, opcoesConversa } from '../game/termometro';
 import { faOpen, pendentesDoUsuario } from '../game/season';
-import { entrevistasRestantes } from '../game/scouting';
 import { visitasRestantes } from '../game/visitas';
-import { acertoRumor } from '../game/rumores';
 import { rumoresAtivos } from '../game/mercadoRumores';
 import { PedidosTroca } from './RumoresTroca';
-import { blefesRestantes, chanceBlefe, podeVazar } from '../game/blefe';
 import { prazoPassou } from '../game/trades';
 import type { GameState, Player } from '../game/types';
 
-/** Free agent: proposta. Prospecto: relatório, entrevista, visita, board e o vazamento de interesse. */
+/** Free agent: proposta. Prospecto: relatório, visita e board. */
 function AcoesFora({ g, p }: { g: GameState; p: Player }) {
   const { st, dispatch } = useGame();
   const c = p.scout, prospecto = g.draftClass.some(x => x.id === p.id);
@@ -27,18 +24,14 @@ function AcoesFora({ g, p }: { g: GameState; p: Player }) {
       {!aberto && <span className="text-[12px] text-faint">O mercado está fechado nesta fase da offseason.</span>}</div>;
   }
   if (!c) return null;
-  const maxed = c.reports >= c.maxReports, entrevistas = entrevistasRestantes(g), visitas = visitasRestantes(g), rumor = g.rumores?.find(r => r.pid === p.id), vazou = !!g.blefes?.includes(p.id), restam = blefesRestantes(g);
+  const maxed = c.reports >= c.maxReports, visitas = visitasRestantes(g), rumor = g.rumores?.find(r => r.pid === p.id);
   return (
     <div className="flex flex-wrap items-center gap-2 border-b border-line2 px-5 py-2 text-[13px]" data-acoes>
       <button className="btn btn-sm btn-ghost" aria-pressed={c.onBoard} onClick={() => dispatch({ type: 'TOGGLE_BOARD', playerId: p.id })}>{c.onBoard ? 'Tirar do board' : 'Pôr no board'}</button>
       <button className="btn btn-sm btn-ghost" disabled={maxed || g.scoutBudget < 1} title={`${g.scoutBudget} ponto(s) de scouting`} onClick={() => dispatch({ type: 'INVESTIGATE', playerId: p.id })}>{maxed ? 'Relatórios completos' : `Investigar (${c.reports} de ${c.maxReports})`}</button>
-      {c.combine && !c.entrevista && <button className="btn btn-sm btn-ghost" disabled={!entrevistas} title={`Restam ${entrevistas} entrevistas`} onClick={() => dispatch({ type: 'ENTREVISTAR', playerId: p.id })}>Entrevistar</button>}
       {c.combine && !c.visita && <button className="btn btn-sm btn-ghost" disabled={!visitas} title={`Restam ${visitas} visitas`} onClick={() => dispatch({ type: 'VISITA', playerId: p.id })}>Receber no CT</button>}
-      {podeVazar(g) && <button className="btn btn-sm btn-ghost" disabled={vazou || !restam} title={`Se acreditarem (${chanceBlefe(g, p.id)}% de chance), os rivais o escolhem mais cedo e outro nome sobra para você. Restam ${restam}.`}
-        onClick={() => dispatch({ type: 'VAZAR', playerId: p.id })}>{vazou ? (c.vazado ? 'Interesse vazado: acreditaram' : 'Interesse vazado: não colou') : `Vazar interesse (${chanceBlefe(g, p.id)}%)`}</button>}
       {rumor && <div className="flex w-full flex-wrap items-center gap-2 text-[12px]" data-rumor><span className="text-dim">Rumor: o {g.teams.find(t => t.id === rumor.teamId)?.sigla} quer escolher este prospecto.</span>
-        {rumor.parecer ? <span className={rumor.parecer.real ? 'text-blood' : 'text-grass'}>{rumor.parecer.real ? 'Parece verdade' : 'Parece blefe'} ({rumor.parecer.confianca}% de confiança)</span>
-          : <button className="btn btn-sm btn-ghost" disabled={g.scoutBudget < 1} onClick={() => dispatch({ type: 'APURAR', playerId: p.id })}>Apurar ({acertoRumor(g, p.id)}% de acerto)</button>}</div>}
+        {rumor.parecer ? <span className={rumor.parecer.real ? 'text-blood' : 'text-grass'}>{rumor.parecer.real ? 'Parece verdade' : 'Parece blefe'} ({rumor.parecer.confianca}% de confiança)</span> : null}</div>}
     </div>
   );
 }
@@ -80,7 +73,7 @@ function AcoesElenco({ g, p }: { g: GameState; p: Player }) {
         <div className="mt-2 grid gap-2 sm:grid-cols-3" data-conversa>
           {opcoesConversa(g, p).map(o => (
             <button key={o.id} disabled={!o.ok} className="btn btn-sm btn-ghost h-auto flex-col items-start whitespace-normal text-left" title={o.ok ? undefined : 'Não cabe agora'}
-              onClick={() => { dispatch({ type: 'CONVERSAR', playerId: p.id, opcao: o.id }); setConversa(false); }}>
+              onClick={() => { dispatch({ type: 'CONVERSAR', playerId: p.id, opcao: o.id, iniciativa: g.pedidoConversa?.pid !== p.id }); setConversa(false); }}>
               <span className="font-semibold">{o.label}</span><span className="text-[11px] font-normal text-faint">{o.desc}</span>
             </button>))}
         </div>)}
