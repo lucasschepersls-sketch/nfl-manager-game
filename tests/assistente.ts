@@ -2,7 +2,7 @@
  * Quem deixa tudo com a comissão: um ano inteiro no Fácil, da pré-temporada à temporada seguinte, sem travar,
  * e as regras que a primeira revisão do jogo achou quebradas. Uso: npm run test:assistente -- --seed 1
  */
-import { sendInjuryMessage, interessa, isInformativa, MAX_COLETIVAS, motivoColetiva } from '../src/game/messaging';
+import { sendInjuryMessage, interessa, isInformativa, MAX_COLETIVAS, motivoColetiva, resolveCoachVacancies } from '../src/game/messaging';
 import { entrevistasDoCombine, focarRegiao, investigate, MAX_ENTREVISTAS } from '../src/game/scouting';
 import { runCombine } from '../src/game/combine';
 import { espalharRumores } from '../src/game/rumores';
@@ -24,7 +24,7 @@ import { GLOSSARIO } from '../src/game/glossario';
 import { evaluateCoach } from '../src/game/messaging';
 import { refazerMeta } from '../src/game/ownership';
 import { resolverFase } from '../src/game/resolver';
-import { tabelaComSeeds } from '../src/game/tiebreakers';
+import { tabelaComSeeds, computeStandings } from '../src/game/tiebreakers';
 import { guardarClasse, reverClasse, revisarClasses } from '../src/game/notaDraft';
 import { prioridades } from '../src/game/fimDeAno';
 import { disputa, leilaoAtual, situacao, FA_LEILAO_OVR } from '../src/game/fabid';
@@ -54,7 +54,7 @@ import { desfile, publicoDesfile, visitaCasaBranca } from '../src/game/desfile';
 import { alternarPoupar, candidatos, escalaveis, podePoupar, rivaisPoupam, rivalPoupa } from '../src/game/poupar';
 import { emJogo, situacaoPlayoffs } from '../src/game/corrida';
 import { abrirIndicacao, candidatosSociais, responderIndicacao } from '../src/game/homemDoAno';
-import { registrarPremios, anunciarPremios } from '../src/game/premios';
+import { registrarPremios, anunciarPremios, calcularPremios } from '../src/game/premios';
 import { abrirSeniorBowl, acompanharSenior, fecharSenior, GRUPOS } from '../src/game/seniorBowl';
 import { elegiveis, episodioHardKnocks, pressaoHardKnocks, responderHardKnocks } from '../src/game/hardknocks';
 import { cenariosFinais } from '../src/game/corrida';
@@ -289,6 +289,18 @@ t.ok(new Set(GLOSSARIO.map(x => x.k)).size === GLOSSARIO.length && GLOSSARIO.eve
   const [outro, id] = l[0].availableActions!.map(a => a.id.slice(3)), p = g.players.find(x => x.id === id)!, m = p.moral; t.ok(responderIndicacao(g, id).ok && p.moral === Math.min(99, m + 3) && !responderIndicacao(g, outro).ok, 'indicar vale uma vez e anima o jogador');
   registrarPremios(g); const pr = g.premios!.find(x => x.temporada === g.settings.temporada)!, v = pr.premios.find(x => x.id === 'moy')!.vencedor!, rep = S.teamById(g, v.teamId).reputacao; anunciarPremios(g);
   const q = g.players.find(x => x.id === v.playerId)!; t.ok(q.patches?.some(x => x.id === 'moy') && S.teamById(g, v.teamId).reputacao >= Math.min(100, rep + 2) && !candidatosSociais(g, v.teamId).includes(q), 'quem vence ganha o patch, e não concorre de novo');
+}
+{
+  // dez anos de técnicos trocados: quem repõe o coordenador promovido não derruba o nível da liga
+  const g = novo('kc'), rng = new Rng(seed), co = () => g.staff.filter(x => x.teamId && x.funcao.startsWith('Coordenador')), media = () => co().reduce((a, x) => a + x.nivel, 0) / co().length, antes = media();
+  for (let ano = 0; ano < 10; ano++) { for (let i = 0; i < 8; i++) { const x = g.teams[(ano * 8 + i * 3) % 32]; if (x.id !== 'kc') g.jobOpenings.push({ ...({} as (typeof g.jobOpenings)[number]), id: 9e5 + ano * 10 + i, teamId: x.id, reason: 'fired_coach', isFilled: false }); } resolveCoachVacancies(g, rng, true); }
+  t.ok(co().length === 64 && Math.abs(media() - antes) < 0.6, 'os coordenadores da liga mantêm o nível', () => `${antes} -> ${media()} (${co().length})`);
+}
+{
+  // Técnico do Ano: o maior salto só vale com campanha positiva
+  const g = novo('kc'); for (const m of g.matches) if (m.fase === 'REG') { m.jogada = true; m.placarCasa = 20; m.placarFora = 10; }
+  const tab = computeStandings(g), a = g.teams.find(x => tab.get(x.id)!.winPct < 0.5)!; for (const x of g.teams) x.histCampanha = [x === a ? 0 : 1];
+  const v = calcularPremios(g).premios.find(x => x.id === 'coy')!.tecnico!; t.ok(tab.get(v.teamId)!.winPct > 0.5, 'o Técnico do Ano tem campanha positiva', () => v.linha);
 }
 {
   // Senior Bowl: os olheiros vão sozinhos ao grupo que mais falta, uma vez por ano, com relatório até o segundo

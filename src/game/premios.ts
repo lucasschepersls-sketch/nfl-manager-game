@@ -148,8 +148,8 @@ export function calcularPremios(s: GameState, minJogos = 10): PremiosTemporada {
 
   // MVP: produção × campanha, com o peso histórico do QB (quase todo MVP da NFL é QB)
   const mvp = top(atq, p => notaMvp(p.stats, winPct(p), p.pos));
-  // OPOY: só produção; o QB entra com desconto (o prêmio costuma ir para RB/WR)
-  const opoy = top(atq, p => pontosAtaque(p.stats) * (p.pos === 'QB' ? 0.62 : 1));
+  // OPOY: só produção, com pesos que deixam RB e WR parelhos e o QB como azarão, como nas votações reais
+  const opoy = top(atq, p => pontosAtaque(p.stats) * (p.pos === 'QB' ? 0.74 : p.pos === 'RB' ? 0.88 : p.pos === 'TE' ? 1.25 : 1));
   const dpoy = top(def, p => pontosPremioDef(p) * (0.85 + winPct(p) * 0.3));
   const oroy = top(atq.filter(p => p.rookie), notaCalouro);
   const droy = top(def.filter(p => p.rookie), notaCalouro);
@@ -159,11 +159,11 @@ export function calcularPremios(s: GameState, minJogos = 10): PremiosTemporada {
     return !p.rookie && p.id !== mvp[0]?.playerId && !!ant && ant[0] === s.settings.temporada - 1 && ant[3] <= 8 && p.stats.jogos >= Math.round(min * 1.3) && p.ovr >= 76;
   }), p => (ATAQUE.includes(p.pos) ? pontosAtaque(p.stats) : DEFESA.includes(p.pos) ? pontosDefesa(p.stats) * 2.2 : p.ovr) + (8 - (p.hist![p.hist!.length - 1][3])) * 6);
 
-  // Técnico do ano: salto em relação à campanha anterior + campanha atual
+  // Técnico do ano: só com campanha positiva; salto em relação à campanha anterior + campanha atual
   const coyRank = s.teams.map(t => {
     const r = tab.get(t.id); const antes = t.histCampanha?.[0] ?? 0.5;
     return { t, r, v: ((r?.winPct ?? 0.5) - antes) * 100 + (r?.winPct ?? 0.5) * 40 };
-  }).sort((a, b) => b.v - a.v);
+  }).sort((a, b) => Number((b.r?.winPct ?? 0) > 0.5) - Number((a.r?.winPct ?? 0) > 0.5) || b.v - a.v);
   const hcDe = (id: string) => s.staff.find(x => x.teamId === id && x.funcao === 'Técnico Principal')?.nome ?? 'Técnico';
   const coyT = coyRank[0];
 

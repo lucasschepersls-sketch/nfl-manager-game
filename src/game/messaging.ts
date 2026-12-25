@@ -494,7 +494,8 @@ function promoteStaffToCoach(s: GameState, jobId: number, staffId: string, rng: 
 
   s.staff.push({
     id: `st${nextId(s)}`, teamId: sourceTeamId, nome: genNameUnico(rng, nomesStaff(s)), funcao: formerRole,
-    nivel: Math.max(1, candidate.nivel - 1), experiencia: rng.int(1, 8),
+    // seu time fica com um interino; os outros contratam no mercado, com o mesmo leque de níveis do início da liga
+    nivel: sourceTeamId === s.userTeam ? Math.max(1, candidate.nivel - 1) : rng.weighted([1, 2, 3, 4], [1, 4, 4, 1.5]), experiencia: rng.int(1, 8),
     salario: Math.round(Math.max(0.7, candidate.salario * 0.7) * 10) / 10,
     bonus: 0, contrato: 2, moral: 65,
   });

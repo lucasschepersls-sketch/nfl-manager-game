@@ -424,7 +424,7 @@ function ScreenView() {
   if (!secoes) return <Tela s={base} />;
   return (
     <div className="space-y-5">
-      <p className="-mb-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]" data-nesta-pagina><span className="text-faint">Mais abaixo:</span>{secoes.map(x => (
+      <p className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]" data-nesta-pagina><span className="text-faint">Mais abaixo:</span>{secoes.map(x => (
         <button key={x.s} className="text-gold hover:underline" onClick={() => st.screen === x.s ? irParaSecao(x.s) : dispatch({ type: 'SCREEN', screen: x.s })}>{x.titulo}</button>))}</p>
       <Suspense fallback={<Abrindo />}><Tela s={base} /></Suspense>
       {base === 'jornal' && <Suspense fallback={null}><AvisosDoClube /></Suspense>}

@@ -92,6 +92,9 @@ export function evoluirComissao(s: GameState, campanha: Map<string, { winPct: nu
       cai = (m.experiencia > 24 ? 0.1 : 0.02) + (saldo <= -8 ? 0.4 : saldo <= -4 ? 0.18 : 0);
       motivo = saldo >= 4 ? `: a ${coord === 'of' ? 'ofensiva' : 'defesa'} foi a ${ano[2]}ª com o ${tal[coord].get(m.teamId)}º elenco` : saldo <= -4 ? `: a ${coord === 'of' ? 'ofensiva' : 'defesa'} foi só a ${ano[2]}ª com o ${tal[coord].get(m.teamId)}º elenco` : '';
     }
+    // nas pontas a tendência é voltar ao meio: quem está em ★ aprende, ★★★★★ é difícil de manter
+    if (m.nivel === 1) sobe += 0.15;
+    if (m.nivel === 5) cai += 0.08;
     const antes = m.nivel;
     if (m.nivel < 5 && rng.chance(Math.max(0, sobe))) m.nivel++;
     else if (m.nivel > 1 && rng.chance(cai)) m.nivel--;
