@@ -127,7 +127,7 @@ export function TradeMarketScreen() {
       )}
 
       {aba === 'propor' && <><DisputaMercado g={g} onResponder={cobrir => dispatch({ type: 'DISPUTA', cobrir })} /><Contraproposta g={g} onResponder={aceitar => dispatch({ type: 'TRADE_CONTRA', aceitar })} /><PedidosTroca g={g} /><BlocoTrocas g={g} onPropor={montar} onTirar={playerId => dispatch({ type: 'BLOCO', playerId })} onResponder={(id, aceitar) => dispatch({ type: 'BLOCO_RESP', id, aceitar })} /><AlvosTroca g={g} onPropor={montar} onTripla={troca => dispatch({ type: 'TRADE_TRIPLA', troca })} /><OferecerJogador g={g} onPropor={montar} onBloco={playerId => dispatch({ type: 'BLOCO', playerId })} /></>}
-      {aba === 'propor' && <div id="propor-troca" className="scroll-mt-4"><TradesScreen alvo={alvo} /></div>}
+      {aba === 'propor' && <div id="propor-troca" className="scroll-mt-20"><TradesScreen alvo={alvo} /></div>}
       {aba === 'propor' && nBoatos > 0 && <Dobra id="trocas-boatos" titulo="Rumores e entrevistas" resumo={`${nBoatos} ${nBoatos === 1 ? 'pista' : 'pistas'} de quem os outros times vendem`} solto><div className="space-y-4"><EntrevistasGM g={g} onMirar={mirar} onOferecer={(teamId, playerId) => montar({ teamId, dar: [{ kind: 'player', playerId }], receber: [] })} /><RumoresTroca g={g} onMontar={mirar} /></div></Dobra>}
 
       {aba === 'teto' && <TetoDosTimes g={g} onMirar={(t, p) => { mirar(t, p); setAba('propor'); }} onAssumir={playerId => dispatch({ type: 'ASSUMIR_CONTRATO', playerId })} />}
