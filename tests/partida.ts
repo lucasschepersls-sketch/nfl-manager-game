@@ -53,12 +53,13 @@ function confere(r: GameResult, semente: number, po: boolean) {
 }
 
 // ---- 1) liga inteira no automático
-const liga = { int: 0, pts: 0, tos: 0, ot: 0, emp: 0, les: 0, passe: 0, corrida: 0, casa: 0, n: 0 };
+const liga = { tdc: 0, tdqb: 0, tdp: 0, int: 0, pts: 0, tos: 0, ot: 0, emp: 0, les: 0, passe: 0, corrida: 0, casa: 0, n: 0 };
 for (let i = 0; i < JOGOS; i++) {
   const a = s.teams[i % 32].id, b = s.teams[(i * 7 + 3) % 32].id; if (a === b) continue;
   limpa(); const po = i % 8 === 0, sm = seed * 100003 + i * 31;
   const r = new NFLMatchEngine(sideOf(s, a), sideOf(s, b), new Rng(sm), { postseason: po }).simulate('x', 'Teste');
   confere(r, sm, po); liga.n++; liga.pts += r.placarCasa + r.placarFora; liga.tos += r.rich.casa.tos + r.rich.fora.tos; liga.les += r.lesoes.length;
+  for (const l of r.rich.lines) { liga.tdc += l.rtd ?? 0; liga.tdp += l.ptd ?? 0; if (s.players.find(p => p.id === l.id)?.pos === 'QB') liga.tdqb += l.rtd ?? 0; }
   liga.int += soma(r.rich.lines.map(l => l.int ?? 0)); liga.passe += r.rich.casa.passYds + r.rich.fora.passYds; liga.corrida += r.rich.casa.rushYds + r.rich.fora.rushYds;
   if (r.box.quartos.casa.length > 4) liga.ot++; if (r.placarCasa === r.placarFora) liga.emp++; if (r.placarCasa > r.placarFora) liga.casa++;
 }
@@ -66,6 +67,9 @@ const m = (x: number) => x / liga.n;
 t.faixa(m(liga.pts), 37, 48, 'pontos por jogo');
 t.faixa(m(liga.tos), 2, 4, 'turnovers por jogo');
 t.faixa(m(liga.int) / 2, 0.62, 0.9, 'interceptações por time');
+t.faixa(m(liga.tdc) / 2, 0.8, 1.25, 'touchdowns corridos por time');
+t.faixa(m(liga.tdp) / 2, 1.25, 1.75, 'touchdowns de passe por time');
+t.faixa(liga.tdqb / liga.tdc * 100, 12, 34, '% dos touchdowns corridos que são do QB');
 t.faixa(m(liga.ot) * 100, 2.5, 11, '% de jogos na prorrogação');
 t.faixa(m(liga.emp) * 100, 0, 1.6, '% de empates');
 t.faixa(m(liga.les), 0.4, 1.5, 'lesões por jogo');

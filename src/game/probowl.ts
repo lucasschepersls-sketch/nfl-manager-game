@@ -188,8 +188,8 @@ export function runWeeklyProBowlVoting(s: GameState, week: number, boxes: WeekBo
 
   updateRankings(s);
   s.probowl.lastWeek = week;
-  if (votados > 0) {
-    pushNewsPb(s, 'PRO BOWL', `Votação da semana ${week} encerrada: ${votados} jogadores receberam votos. Acompanhe o Top 10 de cada posição.`);
+  if (votados > 0 && week === 1) {
+    pushNewsPb(s, 'PRO BOWL', `A votação do Pro Bowl começou: ${votados} jogadores já receberam votos. O Top 10 de cada posição muda toda semana.`);
   }
 }
 

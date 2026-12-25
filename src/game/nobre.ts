@@ -4,7 +4,7 @@
  * de domingo e segunda (a "flex schedule"), avisando com uma semana de antecedência.
  */
 import type { GameState, Match } from './types';
-import { notify, publishNews } from './messaging';
+import { notify, interessa, publishNews } from './messaging';
 import { teamById, teamStrength } from './season';
 import { computeStandings } from './tiebreakers';
 import { emJogo } from './corrida';
@@ -81,7 +81,7 @@ export function revisarNobre(s: GameState) {
     novo.m.nobre = slot; novo.m.flex = true;
     atual.nobre = undefined; atual.flex = true;
     const nome = (m: Match) => `${teamById(s, m.fora).sigla} @ ${teamById(s, m.casa).sigla}`, quando = NOBRE[slot].nome.toLowerCase();
-    publishNews(s, 'NOVO HORÁRIO', `${nome(novo.m)} vai para ${quando} na semana ${alvo}, no lugar de ${nome(atual)}.`, { teamIds: [novo.m.casa, novo.m.fora] });
+    if (interessa(s, [novo.m.casa, novo.m.fora, atual.casa, atual.fora])) publishNews(s, 'NOVO HORÁRIO', `${nome(novo.m)} vai para ${quando} na semana ${alvo}, no lugar de ${nome(atual)}.`, { teamIds: [novo.m.casa, novo.m.fora] });
     const meu = [novo.m, atual].find(m => m && joga(m, s.userTeam)); if (!meu) continue;
     const op = teamById(s, meu.casa === s.userTeam ? meu.fora : meu.casa), entrou = meu === novo.m;
     notify(s, { category: 'front_office', priority: 'normal', sender: 'NFL', senderIcon: '📺', subject: entrou ? `Seu jogo da semana ${alvo} foi para ${quando}` : `Seu jogo da semana ${alvo} saiu do horário nobre`,

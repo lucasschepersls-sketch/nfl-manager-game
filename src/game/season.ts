@@ -91,7 +91,7 @@ import { emptyProBowl, runWeeklyProBowlVoting, selectProBowlRoster, type WeekBox
 import {
   recordCoachEvaluation, sendBoardUpdate, agruparColetivas, registrarBalancoTreino, assediarCoordenador, resolverAssedio,
   checkUserFiring, checkEndSeasonFiring, generateAiCoachFirings, sendProBowlResults, sendSuperBowlMessage,
-  sendInjuryMessage, sendDraftMessage, sendFreeAgentMessage, sendContractMessage, sendPostgameInterview, notify, resolveCoachVacancies, blackMonday, publishNews, autoArchiveInfo, ownerFiresCoordinator,
+  sendInjuryMessage, sendDraftMessage, sendFreeAgentMessage, sendContractMessage, sendPostgameInterview, notify, resolveCoachVacancies, blackMonday, publishNews, interessa, autoArchiveInfo, ownerFiresCoordinator,
 } from './messaging';
 import { addChurn, adjustReputation, recalcChemistry } from './franchise';
 import { junhoSplit,
@@ -194,7 +194,7 @@ function updateMediaNarratives(s: GameState, results: Match[]): void {
   for (const narrative of candidates) {
     const firstWeek = narrative.weeksActive === 1;
     const relevantResult = results.find(m => m.casa === narrative.teamId || m.fora === narrative.teamId);
-    if (firstWeek) pushNews(s, 'MANCHETE', narrative.headline);
+    if (firstWeek && interessa(s, [narrative.teamId])) pushNews(s, 'MANCHETE', narrative.headline);
     if (narrative.type === 'championship_or_bust' && relevantResult?.jogada) {
       const home = relevantResult.casa === narrative.teamId;
       const won = home ? relevantResult.placarCasa! > relevantResult.placarFora! : relevantResult.placarFora! > relevantResult.placarCasa!;
@@ -278,7 +278,7 @@ function publishResultCoverage(s: GameState, results: Match[], userResult: GameR
 
   stories.sort((a, b) => b.weight - a.weight);
   const selected = [...stories.filter(story => story.match.casa === s.userTeam || story.match.fora === s.userTeam).slice(0, 1),
-    ...rng.shuffle(stories.filter(story => story.match.casa !== s.userTeam && story.match.fora !== s.userTeam)).slice(0, 2)];
+    ...rng.shuffle(stories.filter(story => story.match.casa !== s.userTeam && story.match.fora !== s.userTeam)).sort((a, b) => +interessa(s, [b.match.casa, b.match.fora]) - +interessa(s, [a.match.casa, a.match.fora])).slice(0, 1)];
   if (!selected.length && results.length) {
     const match = rng.pick(results);
     const home = teamById(s, match.casa); const away = teamById(s, match.fora);
@@ -396,7 +396,7 @@ function mergeStats(s: GameState, r: GameResult, importantGame: boolean, rivalry
       else rivalry.team2Wins++;
     } else rivalry.draws++;
     rivalry.intensity = Math.min(10, rivalry.intensity + 1);
-    pushNews(s, 'RIVALIDADE', `Clássico de alta tensão: ${teamById(s, r.casaId).sigla} × ${teamById(s, r.foraId).sigla} atraiu atenção máxima da mídia.`);
+    if (playoffGame || [r.casaId, r.foraId].includes(s.userTeam)) pushNews(s, 'RIVALIDADE', `Clássico de alta tensão: ${teamById(s, r.casaId).sigla} × ${teamById(s, r.foraId).sigla} atraiu atenção máxima da mídia.`);
   }
   if (playoffGame) {
     for (const playerId of r.participantes) {
@@ -431,7 +431,7 @@ function prepararRodada(s: GameState, rng: Rng) {
   autoArchiveInfo(s);
   if (fase === 'REG' && rng.chance(0.3)) aiAiTrade(s, rng);
   if (fase === 'REG') { aiDeadlineDeals(s, rng); aiDespejoContratos(s, rng); ofertasParaUsuario(s, rng); }
-  if (fase === 'REG' && semana >= 6 && !prazoPassou(s)) {
+  if (fase === 'REG' && (semana === TRADE_DEADLINE_WEEK - 2 || semana === TRADE_DEADLINE_WEEK) && !prazoPassou(s)) {
     const faltam = TRADE_DEADLINE_WEEK - semana;
     pushNews(s, 'TRADE DEADLINE', faltam === 0 ? 'Hoje é o trade deadline: depois desta semana, só trocas de jogador por jogador.' : `Faltam ${faltam} semana${faltam > 1 ? 's' : ''} para o trade deadline (semana ${TRADE_DEADLINE_WEEK}).`);
   }
@@ -1668,7 +1668,7 @@ export function aiInSeasonSignings(s: GameState, rng: Rng): string[] {
     signLate(s, alvo, t.id);
     const txt = `${t.sigla} contrata ${alvo.nome} (${alvo.pos}, OVR ${alvo.ovr}) para cobrir a lesão de ${fora.nome}.`;
     feitas.push(txt);
-    pushNews(s, 'CONTRATAÇÃO', txt);
+    if (alvo.ovr >= 85 || interessa(s, [t.id])) pushNews(s, 'CONTRATAÇÃO', txt);
   }
   return feitas;
 }
@@ -2324,21 +2324,21 @@ export function applyTag(s: GameState, playerId: string, transicao = false): boo
   return true;
 }
 
+const ATQ: Player['pos'][] = ['QB', 'RB', 'WR', 'TE', 'OL'], DEFESA: Player['pos'][] = ['DL', 'LB', 'CB', 'S'];
+/** Por que o jogador não pode ir para esta situação agora (null = pode). */
+export function motivoStatus(s: GameState, p: Player, status: Player['status']): string | null {
+  const roster = playersOf(s, s.userTeam);
+  if (p.status === 'PS' && status !== 'PS' && roster.filter(x => x.status !== 'PS' && x.status !== 'IR').length >= 53) return 'O elenco já tem 53 ativos';
+  if (p.status !== 'PS' && p.status !== 'IR' && status === 'PS' && roster.filter(x => x.status === 'PS').length >= 10) return 'O practice squad já tem 10 jogadores';
+  if (status === 'TIT' && p.status !== 'TIT') {
+    const tit = roster.filter(x => x.status === 'TIT'), un = [ATQ, DEFESA].find(u => u.includes(p.pos));
+    if (un ? tit.filter(x => un.includes(x.pos)).length >= 11 : tit.some(x => x.pos === p.pos)) return un ? 'Já há 11 titulares nessa unidade: mande um para a reserva antes' : 'Já há um titular nessa posição';
+  }
+  return null;
+}
 export function setStatus(s: GameState, playerId: string, status: Player['status']) {
   const p = s.players.find(x => x.id === playerId);
-  if (!p || p.teamId !== s.userTeam) return;
-  const roster = playersOf(s, s.userTeam);
-  if (p.status === 'PS' && status !== 'PS' && roster.filter(x => (x.status !== 'PS' && x.status !== 'IR')).length >= 53) return;
-  if ((p.status !== 'PS' && p.status !== 'IR') && status === 'PS' && roster.filter(x => x.status === 'PS').length >= 10) return;
-  if (status === 'TIT' && p.status !== 'TIT') {
-    const starters = roster.filter(x => x.status === 'TIT');
-    const offense = ['QB', 'RB', 'WR', 'TE', 'OL'].includes(p.pos);
-    const defense = ['DL', 'LB', 'CB', 'S'].includes(p.pos);
-    if (offense && starters.filter(x => ['QB', 'RB', 'WR', 'TE', 'OL'].includes(x.pos)).length >= 11) return;
-    if (defense && starters.filter(x => ['DL', 'LB', 'CB', 'S'].includes(x.pos)).length >= 11) return;
-    if ((p.pos === 'K' || p.pos === 'P') && starters.some(x => x.pos === p.pos)) return;
-  }
-  p.status = status;
+  if (p && p.teamId === s.userTeam && !motivoStatus(s, p, status)) p.status = status;
 }
 
 export function setTactics(s: GameState, corrida: number, agressividade: number) {

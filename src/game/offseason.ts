@@ -464,7 +464,7 @@ export function cutImpact(s: GameState, p: Player, junho = false): { estrela: bo
   const dead = junho ? junhoSplit(p).agora : deadCapIfCut(p);
   const libera = Math.round((hit - dead) * 10) / 10;
   const estrela = p.ovr >= 85 || (p.status === 'TIT' && p.ovr >= 80);
-  const partes = [`dead cap ${fmtM(dead)}`, `libera ${fmtM(libera)} no cap`];
+  const partes = [`dead cap ${fmtM(dead)}`, libera >= 0 ? `libera ${fmtM(libera)} no cap` : `ocupa mais ${fmtM(-libera)} do cap`];
   if (estrela) partes.push('o vestiário sente', p.status === 'TIT' && p.ovr >= 80 ? 'reputação −2' : '');
   return { estrela, texto: `${p.nome} (${p.pos}, OVR ${p.ovr}${p.status === 'TIT' ? ', titular' : ''}): ${partes.filter(Boolean).join(', ')}.` };
 }

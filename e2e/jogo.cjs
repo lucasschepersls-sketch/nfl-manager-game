@@ -57,6 +57,18 @@ async function joga(pg, nome, modo) {
   await btn('Ver a rodada').click(); await pg.locator('[data-rodada]').waitFor(); const jornal = (await pg.locator('main').innerText()).replace(/\s+/g, ' '); for (const f of finais) { const [a, b] = f.split('-'); rel.ok(new RegExp(`\\b${a} @ ${b}\\b`).test(jornal), 'o placar final dos outros jogos é o do jornal', `${nome}: ${f}`); } const rodada = pg.locator('[data-rodada]'); await rodada.waitFor(); await rodada.getByRole('button', { name: /^Ver o lance/ }).first().click();
   await rodada.locator('[data-campo]').waitFor(); await pg.waitForTimeout(900); pg.onde = `${nome} rodada`; await conferir(pg, rel, pg.onde);
 }
+/** Elenco enxuto, ações no cartão e o teto em uma tela. */
+async function gestao(pg, nome) {
+  const vai = async k => { await pg.keyboard.press('g'); await pg.keyboard.press(k); await pg.waitForTimeout(600); };
+  await vai('f'); await pg.locator('[data-resumo-cap]').waitFor(); pg.onde = `${nome} cap`; await conferir(pg, rel, pg.onde); rel.ok((await pg.locator('main').innerText()).split(/\s+/).length < 500, 'Cap & finanças cabe num resumo', nome);
+  for (const d of ['Contratos jogador a jogador', 'Análise do elenco', 'Receitas e despesas', 'Estádio, CT']) { await pg.locator('main button', { hasText: d }).first().click(); await pg.waitForTimeout(250); } pg.onde = `${nome} cap aberto`; await conferir(pg, rel, pg.onde);
+  await vai('e'); const linhas = pg.locator('[data-elenco] tbody tr'); await linhas.first().waitFor(); rel.ok(await pg.locator('main button').count() < 160, 'o elenco não enche a tela de botões', nome);
+  await pg.getByRole('button', { name: 'Ver atributos' }).click(); await pg.getByRole('button', { name: 'Esconder atributos' }).click();
+  const alvo = linhas.filter({ hasText: /\bRES\b/ }).last().locator('button').first(), quem = (await alvo.innerText()).trim(), n = await linhas.count(); await alvo.click();
+  const cartao = pg.locator('[data-situacao]'); await cartao.waitFor(); rel.ok(await cartao.getByRole('button', { name: 'Reserva', exact: true }).getAttribute('aria-pressed') === 'true', 'o cartão mostra a situação', nome);
+  await cartao.getByRole('button', { name: /^Cortar/ }).click(); rel.ok(/dead cap/.test(await cartao.innerText()), 'o corte mostra o custo antes', nome); pg.onde = `${nome} corte`; await conferir(pg, rel, pg.onde);
+  await cartao.getByRole('button', { name: 'Confirmar corte' }).click(); await pg.waitForTimeout(400); await pg.keyboard.press('Escape'); await pg.waitForTimeout(200); rel.ok(await linhas.count() === n - 1 && !(await pg.locator('[data-elenco]').innerText()).includes(quem), 'cortar pelo cartão tira do elenco', `${nome}: ${quem}`);
+}
 /** Montar o elenco: quadro de posições, alvos sugeridos e comparação de mapas. */
 async function elenco(pg, nome) {
   const cel = pg.viewportSize().width < 768, grande = { width: 1366, height: 860 }, vp = pg.viewportSize();
@@ -119,11 +131,13 @@ async function draft(pg, nome) {
   await a.getByRole('button', { name: /no seu board$/ }).first().click(); rel.ok(await a.locator('[aria-pressed=true]').count() > 0, 'o alvo do draft entra no board', nome); pg.onde = `${nome} alvos`; await conferir(pg, rel, pg.onde);
   // ligações: subir por telefone, atender quem quer subir, e tudo aparece nas trocas da carreira
   let n = 0; const sobe = pg.locator('[data-ligar-subir]').getByRole('button').first(), fone = pg.locator('[data-telefone]').getByRole('button', { name: 'Aceitar' }).first();
+  // a vez já pode ter chegado antes da pausa: aí atende o telefone primeiro (desce) e depois liga para subir de volta
+  const naVez = !await sobe.count(); if (naVez && await fone.count()) { pg.onde = `${nome} telefone`; await conferir(pg, rel, pg.onde); await foto(pg, pg.locator('[data-telefone]'), `${nome} telefone`); await fone.click(); n++; await sobe.waitFor({ timeout: 5000 }).catch(() => {}); }
   if (await sobe.count()) { pg.onde = `${nome} subir`; await conferir(pg, rel, pg.onde); await foto(pg, pg.locator('[data-ligar-subir]'), `${nome} subir`); await sobe.click(); n++; await pg.waitForTimeout(300); }
   if (pausou) { await pg.getByRole('button', { name: /Draft ao vivo/ }).click(); await pg.waitForTimeout(100); }
   const pula = pg.getByRole('button', { name: /Pular até minha escolha/ }); if (await pula.count()) { await pula.click(); await pg.waitForTimeout(600); }
-  await fone.waitFor({ timeout: 12000 }).catch(() => {});   // ao vivo, a primeira ligação leva alguns segundos
-  if (await fone.count()) { pg.onde = `${nome} telefone`; await conferir(pg, rel, pg.onde); await foto(pg, pg.locator('[data-telefone]'), `${nome} telefone`); await fone.click(); n++; await pg.waitForTimeout(300); }
+  if (!naVez) await fone.waitFor({ timeout: 12000 }).catch(() => {});   // ao vivo, a primeira ligação leva alguns segundos
+  if (!naVez && await fone.count()) { pg.onde = `${nome} telefone`; await conferir(pg, rel, pg.onde); await foto(pg, pg.locator('[data-telefone]'), `${nome} telefone`); await fone.click(); n++; await pg.waitForTimeout(300); }
   rel.ok(n === 2, 'o telefone do draft toca para subir e para descer', `${nome}: ${n}`);
   await menu(pg, 'Carreira', /^Sua história/i, /Trocas da carreira/i); rel.ok(await pg.locator('[data-trocas-carreira] > li').count() >= n, 'as trocas do draft entram na página da carreira', nome); pg.onde = `${nome} trocas da carreira`; await conferir(pg, rel, pg.onde);
   await pg.locator('[data-linha-tempo] > li').first().waitFor(); pg.onde = `${nome} linha do tempo`; await conferir(pg, rel, pg.onde);
@@ -140,7 +154,7 @@ async function mapas(pg, nome) {
 }
 (async () => {
   const server = await serve(port), browser = await chromium.launch();
-  const fila = ['assistir', 'criticos', 'completo'].flatMap(modo => [[modo, 'computador', PC], [modo, 'celular', CEL]]).concat([['assistir', 'playoffs', PC, 'playoffs'], ['criticos', 'pré-temporada', PC, 'pre'], ['elenco', 'computador', PC, 'off2', elenco], ['elenco', 'celular', CEL, 'off2', elenco], ['mapas', 'computador', PC, 'regular', mapas], ['mapas', 'celular', CEL, 'regular', mapas], ['contratos', 'computador', PC, 'regular', contratos], ['contratos', 'celular', CEL, 'regular', contratos], ...[['prazo', 'prazo', prazo], ['trocas', 'regular', trocas], ['draft', 'draft', draft], ['reta', 'reta', reta]].flatMap(([n, f, q]) => [[n, 'computador', PC, f, q], [n, 'celular', CEL, f, q]])]);
+  const fila = ['assistir', 'criticos', 'completo'].flatMap(modo => [[modo, 'computador', PC], [modo, 'celular', CEL]]).concat([['assistir', 'playoffs', PC, 'playoffs'], ['criticos', 'pré-temporada', PC, 'pre'], ['gestão', 'computador', PC, 'regular', gestao], ['gestão', 'celular', CEL, 'regular', gestao], ['elenco', 'computador', PC, 'off2', elenco], ['elenco', 'celular', CEL, 'off2', elenco], ['mapas', 'computador', PC, 'regular', mapas], ['mapas', 'celular', CEL, 'regular', mapas], ['contratos', 'computador', PC, 'regular', contratos], ['contratos', 'celular', CEL, 'regular', contratos], ...[['prazo', 'prazo', prazo], ['trocas', 'regular', trocas], ['draft', 'draft', draft], ['reta', 'reta', reta]].flatMap(([n, f, q]) => [[n, 'computador', PC, f, q], [n, 'celular', CEL, f, q]])]);
   // mundo da semana 9: o da semana 8 com o calendário um passo à frente
   { const dir = path.join(ROOT, '.test', `saves-${seed}`), J = JSON.parse(fs.readFileSync(path.join(dir, 'regular.json'), 'utf8')); J.game.settings.semana = 9; J.game.coachFired = false; fs.writeFileSync(path.join(dir, 'prazo.json'), JSON.stringify(J)); }
   try {

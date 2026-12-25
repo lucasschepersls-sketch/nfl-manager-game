@@ -1082,7 +1082,7 @@ export class NFLMatchEngine {
     if (t.tactics.playbook === 'west_coast') runProb -= 0.06;
     if (toGo <= 2) runProb += 0.18;
     if (toGo >= 9) runProb -= 0.09;
-    if (ball >= 75) runProb += 0.08;
+    if (ball >= 75) runProb += ball >= 90 ? -0.01 : 0.06;
     if (!off.qb) runProb = 0.8;
     const myScore = off === this.uc ? this.scoreC : this.scoreF;
     const opScore = off === this.uc ? this.scoreF : this.scoreC;
@@ -1169,8 +1169,10 @@ export class NFLMatchEngine {
     const t = off.team;
     const fresh = off.rbs.filter(p => p.lesao === 0);
     const sneak = this.chamada?.off === 'qb_sneak' && !!off.qb;
-    const rb0 = this.rng.chance(0.7) ? (fresh[0] ?? off.qb) : (fresh[1] ?? fresh[0] ?? off.qb);
-    const rb = sneak ? off.qb : rb0;
+    // perto do gol o ataque divide a bola: o QB guarda parte das corridas (mais se for rápido) e o segundo RB entra mais
+    const gol = res.ball >= 90, qbCorre = !this.chamada && off.qb?.lesao === 0 && this.rng.chance(clamp((gol ? 0.17 : 0.06) + (off.qb.attrs.velocidade - 65) * 0.004, 0.02, 0.32));
+    const rb0 = this.rng.chance(gol ? 0.66 : 0.7) ? (fresh[0] ?? off.qb) : (fresh[1] ?? fresh[0] ?? off.qb);
+    const rb = sneak || qbCorre ? off.qb : rb0;
     if (!rb) { res.yds = 0; res.secs = 25; return; }
     this.snap(rb); this.snap(off.qb); res.q = rb.id;
     const qn = clamp((off.runOff - def.runDef) / 35 + (this.chamada?.m ?? 0) * 0.45, -1, 1);

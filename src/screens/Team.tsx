@@ -14,7 +14,7 @@ import { DC_STYLES, OC_STYLES, encaixeEstilo, rotuloEncaixe, styleOf, type Coord
 import { usePersistentState } from '../state/persist';
 import { IR_MIN_SEMANAS, IR_RETORNOS, RECAIDA_SEMANAS, podeIr, podeVoltarIr } from '../game/injuries';
 import { useGame } from '../state/store';
-import { teamById, playersOf, staffOf, capUsed, capHitOf, standings, fmtM } from '../game/season';
+import { teamById, playersOf, staffOf, capUsed, capHitOf, seasonExpenses, standings, fmtM } from '../game/season';
 import { cotacaoDespejo } from '../game/aitrades';
 import { capitaes, capitaesPorUnidade, MAX_CAPITAES, MORAL_CAPITAO_AJUDA, MORAL_CAPITAO_ATRAPALHA, podeSerCapitao, sugestaoCapitaes } from '../game/capitaes';
 import { cabeNaUnidade, forcaCapitao, UNIDADE_INFO, UNIDADES } from '../game/unidades';
@@ -26,7 +26,7 @@ import { ATTR_KEYS, ATTR_FULL, UNIT_OF, POS_LABEL } from '../game/data';
 import { Panel, PosBadge, Ovr, Bar, AttrCell } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import { FranchiseMomentPanel } from './Club';
-import { cutImpact } from '../game/offseason';
+import { DinheiroPainel, EstruturaPainel } from './League';
 import { deadCapIfCut } from '../game/contracts';
 import { canPlayThrough, riskOf } from '../game/locker';
 import type { AttrKey, Focus, Player, PlaybookStyle, Pos, Unit } from '../game/types';
@@ -34,32 +34,8 @@ import type { AttrKey, Focus, Player, PlaybookStyle, Pos, Unit } from '../game/t
 type SortKey = 'pos' | 'nome' | 'idade' | 'ovr' | 'salario' | 'contrato' | AttrKey;
 
 
-/** Nota editável: clique para corrigir a avaliação de um jogador (Enter salva, Esc cancela). */
-function OvrEdit({ p, pot }: { p: Player; pot?: number }) {
-  const { dispatch } = useGame();
-  const [editing, setEditing] = useState(false);
-  const [v, setV] = useState(String(p.ovr));
-  if (!editing) return (
-    <button type="button" className="cursor-pointer rounded-[2px] px-1 hover:bg-raise" title={`Editar a nota de ${p.nome}`}
-      onClick={e => { e.stopPropagation(); setV(String(p.ovr)); setEditing(true); }}>
-      <Ovr v={p.ovr} pot={pot} />
-    </button>
-  );
-  const commit = () => {
-    const n = Number(v);
-    if (Number.isFinite(n) && n !== p.ovr) dispatch({ type: 'EDIT_OVR', playerId: p.id, ovr: n });
-    setEditing(false);
-  };
-  return (
-    <input autoFocus type="number" min={30} max={99} value={v} aria-label={`Nota de ${p.nome}`}
-      className="w-[54px] rounded-[2px] border border-gold bg-panel px-1 py-0.5 text-right text-[13px] font-bold text-ink"
-      onClick={e => e.stopPropagation()} onChange={e => setV(e.target.value)} onBlur={commit}
-      onKeyDown={e => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') setEditing(false); }} />
-  );
-}
-
 export function RosterScreen() {
-  const { st, dispatch } = useGame();
+  const { st } = useGame();
   const g = st.game!;
   const t = teamById(g, g.userTeam);
   const [filter, setFilter] = usePersistentState<'ALL' | Unit | 'PS'>('roster.unit', 'ALL');
@@ -67,7 +43,7 @@ export function RosterScreen() {
   const [playerStatus, setPlayerStatus] = usePersistentState<'ALL' | 'TIT' | 'RES' | 'PS' | 'INJURED'>('roster.status', 'ALL');
   const [search, setSearch] = useState('');
   const [sort, setSort] = usePersistentState<{ k: SortKey; dir: 1 | -1 }>('roster.sort', { k: 'ovr', dir: -1 });
-  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [atributos, setAtributos] = usePersistentState('roster.attrs', false);
 
   const roster = useMemo(() => {
     let ps = playersOf(g, t.id);
@@ -135,7 +111,7 @@ export function RosterScreen() {
             </select>
           </label>
           {(search || position !== 'ALL' || playerStatus !== 'ALL' || filter !== 'ALL') && <button className="btn btn-sm btn-ghost" onClick={() => { setSearch(''); setPosition('ALL'); setPlayerStatus('ALL'); setFilter('ALL'); }}>Limpar</button>}
-          <span className="ml-auto"><LinkSiglas grupo="Elenco" /></span><span className="whitespace-nowrap font-mono text-[11.5px] text-dim">Exibindo <b className="text-ink">{roster.length}</b> de {fullRoster.length}</span>
+          <span className="ml-auto"><button className="btn btn-sm btn-ghost mr-2" aria-pressed={atributos} onClick={() => setAtributos(!atributos)}>{atributos ? 'Esconder atributos' : 'Ver atributos'}</button><LinkSiglas grupo="Elenco" /></span><span className="whitespace-nowrap font-mono text-[11.5px] text-dim">Exibindo <b className="text-ink">{roster.length}</b> de {fullRoster.length}</span>
         </div>
       </div>
 
@@ -155,21 +131,20 @@ export function RosterScreen() {
             ⚠ ACIMA DO TETO SALARIAL em {fmtM(folha - g.settings.cap)} — o clube não pode contratar até regularizar.
           </div>
         )}
+        <p className="border-b border-line2 px-3.5 py-2 text-[12.5px] text-dim">Clique no nome para mudar a situação, renovar, trocar ou cortar.</p>
         <div className="overflow-x-auto">
-          <table className="tbl">
+          <table className="tbl" data-elenco>
             <thead>
               <tr>
                 {th('pos', 'POS', false, 'Posição')}
                 {th('nome', 'Jogador', false, 'Nome')}
                 {th('idade', 'Idade', true, 'Idade — jovens evoluem com tempo de jogo, veteranos declinam')}
                 {th('ovr', 'OVR', true, 'Overall — média ponderada dos atributos (85+ elite, 75+ titular)')}
-                <th key="clutch" className="num" title="Clutch — resposta em quarto período e jogo de até uma posse">CLT</th>
-                {ATTR_KEYS.map(a => th(a.k as AttrKey, a.s, true, ATTR_FULL[a.k]))}
+                {atributos && <><th className="num" title="Clutch — resposta em quarto período e jogo de até uma posse">CLT</th>
+                {ATTR_KEYS.map(a => <Fragment key={a.k}>{th(a.k as AttrKey, a.s, true, ATTR_FULL[a.k])}</Fragment>)}</>}
                 {th('salario', 'Salário', true, 'Salário-base anual (cap hit inclui bônus amortizado)')}
                 {th('contrato', 'Contr.', true, 'Anos restantes de contrato — 1 ano = pode renovar ou usar tag')}
-                <th>Sit.</th>
-                <th>Status</th>
-                <th />
+                <th>Situação</th>
               </tr>
             </thead>
             <tbody>
@@ -182,9 +157,9 @@ export function RosterScreen() {
                     {p.tag && <span className="tag ml-2 border-ice/60 text-ice" title="Franchise tag">TAG</span>}
                   </td>
                   <td className="num">{p.idade}</td>
-                  <td className="num"><OvrEdit p={p} pot={p.rookie ? p.pot : undefined} /></td>
-                  <td className={`num font-bold ${p.clutchRating >= 80 ? 'text-grass' : p.clutchRating <= 40 ? 'text-blood' : 'text-goldhi'}`}>{p.clutchRating}</td>
-                  {ATTR_KEYS.map(a => <td key={a.k} className="num"><AttrCell v={p.attrs[a.k]} /></td>)}
+                  <td className="num"><Ovr v={p.ovr} pot={p.rookie ? p.pot : undefined} /></td>
+                  {atributos && <><td className={`num font-bold ${p.clutchRating >= 80 ? 'text-grass' : p.clutchRating <= 40 ? 'text-blood' : 'text-goldhi'}`}>{p.clutchRating}</td>
+                  {ATTR_KEYS.map(a => <td key={a.k} className="num"><AttrCell v={p.attrs[a.k]} /></td>)}</>}
                   <td className="num text-goldhi">{fmtM(p.salario)}</td>
                   <td className="num">{p.contrato}a{p.contrato === 1 ? ' ⚠' : ''}</td>
                   <td>
@@ -194,38 +169,6 @@ export function RosterScreen() {
                       : p.status === 'TIT' ? <span className="tag border-grass/60 text-grass">TIT</span>
                         : p.status === 'RES' ? <span className="tag border-line text-dim">RES</span>
                           : <span className="tag border-ice/50 text-ice">PS</span>}
-                  </td>
-                  <td>
-                    <div className="flex gap-1">
-                      {(['TIT', 'RES', 'PS'] as const).map(s2 => (
-                        <button key={s2} aria-pressed={p.status === s2}
-                          className={`btn btn-sm ${p.status === s2 ? (s2 === 'TIT' ? 'btn-gold' : '') : 'btn-ghost'}`}
-                          disabled={p.status === s2 || (s2 === 'TIT' && (
-                            (['QB', 'RB', 'WR', 'TE', 'OL'].includes(p.pos) && titularAtaque >= 11)
-                            || (['DL', 'LB', 'CB', 'S'].includes(p.pos) && titularDefesa >= 11)
-                            || ((p.pos === 'K' || p.pos === 'P') && ativos.some(x => x.pos === p.pos && x.status === 'TIT'))
-                          ))}
-                          title={s2 === 'TIT' && p.status !== 'TIT' && (titularAtaque >= 11 || titularDefesa >= 11) ? 'Limite de 11 titulares atingido nessa unidade' : undefined}
-                          onClick={() => dispatch({ type: 'SET_STATUS', playerId: p.id, status: s2 })}>
-                          {s2}
-                        </button>
-                      ))}
-                      {p.contrato === 1 && !p.tag && (p.status !== 'PS' && p.status !== 'IR') && (
-                        <button className="btn btn-sm btn-ghost text-ice" title="Aplicar franchise tag"
-                          onClick={() => dispatch({ type: 'TAG', playerId: p.id })}>TAG</button>
-                      )}
-                    </div>
-                  </td>
-                  <td>
-                    {confirmId === p.id ? (
-                      <div className="flex flex-wrap items-center gap-1">
-                        {(() => { const ci = cutImpact(g, p); return <span className={`w-full max-w-[260px] text-[11.5px] leading-snug ${ci.estrela ? 'font-semibold text-blood' : 'text-dim'}`}>{ci.estrela ? '⚠ Estrela do elenco. ' : ''}{ci.texto}</span>; })()}
-                        <button className="btn btn-sm btn-danger" onClick={() => { dispatch({ type: 'RELEASE', playerId: p.id }); setConfirmId(null); }}>Confirmar</button>
-                        <button className="btn btn-sm btn-ghost" onClick={() => setConfirmId(null)}>Não</button>
-                      </div>
-                    ) : (
-                      <button className="btn btn-sm btn-ghost hover:text-blood" onClick={() => setConfirmId(p.id)} aria-label={`Cortar ${p.nome}`}>Cortar</button>
-                    )}
                   </td>
                 </tr>
               ))}
@@ -358,7 +301,6 @@ function Palavra() {
 
 const ROSTER_POSITIONS: Pos[] = ['QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'CB', 'S', 'K', 'P'];
 
-/** Visão de planejamento de contratos, necessidade por posição e impacto no cap. */
 /** Linha do tempo do cap: teto projetado, contratos, dead cap e espaço de cada temporada, num só lugar. */
 function CapTimeline() {
   const { st } = useGame();
@@ -558,8 +500,9 @@ function AnaliseElenco() {
   );
 }
 
-export function PlanningScreen() {
-  const { st, dispatch } = useGame();
+/** Contrato de cada jogador ativo, com o custo de cortar. */
+function ContratosPainel() {
+  const { st } = useGame();
   const g = st.game!;
   const team = teamById(g, g.userTeam);
   const roster = playersOf(g, team.id).filter(p => (p.status !== 'PS' && p.status !== 'IR'));
@@ -577,21 +520,7 @@ export function PlanningScreen() {
     return { pos, count: group.length, ending, core };
   });
 
-  return <div className="space-y-4">
-    <div className="panel flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-      <div><div className="font-disp text-[26px] font-extrabold ">Planejamento do elenco</div>
-        <p className="font-body text-[13px] text-dim">Veja quando os contratos acabam e prepare prioridades para Free Agency e Draft.</p></div>
-      <div className="flex gap-2"><button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'SCREEN', screen: 'elenco' })}>Ver elenco</button>
-        <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'SCREEN', screen: g.settings.fase === 'OFF' ? 'offseason' : 'mercado' })}>{g.settings.fase === 'OFF' ? 'Abrir plano da offseason »' : 'Planejar próxima offseason »'}</button></div>
-    </div>
-
-    <FranchiseMomentPanel g={g} teamId={g.userTeam} />
-
-    <CapTimeline />
-
-    <AnaliseElenco />
-
-
+  return (
     <Panel title={`Contratos e projeção · ${rows.length} jogadores`} pad={false} right={<div className="flex items-center gap-2"><select aria-label="Ordenar contratos" className="sel" value={sort} onChange={e => setSort(e.target.value as typeof sort)}><option value="cap">Maior cap hit</option><option value="expiring">Contrato mais curto</option><option value="position">Posição</option></select></div>}>
       <div className="flex flex-wrap gap-1.5 border-b border-line2 px-3 py-2.5" role="group" aria-label="Contratos por posição">
         <button className={`btn btn-sm ${position === 'ALL' ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setPosition('ALL')}>Todas · {roster.length}</button>
@@ -612,6 +541,31 @@ export function PlanningScreen() {
       </tbody></table></div>
       <div className="border-t border-line2 px-3 py-2 font-body text-[11px] text-faint">O custo de corte soma o bônus de assinatura ainda não amortizado, que é acelerado no cap, e os salários garantidos restantes em cada ano. Cortes atualizam o dead cap da equipe e reduzem o espaço disponível. Nos botões de posição: quantos vencem neste ano e onde não há titular 75+ com contrato além dele (sem núcleo).</div>
     </Panel>
+  );
+}
+
+/** A situação do teto em uma tela; o detalhe fica recolhido. */
+export function PlanningScreen() {
+  const { st } = useGame();
+  const g = st.game!, t = teamById(g, g.userTeam);
+  const ativos = playersOf(g, t.id).filter(p => p.status !== 'PS' && p.status !== 'IR');
+  const folha = capUsed(g, t.id), livre = g.settings.cap - folha, vencem = ativos.filter(p => p.contrato <= 1).length;
+  const receita = g.matches.filter(m => m.casa === t.id && m.jogada).reduce((x, m) => x + (m.receitaCasa ?? 0), 0), despesa = seasonExpenses(g, t).total;
+  const caro = [...ativos].sort((a, b) => capHitOf(b) - capHitOf(a))[0];
+  const num = (rot: string, v: string, nota: string, cor = 'text-ink') => (
+    <div className="border-line2 px-4 py-3 [&:not(:first-child)]:border-l"><div className="text-[12px] text-faint">{rot}</div><div className={`font-disp text-[24px] font-extrabold leading-tight ${cor}`}>{v}</div><div className="text-[12px] text-dim">{nota}</div></div>);
+  return <div className="space-y-4">
+    <div className="panel grid grid-cols-2 lg:grid-cols-4" data-resumo-cap>
+      {num(livre < 0 ? 'Acima do teto' : 'Espaço no teto', fmtM(Math.abs(livre)), `${fmtM(folha)} de ${fmtM(g.settings.cap)}`, livre < 0 ? 'text-blood' : 'text-grass')}
+      {num('Contratos que vencem', String(vencem), `de ${ativos.length} jogadores ativos`)}
+      {num('Maior peso no teto', caro ? fmtM(capHitOf(caro)) : '–', caro ? sobrenome(caro.nome) : '')}
+      {num('Caixa', fmtM(t.dinheiro), 'paga comissão e obras, não o teto')}
+    </div>
+    <CapTimeline />
+    <Dobra id="cap-contratos" titulo="Contratos jogador a jogador" resumo={livre < 0 ? 'Veja quanto cada corte libera' : 'Cap hit, vencimento e custo de cortar'} solto><ContratosPainel /></Dobra>
+    <Dobra id="cap-analise" titulo="Análise do elenco" resumo="Valor da folha, envelhecimento e carências" solto><div className="space-y-4"><AnaliseElenco /><FranchiseMomentPanel g={g} teamId={g.userTeam} /></div></Dobra>
+    <Dobra id="cap-dinheiro" titulo="Receitas e despesas" resumo={`Entrou ${fmtM(Math.round(receita * 10) / 10)}, saem ${fmtM(despesa)} no fim da temporada`} solto><DinheiroPainel /></Dobra>
+    <Dobra id="cap-estrutura" titulo="Estádio, CT e economia da liga" resumo={`Estádio nível ${t.estadio}, CT nível ${t.centroTreino}; teto cresce ${g.settings.tvGrowth.toFixed(1).replace('.', ',')}% em ${g.settings.temporada + 1}`} solto><EstruturaPainel /></Dobra>
   </div>;
 }
 
@@ -973,7 +927,7 @@ export function LeagueRostersScreen() {
               <td><PosBadge pos={player.pos} /></td>
               <td><b><PlayerLink p={player} /></b><TagCapitao p={player} />{player.status === 'TIT' && <span className="tag ml-2 border-grass/60 text-grass">TIT</span>}</td>
               <td className="num">{player.idade}</td>
-              <td className="num"><OvrEdit p={player} /></td>
+              <td className="num"><Ovr v={player.ovr} /></td>
               <td><span className="font-mono text-ink">{player.contrato} ano{player.contrato === 1 ? '' : 's'}</span><span className="ml-2 font-mono text-[11px] text-goldhi">{fmtM(player.salario)}</span></td>
               <td className="font-mono text-[11.5px] text-dim">{stats(player)}</td>
               <td>{player.lesao > 0 ? <span className="tag border-blood/60 text-blood">Lesionado · {player.lesao} sem.</span> : <span className="tag border-grass/60 text-grass">Saudável</span>}</td>

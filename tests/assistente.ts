@@ -2,7 +2,7 @@
  * Quem deixa tudo com a comissão: um ano inteiro no Fácil, da pré-temporada à temporada seguinte, sem travar,
  * e as regras que a primeira revisão do jogo achou quebradas. Uso: npm run test:assistente -- --seed 1
  */
-import { isInformativa, MAX_COLETIVAS, motivoColetiva } from '../src/game/messaging';
+import { interessa, isInformativa, MAX_COLETIVAS, motivoColetiva } from '../src/game/messaging';
 import { entrevistasDoCombine, focarRegiao, investigate, MAX_ENTREVISTAS } from '../src/game/scouting';
 import { runCombine } from '../src/game/combine';
 import { espalharRumores } from '../src/game/rumores';
@@ -295,6 +295,14 @@ t.ok(new Set(GLOSSARIO.map(x => x.k)).size === GLOSSARIO.length && GLOSSARIO.eve
   t.ok(g.draftClass.filter(p => p.scout!.entrevista).length === MAX_ENTREVISTAS && !!alvo.scout!.entrevista, 'o combine entrevista 12, com o board primeiro');
   const p = g.draftClass.find(x => !x.scout!.entrevista && x.scout!.reports < 2)!; g.scoutBudget = 1; t.ok(investigate(g, p.id).ok && !!p.scout!.entrevista, 'investigar depois do combine revela a personalidade');
   espalharRumores(g, new Rng(seed)); t.ok(!!g.rumores?.length && g.rumores.every(r => !!r.parecer), 'os rumores já chegam com a opinião dos olheiros');
+}
+{
+  // notícias: rotina só do seu time e da divisão; a situação no elenco explica por que não dá
+  let g = novo('kc'); const div = g.teams.filter(x => x.conf === S.teamById(g, 'kc').conf && x.div === S.teamById(g, 'kc').div).map(x => x.id);
+  t.ok(interessa(g, ['kc']) && div.every(d => interessa(g, [d])) && !interessa(g, [g.teams.find(x => !div.includes(x.id))!.id, null]), 'interessa: seu time e a divisão');
+  const vistas = new Set<string>(); for (let i = 0; i < 12; i++) { g = S.advance(g).state; for (const n of g.news) vistas.add(`${n.id}|${n.rotulo}|${n.texto}`); }
+  const riv = [...vistas].filter(x => x.includes('|RIVALIDADE|')); t.ok(riv.every(x => /\bKC\b/.test(x)), 'clássico dos outros não vira notícia', () => riv.find(x => !/\bKC\b/.test(x)) ?? ''); t.ok(vistas.size > 30 && vistas.size < 150, 'volume de notícias', () => `${vistas.size} em 12 semanas`);
+  const res = S.playersOf(g, 'kc').find(p => p.status === 'RES' && p.pos === 'QB'), tit = S.playersOf(g, 'kc').find(p => p.status === 'TIT' && p.pos === 'QB'); if (res && tit && S.playersOf(g, 'kc').filter(p => p.status === 'TIT' && ['QB', 'RB', 'WR', 'TE', 'OL'].includes(p.pos)).length === 11) { t.ok(!!S.motivoStatus(g, res, 'TIT'), 'com 11 titulares, a reserva espera'); S.setStatus(g, res.id, 'TIT'); t.ok(res.status === 'RES', 'e não entra à força'); S.setStatus(g, tit.id, 'RES'); S.setStatus(g, res.id, 'TIT'); t.ok(res.status === 'TIT', 'abriu a vaga, entra'); }
 }
 {
   // vestiário: um número, uma ação por semana, efeito pequeno em campo

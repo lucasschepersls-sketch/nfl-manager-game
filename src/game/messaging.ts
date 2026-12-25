@@ -56,6 +56,12 @@ export interface NewsContext {
 
 const NEWS_HIGH_LABELS = new Set(['SUPER BOWL', 'ELIMINAÇÃO', 'APOSENTADORIAS', 'RFA PERDIDO', 'CAP']);
 
+/** Notícia de rotina só entra se tocar seu time ou um rival de divisão; as grandes da liga entram sempre. */
+export function interessa(s: GameState, ids: (string | null | undefined)[]): boolean {
+  const eu = s.teams.find(t => t.id === s.userTeam);
+  return !!eu && ids.some(id => { const t = s.teams.find(x => x.id === id); return !!t && t.conf === eu.conf && t.div === eu.div; });
+}
+
 /** Publica uma manchete com contexto de temporada e impede duplicatas na mesma semana. */
 export function publishNews(s: GameState, rotulo: string, texto: string, context: NewsContext = {}): void {
   const same = s.news.find(n => n.rotulo === rotulo && n.texto === texto &&

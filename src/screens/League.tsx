@@ -2,7 +2,7 @@ import { SeloJogo } from '../components/SeloJogo';
 import { despedidasDoJogo } from '../game/despedida';
 import { andamento, textoIncentivo } from '../game/incentivos';
 import { PlayerLink } from '../components/PlayerCard';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useGame } from '../state/store';
 import {
   teamById, standings, divisionTable, conferenceSeeds, fmtM, teamStrength,
@@ -471,47 +471,13 @@ export function StandingsScreen() {
 }
 
 /* ============================ FINANÇAS ============================ */
-export function FinanceScreen({ embutido = false, rolar = false }: { embutido?: boolean; rolar?: boolean } = {}) {
-  const { st, dispatch } = useGame();
-  useEffect(() => { if (rolar) document.getElementById('financas')?.scrollIntoView({ block: 'start' }); }, [rolar]);
-  const g = st.game!;
+export function DinheiroPainel() {
+  const g = useGame().st.game!;
   const t = teamById(g, g.userTeam);
-  const { cap, tvGrowth, tvDeal, inflacao, temporada } = g.settings;
   const homeGames = g.matches.filter(m => m.casa === t.id && m.jogada).sort((a, b) => b.rodada - a.rodada);
   const receitaTotal = homeGames.reduce((sum, m) => sum + (m.receitaCasa ?? 0), 0);
-
   return (
-    <div className="space-y-5">
-      <Panel title="💰 Economia da Liga — Sistema de Inflação">
-        <div className="grid gap-3 md:grid-cols-4">
-          <div className="border border-line2 bg-panel2 px-3.5 py-2.5">
-            <div className="font-mono text-[11px] text-faint">Receita de TV</div>
-            <div className="mt-0.5 font-disp text-[22px] font-bold text-goldhi">${tvDeal.toFixed(1).replace('.', ',')}B/ano</div>
-          </div>
-          <div className="border border-line2 bg-panel2 px-3.5 py-2.5">
-            <div className="font-mono text-[11px] text-faint">Inflação acumulada</div>
-            <div className="mt-0.5 font-disp text-[22px] font-bold text-grass">+{Math.round((inflacao - 1) * 100)}%</div>
-          </div>
-          <div className="border border-line2 bg-panel2 px-3.5 py-2.5">
-            <div className="font-mono text-[11px] text-faint">Crescimento p/ {temporada + 1}</div>
-            <div className="mt-0.5 font-disp text-[22px] font-bold text-ice">+{tvGrowth.toFixed(1).replace('.', ',')}%</div>
-          </div>
-          <div className="border border-line2 bg-panel2 px-3.5 py-2.5">
-            <div className="font-mono text-[11px] text-faint">Cap projetado {temporada + 1}</div>
-            <div className="mt-0.5 font-disp text-[22px] font-bold text-ink">{fmtM(Math.round(cap * (1 + tvGrowth / 100)))}</div>
-          </div>
-        </div>
-        <p className="mt-3 font-mono text-[11.5px] leading-relaxed text-faint">
-          A cada temporada: <b className="text-dim">novo cap = cap × (1 + crescimento da TV)</b>. Os pedidos de free agents e renovações sobem
-          com a inflação ({Math.round((inflacao - 1) * 100)}% acumulado) — times com pouco espaço sofrem para renovar estrelas.
-        </p>
-      </Panel>
-
-      {!embutido && <div className="panel flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-        <div><div className="font-disp text-[15px] font-semibold ">Contratos e salary cap da franquia</div><p className="mt-0.5 font-mono text-[11px] text-faint">Consulte salários, vencimentos, projeções anuais e custo de corte no planejamento do elenco.</p></div>
-        <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'SCREEN', screen: 'planejamento' })}>Abrir Planejamento & Cap »</button>
-      </div>}
-
+    <div className="space-y-4">
       <Panel title="Receita por jogo" pad={false} right={<span className="font-mono text-[12px] text-goldhi">Total: {fmtM(Math.round(receitaTotal * 100) / 100)}</span>}>
         {homeGames.length === 0 ? (
           <p className="px-4 py-5 font-mono text-[12.5px] text-faint">Nenhum jogo em casa foi concluído.</p>
@@ -579,7 +545,17 @@ export function FinanceScreen({ embutido = false, rolar = false }: { embutido?: 
         );
       })()}
 
-      <div className="grid gap-5">
+    </div>
+  );
+}
+
+export function EstruturaPainel() {
+  const { st, dispatch } = useGame();
+  const g = st.game!;
+  const t = teamById(g, g.userTeam);
+  const { cap, tvGrowth, tvDeal, inflacao, temporada } = g.settings;
+  return (
+    <div className="space-y-4">
         <Panel title="Estrutura">
           <div className="flex items-center justify-between py-1.5">
             <div>
@@ -602,7 +578,30 @@ export function FinanceScreen({ embutido = false, rolar = false }: { embutido?: 
             </button>
           </div>
         </Panel>
-      </div>
+      <Panel title="Economia da liga">
+        <div className="grid gap-3 md:grid-cols-4">
+          <div className="border border-line2 bg-panel2 px-3.5 py-2.5">
+            <div className="font-mono text-[11px] text-faint">Receita de TV</div>
+            <div className="mt-0.5 font-disp text-[22px] font-bold text-goldhi">${tvDeal.toFixed(1).replace('.', ',')}B/ano</div>
+          </div>
+          <div className="border border-line2 bg-panel2 px-3.5 py-2.5">
+            <div className="font-mono text-[11px] text-faint">Inflação acumulada</div>
+            <div className="mt-0.5 font-disp text-[22px] font-bold text-grass">+{Math.round((inflacao - 1) * 100)}%</div>
+          </div>
+          <div className="border border-line2 bg-panel2 px-3.5 py-2.5">
+            <div className="font-mono text-[11px] text-faint">Crescimento p/ {temporada + 1}</div>
+            <div className="mt-0.5 font-disp text-[22px] font-bold text-ice">+{tvGrowth.toFixed(1).replace('.', ',')}%</div>
+          </div>
+          <div className="border border-line2 bg-panel2 px-3.5 py-2.5">
+            <div className="font-mono text-[11px] text-faint">Cap projetado {temporada + 1}</div>
+            <div className="mt-0.5 font-disp text-[22px] font-bold text-ink">{fmtM(Math.round(cap * (1 + tvGrowth / 100)))}</div>
+          </div>
+        </div>
+        <p className="mt-3 font-mono text-[11.5px] leading-relaxed text-faint">
+          A cada temporada: <b className="text-dim">novo cap = cap × (1 + crescimento da TV)</b>. Os pedidos de free agents e renovações sobem
+          com a inflação ({Math.round((inflacao - 1) * 100)}% acumulado) — times com pouco espaço sofrem para renovar estrelas.
+        </p>
+      </Panel>
 
     </div>
   );

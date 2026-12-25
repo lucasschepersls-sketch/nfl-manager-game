@@ -48,7 +48,6 @@ const LeagueRostersScreen = L(() => import('./screens/Team'), 'LeagueRostersScre
 const PlanningScreen = L(() => import('./screens/Team'), 'PlanningScreen');
 const DepthChartScreen = L(() => import('./screens/DepthChart'), 'DepthChartScreen');
 const ScheduleScreen = L(() => import('./screens/League'), 'ScheduleScreen');
-const FinanceScreen = L(() => import('./screens/League'), 'FinanceScreen');
 const RivalriesScreen = L(() => import('./screens/League'), 'RivalriesScreen');
 const TeamComparatorScreen = L(() => import('./screens/League'), 'TeamComparatorScreen');
 const PowerRankingsScreen = L(() => import('./screens/League'), 'PowerRankingsScreen');
@@ -438,7 +437,7 @@ function Tela({ s }: { s: Screen }) {
     case 'partida': return <MatchScreen />;
     case 'elenco': return <RosterScreen />;
     case 'depth': return <DepthChartScreen />;
-    case 'planejamento': return <div className="space-y-5"><PlanningScreen /><div id="financas" className="scroll-mt-20"><FinanceScreen embutido /></div></div>;
+    case 'planejamento': case 'financas': return <PlanningScreen />;
     case 'taticas': return <TacticsScreen />;
     case 'dm': return <MedicalScreen />;
     case 'negociacoes': return <NegotiationsScreen />;
@@ -446,7 +445,6 @@ function Tela({ s }: { s: Screen }) {
     case 'mercado-trocas': return <TradeMarketScreen />;
     case 'graficos': return <ChartsScreen />;
     case 'mercado': return <MarketScreen />;
-    case 'financas': return <div className="space-y-5"><PlanningScreen /><div id="financas" className="scroll-mt-20"><FinanceScreen embutido rolar /></div></div>;
     case 'calendario': return <ScheduleScreen />;
     case 'calendario-liga': return <WeekLeagueScreen />;
     case 'probowl': return <ProBowlScreen />;

@@ -5,7 +5,9 @@ import { capitaesPorUnidade, ehCapitao, podeSerCapitao, unidadeDoCapitao } from 
 import { cabeNaUnidade, UNIDADE_INFO, UNIDADES } from '../game/unidades';
 import { emFisio, motivoFisio, noPlano, vagasFisio } from '../game/fisio';
 import { esperaConversa, opcoesConversa } from '../game/termometro';
-import { faOpen, pendentesDoUsuario } from '../game/season';
+import { faOpen, motivoStatus, pendentesDoUsuario } from '../game/season';
+import { cutImpact } from '../game/offseason';
+import { OvrEdit } from './OvrEdit';
 import { visitasRestantes } from '../game/visitas';
 import { rumoresAtivos } from '../game/mercadoRumores';
 import { PedidosTroca } from './RumoresTroca';
@@ -42,9 +44,9 @@ export function AcoesCartao({ g, p }: { g: GameState; p: Player }) {
 
 function AcoesElenco({ g, p }: { g: GameState; p: Player }) {
   const { st, dispatch } = useGame();
-  const [conversa, setConversa] = useState(false);
+  const [conversa, setConversa] = useState(false), [corte, setCorte] = useState(false);
   const meu = p.teamId === g.userTeam;
-  const { fase, semana } = g.settings;
+  const { fase } = g.settings;
   const mercadoFechado = fase === 'PO' || prazoPassou(g);
   const semTroca = p.status === 'PS' || p.status === 'IR' ? 'Só jogadores do elenco principal entram em trocas' : mercadoFechado ? 'O prazo de trocas acabou' : null;
   const trocar = (
@@ -57,8 +59,18 @@ function AcoesElenco({ g, p }: { g: GameState; p: Player }) {
   const espera = esperaConversa(g, p.id);
   const capitao = ehCapitao(g, p), un = unidadeDoCapitao(g, p), por = capitaesPorUnidade(g);
   const vagas = capitao || !podeSerCapitao(g, p) ? [] : UNIDADES.filter(u => cabeNaUnidade(p, u));
+  const vivo = !!st.live, impacto = corte ? cutImpact(g, p) : null;
   return (<>
     <PedidosTroca g={g} so={p.id} />
+    <div className="flex flex-wrap items-center gap-2 border-b border-line2 px-5 py-2 text-[13px]" data-situacao>
+      {p.status !== 'IR' && <span className="flex gap-1" role="group" aria-label="Situação no elenco">{([['TIT', 'Titular'], ['RES', 'Reserva'], ['PS', 'Practice squad']] as const).map(([k, l]) => { const m = motivoStatus(g, p, k); return (
+        <button key={k} aria-pressed={p.status === k} className={`btn btn-sm ${p.status === k ? 'btn-gold' : 'btn-ghost'}`} disabled={vivo || (p.status !== k && !!m)} title={p.status === k ? undefined : m ?? undefined} onClick={() => { if (p.status !== k) dispatch({ type: 'SET_STATUS', playerId: p.id, status: k }); }}>{l}</button>); })}</span>}
+      <span className="flex items-center gap-1 text-dim">Corrigir nota <OvrEdit p={p} /></span>
+      {p.contrato === 1 && !p.tag && p.status !== 'PS' && p.status !== 'IR' && <button className="btn btn-sm btn-ghost" disabled={vivo} title="Um ano garantido pela média dos cinco maiores salários da posição" onClick={() => dispatch({ type: 'TAG', playerId: p.id })}>Franchise tag</button>}
+      {!corte && <button className="btn btn-sm btn-ghost hover:text-blood" disabled={vivo} onClick={() => setCorte(true)} aria-label={`Cortar ${p.nome}`}>Cortar</button>}
+      {impacto && <div className="flex w-full flex-wrap items-center gap-2"><span className={`text-[12px] ${impacto.estrela ? 'font-semibold text-blood' : 'text-dim'}`}>{impacto.estrela ? 'Estrela do elenco. ' : ''}{impacto.texto}</span>
+        <button className="btn btn-sm btn-danger" onClick={() => { setCorte(false); dispatch({ type: 'RELEASE', playerId: p.id }); }}>Confirmar corte</button><button className="btn btn-sm btn-ghost" onClick={() => setCorte(false)}>Não</button></div>}
+    </div>
     <div className="border-b border-line2 px-5 py-2 text-[13px]" data-acoes>
       <div className="flex flex-wrap items-center gap-2">
         <button className="btn btn-sm btn-ghost" disabled={!renova || !!st.live} title={renova ? undefined : p.tag ? 'Está com a tag nesta temporada' : 'Dá para renovar nos 2 últimos anos de contrato'} onClick={() => dispatch({ type: 'ABRIR_COM', screen: 'negociacoes', playerId: p.id })}>Renovar</button>
