@@ -110,6 +110,9 @@ export const COLLEGES = [
   'USC', 'Tennessee', 'Ole Miss', 'Utah', 'Wisconsin', 'Iowa', 'Stanford',
 ];
 
+/** Sem isto, em carreiras longas os RBs da liga melhoram e os LBs pioram um pouco a cada ano. */
+const AJUSTE_CLASSE: Partial<Record<Pos, number>> = { RB: -4, LB: 4 };
+
 export function buildDraftClass(rng: Rng): Player[] {
   // proporção média das classes reais (drafts de 2015 a 2024), com ~240 prospectos para 224 escolhas
   const dist: [Pos, number][] = [
@@ -119,7 +122,7 @@ export function buildDraftClass(rng: Rng): Player[] {
   const out: Player[] = [];
   for (const [pos, n] of dist) {
     for (let i = 0; i < n; i++) {
-      const alvo = Math.round(48 + Math.pow(rng.next(), 1.5) * 34);
+      const alvo = Math.round(48 + Math.pow(rng.next(), 1.5) * 34) + (AJUSTE_CLASSE[pos] ?? 0);
       const attrs = genAttrs(alvo / 75, rng);
       if (pos === 'QB') attrs.passe = clamp(attrs.passe + rng.int(2, 8), 28, 95);
       const ovr = computeOvr(pos, attrs);

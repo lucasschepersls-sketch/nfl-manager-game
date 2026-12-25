@@ -108,6 +108,8 @@ function rodar(seed: number) {
         capSem1.push(`${ano}: cap ${g.settings.cap.toFixed(0)} livre mediana ${livres[15].toFixed(1)} méd ${(livres.reduce((a, b) => a + b, 0) / livres.length).toFixed(1)} máx ${livres[livres.length - 1].toFixed(1)}`);
       }
     }
+    // nenhum RB carrega o ataque sozinho: recordes reais são 416 corridas e 2.105 jardas
+    for (const p of g.players) if (p.pos === 'RB' && (p.stats.car > 500 || p.stats.ry > 2500)) bad(`${ano}: ${p.nome} com ${p.stats.car} corridas e ${p.stats.ry} jardas`);
     if (g.coachFired) { recs.push(`${ano}: usuário demitido`); }
     const me = S.standings(g).find(r => r.teamId === g.userTeam)!;
     recs.push(`${ano}: ${me.v}-${me.d} | trades IA ${g.tradeLog.filter(t => t.temporada === ano && t.a !== g.userTeam && t.b !== g.userTeam).length} | msgs não-arquivadas ${g.messages.filter(m => !m.isArchived).length}`);

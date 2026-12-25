@@ -96,7 +96,7 @@ const PESO_OPOY: Partial<Record<Pos, number>> = { QB: 1.01, RB: 1.04, WR: 0.99, 
 const PESO_RETORNO: Partial<Record<Pos, number>> = { QB: 1.04, RB: 1.1, WR: 1.1, LB: 0.94, CB: 0.92, S: 0.88 };
 
 /** Calouros do ano: poucos candidatos, então o peso por posição segue quem costuma vencer (QB, RB e WR dividem; pass rusher leva boa parte da defesa). */
-const PESO_CALOURO: Partial<Record<Pos, number>> = { QB: 0.86, RB: 0.76, WR: 1.2, TE: 1.2, DL: 1.2, LB: 0.86, CB: 1.1, S: 1.02 };
+const PESO_CALOURO: Partial<Record<Pos, number>> = { QB: 0.84, RB: 0.85, WR: 1.2, TE: 1.2, DL: 1.2, LB: 0.86, CB: 1.1, S: 1.02 };
 const notaCalouro = (p: Player): number => (ATAQUE.includes(p.pos) ? pontosAtaque(p.stats) : pontosDefesa(p.stats) - p.stats.tackles * 0.2) * (PESO_CALOURO[p.pos] ?? 1);
 
 export function linhaStats(p: Player): string {
