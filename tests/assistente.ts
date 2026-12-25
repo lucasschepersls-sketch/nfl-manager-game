@@ -2,7 +2,7 @@
  * Quem deixa tudo com a comissão: um ano inteiro no Fácil, da pré-temporada à temporada seguinte, sem travar,
  * e as regras que a primeira revisão do jogo achou quebradas. Uso: npm run test:assistente -- --seed 1
  */
-import { interessa, isInformativa, MAX_COLETIVAS, motivoColetiva } from '../src/game/messaging';
+import { sendInjuryMessage, interessa, isInformativa, MAX_COLETIVAS, motivoColetiva } from '../src/game/messaging';
 import { entrevistasDoCombine, focarRegiao, investigate, MAX_ENTREVISTAS } from '../src/game/scouting';
 import { runCombine } from '../src/game/combine';
 import { espalharRumores } from '../src/game/rumores';
@@ -334,6 +334,15 @@ t.ok(new Set(GLOSSARIO.map(x => x.k)).size === GLOSSARIO.length && GLOSSARIO.eve
   // vestiário: um número, uma ação por semana, efeito pequeno em campo
   const g = novo('det'); g.settings.fase = 'REG'; const v = vestiario(g, 'det'); t.ok(v > 0 && v <= 99 && Math.abs(efeitoVestiario(v)) <= 1 && efeitoVestiario(99) === 1 && efeitoVestiario(0) === -1, 'o vestiário vale no máximo 1 ponto');
   t.ok(lockerTalk(g, 'motivar').ok && vestiario(g, 'det') > v && !lockerTalk(g, 'cobrar').ok && !reunirElenco(g, new Rng(seed)).ok, 'uma ação de vestiário por semana'); g.settings.semana++; t.ok(lockerTalk(g, 'motivar').ok, 'na semana seguinte dá para falar de novo');
+}
+{
+  // lesão coberta pela comissão só informa; longa ou de QB pede atenção
+  const g = novo('buf'); g.settings.fase = 'REG'; const el = S.playersOf(g, 'buf'), avisa = (p: (typeof el)[number], sem: number) => { g.messages = []; p.lesao = sem; sendInjuryMessage(g, p, sem, 'Lesão no joelho'); p.lesao = 0; return isInformativa(g.messages[0]); };
+  for (const p of el.filter(x => x.pos === 'WR')) { p.lesao = 0; p.status = 'RES'; p.ovr = 72; } const wr = el.find(x => x.pos === 'WR')!, qb = el.filter(x => x.pos === 'QB').sort((a, b) => b.ovr - a.ovr)[0]; wr.status = 'TIT'; wr.ovr = 80;
+  t.ok(avisa(wr, 5) && !avisa(wr, 10) && !avisa(qb, 5), 'lesão com reserva à altura não pede nada');
+  // coordenadores começam com o estilo que combina, sem mexer no que você escolheu
+  const oc = g.staff.find(x => x.teamId === 'buf' && x.funcao === 'Coordenador Ofensivo')!, dc = g.staff.find(x => x.teamId === 'buf' && x.funcao === 'Coordenador Defensivo')!; oc.estilo = 'conservador'; dc.estilo = undefined; g.assistente = undefined; prepararSemana(g);
+  t.ok(oc.estilo === 'conservador' && !!dc.estilo, 'só o coordenador sem estilo recebe um');
 }
 {
   // calouros: a 1ª rodada real chega pronta para jogar e os craques gerados não chegam no auge

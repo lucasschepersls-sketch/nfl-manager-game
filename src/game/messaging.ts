@@ -935,14 +935,18 @@ export function sendSuperBowlMessage(s: GameState, champTeamId: string, result?:
 }
 
 /* ================= lesões graves ================= */
-export function sendInjuryMessage(s: GameState, playerName: string, pos: string, weeks: number, tipo: string): void {
+/** Só pede atenção quando a comissão não cobre: fora por 8 semanas ou mais, quarterback, ou nenhum reserva à altura. */
+export function sendInjuryMessage(s: GameState, p: GameState['players'][number], weeks: number, tipo: string): void {
+  const playerName = p.nome, pos = p.pos;
+  const sub = s.players.filter(x => x.teamId === p.teamId && x.id !== p.id && x.pos === p.pos && !x.lesao && !x.holdout && (x.status === 'RES' || x.status === 'TIT')).sort((a, b) => (a.status === 'RES' ? 0 : 1) - (b.status === 'RES' ? 0 : 1) || b.ovr - a.ovr)[0];
+  const coberta = s.depthAuto !== false && weeks < 8 && pos !== 'QB' && sub?.status === 'RES' && p.ovr - sub.ovr <= 15;
   notify(s, {
     category: 'injury',
     sender: 'Departamento Médico',
     subject: `Lesão: ${playerName} fora por ${weeks} semana(s)`,
     body: `${playerName} (${pos}) sofreu ${tipo.toLowerCase()} e ficará afastado por aproximadamente ${weeks} semana(s). ` +
-      `Ajuste seu elenco e considere o mercado ou o practice squad para repor a posição.`,
-    priority: weeks >= 4 ? 'urgent' : 'normal',
+      (coberta ? `A comissão põe ${sub.nome} (${sub.ovr}) no lugar enquanto isso.` : `${sub?.status === 'RES' ? `O melhor reserva é ${sub.nome} (${sub.ovr}).` : 'Não há reserva saudável na posição.'} Vale olhar o mercado ou o practice squad.`),
+    priority: weeks >= 4 && !coberta ? 'urgent' : 'normal',
     dataPayload: { playerName, pos, weeks, tipo },
     availableActions: [{ id: 'goto_dm', label: 'Ver departamento médico', kind: 'goto', screen: 'dm' }],
   });

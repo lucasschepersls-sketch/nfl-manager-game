@@ -63,9 +63,8 @@ export function TradeMarketScreen() {
           <div className="font-disp text-[18px] font-bold text-goldhi">
             {g.settings.fase !== 'REG' ? 'Mercado de trocas' : aberto ? `Trade deadline: semana ${TRADE_DEADLINE_WEEK} (${sem === TRADE_DEADLINE_WEEK ? 'é nesta' : `faltam ${TRADE_DEADLINE_WEEK - sem}`})` : 'Trade deadline encerrado'}
           </div>
-          <p className="text-[13px] text-dim">Da semana 6 ao deadline, quem está em rebuild vende veteranos por escolhas e quem está all-in paga com escolhas pela carência. Seu time: <b className="text-ink">{MODO_TXT[meuModo].toLowerCase()}</b>.</p>
+          <p className="text-[13px] text-dim">Times em rebuild vendem veteranos por escolhas; quem briga pelo título compra. Seu time: <b className="text-ink">{MODO_TXT[meuModo].toLowerCase()}</b>.</p>
         </div>
-        <button className="btn btn-sm btn-ghost" onClick={() => { setAba('propor'); setTimeout(() => document.getElementById('propor-troca')?.scrollIntoView({ behavior: 'smooth' }), 30); }}>Propor troca ↓</button>
       </div>
 
       <DiaDoPrazo g={g} />
@@ -96,10 +95,10 @@ export function TradeMarketScreen() {
       <div role="tablist" className="flex flex-wrap gap-1.5 border-b border-line2 pb-2">
         {([
           ['propor', 'Propor troca'],
-          ['postura', 'Postura dos 32 times'],
+          ['postura', 'Quem vende e compra'],
           ['teto', 'Teto dos times'],
-          ...(aberto && tags.length ? [['tags', `Prováveis tags (${tags.length})`]] : []),
-          ['trocas', `Trocas da temporada (${recentes.length})`],
+          ...(aberto && tags.length ? [['tags', 'Prováveis tags']] : []),
+          ['trocas', `Já fechadas (${recentes.length})`],
         ] as [typeof aba, string][]).map(([k, label]) => (
           <button key={k} role="tab" aria-selected={aba === k} className={`btn btn-sm ${aba === k ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setAba(k)}>{label}</button>
         ))}

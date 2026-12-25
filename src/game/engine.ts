@@ -1306,7 +1306,8 @@ export class NFLMatchEngine {
     this.line(qb).att = (this.line(qb).att ?? 0) + 1;
     this.addStat(qb.id, 'att', 1);
     if (this.rng.chance(intP)) {
-      const db = this.rng.chance(0.65) ? this.rng.pick(def.cb) : this.rng.pick(def.s); res.df = db?.id;
+      // como na NFL, cerca de 1 em cada 6 fica com um linebacker
+      const zona = this.rng.next(), db = zona < 0.54 ? this.rng.pick(def.cb) : zona < 0.84 || !def.lb.length ? this.rng.pick(def.s) : this.rng.pick(def.lb); res.df = db?.id;
       this.log(`${dn}, ${spot} — ${shortName(qb.nome)} força o passe e ${db ? shortName(db.nome) : 'o defensor'} INTERCEPTA! Bola do ${def.team.sigla}.`, 'turn');
       if (nerv > 0.25) {
         const inexperiente = qb.jogosCarreira < 10;

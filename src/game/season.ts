@@ -369,7 +369,7 @@ function mergeStats(s: GameState, r: GameResult, importantGame: boolean, rivalry
       // mensagem para o usuário quando uma estrela do seu time se lesiona
       // lesão curta aparece no resumo da semana
       if (p.teamId === s.userTeam && p.ovr >= 78 && inj.semanas >= 4) {
-        sendInjuryMessage(s, p.nome, p.pos, inj.semanas, inj.tipo);
+        sendInjuryMessage(s, p, inj.semanas, inj.tipo);
       }
     }
   }
@@ -559,7 +559,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
     semanaTreino = semanaDeTreino(s, rng, snapsObj, emImpasse);   // em holdout ou hold-in não treina
     trainingResults = semanaTreino.meus;
     const les = semanaTreino.lesao, pLes = les && les.semanas >= 4 ? s.players.find(p => p.teamId === s.userTeam && p.nome === les.nome) : undefined;
-    if (pLes && pLes.ovr >= 78) sendInjuryMessage(s, pLes.nome, pLes.pos, les!.semanas, `${pLes.lesaoTipo ?? 'lesão'} no treino`);
+    if (pLes && pLes.ovr >= 78) sendInjuryMessage(s, pLes, les!.semanas, `${pLes.lesaoTipo ?? 'lesão'} no treino`);
     registrarMoralSemana(s);
     pedidosDeConversa(s, rng);
     if (fase === 'REG') { semanaDeConflitos(s, rng); incidentesForaDeCampo(s, rng); }

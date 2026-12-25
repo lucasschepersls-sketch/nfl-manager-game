@@ -197,12 +197,7 @@ export function TradesScreen({ alvo }: { alvo?: { teamId: string; playerId: stri
           <span className="font-disp text-[26px] font-extrabold text-faint">×</span>
           <TeamCrest cor={them.cor} cor2={them.cor2} sigla={them.sigla} conf={them.conf} size={50} />
           <div>
-            <h1 className="font-disp text-[26px] font-extrabold leading-none">
-              Central de trades
-            </h1>
-            <p className="mt-1 font-mono text-[11px] text-faint">
-              Semana {g.settings.semana} · {g.settings.fase === 'REG' ? 'Temporada Regular' : g.settings.fase === 'PRE' ? 'Pré-temporada' : 'Offseason'}
-            </p>
+            <h1 className="font-disp text-[22px] font-extrabold leading-none">Montar troca</h1>
           </div>
           <label className="ml-auto flex items-center gap-2 font-mono text-[12px] text-dim">
             Parceiro:
@@ -229,12 +224,12 @@ export function TradesScreen({ alvo }: { alvo?: { teamId: string; playerId: stri
                   <div className="font-disp text-[12px] font-bold text-faint">Escolhas de draft</div>
                   <div className="flex flex-wrap gap-1.5">
                     {!picks.length && <span className="font-mono text-[11px] text-faint">Nenhuma escolha disponível.</span>}
-                    {picks.map(pk => <PickChip key={`${pk.round}-${pk.slot}`} label={pickLabel(pk)} value={pickValue(pk.round)} sel={isSelected(lado, pickAsset(pk))} accent={cor} onClick={() => toggle(lado, pickAsset(pk))} />)}
+                    {picks.filter(pk => tudo || pk.round <= 3 || isSelected(lado, pickAsset(pk))).map(pk => <PickChip key={`${pk.round}-${pk.slot}`} label={pickLabel(pk)} value={pickValue(pk.round)} sel={isSelected(lado, pickAsset(pk))} accent={cor} onClick={() => toggle(lado, pickAsset(pk))} />)}
                   </div>
                   {fs.length > 0 && <><div className="font-disp text-[12px] font-bold text-faint">Escolhas de {anoFut} <span className="font-normal">(valem cerca de 18% menos)</span></div>
                     <div className="flex flex-wrap gap-1.5">{fs.map(pk => <PickChip key={`f${pk.round}-${pk.slot}`} label={futLabel(pk)} value={Math.round(pickValue(pk.round) * 0.82)} sel={isSelected(lado, futAsset(pk))} accent={cor} onClick={() => toggle(lado, futAsset(pk))} />)}</div></>}
                 </>}
-                <button className="btn btn-sm btn-ghost" aria-expanded={tudo} onClick={() => setAbertos(x => tudo ? (x === 'os dois' ? (lado === 'give' ? 'get' : 'give') : null) : x ? 'os dois' : lado)}>{tudo ? 'Mostrar só os principais' : `Ver os ${jogs.length} jogadores${picksLocked ? '' : ` e as escolhas de ${anoFut}`}`}</button>
+                <button className="btn btn-sm btn-ghost" aria-expanded={tudo} onClick={() => setAbertos(x => tudo ? (x === 'os dois' ? (lado === 'give' ? 'get' : 'give') : null) : x ? 'os dois' : lado)}>{tudo ? 'Mostrar só os principais' : `Ver os ${jogs.length} jogadores${picksLocked ? '' : ` e todas as escolhas`}`}</button>
               </div>
             </Panel>);
         })}
@@ -252,7 +247,7 @@ export function TradesScreen({ alvo }: { alvo?: { teamId: string; playerId: stri
       </Panel>}
 
       {/* avaliação da proposta */}
-      <Panel title="⚖️ Avaliação da proposta">
+      {!give.length || !get.length ? <p className="panel px-4 py-3 text-[13px] text-dim">Escolha itens dos dois lados para ver a chance de o {them.sigla} aceitar.</p> : <Panel title="Avaliação da proposta">
         {!val.ok ? (
           <ul className="space-y-1.5">
             {val.erros.map((e, i) => <li key={i} className="border-l-2 border-blood pl-3 font-mono text-[12px] text-blood">{e}</li>)}
@@ -300,7 +295,7 @@ export function TradesScreen({ alvo }: { alvo?: { teamId: string; playerId: stri
         ) : (
           <p className="font-mono text-[12.5px] text-faint">Monte a troca selecionando itens dos dois lados para ver a avaliação.</p>
         )}
-      </Panel>
+      </Panel>}
 
       {/* histórico de negociações */}
       {g.tradeLog.length > 0 && (

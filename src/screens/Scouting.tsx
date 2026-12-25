@@ -68,8 +68,8 @@ export function ScoutingScreen() {
           : GRADE_RANK[b.need] - GRADE_RANK[a.need]);
   }, [g.draftClass, myRoster, posF, needF, boardF, ord, proj, meuRank, busca]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // só os 20 primeiros: desenhar todos de uma vez travava a abertura da tela
-  const [limite, setLimite] = useState(20);
+  // só os 10 primeiros: desenhar todos de uma vez travava a abertura da tela
+  const [limite, setLimite] = useState(10);
   const visitas = visitasRestantes(g);
   const eliteCount = useMemo(
     () => g.draftClass.filter(p => eliteConfirmado(p)).length,
@@ -83,7 +83,7 @@ export function ScoutingScreen() {
     <div className="space-y-4">
       <div className="panel flex flex-wrap items-center gap-x-8 gap-y-3 px-5 py-4">
         <div>
-          <div className="font-disp text-[13px] font-semibold text-faint">Budget de Scouting</div>
+          <div className="font-disp text-[13px] font-semibold text-faint">Pontos de scouting</div>
           <div className="mt-0.5 flex items-baseline gap-2">
             <span className="font-disp text-[34px] font-extrabold leading-none text-goldhi">{g.scoutBudget}</span>
             <span className="font-mono text-[12px] text-dim">/ {g.scoutBudgetMax} pontos</span>
@@ -91,15 +91,14 @@ export function ScoutingScreen() {
         </div>
         <div className="min-w-[180px] flex-1">
           <Bar pct={budgetPct} color={budgetPct > 40 ? 'var(--color-gold)' : 'var(--color-blood)'} h={10} />
-          <div className="mt-1 font-mono text-[11.5px] text-faint">cada investigação custa 1 ponto · restaurado a cada offseason</div>
+          <div className="mt-1 font-mono text-[11.5px] text-faint">cada relatório custa 1 · renova na offseason</div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button className="btn btn-sm" onClick={() => dispatch({ type: 'HIRE_SCOUT' })}>
             {Icons.staff} Olheiro extra · {fmtM(SCOUT_HIRE_COST)}/ano
           </button>
           <span className="tag">{temCombine ? `${visitas} de ${MAX_VISITAS} visitas` : 'Visitas abrem depois do combine'}</span>
-          <span className="tag border-gold/50 text-gold">{eliteCount} {eliteCount === 1 ? "craque confirmado" : "craques confirmados"}</span>
-          <span className="tag border-grass/50 text-grass">{onBoardCount} no board</span>
+          {eliteCount > 0 && <span className="tag border-gold/50 text-gold">{eliteCount} {eliteCount === 1 ? "craque confirmado" : "craques confirmados"}</span>}
         </div>
       </div>
 
@@ -110,9 +109,9 @@ export function ScoutingScreen() {
         <select className="sel" aria-label="Posição do prospecto" value={posF} onChange={e => setPosF(e.target.value as 'ALL' | Pos)}><option value="ALL">Todas as posições</option>
           {(['QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'CB', 'S', 'K', 'P'] as Pos[]).map(p => <option key={p} value={p}>{p}</option>)}</select>
         <label className="flex items-center gap-1.5 text-[12.5px] text-dim">Ordem <select className="sel" aria-label="Ordem dos prospectos" value={ord} onChange={e => setOrd(e.target.value as typeof ord)}>
-          {([['time', 'Melhores para o seu time'], ['proj', 'Projeção'], ['pot', 'Potencial'], ['ovr', 'Overall'], ['need', 'Necessidade']] as const).map(([o, l]) => <option key={o} value={o}>{l}</option>)}</select></label>
+          {([['time', 'Melhores para o seu time'], ['proj', 'Projeção'], ['pot', 'Potencial'], ['ovr', 'Nota atual'], ['need', 'Necessidade']] as const).map(([o, l]) => <option key={o} value={o}>{l}</option>)}</select></label>
         <button className={`btn btn-sm ${needF ? 'btn-gold' : ''}`} onClick={() => setNeedF(v => !v)}>Só carências</button>
-        <button className={`btn btn-sm ${boardF ? 'btn-gold' : ''}`} onClick={() => setBoardF(v => !v)}>Só no board</button>
+        {(onBoardCount > 0 || boardF) && <button className={`btn btn-sm ${boardF ? 'btn-gold' : ''}`} onClick={() => setBoardF(v => !v)}>Só no board</button>}
         {(posF !== 'ALL' || needF || boardF || busca) &&
           <button className="btn btn-sm btn-ghost" onClick={() => { setPosF('ALL'); setNeedF(false); setBoardF(false); setBusca(''); }}>Limpar</button>}
       </div>
@@ -123,10 +122,10 @@ export function ScoutingScreen() {
             <table className="tbl">
               <thead>
                 <tr>
-                  <th className="num" title="Escolha geral projetada pelo consenso, com peso de posição tirado dos drafts reais">Proj.</th><th className="num" title="Posição no SEU board, pelas suas estimativas de scouting">Seu</th><th>POS</th><th>Jogador</th><th>College</th>
-                  <th className="num">Overall</th><th className="num">Potencial</th>
-                  <th className="num">Need</th><th className="num" title="Velocidade e, embaixo, o tempo nas 40 jardas no combine">Speed</th>
-                  <th className="num">Reports</th><th />
+                  <th className="num" title="Escolha geral projetada pelo consenso, com peso de posição tirado dos drafts reais">Proj.</th><th className="num" title="Posição no SEU board, pelas suas estimativas de scouting">Seu</th><th>POS</th><th>Jogador</th><th>Faculdade</th>
+                  <th className="num">Nota</th><th className="num">Potencial</th>
+                  <th className="num" title="Quanto a posição faz falta ao seu time">Falta</th><th className="num" title="Velocidade e, embaixo, o tempo nas 40 jardas no combine">Veloc.</th>
+                  <th className="num">Relatórios</th><th />
                 </tr>
               </thead>
               <tbody>
@@ -200,7 +199,7 @@ export function ScoutingScreen() {
                 )}
               </tbody>
             </table>
-            {rows.length > limite && <button className="btn btn-sm btn-ghost m-2" onClick={() => setLimite(limite + 40)}>Mostrar mais {Math.min(40, rows.length - limite)} de {rows.length - limite}</button>}
+            {rows.length > limite && <button className="btn btn-sm btn-ghost m-2" onClick={() => setLimite(limite + 30)}>Mostrar mais {Math.min(30, rows.length - limite)} de {rows.length - limite}</button>}
           </div>
         </Panel>
 

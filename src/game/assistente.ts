@@ -90,6 +90,8 @@ export function prepararSemana(s: GameState): boolean {
       ajustarEstilosDoTime(s, s.userTeam); if (est() !== e0) anota('treino', 'Mudou o estilo dos coordenadores', 'o novo combina mais com o elenco');
     }
   }
+  // coordenador sem estilo escolhido começa pelo que combina com o elenco, como nos outros times
+  if (s.staff.some(x => x.teamId === s.userTeam && !x.estilo && (x.funcao === 'Coordenador Ofensivo' || x.funcao === 'Coordenador Defensivo'))) { ajustarEstilosDoTime(s, s.userTeam, false, true); mexeu = true; }
   // braçadeira nunca fica vaga: se você não escolheu, o grupo escolhe
   if (fase !== 'PRE') {
     const atual = capitaesPorUnidade(s);

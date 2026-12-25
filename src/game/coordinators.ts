@@ -106,13 +106,13 @@ export function aiAjustarEstilos(s: GameState) {
   for (const t of s.teams) if (t.id !== s.userTeam) ajustarEstilosDoTime(s, t.id, true);
 }
 /** O estilo de cada coordenador que mais combina com o elenco. */
-export function ajustarEstilosDoTime(s: GameState, teamId: string, teimosia = false) {
+export function ajustarEstilosDoTime(s: GameState, teamId: string, teimosia = false, soVagos = false) {
   {
     const t = { id: teamId }, staff = s.staff.filter(x => x.teamId === t.id);
     const ps = s.players.filter(p => p.teamId === t.id);
     for (const [role, k, ops] of [['Coordenador Ofensivo', 'oc', Object.keys(OC_STYLES)], ['Coordenador Defensivo', 'dc', Object.keys(DC_STYLES)]] as const) {
       const c = staff.find(x => x.funcao === role);
-      if (!c || (teimosia && hash(c.id + 'teimoso') % 4 === 0)) continue;
+      if (!c || (soVagos && c.estilo) || (teimosia && hash(c.id + 'teimoso') % 4 === 0)) continue;
       const best = (ops as CoordStyle[]).map(e => ({ e, v: encaixeEstilo(ps, staff, { [k]: e })[k] })).sort((a, b) => b.v - a.v)[0];
       c.estilo = best.v >= 0.25 ? best.e : 'equilibrado';
     }

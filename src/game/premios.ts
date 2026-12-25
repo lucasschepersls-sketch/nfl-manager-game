@@ -86,11 +86,11 @@ export function pontosDefesa(st: PlayerStats): number {
 }
 
 /** Peso do prêmio por posição: LB vive de tackles e DB de cobertura, então cada um é medido pelo que se espera dele. */
-const PESO_DEF: Partial<Record<Pos, number>> = { DL: 1.06, LB: 0.88, CB: 1.1, S: 0.99 };
+const PESO_DEF: Partial<Record<Pos, number>> = { DL: 1.08, LB: 0.84, CB: 1.15, S: 1.03 };
 const pontosPremioDef = (p: Player): number => (pontosDefesa(p.stats) - p.stats.tackles * 0.2) * (PESO_DEF[p.pos] ?? 1);
 
 /** Calouros do ano: poucos candidatos, então o peso por posição segue quem costuma vencer (QB, RB e WR dividem; pass rusher leva boa parte da defesa). */
-const PESO_CALOURO: Partial<Record<Pos, number>> = { QB: 0.86, RB: 0.76, WR: 1.2, TE: 1.2, DL: 1.15, LB: 0.92, CB: 1.03, S: 0.98 };
+const PESO_CALOURO: Partial<Record<Pos, number>> = { QB: 0.86, RB: 0.76, WR: 1.2, TE: 1.2, DL: 1.2, LB: 0.86, CB: 1.1, S: 1.02 };
 const notaCalouro = (p: Player): number => (ATAQUE.includes(p.pos) ? pontosAtaque(p.stats) : pontosDefesa(p.stats) - p.stats.tackles * 0.2) * (PESO_CALOURO[p.pos] ?? 1);
 
 export function linhaStats(p: Player): string {
