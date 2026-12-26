@@ -6,6 +6,7 @@ import { weeksPlayed } from '../game/seasonStats';
 import { Panel, PosBadge, TeamCrest } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import { Patch } from '../components/Patches';
+import { Dobra } from '../components/Dobra';
 import type { GameState, Pos } from '../game/types';
 
 const ORDEM_POS: Pos[] = ['QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'CB', 'S', 'K', 'P'];
@@ -51,8 +52,11 @@ function CartaoPremio({ g, x, ano, aoVivo }: { g: GameState; x: PremioTemporada;
   );
 }
 
+/** Linha da dobra fechada: quem do seu time está lá dentro. */
+const resumoMeus = (nomes: string[]) => { const l = [...new Set(nomes)]; return !l.length ? 'Ninguém do seu time' : `Do seu time: ${l.slice(0, 2).join(', ')}${l.length > 2 ? ` e mais ${l.length - 2}` : ''}`; };
+
 /** NFL Honors: um prêmio por vez, finalistas primeiro e o envelope depois. */
-const ORDEM_CERIMONIA = ['cpoy', 'droy', 'oroy', 'dpoy', 'opoy', 'coy', 'mvp'] as const;
+const ORDEM_CERIMONIA = ['moy', 'cpoy', 'droy', 'oroy', 'dpoy', 'opoy', 'coy', 'mvp'] as const;
 function Cerimonia({ g, pr, onFim }: { g: GameState; pr: PremiosTemporada; onFim: () => void }) {
   const lista = ORDEM_CERIMONIA.map(id => pr.premios.find(x => x.id === id)).filter((x): x is PremioTemporada => !!x && (!!x.vencedor || !!x.tecnico));
   const [i, setI] = useState(0);
@@ -93,7 +97,7 @@ function Cerimonia({ g, pr, onFim }: { g: GameState; pr: PremiosTemporada; onFim
             <Time g={g} id={x.id === 'coy' ? x.tecnico!.teamId : x.vencedor!.teamId} />
             <span className="text-[13px] text-dim">{x.id === 'coy' ? x.tecnico!.linha : x.vencedor!.linha}</span>
           </div>
-          {meu && <div className="tag border-gold/60 text-goldhi">{x.id === 'coy' ? 'Reputação da franquia +4 · paciência da diretoria +3' : 'Do seu time!'}</div>}
+          {meu && <div className="tag border-gold/60 text-goldhi">{x.id === 'coy' ? 'Reputação da franquia +4 · paciência da diretoria +3' : x.id === 'moy' ? 'Do seu time! Reputação da franquia +2' : 'Do seu time!'}</div>}
           <button className="btn btn-gold mt-2" autoFocus onClick={() => { if (ultimo) onFim(); else { setI(i + 1); setAberto(false); } }}>
             {ultimo ? 'Ver toda a premiação' : 'Próximo prêmio'}
           </button>
@@ -140,8 +144,12 @@ export function PremiosScreen() {
           </p>
         </div>
         <div className="flex flex-wrap gap-1.5">
-          {emAndamento && <button className={`btn btn-sm ${ano === 'atual' ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setAno('atual')}>{g.settings.temporada} (ao vivo)</button>}
-          {anos.map(a => <button key={a} className={`btn btn-sm ${ano === a ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setAno(a)}>{a}</button>)}
+          {anos.length + (emAndamento ? 1 : 0) > 1 && (
+            <select className="sel" aria-label="Temporada da premiação" value={ano} onChange={e => setAno(e.target.value === 'atual' ? 'atual' : +e.target.value)}>
+              {emAndamento && <option value="atual">{g.settings.temporada} (ao vivo)</option>}
+              {anos.map(a => <option key={a} value={a}>{a}</option>)}
+            </select>
+          )}
         </div>
       </div>
 
@@ -156,8 +164,8 @@ export function PremiosScreen() {
           {pr.premios.map(x => <CartaoPremio key={x.id} g={g} x={x} ano={pr.temporada} aoVivo={ano === 'atual'} />)}
         </div>
 
-        <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
-          <Panel title={ano === 'atual' ? 'All-Pro (projeção)' : 'Time All-Pro'} pad={false}>
+        <div className="space-y-3">
+          <Dobra id="premios-allpro" titulo={ano === 'atual' ? 'All-Pro (projeção)' : 'Time All-Pro'} resumo={resumoMeus(pr.allPro.filter(v => v.teamId === g.userTeam).map(v => v.nome))}>
             <div className="overflow-x-auto">
               <table className="tbl">
                 <thead><tr><th>POS</th><th>1º time</th><th>2º time</th></tr></thead>
@@ -178,8 +186,8 @@ export function PremiosScreen() {
                 </tbody>
               </table>
             </div>
-          </Panel>
-          <Panel title="Líderes da temporada" pad={false}>
+          </Dobra>
+          <Dobra id="premios-lideres" titulo="Líderes da temporada" resumo={resumoMeus(pr.lideres.filter(l => l.teamId === g.userTeam).map(l => l.nome))}>
             {pr.lideres.map(l => (
               <div key={l.id} className={`flex items-center gap-2 border-b border-line2 px-4 py-2 text-[13px] last:border-0 ${l.teamId === g.userTeam ? 'bg-[rgba(212,167,44,0.08)]' : ''}`}>
                 <span className="w-[120px] shrink-0 text-dim">{LIDER_INFO[l.id].nome}</span>
@@ -187,7 +195,7 @@ export function PremiosScreen() {
                 <b className="ml-auto font-mono">{l.valor.toLocaleString('pt-BR')} <span className="text-[11px] font-normal text-faint">{LIDER_INFO[l.id].un}</span></b>
               </div>
             ))}
-          </Panel>
+          </Dobra>
         </div>
       </>}
     </div>

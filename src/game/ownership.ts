@@ -1,6 +1,9 @@
 import type { GameState, OwnerGoal, OwnerGoalKind, OwnerStyle, Team } from './types';
+import { PERSONA, personaDe } from './donos';
 import { Rng, clamp } from './rng';
-import { computeStandings } from './tiebreakers';
+import { tabelaComSeeds } from './tiebreakers';
+import { colocacaoForca } from './season';
+import { cobrancaDoDono } from './dificuldade';
 
 export const OWNER_STYLE_LABEL: Record<OwnerStyle, string> = {
   win_now: 'Ambicioso',
@@ -9,13 +12,11 @@ export const OWNER_STYLE_LABEL: Record<OwnerStyle, string> = {
   balanced: 'Equilibrado',
 };
 
-function styleFromId(teamId: string): OwnerStyle {
-  const hash = [...teamId].reduce((sum, char) => sum + char.charCodeAt(0), 0);
-  return (['win_now', 'patient', 'development', 'balanced'] as const)[hash % 4];
-}
+/** O perfil da meta segue o jeito do dono. */
+const styleFromId = (s: GameState, teamId: string): OwnerStyle => PERSONA[personaDe(s, teamId)].estilo;
 
-export function ensureOwnerProfiles(s: GameState, rng?: Rng): void {
-  for (const team of s.teams) team.ownerStyle ??= rng?.pick(['win_now', 'patient', 'development', 'balanced'] as const) ?? styleFromId(team.id);
+export function ensureOwnerProfiles(s: GameState): void {
+  for (const team of s.teams) team.ownerStyle = styleFromId(s, team.id);
 }
 
 function rosterStrength(s: GameState, teamId: string): number {
@@ -40,7 +41,7 @@ function goalDetails(kind: OwnerGoalKind, target: number): { title: string; desc
 }
 
 function createGoal(s: GameState, team: Team): OwnerGoal {
-  const style = team.ownerStyle ?? styleFromId(team.id);
+  const style = team.ownerStyle ?? styleFromId(s, team.id);
   const strength = rosterStrength(s, team.id);
   const young = youngCoreSize(s, team.id);
   const lastRecord = team.histCampanha?.[0] ?? 0.5;
@@ -72,6 +73,10 @@ function createGoal(s: GameState, team: Team): OwnerGoal {
   if (priorGoal?.status === 'missed' && strength < 75 && (kind === 'win_super_bowl' || kind === 'reach_super_bowl')) {
     kind = 'make_playoffs';
   }
+  // o dono sabe em que lugar da liga está o elenco: time fraco não recebe cobrança de título (a dificuldade mexe na régua)
+  const lugar = colocacaoForca(s, team.id) + (team.id === s.userTeam ? cobrancaDoDono(s) : 0);
+  if (lugar > 10 && (kind === 'win_super_bowl' || kind === 'reach_super_bowl' || kind === 'win_division')) kind = 'make_playoffs';
+  if (lugar > 22 && kind === 'make_playoffs') { kind = 'win_games'; target = lugar > 28 ? 6 : 7; }
   const details = goalDetails(kind, target);
   return { teamId: team.id, season: s.settings.temporada, kind, ...details, target, progress: 0, status: 'active' };
 }
@@ -81,7 +86,7 @@ export function activeOwnerGoal(s: GameState, teamId = s.userTeam): OwnerGoal | 
 }
 
 export function initializeOwnerGoals(s: GameState, rng?: Rng): void {
-  ensureOwnerProfiles(s, rng);
+  ensureOwnerProfiles(s);
   s.ownerGoals ??= [];
   for (const team of s.teams) {
     if (!s.ownerGoals.some(goal => goal.teamId === team.id && goal.season === s.settings.temporada))
@@ -89,9 +94,15 @@ export function initializeOwnerGoals(s: GameState, rng?: Rng): void {
   }
 }
 
+/** Refaz a meta do usuário quando a dificuldade muda antes de a temporada valer. */
+export function refazerMeta(s: GameState): void {
+  const i = s.ownerGoals?.findIndex(g => g.teamId === s.userTeam && g.season === s.settings.temporada) ?? -1;
+  if (i >= 0 && s.settings.fase === 'PRE' && s.reuniao?.temporada !== s.settings.temporada) s.ownerGoals![i] = createGoal(s, s.teams.find(t => t.id === s.userTeam)!);
+}
+
 export function rollOwnerGoalsForNextSeason(s: GameState, rng: Rng): void {
   s.ownerGoals ??= [];
-  ensureOwnerProfiles(s, rng);
+  ensureOwnerProfiles(s);
   s.ownerGoals = s.ownerGoals.filter(goal => goal.season >= s.settings.temporada - 5);
   for (const team of s.teams) s.ownerGoals.push(createGoal(s, team));
 }
@@ -104,7 +115,7 @@ function developmentProgress(s: GameState, teamId: string, target: number): numb
 
 export function updateOwnerGoalProgress(s: GameState): void {
   if (!s.ownerGoals) return;
-  const standings = computeStandings(s);
+  const standings = tabelaComSeeds(s);
   for (const goal of s.ownerGoals.filter(item => item.season === s.settings.temporada && item.status === 'active')) {
     const row = standings.get(goal.teamId);
     if (!row) continue;
@@ -122,8 +133,11 @@ export function updateOwnerGoalProgress(s: GameState): void {
   }
 }
 
+/** O time cumpriu esse objetivo na temporada? */
+export const metaCumprida = (s: GameState, teamId: string, kind: OwnerGoalKind, season: number) => goalWasMet(s, { teamId, kind, season, target: 0 } as OwnerGoal);
+
 function goalWasMet(s: GameState, goal: OwnerGoal): boolean {
-  const row = computeStandings(s).get(goal.teamId);
+  const row = tabelaComSeeds(s).get(goal.teamId);
   if (!row) return false;
   const champion = s.campeoes.some(entry => entry.temporada === goal.season && entry.teamId === goal.teamId);
   const reachedSuperBowl = s.bracket?.some(round => round.nome === 'Super Bowl'

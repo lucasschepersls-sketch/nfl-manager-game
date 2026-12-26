@@ -66,12 +66,8 @@ export function Bar({ pct, color = 'var(--color-grass)', h }: { pct: number; col
   );
 }
 
-export function TeamDot({ cor, size = 10 }: { cor: string; size?: number }) {
-  return <span className="inline-block shrink-0" style={{ width: size, height: size, background: cor, border: '1px solid rgb(var(--ink-rgb) / 0.14)' }} />;
-}
-
 /** Contraste automático pela luminância da cor de fundo. */
-function onColor(hex: string): string {
+export function onColor(hex: string): string {
   const c = hex.replace('#', '');
   const r = parseInt(c.slice(0, 2), 16); const g = parseInt(c.slice(2, 4), 16); const b = parseInt(c.slice(4, 6), 16);
   const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
@@ -145,6 +141,12 @@ export function TeamCrest({ cor, cor2, sigla, conf, size = 24 }: {
   );
 }
 
+/** Logo e sigla do time, para tabelas e linhas de texto. */
+export function TimeSigla({ t, size = 18, className = '' }: { t?: { cor: string; cor2: string; sigla: string; conf: Conf } | null; size?: number; className?: string }) {
+  if (!t) return null;
+  return <span className={`inline-flex items-center gap-1.5 whitespace-nowrap align-middle ${className}`}><TeamCrest key={t.sigla} cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={size} />{t.sigla}</span>;
+}
+
 export function AttrCell({ v }: { v: number }) {
   const color = v >= 82 ? 'var(--color-goldhi)' : v >= 72 ? 'var(--color-grass)' : v >= 60 ? 'var(--color-ink)' : 'var(--color-faint)';
   return <span className="font-mono tabular-nums" style={{ color }}>{v}</span>;
@@ -196,7 +198,7 @@ export const Icons = {
 };
 
 /** Alterna entre prancheta clara e escura; a escolha fica salva no navegador. */
-export function ThemeToggle({ className = '' }: { className?: string }) {
+export function ThemeToggle({ className = '', curto = false }: { className?: string; curto?: boolean }) {
   const [t, setT] = useState<Theme>(currentTheme);
   useEffect(() => followSystemTheme(setT), []);
   const next: Theme = t === 'dark' ? 'light' : 'dark';
@@ -208,7 +210,7 @@ export function ThemeToggle({ className = '' }: { className?: string }) {
       {t === 'dark'
         ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5" /><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" /></svg>
         : <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" /></svg>}
-      <span className="hidden lg:inline">{next === 'dark' ? 'Escuro' : 'Claro'}</span>
+      {!curto && <span className="hidden lg:inline">{next === 'dark' ? 'Escuro' : 'Claro'}</span>}
     </button>
   );
 }

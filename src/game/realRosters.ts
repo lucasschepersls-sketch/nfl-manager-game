@@ -10,6 +10,7 @@ import { zeroStats } from './types';
 import { Rng, clamp } from './rng';
 import { CAP_BASE, OVR_WEIGHTS, STARTER_SLOTS, computeOvr, rookieSalary, salaryFor } from './data';
 import raw from './realRosters.json';
+import aposentadosReais from './aposentadosReais.json';
 
 type Hist = [number, string, number, number, number, number, number];
 type Row = [string, Pos, number, number, number | null, string, number | null, number, number | null, number | null, number | null, 'A' | 'PS' | 'FA',
@@ -68,8 +69,11 @@ export function realContract(salario: number, anos: number, garantidoPorAno: num
 }
 
 let rid = 0;
+/** Nota mínima de um calouro real pela escolha: quem sai cedo chega pronto para jogar (QBs fora do top 10 levam mais tempo). */
+const pisoCalouro = (pick: number, pos: Pos) => (pick <= 5 ? 78 : pick <= 10 ? 76 : pick <= 32 ? 76 - (pick - 10) * 0.25 : pick <= 64 ? 67 : pick <= 105 ? 62 : 0) - (pos === 'QB' && pick > 10 ? 6 : 0);
 function toPlayer(r: Row, teamId: string | null, rng: Rng): Player {
-  const [nome, pos, idade, exp, pick, , , ovr, capPct, anos, garantidoPorAno] = r;
+  const [nome, pos, idade, exp, pick, , , nota, capPct, anos, garantidoPorAno] = r;
+  const ovr = exp === 0 && pick != null ? Math.max(nota, Math.round(pisoCalouro(pick, pos))) : nota;
   const attrs = attrsForOvr(pos, ovr, rng);
   const real = computeOvr(pos, attrs);
   const rookieDeal = exp <= 3 && pick != null;
@@ -94,7 +98,7 @@ function toPlayer(r: Row, teamId: string | null, rng: Rng): Player {
     moral: rng.int(58, 80),
     clutchRating: clamp(70 + (real > 85 ? 10 : 0) + rng.int(-5, 5), 0, 100),
     tag: false, rookie: exp === 0,
-    jogosCarreira: careerStats.jogos || exp * 15,
+    jogosCarreira: Math.max(careerStats.jogos, exp * 15),
     careerProBowls: 0, careerChampionships: 0,
     anosNoTime: teamId ? rng.int(0, Math.min(exp, 6)) : 0,
     stats: zeroStats(), careerStats,
@@ -118,6 +122,13 @@ export function buildRealRoster(sigla: string, teamId: string, rng: Rng): Player
 
 export function buildRealFreeAgents(rng: Rng): Player[] {
   return DATA.freeAgents.map(r => toPlayer(r, null, rng));
+}
+
+const PRO_BOWLS: Record<string, [number, number]> = { 'Russell Wilson': [10, 1], 'Philip Rivers': [8, 0], 'Teddy Bridgewater': [1, 0] };
+/** Quarterbacks reais que pararam antes de 2026 e podem ser chamados de volta. */
+export function buildRetiredQBs(): Player[] {
+  const rng = new Rng(2026);
+  return (aposentadosReais as unknown as Row[]).map((r, i) => ({ ...toPlayer(r, null, rng), id: `apos26-${i}`, careerProBowls: PRO_BOWLS[r[0]][0], careerChampionships: PRO_BOWLS[r[0]][1] }));
 }
 
 /** Ajusta a nota de um jogador mexendo só nos atributos que pesam na posição. */

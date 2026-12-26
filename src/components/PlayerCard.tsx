@@ -1,3 +1,6 @@
+import { ListaNegociacoes } from './Negociacoes';
+import { negociacoesCom } from '../game/negociacoes';
+import { MapaTemporada, MapasLadoALado } from './MapaTemporada';
 import { marcosProximos } from '../game/premios';
 import { TagCapitao, TagFicha, TagPersonalidade, TagVisitasIA } from './Tracos';
 import { Insignias, PatchesDoJogador } from './Patches';
@@ -10,7 +13,7 @@ import { useGame } from '../state/store';
 import { ATTR_FULL, ATTR_KEYS, OVR_WEIGHTS, POS_LABEL, POS_STATS } from '../game/data';
 import { deadCapIfCut } from '../game/contracts';
 import { estimateAspect } from '../game/scouting';
-import { Ovr, PosBadge, TeamCrest } from './ui';
+import { Ovr, PosBadge, TeamCrest, TimeSigla } from './ui';
 import { Portrait } from './Portrait';
 import { LineChart, Legend, SERIES } from './charts';
 import { RetiredCard } from './RetiredCard';
@@ -109,6 +112,7 @@ export function PlayerCard() {
   const proj = p.teamId || g.faPool.includes(p) ? projecaoOvr(g, p, 3) : [];
   const anos = p.contract?.capHits.length ?? p.contrato;
   const isMine = p.teamId === g.userTeam;
+  const conversas = negociacoesCom(g, p.id);
   const nTraj = (p.eventos?.length ?? 0) + (p.draft && !p.eventos?.some(e => e.txt.startsWith('Draftado')) ? 1 : 0);
 
   return (
@@ -130,10 +134,12 @@ export function PlayerCard() {
               <span>{team ? `${team.cidade} ${team.nome}` : prospecto ? `Prospecto${p.scout?.college ? `, ${p.scout.college}` : ''}` : 'Free agent'}</span>
               {p.teamId && <span className="tag">{STATUS_LABEL[p.status]}</span>}
               <TagCapitao p={p} />
+              {p.despedida && <span className="tag border-gold/60 text-gold" title="Avisou que se aposenta no fim da temporada">Última temporada</span>}
               {(!prospecto || p.scout?.entrevista) && <TagPersonalidade p={p} sempre />}
               <TagFicha p={p} />
               {prospecto && <TagVisitasIA p={p} />}
               {p.lesao > 0 && <span className="tag border-blood/60 text-blood">{p.lesaoTipo ?? 'Lesão'}: {p.lesao} sem.</span>}
+              {p.suspenso && <span className="tag border-blood/60 text-blood">Suspensão de {p.suspenso.jogos} jogo{p.suspenso.jogos > 1 ? 's' : ''}{p.suspenso.recurso ? ', em recurso' : ''}</span>}
             </div>
           </div>
           <div className="text-center">
@@ -205,9 +211,12 @@ export function PlayerCard() {
             ? <StatRow p={p} stats={p.stats} label={`Temporada ${g.settings.temporada}`} />
             : <p className="text-[13px] text-faint">Ainda não entrou em campo na temporada {g.settings.temporada}.</p>}
           <div className="space-y-2">
+          <AnoAnterior g={g} p={p} />
+          {!!g.mapaAno?.jog[p.id] && <Secao id="mapa" titulo={`Mapa de ${g.mapaAno.ano}`} resumo={`${g.mapaAno.jog[p.id].length / 3} jogadas`}><MapaTemporada g={g} p={p} /></Secao>}
           {temPremios(g, p) && <Secao id="premios" titulo="Prêmios e marcos" resumo={`${p.careerProBowls ?? 0} Pro Bowl(s), ${p.careerChampionships ?? 0} título(s)`}><PatchesDoJogador p={p} /></Secao>}
           {p.careerStats && p.careerStats.jogos > 0 && <Secao id="carreira" titulo="Números da carreira" resumo={`${carreiraAteAgora(g, p).jogos} jogos`}><StatRow p={p} stats={carreiraAteAgora(g, p)} label="Carreira" /></Secao>}
           <CarreiraContratual p={p} />
+          {conversas.length > 0 && <Secao id="propostas" titulo="Suas propostas" resumo={`${conversas.length} proposta${conversas.length > 1 ? 's' : ''}`}><ListaNegociacoes itens={conversas.slice(0, 12)} /></Secao>}
           {nTraj > 0 && <Secao id="trajetoria" titulo="Trajetória" resumo={`${nTraj} evento(s)`}><Trajetoria g={g} p={p} /></Secao>}
           {hist.length >= 2 && (
             <Secao id="evolucao" titulo="Evolução da nota" resumo={`${hist[0][2]} em ${hist[0][0]}, ${p.ovr} hoje`}>
@@ -227,7 +236,7 @@ export function PlayerCard() {
                   {histCols(p.pos).map(k => <th key={k.i} className="num">{k.label}</th>)}</tr></thead>
                 <tbody>
                   {[...hist].reverse().map(h => (
-                    <tr key={h[0]}><td>{h[0]}</td><td>{sigla(h[1])}</td><td className="num"><Ovr v={h[2]} /></td><td className="num">{h[3]}</td>
+                    <tr key={h[0]}><td>{h[0]}</td><td><TimeSigla t={g.teams.find(t => t.id === h[1])} size={16} /></td><td className="num"><Ovr v={h[2]} /></td><td className="num">{h[3]}</td>
                       {histCols(p.pos).map(k => <td key={k.i} className="num">{h[4 + k.i]}</td>)}</tr>
                   ))}
                 </tbody>
@@ -239,6 +248,29 @@ export function PlayerCard() {
         </div>
       </div>
     </div>
+  );
+}
+
+/** Este ano contra o anterior: por jogo, para comparar mesmo no meio da temporada. */
+function AnoAnterior({ g, p }: { g: GameState; p: Player }) {
+  const ant = [...(p.hist ?? [])].reverse().find(h => h[0] < g.settings.temporada);
+  if (!ant || !ant[3] || !p.stats.jogos) return null;
+  const j = p.stats.jogos, f1 = (v: number) => v.toFixed(1).replace('.', ',');
+  const linhas = [
+    { label: 'Nota', a: ant[2], b: p.ovr, nota: true, menor: false },
+    ...histCols(p.pos).map(k => ({ label: k.label, a: Number(ant[4 + k.i]) / ant[3], b: p.stats[k.k] / j, nota: false, menor: p.pos === 'QB' && k.k === 'int' })),
+  ];
+  const chave = linhas[1], pct = chave && chave.a > 0 ? Math.round((chave.b / chave.a - 1) * 100) : null;
+  return (
+    <Secao id="anoanterior" titulo={`${g.settings.temporada} contra ${ant[0]}`} resumo={pct == null ? `nota ${ant[2]} para ${p.ovr}` : `${chave.label.toLowerCase()} por jogo ${pct > 0 ? '+' : pct < 0 ? '−' : ''}${Math.abs(pct)}%`}>
+      <div className="overflow-x-auto"><table className="tbl">
+        <thead><tr><th>Por jogo</th><th className="num">{ant[0]}</th><th className="num">{g.settings.temporada}</th><th className="num">Diferença</th></tr></thead>
+        <tbody>{linhas.map(l => { const d = Math.round((l.b - l.a) * 10) / 10, bom = l.menor ? d < 0 : d > 0; return (
+          <tr key={l.label}><td>{l.label}</td><td className="num">{l.nota ? l.a : f1(l.a)}</td><td className="num">{l.nota ? l.b : f1(l.b)}</td>
+            <td className={`num ${d === 0 ? 'text-faint' : bom ? 'text-grass' : 'text-blood'}`}>{d === 0 ? 'igual' : `${d > 0 ? '▲' : '▼'} ${l.nota ? Math.abs(d) : f1(Math.abs(d))}`}</td></tr>); })}</tbody>
+      </table></div>
+      <p className="mt-1.5 text-[11.5px] text-faint">{ant[3]} jogos em {ant[0]}{ant[1] !== p.teamId ? ` pelo ${g.teams.find(t => t.id === ant[1])?.sigla ?? ant[1].toUpperCase()}` : ''}, {j} em {g.settings.temporada}.</p>
+    </Secao>
   );
 }
 
@@ -318,7 +350,7 @@ function CompareCard({ g, a, b, onClose, onBack }: { g: GameState; a: Player; b:
           <Portrait p={p} size={48} />
           <button className="player-link font-hand text-[20px] leading-tight" onClick={() => dispatch({ type: 'OPEN_CARD', playerId: p.id })}>{p.nome}</button>
         </div>
-        <div className="mt-0.5 flex items-center gap-1.5 text-[12px] font-normal text-faint"><PosBadge pos={p.pos} />{t ? t.sigla : p.scout ? 'Prospecto' : 'Free agent'}</div>
+        <div className="mt-0.5 flex items-center gap-1.5 text-[12px] font-normal text-faint"><PosBadge pos={p.pos} />{t ? <TimeSigla t={t} size={16} /> : p.scout ? 'Prospecto' : 'Free agent'}</div>
       </th>
     );
   };
@@ -345,6 +377,7 @@ function CompareCard({ g, a, b, onClose, onBack }: { g: GameState; a: Player; b:
               ))}
             </tbody>
           </table>
+          <MapasLadoALado g={g} a={a} b={b} />
           {a.pos !== b.pos && <p className="mt-3 text-[12px] text-faint">Posições diferentes: as qualidades seguem os pesos de {a.pos}.</p>}
         </div>
       </div>

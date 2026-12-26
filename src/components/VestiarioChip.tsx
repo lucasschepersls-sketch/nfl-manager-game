@@ -11,7 +11,7 @@ export function VestiarioChip({ className = '' }: { className?: string }) {
   const txtLid = lid.length ? ` Líderes (+2 cada): ${lid.map(p => `${p.nome} (${p.pos}, ${p.idade} anos)`).join(', ')}.` : ' Sem líderes: veteranos de 29+ anos, 3+ temporadas no clube, OVR 76+ e moral 70+ seguram o vestiário.';
   return (
     <span className={`tag whitespace-nowrap ${className}`} style={{ borderColor: info.cor, color: info.cor }}
-      title={`Moral média dos 22 principais jogadores, com bônus dos líderes: ${v}. ${info.desc}${txtLid}`}>
+      title={`Um número com a moral dos principais jogadores, os líderes e o entrosamento: ${v} de 99. ${info.desc}${txtLid}`}>
       Vestiário {info.label.toLowerCase()} · {v}{lid.length ? ` · ${lid.length} líder${lid.length > 1 ? 'es' : ''}` : ''}
     </span>
   );

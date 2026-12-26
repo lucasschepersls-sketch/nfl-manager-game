@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import type { Player } from '../game/types';
 import { useGame } from '../state/store';
 import { MARCOS, marcosProximos, patchesAgrupados, patchInfo, type LiderId, type PatchId } from '../game/premios';
@@ -34,6 +34,8 @@ const ICONE: Record<string, ReactNode> = {
   oroy: estrela(), droy: estrela(),
   // retorno do ano: seta para cima
   cpoy: <path d="M0 -12 L10 0 H4 V11 H-4 V0 H-10 Z" fill={W} />,
+  // Homem do Ano: coração
+  moy: <path d="M0 11 C-14 1 -12 -9 -6 -9.5 C-3 -9.7 -1 -8 0 -5.5 C1 -8 3 -9.7 6 -9.5 C12 -9 14 1 0 11 Z" fill={W} />,
   // All-Pro: estrela grande (1º) ou dupla (2º)
   allpro1: estrela(12),
   allpro2: <g><g transform="translate(-5 0)">{estrela(8)}</g><g transform="translate(6 0)" opacity=".75">{estrela(8)}</g></g>,
@@ -53,6 +55,8 @@ const ICONE: Record<string, ReactNode> = {
 // Pro Bowl: três estrelas em arco · Super Bowl: anel com pedra
 ICONE.probowl = <g><g transform="translate(-8 2)">{estrela(5.5)}</g><g transform="translate(0 -4)">{estrela(7)}</g><g transform="translate(8 2)">{estrela(5.5)}</g></g>;
 ICONE.campeao = <g><circle cy="3" r="8" fill="none" stroke={W} strokeWidth="3.2" /><path d="M-5 -6 L-2 -11 H2 L5 -6 L0 -2 Z" fill={W} /><path d="M-2 -11 L0 -6 L2 -11" stroke="rgba(0,0,0,.3)" strokeWidth=".8" fill="none" /></g>;
+// Ação de Graças: coxa de peru, como a que John Madden entregava
+ICONE.gracas = <g transform="rotate(-40)"><path d="M-3 -9 C5 -13 12 -6 9 1 C7 6 1 6 -2 4 C-7 2 -9 -6 -3 -9 Z" fill={W} /><path d="M-1 3 L-8 9" stroke={W} strokeWidth="3" strokeLinecap="round" /><circle cx="-10" cy="8.4" r="2.2" fill={W} /><circle cx="-7.4" cy="11" r="2.2" fill={W} /></g>;
 
 // Marcos de carreira: coroa de louros em volta do desenho da estatística
 const folhas = (lado: 1 | -1) => (
@@ -69,7 +73,7 @@ ICONE.marco_recepcao = louros(ICONE.lider_recYds);
 ICONE.marco_sacks = louros(ICONE.lider_sacks);
 ICONE.marco_int = louros(ICONE.lider_intDef);
 
-const SIGLA_CURTA: Partial<Record<PatchId, string>> = { allpro1: 'ALL-PRO', allpro2: 'ALL-PRO 2', probowl: 'PRO BOWL', campeao: 'CAMPEÃO' };
+const SIGLA_CURTA: Partial<Record<PatchId, string>> = { allpro1: 'ALL-PRO', allpro2: 'ALL-PRO 2', probowl: 'PRO BOWL', campeao: 'CAMPEÃO', gracas: 'GRAÇAS' };
 
 export function tituloPatch(id: PatchId, anos: number[]): string {
   const info = patchInfo(id);
@@ -82,7 +86,7 @@ export function tituloPatch(id: PatchId, anos: number[]): string {
  * mais de uma conquista. Os anos aparecem no tooltip.
  */
 export function Patch({ id, anos, size = 56, legenda = true }: { id: PatchId; anos: number[]; size?: number; legenda?: boolean }) {
-  const info = patchInfo(id);
+  const info = patchInfo(id), grad = `pt-${useId().replace(/[^a-zA-Z0-9]/g, '')}`; // único por insígnia: a mesma pode aparecer duas vezes na página
   const lider = id.startsWith('lider_') ? LIDER_PATCH[id.slice(6) as LiderId] : null;
   const faixa = lider ? `${lider[0]} ${lider[1]}`.trim() : SIGLA_CURTA[id] ?? info.label;
   const fs = faixa.length > 11 ? 5.6 : faixa.length > 7 ? 6.6 : 8;
@@ -92,12 +96,12 @@ export function Patch({ id, anos, size = 56, legenda = true }: { id: PatchId; an
     <figure className={`relative flex shrink-0 flex-col items-center gap-1 ${legenda ? 'w-[70px]' : ''}`} title={dica}>
       <svg width={size} height={size} viewBox="0 0 56 56" role="img" aria-label={dica}>
         <defs>
-          <linearGradient id={`pt-${id}`} x1="0" y1="0" x2="1" y2="1">
+          <linearGradient id={grad} x1="0" y1="0" x2="1" y2="1">
             <stop offset="0" stopColor={info.cor} />
             <stop offset="1" stopColor={info.cor} stopOpacity="0.72" />
           </linearGradient>
         </defs>
-        <rect x="1" y="1" width="54" height="54" rx="7" fill={`url(#pt-${id})`} />
+        <rect x="1" y="1" width="54" height="54" rx="7" fill={`url(#${grad})`} />
         <rect x="1" y="1" width="54" height="54" rx="7" fill="none" stroke="rgba(0,0,0,.35)" strokeWidth="1.2" />
         <rect x="3.5" y="3.5" width="49" height="49" rx="5" fill="none" stroke="rgba(255,255,255,.35)" strokeWidth="1" />
         {info.tipo === 'lider' && <text x="7" y="12" fontSize="7" fontWeight="800" fill="#fff" opacity=".85">#1</text>}

@@ -1,6 +1,8 @@
 /** Retrospectiva: o que ficou de cada temporada (gráfico, momentos, promessas e conflitos). */
+import { guardarTemporada } from './linhaTempo';
 import type { GameState } from './types';
 import type { ResumoSemana } from './resumoSemana';
+import { avaliarTrocas, type BalancoTrocas } from './balanco';
 
 export type SemanaRetro = Pick<ResumoSemana, 'fase' | 'semana' | 'jogo'> & { moral: number; nota?: number };
 export interface Momento { quando: string; txt: string; tom: 'bom' | 'ruim' | 'neutro' }
@@ -9,6 +11,7 @@ export interface Retrospectiva {
   semanas: SemanaRetro[]; momentos: Momento[];
   promessas: { nome: string; tipo: 'snaps' | 'contrato'; ok: boolean }[];
   conflitos: { a: string; b: string; fim: string }[];
+  trocas?: BalancoTrocas;
 }
 const MAX_ANOS = 10;
 
@@ -60,11 +63,14 @@ export function montarRetrospectiva(s: GameState): Retrospectiva | null {
     semanas: paraRetro(l), momentos: momentosDe(s, l),
     promessas: (s.palavra ?? []).filter(x => x.ano === ano).map(({ nome, tipo, ok }) => ({ nome, tipo, ok })),
     conflitos: [...(s.conflitosFim ?? [])],
+    trocas: s.balancoTrocas?.ano === ano ? { nota: s.balancoTrocas.nota, lista: s.balancoTrocas.lista } : avaliarTrocas(s, ano),
   };
 }
 export function arquivarRetrospectiva(s: GameState) {
   const r = montarRetrospectiva(s);
-  if (r) s.retros = [...(s.retros ?? []).filter(x => x.ano !== r.ano), r].slice(-MAX_ANOS);
+  if (!r) return;
+  s.retros = [...(s.retros ?? []).filter(x => x.ano !== r.ano), r].slice(-MAX_ANOS);
+  guardarTemporada(s, r);
 }
 /** Arquivadas + a temporada em andamento, da mais nova para a mais antiga. */
 export function retrospectivas(s: GameState): Retrospectiva[] {

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useGame } from '../state/store';
 import { PROBOWL_POSITIONS, voteTeam, votePlayer, fmtVotes, proBowlRoster } from '../game/probowl';
-import { Panel, PosBadge, Ovr, TeamDot } from '../components/ui';
+import { Panel, PosBadge, Ovr, TimeSigla } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import type { Pos } from '../game/types';
 
@@ -54,7 +54,7 @@ export function ProBowlScreen() {
                       <tr key={x.playerId}>
                         <td><PosBadge pos={p.pos} /></td>
                         <td><PlayerLink p={p} /></td>
-                        <td>{t && <span className="inline-flex items-center gap-1.5"><TeamDot cor={t.cor} />{t.sigla}</span>}</td>
+                        <td><TimeSigla t={t} /></td>
                         <td className="num text-goldhi">{x.totalWeighted.toFixed(1)}%</td>
                         <td>{x.isStarter ? <span className="tag border-gold/60 text-gold">TITULAR</span> : <span className="tag border-line text-dim">RESERVA</span>}</td>
                       </tr>
@@ -74,7 +74,7 @@ export function ProBowlScreen() {
                 <tr key={x.v.playerId}>
                   <td className={`num font-bold ${i < 3 ? 'medal-' + (i + 1) : 'text-faint'}`}>{i + 1}</td>
                   <td>{x.p!.nome}{x.v.momentum && <span className="tag ml-2 border-gold/60 text-gold" title="Semana excepcional (bônus aplicado)">🔥</span>}</td>
-                  <td>{x.t && <span className="inline-flex items-center gap-1.5"><TeamDot cor={x.t.cor} />{x.t.sigla}</span>}</td>
+                  <td><TimeSigla t={x.t} /></td>
                   <td className="num"><Ovr v={x.p!.ovr} /></td>
                   <td className="num">{fmtVotes(x.v.fanVotes)}</td>
                   <td className="num">{fmtVotes(x.v.playerVotes)}</td>

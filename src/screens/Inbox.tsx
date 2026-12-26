@@ -8,12 +8,12 @@ import { PressActions } from '../components/PressActions';
 import { useEffect, useMemo, useState } from 'react';
 import { useGame } from '../state/store';
 import { teamById, fmtM } from '../game/season';
+import { donoDe, PERSONA, personaDe } from '../game/donos';
+import { folgaDoDono, humorDe, nomeHumor } from '../game/dono';
 import { activeOwnerGoal, OWNER_STYLE_LABEL } from '../game/ownership';
-import { CATEGORY_META, PRIORITY_META, coletivaPendente, soNaMidia, unreadByCategory, ROSTER_QUALITY_LABEL, chanceEntrevista, opcoesContrato } from '../game/messaging';
-import type { CoachPerformance, JobInterviewResponse, JobOpening, Message, MessageCategory } from '../game/types';
+import { CATEGORY_META, PRIORITY_META, coletivaPendente, isInformativa, soNaMidia, ROSTER_QUALITY_LABEL, chanceEntrevista, opcoesContrato } from '../game/messaging';
+import type { CoachPerformance, JobInterviewResponse, JobOpening, Message } from '../game/types';
 import { Panel, TeamCrest, Bar } from '../components/ui';
-
-const CATS = Object.keys(CATEGORY_META) as MessageCategory[];
 
 function securityZone(overall: number): { label: string; color: string } {
   if (overall >= 60) return { label: 'Cargo seguro', color: 'var(--color-grass)' };
@@ -118,28 +118,52 @@ function SuperBowlPayload({ msg }: { msg: Message }) {
   );
 }
 
+/** Avisos sem decisão: relatórios, prazos e resultados que antes enchiam a caixa. */
+export function AvisosDoClube() {
+  const { st, dispatch } = useGame();
+  const g = st.game!;
+  const [todos, setTodos] = useState(false);
+  const l = useMemo(() => g.messages.filter(m => isInformativa(m) && !soNaMidia(m)).sort((a, b) => b.createdAt - a.createdAt), [g.messages]);
+  return (
+    <Panel title="Avisos do clube" pad={false} right={l.length > 6 ? <button className="btn btn-sm btn-ghost" onClick={() => setTodos(!todos)}>{todos ? 'Só os recentes' : `Todos (${l.length})`}</button> : undefined}>
+      {!l.length && <p className="p-4 text-[13px] text-faint">Nenhum aviso ainda.</p>}
+      <div data-avisos>{l.slice(0, todos ? undefined : 6).map(m => (
+        <details key={m.id} className="border-b border-line2 px-4 py-2 last:border-b-0">
+          <summary className="cursor-pointer text-[13px]"><b className="text-ink">{m.subject}</b> <span className="text-[11.5px] text-faint">{m.sender}, {m.season === g.settings.temporada ? '' : `${m.season}, `}sem. {m.week}</span></summary>
+          <CorpoMensagem m={m} />
+          {(m.availableActions ?? []).filter(a => a.kind === 'goto' && a.screen).map(a => <button key={a.id} className="btn btn-sm btn-ghost mt-2" onClick={() => dispatch({ type: 'SCREEN', screen: a.screen! })}>{a.label}</button>)}
+        </details>))}</div>
+    </Panel>
+  );
+}
+
+function CorpoMensagem({ m }: { m: Message }) {
+  return <>
+    <p className="mt-1.5 whitespace-pre-line text-[13px] leading-relaxed text-dim">{m.body}</p>
+    {m.category === 'front_office' && m.dataPayload?.perf ? <PerfPayload perf={m.dataPayload.perf as CoachPerformance} /> : null}
+    {m.category === 'pro_bowl' && <ProBowlPayload msg={m} />}
+    {m.category === 'training' && <TrainingPayload msg={m} />}
+    {m.category === 'super_bowl' && <SuperBowlPayload msg={m} />}
+  </>;
+}
+
 export function InboxScreen() {
   const { st, dispatch } = useGame();
   const g = st.game!;
-  const [cat, setCat] = useState<MessageCategory | 'all'>('all');
-  const [showArchived, setShowArchived] = useState(false);
+  const [arquivo, setArquivo] = useState(false);
   const [boletim, setBoletim] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
 
-  const byCat = unreadByCategory(g);
-  const totalUnread = g.messages.filter(m => !m.isRead && !m.isArchived).length;
   const lastPerf = g.coachHistory[g.coachHistory.length - 1];
   const prevPerf = g.coachHistory[g.coachHistory.length - 2];
   const trend = lastPerf && prevPerf ? lastPerf.overallRating - prevPerf.overallRating : 0;
 
   const filtered = useMemo(() => {
     return g.messages
-      .filter(m => (showArchived ? m.isArchived : !m.isArchived))
-      .filter(m => cat === 'all' || m.category === cat)
-      // coletiva encerrada mora na tela Mídia; a que você acabou de responder fica até trocar de mensagem
-      .filter(m => !soNaMidia(m) || m.id === selectedId)
+      // a caixa guarda só o que pede decisão, o que é urgente e o que você marcou; a que acabou de ser respondida fica até trocar
+      .filter(m => arquivo ? m.isArchived || isInformativa(m) : (!m.isArchived && !isInformativa(m)) || m.id === selectedId)
       .sort((a, b) => b.createdAt - a.createdAt);
-  }, [g.messages, cat, showArchived, selectedId]);
+  }, [g.messages, arquivo, selectedId]);
 
   const selected = filtered.find(m => m.id === selectedId) ?? filtered[0] ?? null;
   
@@ -163,6 +187,11 @@ export function InboxScreen() {
     }
     else if (a.kind === 'apply_job' && a.jobId != null) dispatch({ type: 'APPLY_JOB', jobId: a.jobId });
     else if (a.kind === 'conversar' && a.playerId && a.opcao) dispatch({ type: 'CONVERSAR', playerId: a.playerId, opcao: a.opcao });
+    else if (a.kind === 'dono' && a.resposta) dispatch({ type: 'RESPONDER_DONO', resposta: a.resposta });
+    else if (a.kind === 'pedido_troca' && a.playerId) dispatch({ type: 'PEDIDO_TROCA', playerId: a.playerId, negar: !!a.segurar });
+    else if (a.kind === 'camp') dispatch({ type: 'CAMP_RESP', id: a.id });
+    else if (a.kind === 'retorno') dispatch({ type: 'RETORNO', playerId: a.playerId });
+    else if (a.kind === 'despedida' && a.playerId) dispatch({ type: 'DESPEDIDA', playerId: a.playerId, pedir: !!a.segurar });
     else if (a.kind === 'treinador' && a.playerId) dispatch({ type: 'TREINADOR', playerId: a.playerId, acao: a.id === 'tr_prom' ? 'promover' : a.id === 'tr_lib' ? 'liberar' : a.segurar ? 'contratar' : 'recusar' });
     else if (a.kind === 'conflito' && a.lado) dispatch({ type: 'CONFLITO', lado: a.lado });
     else if (a.kind === 'assedio') dispatch({ type: 'ASSEDIO', segurar: !!a.segurar });
@@ -206,52 +235,17 @@ export function InboxScreen() {
 
       {lastPerf && boletim && <PerfPayload perf={lastPerf} />}
 
-      <div className="grid gap-4 lg:grid-cols-[220px_1fr_1fr]">
-        {/* trilho de categorias */}
-        <div className="space-y-1.5">
-          <button
-            onClick={() => { setCat('all'); setShowArchived(false); }}
-            className={`flex w-full items-center justify-between border px-3 py-2 text-left transition-colors ${cat === 'all' && !showArchived ? 'border-gold bg-panel' : 'border-line2 bg-panel2 hover:border-line'}`}
-          >
-            <span className="font-disp text-[14px] font-bold text-ink">📥 Todas</span>
-            {totalUnread > 0 && <span className="rounded-full bg-gold px-1.5 font-mono text-[11px] font-bold text-pitcho">{totalUnread}</span>}
-          </button>
-          {CATS.map(c => {
-            const meta = CATEGORY_META[c];
-            const n = byCat[c] ?? 0;
-            return (
-              <button
-                key={c}
-                onClick={() => { setCat(c); setShowArchived(false); }}
-                className={`flex w-full items-center justify-between border px-3 py-1.5 text-left transition-colors ${cat === c && !showArchived ? 'border-gold bg-panel' : 'border-line2 bg-panel2 hover:border-line'}`}
-              >
-                <span className="font-mono text-[12px] text-dim">{meta.icon} {meta.label}</span>
-                {n > 0 && <span className="rounded-full bg-gold px-1.5 font-mono text-[11.5px] font-bold text-pitcho">{n}</span>}
-              </button>
-            );
-          })}
-          <button
-            onClick={() => setShowArchived(v => !v)}
-            className={`mt-2 flex w-full items-center justify-between border px-3 py-1.5 text-left transition-colors ${showArchived ? 'border-gold bg-panel' : 'border-line2 bg-panel2 hover:border-line'}`}
-          >
-            <span className="font-mono text-[12px] text-dim">🗄 Arquivadas</span>
-          </button>
-          <button
-            onClick={() => dispatch({ type: 'MSG_READ_ALL', category: cat === 'all' ? undefined : cat })}
-            className="btn btn-ghost mt-2 w-full text-[12px]"
-          >
-            Marcar todas como lidas
-          </button>
-          <button onClick={() => dispatch({ type: 'MSG_ARCHIVE_INFO' })} className="btn btn-ghost mt-1 w-full text-[12px]" title="Arquiva tudo que não pede ação (sem estrela e não urgente)">
-            Arquivar informativas
-          </button>
-          <p className="mt-2 text-[11px] leading-snug text-faint">Informativas lidas são arquivadas sozinhas após 2 semanas.</p>
-        </div>
+      <div className="flex flex-wrap items-center gap-2 text-[13px]">
+        <button className={`btn btn-sm ${arquivo ? 'btn-ghost' : 'btn-gold'}`} aria-pressed={!arquivo} onClick={() => { setArquivo(false); setSelectedId(null); }}>Para decidir</button>
+        <button className={`btn btn-sm ${arquivo ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={arquivo} onClick={() => { setArquivo(true); setSelectedId(null); }}>Arquivo</button>
+        <span className="text-dim">Os avisos do clube saem no <button className="text-gold hover:underline" onClick={() => dispatch({ type: 'SCREEN', screen: 'jornal' })}>Jornal</button>.</span>
+      </div>
 
+      <div className="grid gap-4 lg:grid-cols-2">
         {/* lista de mensagens */}
         <div className="max-h-[640px] overflow-y-auto border border-line bg-panel">
           {filtered.length === 0 && (
-            <div className="p-6 text-center font-mono text-[12px] text-faint">Nenhuma mensagem aqui.</div>
+            <div className="p-6 text-center font-mono text-[12px] text-faint">{arquivo ? 'Nada no arquivo.' : 'Nada para decidir agora.'}</div>
           )}
           {filtered.map(m => {
             const meta = CATEGORY_META[m.category];
@@ -309,7 +303,7 @@ export function InboxScreen() {
               <p className="whitespace-pre-line font-mono text-[13px] leading-relaxed text-ink/90">{selected.body}</p>
 
               {soNaMidia(selected) && (
-                <button className="btn btn-ghost btn-sm mt-3" onClick={() => dispatch({ type: 'SCREEN', screen: 'midia' })}>Ver na tela Mídia</button>
+                <button className="btn btn-ghost btn-sm mt-3" onClick={() => dispatch({ type: 'SCREEN', screen: 'midia' })}>Ver em Mídia, no Jornal</button>
               )}
               {selected.category === 'front_office' && selected.dataPayload?.perf ? (
                 <PerfPayload perf={selected.dataPayload.perf as CoachPerformance} />
@@ -364,6 +358,24 @@ const EXPECT_LABEL: Record<JobOpening['expectations'], string> = {
   rebuild: 'Reconstruir',
 };
 
+/** O dono do clube: jeito, humor e o que pesou nas últimas semanas. */
+function HumorDonoPainel() {
+  const g = useGame().st.game!, t = teamById(g, g.userTeam), h = humorDe(g), p = PERSONA[personaDe(g, t.id)], dono = donoDe(g, t), folga = folgaDoDono(g);
+  const cor = h.v >= 2 ? 'var(--color-grass)' : h.v > -2 ? 'var(--color-dim)' : 'var(--color-blood)';
+  return (
+    <Panel title={`Humor de ${dono.nome}`} right={<b className="text-[13px]" style={{ color: cor }} data-humor={h.v}>{nomeHumor(h.v)}</b>}>
+      <p className="text-[13px] text-dim"><b className="text-ink">Perfil {p.nome}:</b> {p.txt}.</p>
+      <div className="relative my-3 h-2 rounded bg-raise" role="img" aria-label={`Humor ${h.v} em uma escala de −10 a 10`}>
+        <span className="absolute inset-y-0 left-1/2 w-px bg-line" />
+        <span className="absolute inset-y-0 rounded" style={{ background: cor, left: `${h.v < 0 ? 50 + h.v * 5 : 50}%`, width: `${Math.max(1, Math.abs(h.v) * 5)}%` }} />
+      </div>
+      {h.falas.length ? <ul className="grid gap-x-6 gap-y-1 text-[12.5px] sm:grid-cols-2">{h.falas.slice(0, 6).map((f, i) => <li key={i} className="flex justify-between gap-3"><span className="min-w-0 text-dim">Semana {f.semana}: {f.txt}</span><b className={f.d > 0 ? 'text-grass' : 'text-blood'}>{f.d > 0 ? '+' : '−'}{Math.abs(f.d)}</b></li>)}</ul>
+        : <p className="text-[12.5px] text-faint">Nada pesou ainda nesta temporada.</p>}
+      <p className="mt-2 text-[12px] text-faint">{folga > 0 ? `Dá ${folga} ponto${folga > 1 ? 's' : ''} de tolerância na nota mínima para demissão.` : folga < 0 ? `Exige ${-folga} ponto${folga < -1 ? 's' : ''} a mais na nota mínima para não demitir.` : 'Hoje não muda a nota mínima para demissão.'}</p>
+    </Panel>
+  );
+}
+
 export function JobsScreen() {
   const { st, dispatch } = useGame();
   const g = st.game!;
@@ -382,6 +394,7 @@ export function JobsScreen() {
           {' · '}paciência da diretoria {g.contratoTecnico.paciencia >= 0 ? '+' : ''}{g.contratoTecnico.paciencia} na nota mínima para demissão
         </div>
       )}
+      {!g.coachFired && <HumorDonoPainel />}
       <Panel title="Suas decisões em campo"><DecisoesTemporada /></Panel>
       <Panel
         title="💼 Mercado de técnicos"
@@ -429,7 +442,7 @@ export function JobsScreen() {
                   <span>Expectativa: <b className="text-ink">{EXPECT_LABEL[j.expectations]}</b></span>
                   <span>Pressão: <b className="text-goldhi">{j.pressureLevel}/10</b></span>
                   <span className="col-span-2">Picks: <b className="text-ink">{j.draftPicks.length ? j.draftPicks.map(r => `R${r}`).join(', ') : '—'}</b></span>
-                  {ownerGoal && <span className="col-span-2">Meta do dono ({OWNER_STYLE_LABEL[team.ownerStyle ?? 'balanced']}): <b className="text-ink">{ownerGoal.title}</b></span>}
+                  {ownerGoal && <span className="col-span-2">Meta de {donoDe(g, team).nome} ({OWNER_STYLE_LABEL[team.ownerStyle ?? 'balanced']}): <b className="text-ink">{ownerGoal.title}</b></span>}
                 </div>
                 <button
                   disabled={applicationBlocked}

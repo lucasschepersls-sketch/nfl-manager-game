@@ -6,28 +6,22 @@ import {
   qbRows, rbRows, recRows, defRows, kRows, pRows, teamRankRows,
   topBy, applyTeamFilter, minGamesToRank, passerRating, ypc, ypr, fgPct, puntAvg, thirdPct, perGame,
 } from '../game/seasonStats';
-import { Panel, PosBadge, TeamDot } from '../components/ui';
+import { Panel, PosBadge, TeamCrest, TimeSigla } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import type { StatsTab } from '../game/types';
 import type { Pos } from '../game/types';
 
+const DIVS = ['Leste', 'Norte', 'Sul', 'Oeste'];
+/** Conferência e divisão em uma lista só. */
 function TeamFilter({ conf, div, setConf, setDiv }: {
   conf: 'ALL' | 'AFC' | 'NFC'; div: number;
   setConf: (c: 'ALL' | 'AFC' | 'NFC') => void; setDiv: (d: number) => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <span className="font-mono text-[11px] text-faint">Conferência:</span>
-      {(['ALL', 'AFC', 'NFC'] as const).map(c => (
-        <button key={c} className={`btn btn-sm ${conf === c ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setConf(c)}>{c}</button>
-      ))}
-      <span className="ml-3 font-mono text-[11px] text-faint">Divisão:</span>
-      {[-1, 0, 1, 2, 3].map(d => (
-        <button key={d} className={`btn btn-sm ${div === d ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setDiv(d)}>
-          {d < 0 ? 'Todas' : ['Leste', 'Norte', 'Sul', 'Oeste'][d]}
-        </button>
-      ))}
-    </div>
+    <select className="sel" aria-label="Conferência ou divisão" value={`${conf}:${div}`} onChange={e => { const [c, d] = e.target.value.split(':'); setConf(c as 'ALL' | 'AFC' | 'NFC'); setDiv(+d); }}>
+      <option value="ALL:-1">Liga toda</option>
+      {(['AFC', 'NFC'] as const).map(c => <optgroup key={c} label={c}><option value={`${c}:-1`}>{c} inteira</option>{DIVS.map((d, i) => <option key={d} value={`${c}:${i}`}>{c} {d}</option>)}</optgroup>)}
+    </select>
   );
 }
 
@@ -41,7 +35,7 @@ export default function StatsScreen({ tab }: { tab: StatsTab }) {
   const [activeTab, setActiveTab] = useState<StatsTab>(tab);
   const [conf, setConf] = usePersistentState<'ALL' | 'AFC' | 'NFC'>('stats.conf', 'ALL');
   const [div, setDiv] = useState(-1);
-  const [n, setN] = usePersistentState('stats.n', 20);
+  const [n, setN] = usePersistentState('stats.top', 10);
   const [position, setPosition] = usePersistentState<Pos | 'ALL'>('stats.pos', 'ALL');
   const positionOptions: Pos[] = activeTab === 'off' ? ['QB', 'RB', 'WR', 'TE']
     : activeTab === 'def' ? ['DL', 'LB', 'CB', 'S'] : activeTab === 'st' ? ['K', 'P', 'WR', 'RB'] : [];
@@ -73,7 +67,7 @@ export default function StatsScreen({ tab }: { tab: StatsTab }) {
     <tr key={r.p.id}>
       <td className="num text-faint">{i + 1}</td>
       <td><PosBadge pos={r.p.pos} /> <PlayerLink p={r.p} className="ml-1.5" />{r.p.stats.jogos < minG && <span className="tag ml-2 border-line text-faint" title={`Abaixo do mínimo de ${minG} jogos`}>*</span>}</td>
-      <td><span className="inline-flex items-center gap-1.5"><TeamDot cor={r.t.cor} />{r.t.sigla}</span></td>
+      <td><TimeSigla t={r.t} /></td>
       <td className="num">{r.p.stats.jogos}</td>
       {cells}
     </tr>
@@ -81,30 +75,24 @@ export default function StatsScreen({ tab }: { tab: StatsTab }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Categorias de rankings">
-        {([['teams', 'Times'], ['off', 'Ofensiva'], ['def', 'Defensiva'], ['st', 'Special Teams']] as const).map(([key, label]) => (
-          <button key={key} role="tab" aria-selected={activeTab === key}
-            className={`btn btn-sm ${activeTab === key ? 'btn-gold' : 'btn-ghost'}`}
-            onClick={() => { setActiveTab(key); setPosition('ALL'); }}>{label}</button>
-        ))}
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <TeamFilter conf={conf} div={div} setConf={setConf} setDiv={setDiv} />
-          {positionOptions.length > 0 && <label className="flex items-center gap-2 font-mono text-[11px] text-faint">
-            Posição:
-            <select className="sel" value={selectedPosition} onChange={e => setPosition(e.target.value as Pos | 'ALL')}>
-              <option value="ALL">Todas</option>
-              {positionOptions.map(pos => <option key={pos} value={pos}>{pos}</option>)}
-            </select>
-          </label>}
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="font-mono text-[11px] text-faint">Top:</span>
-          {[10, 20, 50].map(v => (
-            <button key={v} className={`btn btn-sm ${n === v ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setN(v)}>{v}</button>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Categorias de rankings">
+          {([['teams', 'Times'], ['off', 'Ofensiva'], ['def', 'Defensiva'], ['st', 'Special Teams']] as const).map(([key, label]) => (
+            <button key={key} role="tab" aria-selected={activeTab === key}
+              className={`btn btn-sm ${activeTab === key ? 'btn-gold' : 'btn-ghost'}`}
+              onClick={() => { setActiveTab(key); setPosition('ALL'); }}>{label}</button>
           ))}
         </div>
+        <span className="flex flex-wrap items-center gap-2 sm:ml-auto">
+          <TeamFilter conf={conf} div={div} setConf={setConf} setDiv={setDiv} />
+          {positionOptions.length > 0 && (
+            <select className="sel" aria-label="Posição" value={selectedPosition} onChange={e => setPosition(e.target.value as Pos | 'ALL')}>
+              <option value="ALL">Todas as posições</option>
+              {positionOptions.map(pos => <option key={pos} value={pos}>{pos}</option>)}
+            </select>
+          )}
+          <select className="sel" aria-label="Quantos mostrar" value={n} onChange={e => setN(+e.target.value)}>{[10, 20, 50].map(v => <option key={v} value={v}>{activeTab === 'teams' && v === 50 ? 'Todos' : `${v} primeiros`}</option>)}</select>
+        </span>
       </div>
 
       {activeTab === 'teams' && (
@@ -112,10 +100,10 @@ export default function StatsScreen({ tab }: { tab: StatsTab }) {
           <table className="tbl">
             <thead><tr><th>#</th><th>Time</th><th className="num">J</th><th className="num">PTS</th><th className="num">Jardas</th><th className="num">Passe</th><th className="num">Corrida</th><th className="num">TOs</th><th className="num">3ª %</th></tr></thead>
             <tbody>
-              {teams.map((r, i) => (
-                <tr key={r.t.id}>
+              {teams.map((r, i) => (i < n || r.t.id === g.userTeam) && (
+                <tr key={r.t.id} className={r.t.id === g.userTeam ? 'bg-[rgba(212,167,44,0.08)]' : undefined}>
                   <td className="num text-faint">{i + 1}</td>
-                  <td><span className="inline-flex items-center gap-1.5"><TeamDot cor={r.t.cor} /><b>{r.t.cidade} {r.t.nome}</b></span></td>
+                  <td><span className="inline-flex items-center gap-1.5"><TeamCrest cor={r.t.cor} cor2={r.t.cor2} sigla={r.t.sigla} conf={r.t.conf} size={20} /><b>{r.t.cidade} {r.t.nome}</b></span></td>
                   <td className="num">{teamGames.get(r.t.id) ?? 0}</td>
                   <Num v={r.ts.pointsScored} hl />
                   <Num v={r.ts.totalYards} />

@@ -4,12 +4,9 @@
  * - Ranges de precisão por nível de investigação (±15/±10/±5/exato)
  * - Budget de scouting (10 + olheiros), reset na offseason
  * - Surpresas no draft (3 relatórios → 10% de chance, ±5 rating)
- * - Apenas 3-5 prospectos A+ por classe
+ * - Apenas 3-5 craques (85+) por classe; A+ de verdade é raro
  * ============================================================ */
 
-import { acertarBlefes } from './blefe';
-import { FICHA_INFO } from './ficha';
-import { personalidade, PERSONALIDADE_INFO } from './personalidade';
 import type { Attrs, GameState, GradeLetter, OpponentScoutingReport, Player, Pos, Staff } from './types';
 import { Rng, clamp } from './rng';
 import { computeOvr, STARTER_SLOTS } from './data';
@@ -97,8 +94,8 @@ export function resetScouting(s: GameState): void {
   for (const p of s.draftClass) {
     if (p.scout) { p.scout.reports = 0; p.scout.onBoard = false; p.scout.regional = false; p.scout.entrevista = undefined; p.scout.visita = undefined; }
   }
-  s.entrevistasDraft = 0; s.visitasDraft = 0; acertarBlefes(s); s.rumores = undefined;
-  s.scoutRegiao = undefined;   // novo ciclo: escolha a região de novo
+  s.entrevistasDraft = 0; s.visitasDraft = 0; s.rumores = undefined;
+  s.scoutRegiao = undefined; focarRegiao(s);
 }
 
 /* ---------- foco regional dos olheiros ---------- */
@@ -119,38 +116,28 @@ export function aplicarRegiao(s: GameState): void {
     if (regiaoDe(p.scout.college) === s.scoutRegiao) { p.scout.regional = true; p.scout.reports = Math.max(p.scout.reports, 1); }
   }
 }
-export function definirRegiao(s: GameState, regiao: string): { ok: boolean; msg: string } {
-  if (!REGIOES[regiao]) return { ok: false, msg: 'Região inválida.' };
-  if (s.scoutRegiao) return { ok: false, msg: `Seus olheiros já estão na região ${s.scoutRegiao} neste ciclo.` };
-  s.scoutRegiao = regiao;
+/** Os olheiros escolhem sozinhos a região com mais prospectos nas posições que faltam ao time. */
+export function focarRegiao(s: GameState): void {
+  if (s.scoutRegiao || !s.draftClass.some(p => p.scout)) return;
+  const elenco = s.players.filter(p => p.teamId === s.userTeam), falta = new Map<Pos, number>();
+  const peso = (pos: Pos) => { if (!falta.has(pos)) falta.set(pos, Math.max(0, needScore(pos, elenco) - 40)); return falta.get(pos)!; };
+  const soma = (r: string) => s.draftClass.reduce((a, p) => a + (regiaoDe(p.scout?.college) === r ? peso(p.pos) : 0), 0);
+  s.scoutRegiao = Object.keys(REGIOES).map(r => ({ r, v: soma(r) })).sort((a, b) => b.v - a.v)[0].r;
   aplicarRegiao(s);
-  const n = s.draftClass.filter(p => p.scout?.regional).length;
-  return { ok: true, msg: `Olheiros focados em ${regiao}: ${n} prospecto(s) ganharam um relatório.` };
 }
 
 /** Craque confirmado: só com os relatórios completos. */
-export const eliteConfirmado = (p: Player) => p.ovr >= 90 && estimateAspect(p, 'ovr').exact;
+export const eliteConfirmado = (p: Player) => p.ovr >= 85 && estimateAspect(p, 'ovr').exact;
 
 /* ---------- entrevistas no combine ---------- */
 export const MAX_ENTREVISTAS = 12;
-export const entrevistasRestantes = (s: GameState) => Math.max(0, MAX_ENTREVISTAS - (s.entrevistasDraft ?? 0));
-/** Uma conversa formal revela a personalidade. Só depois do combine, e poucas por ciclo. */
-export function entrevistarProspecto(s: GameState, playerId: string): { ok: boolean; msg: string } {
-  const p = s.draftClass.find(x => x.id === playerId);
-  if (!p?.scout) return { ok: false, msg: 'Prospecto não está mais disponível.' };
-  if (!p.scout.combine) return { ok: false, msg: 'As entrevistas acontecem no combine, quando a free agency abre.' };
-  if (p.scout.entrevista) return { ok: false, msg: `Você já entrevistou ${p.nome}.` };
-  if (!entrevistasRestantes(s)) return { ok: false, msg: `Você já usou as ${MAX_ENTREVISTAS} entrevistas deste ciclo.` };
-  s.entrevistasDraft = (s.entrevistasDraft ?? 0) + 1;
-  p.scout.entrevista = true;
-  const i = PERSONALIDADE_INFO[personalidade(p)];
-  return { ok: true, msg: `${p.nome}: ${i.label.toLowerCase()}. ${i.desc}${p.ficha ? ` Histórico: ${FICHA_INFO[p.ficha].label.toLowerCase()}.` : ' Nada no histórico.'} Restam ${entrevistasRestantes(s)} entrevista(s).` };
-}
-/** Entrevista, na ordem do board, quem ainda falta. */
-export function entrevistarBoard(s: GameState): { ok: boolean; msg: string } {
-  let n = 0;
-  for (const p of boardOrdenado(s)) if (!p.scout?.entrevista && entrevistarProspecto(s, p.id).ok) n++;
-  return n ? { ok: true, msg: `${n} prospecto(s) do board entrevistado(s). Restam ${entrevistasRestantes(s)} entrevista(s).` } : { ok: false, msg: 'Ninguém do board para entrevistar agora.' };
+/** No combine, os olheiros conversam com 12 prospectos: os do seu board primeiro, depois os melhores onde falta gente. */
+export function entrevistasDoCombine(s: GameState): void {
+  const elenco = s.players.filter(p => p.teamId === s.userTeam);
+  const resto = s.draftClass.filter(p => p.scout?.combine && !p.scout.onBoard).map(p => ({ p, v: estimateAspect(p, 'pot').center + needScore(p.pos, elenco) * 0.2 })).sort((a, b) => b.v - a.v).map(x => x.p);
+  let n = s.entrevistasDraft ?? 0;
+  for (const p of [...boardOrdenado(s), ...resto]) if (n < MAX_ENTREVISTAS && p.scout?.combine && !p.scout.entrevista) { p.scout.entrevista = true; n++; }
+  s.entrevistasDraft = n;
 }
 
 /* ---------- investigação ---------- */
@@ -163,6 +150,7 @@ export function investigate(s: GameState, playerId: string): { ok: boolean; msg:
     return { ok: false, msg: 'Sem pontos de scouting. Contrate um Olheiro Extra para aumentar o orçamento.' };
   s.scoutBudget--;
   p.scout.reports++;
+  if (p.scout.combine) p.scout.entrevista = true;   // o relatório já traz a conversa: personalidade e histórico
   const left = p.scout.maxReports - p.scout.reports;
   return {
     ok: true,
@@ -240,21 +228,22 @@ export function applyDraftSurprise(p: Player, rng: Rng): string | null {
     : `😬 BALDE DE ÁGUA FRIA: ${p.nome} decepciona nos testes (−5 OVR → ${p.ovr}).`;
 }
 
-/* ---------- balanceamento: 3-5 prospectos A+ por classe ---------- */
+/* ---------- balanceamento: 3-5 craques por classe ----------
+ * Chegam prontos para ser titulares (85 a 91), e o teto de elite vem com o tempo: antes entravam com 90 a 95 e a liga inflava. */
 export function balanceElite(rng: Rng, list: Player[]): void {
   const want = rng.int(3, 5);
   const sorted = [...list].sort((a, b) => b.pot - a.pot);
   let elevated = 0;
   for (const p of sorted) {
     if (elevated >= want) break;
-    if (p.ovr >= 90) { elevated++; continue; }
-    const target = 90 + rng.int(0, 5);
+    if (p.ovr >= 86) { elevated++; continue; }
+    const target = 85 + rng.int(0, 6);
     const boost = target - p.ovr;
     if (boost <= 0) continue;
     const attrs = p.attrs as Record<keyof Attrs, number>;
     for (const k of Object.keys(attrs) as (keyof Attrs)[]) attrs[k] = clamp(attrs[k] + boost, 20, 99);
     p.ovr = computeOvr(p.pos, p.attrs);
-    p.pot = clamp(Math.max(p.pot, p.ovr + rng.int(2, 7)), 20, 99);
+    p.pot = clamp(Math.max(p.pot, 92 + rng.int(0, 6)), 20, 99);
     elevated++;
   }
 }

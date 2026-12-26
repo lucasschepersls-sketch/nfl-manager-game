@@ -1,6 +1,8 @@
+import { SeloJogo } from '../components/SeloJogo';
+import { despedidasDoJogo } from '../game/despedida';
 import { andamento, textoIncentivo } from '../game/incentivos';
 import { PlayerLink } from '../components/PlayerCard';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useGame } from '../state/store';
 import {
   teamById, standings, divisionTable, conferenceSeeds, fmtM, teamStrength,
@@ -10,7 +12,7 @@ import {
 import { fmtPct, DIVISION_CRITERIA_LABELS, CONFERENCE_CRITERIA_LABELS } from '../game/tiebreakers';
 import { CONF_LABEL, DIV_NAMES } from '../game/data';
 import type { Conf, Player, PowerRankingEntry } from '../game/types';
-import { Panel, TeamCrest, SeqBadge, Ovr } from '../components/ui';
+import { Panel, TeamCrest, SeqBadge, Ovr, TimeSigla } from '../components/ui';
 
 /* ============================ CALENDÁRIO ============================ */
 export function ScheduleScreen() {
@@ -45,12 +47,16 @@ export function ScheduleScreen() {
     return (
       <tr key={m.id} style={current ? { background: 'rgba(36,87,214,0.09)', boxShadow: 'inset 3px 0 0 var(--color-gold)' } : undefined}>
         <td className="font-mono text-[12px] text-faint">{label}</td>
-        <td>
+        <td className="max-sm:!whitespace-normal">
           <span className="mr-1.5 inline-flex align-middle"><TeamCrest cor={opp.cor} cor2={opp.cor2} sigla={opp.sigla} conf={opp.conf} size={16} /></span>
           {opp.cidade} <b>{opp.nome}</b>
-          <span className={`tag ml-2 ${isHome ? 'border-grass/50 text-grass' : 'border-ice/50 text-ice'}`}>{isHome ? 'CASA' : 'FORA'}</span>
-          {isDiv && <span className="tag ml-1.5 border-gold/60 text-gold" title="Jogo de divisão">DIV</span>}
-          {isInter && <span className="tag ml-1.5 border-blood/50 text-blood" title="Interconferência">{t.conf}×{opp.conf}</span>}
+          <span className="ml-2 inline-flex flex-wrap gap-1.5 align-middle max-sm:ml-0 max-sm:flex">
+          <span className={`tag ${isHome ? 'border-grass/50 text-grass' : 'border-ice/50 text-ice'}`}>{m.sede ? 'NEUTRO' : isHome ? 'CASA' : 'FORA'}</span>
+          <SeloJogo m={m} />
+          {isHome && despedidasDoJogo(g, m).map(p => <span key={p.id} className="tag border-gold/60 text-gold">Despedida de {p.nome}</span>)}
+          {isDiv && <span className="tag border-gold/60 text-gold" title="Jogo de divisão">DIV</span>}
+          {isInter && <span className="tag border-blood/50 text-blood" title="Interconferência">{t.conf}×{opp.conf}</span>}
+          </span>
         </td>
         <td className="num font-mono text-[13px]">
           {m.jogada
@@ -127,7 +133,7 @@ export function RivalriesScreen() {
               const intensityTier = intensity >= 9 ? 'Histórica' : intensity >= 7 ? 'Intensa' : intensity >= 4 ? 'Forte' : 'Moderada';
               const intensityColor = intensity >= 9 ? 'bg-blood' : intensity >= 7 ? 'bg-gold' : intensity >= 4 ? 'bg-ice' : 'bg-grass';
               return <tr key={`${r.team1Id}-${r.team2Id}`}>
-                <td><b>{one.sigla}</b> <span className="text-gold">×</span> <b>{two.sigla}</b><span className="ml-2 text-dim">{one.nome} · {two.nome}</span></td>
+                <td><b><TimeSigla t={one} /></b> <span className="text-gold">×</span> <b><TimeSigla t={two} /></b><span className="ml-2 text-dim">{one.nome} · {two.nome}</span></td>
                 <td className="text-dim">{r.history}</td>
                 <td className="num">
                   <div className="inline-flex min-w-[132px] flex-col items-end gap-1">
@@ -275,7 +281,7 @@ export function TeamComparatorScreen() {
       </Panel>
 
       <Panel title="Matchup por posição" pad={false}>
-        <table className="tbl"><thead><tr><th>POS</th><th>{left.sigla}</th><th className="num">OVR</th><th className="text-center">VS</th><th>{right.sigla}</th><th className="num">OVR</th></tr></thead><tbody>{comparePositions.map(pos => { const lp = leftPlayers.filter(p => p.pos === pos && (p.status !== 'PS' && p.status !== 'IR')).sort((a, b) => b.ovr - a.ovr)[0]; const rp = rightPlayers.filter(p => p.pos === pos && (p.status !== 'PS' && p.status !== 'IR')).sort((a, b) => b.ovr - a.ovr)[0]; return <tr key={pos}><td><b>{pos}</b></td><td>{lp?.nome ?? '—'}</td><td className="num"><Ovr v={lp?.ovr ?? 0} /></td><td className="text-center text-gold">×</td><td>{rp?.nome ?? '—'}</td><td className="num"><Ovr v={rp?.ovr ?? 0} /></td></tr>; })}</tbody></table>
+        <table className="tbl"><thead><tr><th>POS</th><th><TimeSigla t={left} /></th><th className="num">OVR</th><th className="text-center">VS</th><th><TimeSigla t={right} /></th><th className="num">OVR</th></tr></thead><tbody>{comparePositions.map(pos => { const lp = leftPlayers.filter(p => p.pos === pos && (p.status !== 'PS' && p.status !== 'IR')).sort((a, b) => b.ovr - a.ovr)[0]; const rp = rightPlayers.filter(p => p.pos === pos && (p.status !== 'PS' && p.status !== 'IR')).sort((a, b) => b.ovr - a.ovr)[0]; return <tr key={pos}><td><b>{pos}</b></td><td>{lp?.nome ?? '—'}</td><td className="num"><Ovr v={lp?.ovr ?? 0} /></td><td className="text-center text-gold">×</td><td>{rp?.nome ?? '—'}</td><td className="num"><Ovr v={rp?.ovr ?? 0} /></td></tr>; })}</tbody></table>
       </Panel>
 
       <Panel title="Histórico do confronto">
@@ -435,17 +441,17 @@ export function StandingsScreen() {
                       {bracket.bye && (
                         <div className="flex items-center gap-2 font-mono text-[11px] text-gold/80">
                           <span className="w-5 text-center font-bold text-goldhi">1</span>
-                          <span>{teamById(g, bracket.bye.teamId).sigla}</span>
+                          <span><TimeSigla t={teamById(g, bracket.bye.teamId)} size={16} /></span>
                           <span className="ml-auto tag border-gold/50 text-gold">folga</span>
                         </div>
                       )}
                       {bracket.matchups.map(mu => (
                         <div key={mu.seedCasa} className="flex items-center gap-2 font-mono text-[11px] text-dim">
                           <span className="w-5 text-center font-bold text-ice">{mu.seedCasa}</span>
-                          <span className="font-bold text-ink">{teamById(g, mu.casaId).sigla}</span>
+                          <span className="font-bold text-ink"><TimeSigla t={teamById(g, mu.casaId)} size={16} /></span>
                           <span className="text-faint">×</span>
                           <span className="w-5 text-center font-bold text-ice">{mu.seedFora}</span>
-                          <span className="font-bold text-ink">{teamById(g, mu.foraId).sigla}</span>
+                          <span className="font-bold text-ink"><TimeSigla t={teamById(g, mu.foraId)} size={16} /></span>
                         </div>
                       ))}
                     </div>
@@ -465,47 +471,13 @@ export function StandingsScreen() {
 }
 
 /* ============================ FINANÇAS ============================ */
-export function FinanceScreen({ embutido = false, rolar = false }: { embutido?: boolean; rolar?: boolean } = {}) {
-  const { st, dispatch } = useGame();
-  useEffect(() => { if (rolar) document.getElementById('financas')?.scrollIntoView({ block: 'start' }); }, [rolar]);
-  const g = st.game!;
+export function DinheiroPainel() {
+  const g = useGame().st.game!;
   const t = teamById(g, g.userTeam);
-  const { cap, tvGrowth, tvDeal, inflacao, temporada } = g.settings;
   const homeGames = g.matches.filter(m => m.casa === t.id && m.jogada).sort((a, b) => b.rodada - a.rodada);
   const receitaTotal = homeGames.reduce((sum, m) => sum + (m.receitaCasa ?? 0), 0);
-
   return (
-    <div className="space-y-5">
-      <Panel title="💰 Economia da Liga — Sistema de Inflação">
-        <div className="grid gap-3 md:grid-cols-4">
-          <div className="border border-line2 bg-panel2 px-3.5 py-2.5">
-            <div className="font-mono text-[11px] text-faint">Receita de TV</div>
-            <div className="mt-0.5 font-disp text-[22px] font-bold text-goldhi">${tvDeal.toFixed(1).replace('.', ',')}B/ano</div>
-          </div>
-          <div className="border border-line2 bg-panel2 px-3.5 py-2.5">
-            <div className="font-mono text-[11px] text-faint">Inflação acumulada</div>
-            <div className="mt-0.5 font-disp text-[22px] font-bold text-grass">+{Math.round((inflacao - 1) * 100)}%</div>
-          </div>
-          <div className="border border-line2 bg-panel2 px-3.5 py-2.5">
-            <div className="font-mono text-[11px] text-faint">Crescimento p/ {temporada + 1}</div>
-            <div className="mt-0.5 font-disp text-[22px] font-bold text-ice">+{tvGrowth.toFixed(1).replace('.', ',')}%</div>
-          </div>
-          <div className="border border-line2 bg-panel2 px-3.5 py-2.5">
-            <div className="font-mono text-[11px] text-faint">Cap projetado {temporada + 1}</div>
-            <div className="mt-0.5 font-disp text-[22px] font-bold text-ink">{fmtM(Math.round(cap * (1 + tvGrowth / 100)))}</div>
-          </div>
-        </div>
-        <p className="mt-3 font-mono text-[11.5px] leading-relaxed text-faint">
-          A cada temporada: <b className="text-dim">novo cap = cap × (1 + crescimento da TV)</b>. Os pedidos de free agents e renovações sobem
-          com a inflação ({Math.round((inflacao - 1) * 100)}% acumulado) — times com pouco espaço sofrem para renovar estrelas.
-        </p>
-      </Panel>
-
-      {!embutido && <div className="panel flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-        <div><div className="font-disp text-[15px] font-semibold ">Contratos e salary cap da franquia</div><p className="mt-0.5 font-mono text-[11px] text-faint">Consulte salários, vencimentos, projeções anuais e custo de corte no planejamento do elenco.</p></div>
-        <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'SCREEN', screen: 'planejamento' })}>Abrir Planejamento & Cap »</button>
-      </div>}
-
+    <div className="space-y-4">
       <Panel title="Receita por jogo" pad={false} right={<span className="font-mono text-[12px] text-goldhi">Total: {fmtM(Math.round(receitaTotal * 100) / 100)}</span>}>
         {homeGames.length === 0 ? (
           <p className="px-4 py-5 font-mono text-[12.5px] text-faint">Nenhum jogo em casa foi concluído.</p>
@@ -516,7 +488,7 @@ export function FinanceScreen({ embutido = false, rolar = false }: { embutido?: 
               const opponent = teamById(g, m.fora);
               return <tr key={m.id}>
                 <td className="font-mono text-dim">Sem. {m.rodada}</td>
-                <td><b>{opponent.sigla}</b> {opponent.cidade} {opponent.nome}</td>
+                <td><b><TimeSigla t={opponent} /></b> {opponent.cidade} {opponent.nome}</td>
                 <td className="num">{m.publico ? m.publico.toLocaleString('pt-BR') : '—'}</td>
                 <td className="num text-goldhi">{m.receitaBilheteria != null ? fmtM(m.receitaBilheteria) : '—'}</td>
                 <td className="num text-ice">{m.receitaTV != null ? fmtM(m.receitaTV) : '—'}</td>
@@ -537,6 +509,7 @@ export function FinanceScreen({ embutido = false, rolar = false }: { embutido?: 
                 <div key={label} className="flex justify-between border-b border-line2 py-1.5 text-[13px]"><span className="text-dim">{label}</span><b className="text-ink">{fmtM(v)}</b></div>
               ))}
             </div>
+            {!!t.naming?.valor && t.naming.ate >= g.settings.temporada && <p className="mt-3 text-[13px] text-dim">Nome do estádio: {t.naming.empresa} paga <b className="text-grass">{fmtM(t.naming.valor)}</b> por ano até {t.naming.ate}.</p>}
             <p className="mt-3 text-[12.5px] text-faint">
               Pagas do caixa no fim da temporada. Estádio e CT maiores rendem mais, mas custam mais para manter.
               Saldo previsto: <b className={receitaTotal - e.total >= 0 ? 'text-grass' : 'text-blood'}>{fmtM(Math.round((receitaTotal - e.total) * 10) / 10)}</b> com a receita até agora.
@@ -572,7 +545,17 @@ export function FinanceScreen({ embutido = false, rolar = false }: { embutido?: 
         );
       })()}
 
-      <div className="grid gap-5">
+    </div>
+  );
+}
+
+export function EstruturaPainel() {
+  const { st, dispatch } = useGame();
+  const g = st.game!;
+  const t = teamById(g, g.userTeam);
+  const { cap, tvGrowth, tvDeal, inflacao, temporada } = g.settings;
+  return (
+    <div className="space-y-4">
         <Panel title="Estrutura">
           <div className="flex items-center justify-between py-1.5">
             <div>
@@ -595,7 +578,30 @@ export function FinanceScreen({ embutido = false, rolar = false }: { embutido?: 
             </button>
           </div>
         </Panel>
-      </div>
+      <Panel title="Economia da liga">
+        <div className="grid gap-3 md:grid-cols-4">
+          <div className="border border-line2 bg-panel2 px-3.5 py-2.5">
+            <div className="font-mono text-[11px] text-faint">Receita de TV</div>
+            <div className="mt-0.5 font-disp text-[22px] font-bold text-goldhi">${tvDeal.toFixed(1).replace('.', ',')}B/ano</div>
+          </div>
+          <div className="border border-line2 bg-panel2 px-3.5 py-2.5">
+            <div className="font-mono text-[11px] text-faint">Inflação acumulada</div>
+            <div className="mt-0.5 font-disp text-[22px] font-bold text-grass">+{Math.round((inflacao - 1) * 100)}%</div>
+          </div>
+          <div className="border border-line2 bg-panel2 px-3.5 py-2.5">
+            <div className="font-mono text-[11px] text-faint">Crescimento p/ {temporada + 1}</div>
+            <div className="mt-0.5 font-disp text-[22px] font-bold text-ice">+{tvGrowth.toFixed(1).replace('.', ',')}%</div>
+          </div>
+          <div className="border border-line2 bg-panel2 px-3.5 py-2.5">
+            <div className="font-mono text-[11px] text-faint">Cap projetado {temporada + 1}</div>
+            <div className="mt-0.5 font-disp text-[22px] font-bold text-ink">{fmtM(Math.round(cap * (1 + tvGrowth / 100)))}</div>
+          </div>
+        </div>
+        <p className="mt-3 font-mono text-[11.5px] leading-relaxed text-faint">
+          A cada temporada: <b className="text-dim">novo cap = cap × (1 + crescimento da TV)</b>. Os pedidos de free agents e renovações sobem
+          com a inflação ({Math.round((inflacao - 1) * 100)}% acumulado) — times com pouco espaço sofrem para renovar estrelas.
+        </p>
+      </Panel>
 
     </div>
   );

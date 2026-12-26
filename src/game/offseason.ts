@@ -1,17 +1,19 @@
 /* Ferramentas da offseason: renovação em lote, minicamp, mercado de técnicos,
    corte pós-1º de junho e boletim da offseason. */
+import { sorteFirme } from './aceite';
 import { guardarMagoa } from './magoas';
 import { Rng, clamp, newSeed } from './rng';
 import { computeOvr, genNameUnico } from './data';
-import { calcExpectations, deadCapIfCut, makeContract, riscoHoldout } from './contracts';
+import { junhoSplit, calcExpectations, deadCapIfCut, makeContract, riscoHoldout } from './contracts';
+export { junhoSplit };
 import { notify } from './messaging';
 import { encerrarImpasse } from './holdout';
 import { addEvento } from './eventos';
 export { addEvento };
-import { staffMarketValue, playerHappiness } from './negotiations';
+import { staffMarketValue, playerExpectations, playerHappiness } from './negotiations';
 import { OC_STYLES, DC_STYLES, rankTalento } from './coordinators';
-import {
-  capUsed, capHitOf, fmtM, marketValue, playersOf, pushNews, teamById, pendentesDoUsuario, pendenteDoUsuario, signFAWithOffer, notaContratoFA, ofertaIA,
+import { cabeNoFuturo,
+  faInSeason, capUsed, capHitOf, fmtM, marketValue, playersOf, pushNews, teamById, pendentesDoUsuario, pendenteDoUsuario, signFAWithOffer, notaContratoFA, ofertaIA,
 } from './season';
 import { modoDoTime } from './aitrades';
 import type { ContractOffer, GameState, OfferSheet, Player, Pos, Staff, StaffRole } from './types';
@@ -24,6 +26,25 @@ export function carencias(s: GameState, teamId = s.userTeam) {
     .map(pos => ({ pos, tem: ativos.filter(p => p.pos === pos).length, alvo: ALVO_POS[pos] }))
     .filter(x => x.tem < x.alvo)
     .sort((a, b) => (b.alvo - b.tem) - (a.alvo - a.tem));
+}
+
+/** Todas as posições, com quantos você tem, o ideal, a melhor nota e as propostas suas em aberto. */
+export function quadroPosicoes(s: GameState) {
+  const ativos = playersOf(s, s.userTeam).filter(p => p.status !== 'PS' && p.status !== 'IR'), abertas = new Set((s.faLeilao?.propostas ?? []).map(x => x.playerId));
+  const alvo = s.faPool.filter(p => abertas.has(p.id));
+  return (Object.keys(ALVO_POS) as Pos[]).map(pos => { const l = ativos.filter(p => p.pos === pos);
+    return { pos, tem: l.length, alvo: ALVO_POS[pos], melhor: l.reduce((a, p) => Math.max(a, p.ovr), 0), propostas: alvo.filter(p => p.pos === pos).length }; });
+}
+
+export interface Alvo { p: Player; anos: number; aav: number }
+/** Os melhores free agents para cada carência que cabem no cap, já descontadas as propostas em aberto. */
+export function alvosFA(s: GameState, n = 3): { livre: number; grupos: { pos: Pos; faltam: number; alvos: Alvo[] }[] } {
+  const propostas = s.faLeilao?.propostas ?? [], emTemporada = faInSeason(s), jaTem = new Set(propostas.map(x => x.playerId));
+  const livre = Math.round((s.settings.cap - capUsed(s, s.userTeam) - propostas.reduce((a, x) => a + x.offer.base, 0)) * 10) / 10;
+  const vindo = (pos: Pos) => s.faPool.filter(p => p.pos === pos && jaTem.has(p.id)).length;
+  return { livre, grupos: carencias(s).map(c => ({ pos: c.pos, faltam: c.alvo - c.tem - vindo(c.pos),
+    alvos: s.faPool.filter(p => p.pos === c.pos && !p.waiver && !jaTem.has(p.id)).map(p => ({ p, ...playerExpectations(p, s.settings.inflacao, emTemporada) }))
+      .filter(a => a.aav <= livre).sort((a, b) => b.p.ovr - a.p.ovr || a.aav - b.aav).slice(0, n) })).filter(x => x.faltam > 0) };
 }
 
 /* ---------- boletim: registro do que aconteceu ---------- */
@@ -79,10 +100,10 @@ export function offseasonGrades(s: GameState): Nota[] {
   out.push({ area: 'Free Agency', nota: nf, tom: tomDe(nf), detalhe: melhores.length
     ? `${l.contratados.length} contratado(s). Destaque: ${melhores[0].nome} (${melhores[0].pos}, ${melhores[0].ovr}).` + (meus.length ? ` Custo-benefício ${notaDe(rMeu)} (liga ${notaDe(rLiga)})${top25 ? `, ${top25} no top 25 da liga` : ''}.` : '')
     : 'Nenhuma contratação.' });
-  // draft: potencial das três primeiras escolhas
+  // draft: a mesma nota do dia da tela de drafts; sem classe guardada, o potencial das três primeiras escolhas
   const topo = [...l.draftados].sort((a, b) => (a.round ?? 9) - (b.round ?? 9)).slice(0, 3);
   const dr = topo.length ? clamp((topo.reduce((sum, x) => sum + (x.pot ?? x.ovr), 0) / topo.length - 58) * 3.2, 0, 100) : 30;
-  const nd = letra(dr);
+  const nd = s.classesDraft?.find(c => c.ano === s.settings.temporada && c.teamId === s.userTeam)?.notaDia ?? letra(dr);
   out.push({ area: 'Draft', nota: nd, tom: tomDe(nd), detalhe: topo.length ? `${l.draftados.length} novato(s). Melhor potencial: ${[...l.draftados].sort((a, b) => (b.pot ?? 0) - (a.pot ?? 0))[0].nome}.` : 'Nenhum novato escolhido.' });
   return out;
 }
@@ -251,7 +272,7 @@ export function hireStaff(s: GameState, id: string, premium = false): { ok: bool
   const t = teamById(s, s.userTeam);
   const interesse = interesseStaff(s, c, premium);
   const rng = new Rng(newSeed());
-  if (!rng.chance(interesse / 100)) {
+  if (interesse < sorteFirme(s, c.id)) {
     s.staffMercado = s.staffMercado!.filter(x => x.id !== id);
     pushNews(s, 'COMISSÃO', `${c.nome} recusa proposta do ${t.sigla} e acerta com outra franquia.`);
     return { ok: true, msg: `${c.nome} recusou (${interesse}% de interesse) e fechou com outro time.` };
@@ -284,13 +305,6 @@ export function cortesJunhoRestantes(s: GameState) {
   const c = s.cortesJunho;
   return CORTES_JUNHO_MAX - (c && c.temporada === s.settings.temporada ? c.n : 0);
 }
-/** Dead cap de um corte comum e de um pós-1º de junho (este ano / próximo). */
-export function junhoSplit(p: Player) {
-  const total = deadCapIfCut(p, 0);
-  const prox = deadCapIfCut(p, 1);
-  return { total, agora: Math.round((total - prox) * 10) / 10, prox };
-}
-
 export function releaseJune(s: GameState, playerId: string): { ok: boolean; msg: string } {
   if (s.settings.fase !== 'OFF') return { ok: false, msg: 'Cortes pós-1º de junho só na offseason.' };
   if (cortesJunhoRestantes(s) <= 0) return { ok: false, msg: `Limite de ${CORTES_JUNHO_MAX} cortes pós-1º de junho por offseason.` };
@@ -402,7 +416,7 @@ export function aiCorteParaEspaco(s: GameState): number {
 export function aiExtensoes(s: GameState, rng: Rng): number {
   const feitos: string[] = [];
   const cands = s.players
-    .filter(p => p.teamId && p.teamId !== s.userTeam && p.contrato === 1 && !p.tag && p.ovr >= 78 && p.idade <= 30)
+    .filter(p => p.teamId && p.teamId !== s.userTeam && p.contrato === 1 && !p.tag && !p.despedida && p.ovr >= 78 && p.idade <= 30)
     .sort((a, b) => b.ovr - a.ovr);
   const porTime = new Map<string, number>();
   for (const p of cands) {
@@ -417,7 +431,7 @@ export function aiExtensoes(s: GameState, rng: Rng): number {
     // time apertado estende com cláusula de corte (saída livre nos últimos anos)
     const oferta = ofertaIA(s, { years: anos, base, bonus, structure: p.idade >= 29 ? 'FRONT' : 'BACK' }, s.settings.cap - capUsed(s, t.id) + antes);
     const novo = makeContract(oferta);
-    if (capUsed(s, t.id) - antes + novo.capHits[0] > s.settings.cap) continue;
+    if (capUsed(s, t.id) - antes + novo.capHits[0] > s.settings.cap || !cabeNoFuturo(s, t.id, novo.capHits, p)) continue;
     p.contract = novo; p.contrato = anos; p.salario = novo.capHits[0]; p.incentivo = undefined;
     encerrarImpasse(s, p, `extensão com ${t.sigla}`);
     addEvento(p, s.settings.temporada, `Estende com ${t.sigla} · ${fmtM(base)}/ano por ${anos} anos`);
@@ -450,7 +464,7 @@ export function cutImpact(s: GameState, p: Player, junho = false): { estrela: bo
   const dead = junho ? junhoSplit(p).agora : deadCapIfCut(p);
   const libera = Math.round((hit - dead) * 10) / 10;
   const estrela = p.ovr >= 85 || (p.status === 'TIT' && p.ovr >= 80);
-  const partes = [`dead cap ${fmtM(dead)}`, `libera ${fmtM(libera)} no cap`];
+  const partes = [`dead cap ${fmtM(dead)}`, libera >= 0 ? `libera ${fmtM(libera)} no cap` : `ocupa mais ${fmtM(-libera)} do cap`];
   if (estrela) partes.push('o vestiário sente', p.status === 'TIT' && p.ovr >= 80 ? 'reputação −2' : '');
   return { estrela, texto: `${p.nome} (${p.pos}, OVR ${p.ovr}${p.status === 'TIT' ? ', titular' : ''}): ${partes.filter(Boolean).join(', ')}.` };
 }

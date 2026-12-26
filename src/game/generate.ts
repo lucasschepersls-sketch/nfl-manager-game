@@ -3,6 +3,7 @@
  * técnica, free agents, classe do draft e calendário.
  * ============================================================ */
 
+import { focarRegiao } from './scouting';
 import type { Attrs, GameState, Match, Player, Pos, Rivalry, Staff, StaffRole, Team } from './types';
 import { zeroStats } from './types';
 import { Rng, clamp } from './rng';
@@ -109,6 +110,9 @@ export const COLLEGES = [
   'USC', 'Tennessee', 'Ole Miss', 'Utah', 'Wisconsin', 'Iowa', 'Stanford',
 ];
 
+/** Sem isto, em carreiras longas os RBs da liga melhoram e os LBs pioram um pouco a cada ano. */
+const AJUSTE_CLASSE: Partial<Record<Pos, number>> = { RB: -4, LB: 4 };
+
 export function buildDraftClass(rng: Rng): Player[] {
   // proporção média das classes reais (drafts de 2015 a 2024), com ~240 prospectos para 224 escolhas
   const dist: [Pos, number][] = [
@@ -118,7 +122,7 @@ export function buildDraftClass(rng: Rng): Player[] {
   const out: Player[] = [];
   for (const [pos, n] of dist) {
     for (let i = 0; i < n; i++) {
-      const alvo = Math.round(48 + Math.pow(rng.next(), 1.5) * 34);
+      const alvo = Math.round(48 + Math.pow(rng.next(), 1.5) * 34) + (AJUSTE_CLASSE[pos] ?? 0);
       const attrs = genAttrs(alvo / 75, rng);
       if (pos === 'QB') attrs.passe = clamp(attrs.passe + rng.int(2, 8), 28, 95);
       const ovr = computeOvr(pos, attrs);
@@ -152,7 +156,10 @@ function buildFaPool(rng: Rng): Player[] {
 export function buildPreseason(rng: Rng): Match[] {
   const ms: Match[] = [];
   for (const rodada of [1, 2]) {
-    const all = rng.shuffle(TEAMS_DEF.map(t => t.sigla.toLowerCase()));
+    // ninguém enfrenta o mesmo adversário nas duas semanas
+    let all: string[];
+    do all = rng.shuffle(TEAMS_DEF.map(t => t.sigla.toLowerCase()));
+    while (ms.some(m => Math.floor(all.indexOf(m.casa) / 2) === Math.floor(all.indexOf(m.fora) / 2)));
     for (let i = 0; i < 16; i++)
       ms.push({ id: `pre-${rodada}-${i}`, fase: 'PRE', rodada, casa: all[i * 2], fora: all[i * 2 + 1], placarCasa: null, placarFora: null, jogada: false });
   }
@@ -163,7 +170,7 @@ export function buildPreseason(rng: Rng): Match[] {
 export function buildWorldFor(s: GameState, rng: Rng, ranks: RankMap): { matches: Match[]; draftClass: Player[] } {
   const schedTeams: SchedTeam[] = s.teams.map(t => ({ id: t.id, conf: t.conf, div: t.div }));
   return {
-    matches: [...buildPreseason(rng), ...generateNFLSchedule(schedTeams, s.settings.temporada, ranks, rng)],
+    matches: [...buildPreseason(rng), ...generateNFLSchedule(schedTeams, s.settings.temporada, ranks, rng, s.campeoes[s.campeoes.length - 1]?.teamId)],
     draftClass: buildDraftClass(rng),
   };
 }
@@ -234,7 +241,7 @@ export function newGame(userTeamId: string, seed: number): GameState {
 
   const ranks = initialRanks(TEAMS_DEF.map(d => ({ id: d.sigla.toLowerCase(), conf: d.conf, div: d.div, s: d.camp })), rng);
   const schedTeams: SchedTeam[] = teams.map(t => ({ id: t.id, conf: t.conf, div: t.div }));
-  const matches = [...buildPreseason(rng), ...generateNFLSchedule(schedTeams, 2026, ranks, rng)];
+  const matches = [...buildPreseason(rng), ...generateNFLSchedule(schedTeams, 2026, ranks, rng, 'sea')];
 
   const user = teams.find(t => t.id === userTeamId)!;
   const game: GameState = {
@@ -281,5 +288,6 @@ export function newGame(userTeamId: string, seed: number): GameState {
   };
   initializeOwnerGoals(game, rng);
   for (const t of game.teams) { t.tactics = { ...t.tactics, ...bestFormations(game, t.id) }; autoStarters(game, t.id); }
+  focarRegiao(game);
   return game;
 }

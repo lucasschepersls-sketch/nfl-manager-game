@@ -2,19 +2,28 @@ import { visitarProspecto } from '../game/visitas';
 import { definirFisio } from '../game/fisio';
 import { dispensarTreinador, liberarTreinador, promoverTreinador, responderTreinador } from '../game/treinadores';
 import { resolverConflito, type LadoConflito } from '../game/conflitos';
+import { assumirContrato } from '../game/tetoRivais';
 import { definirMentoria } from '../game/mentores';
 import { reunirElenco } from '../game/reuniaoElenco';
-import { entrevistarBoard, entrevistarProspecto } from '../game/scouting';
 import { FOCUS_LABEL, MAX_INDIVIDUAL } from '../game/training';
+import { responderDespedida } from '../game/despedida';
+import { responderRetorno } from '../game/retorno';
+import { responderConjunto } from '../game/conjunto';
+import { responderHardKnocks } from '../game/hardknocks';
+import { responderSuspensao } from '../game/suspensao';
+import { escolherNome } from '../game/nomeEstadio';
+import { alternarPoupar } from '../game/poupar';
+import { acompanharSenior, type GrupoSenior } from '../game/seniorBowl';
+import { responderIndicacao } from '../game/homemDoAno';
 import { aposentarCamisa, chamarMentor, entrarRing, marcarDiaDaLenda, nomearEmbaixador } from '../game/legado';
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode, type Dispatch } from 'react';
 import type { ModoPartida } from '../game/engine';
 import { fazerPacto, responderImprensa, type RespostaImprensa } from '../game/holdout';
-import type { AttrKey, ContractOffer, Focus, GameState, JobInterviewResponse, MessageCategory, Player, Pos, PressResponse, PStatus, Screen, TradeAsset } from '../game/types';
+import type { AttrKey, ContractOffer, Focus, GameState, JobInterviewResponse, Player, Pos, PressResponse, PStatus, Screen, TradeAsset } from '../game/types';
 import { zeroStats } from '../game/types';
 import { newGame, buildWorldFor, buildRivalries } from '../game/generate';
 import type { PlayCall } from '../game/engine';
-import { cancelPlayThrough, lockerTalk, playThroughPain, type LockerTalk } from '../game/locker';
+import { cancelPlayThrough, jaFalou, lockerTalk, usarAcao, playThroughPain, type LockerTalk } from '../game/locker';
 import {
   advance, advanceOffPhase, applyTag, tagPendingFA, autoDraftAll, autoDraftUntilUser, autoFixRoster,
   enforceAllCompliance, generateNFLSchedule, hireScoutStaff, negotiateContract, newSeason, recordFranchiseHistories,
@@ -24,36 +33,46 @@ import {
 import { newSeed, Rng } from '../game/rng';
 import { restructureContract } from '../game/contracts';
 import { buildRealFreeAgents, hasRealRosters, setPlayerOvr } from '../game/realRosters';
-import { autoStarters, fillStarterHoles, setFormation } from '../game/formations';
+import { autoStarters, setFormation } from '../game/formations';
+import { assistenteCompleto, LISTA_TAREFAS, prepararSemana, TAREFAS, type Tarefa } from '../game/assistente';
+import { DIFICULDADES, type Dificuldade } from '../game/dificuldade';
+import { resolverFase } from '../game/resolver';
+import { refazerMeta } from '../game/ownership';
 import { colocarNoIr, voltarDoIr } from '../game/injuries';
 import { alternarFoco, type FocoPlano } from '../game/gameplan';
 import { DEF_FORMS, OFF_FORMS, TEAMS_DEF } from '../game/data';
-import { newSlotId, writeSlot } from './saves';
+import { newSlotId, protegerSaves, writeSlot } from './saves';
+import { marcarMudou } from './nuvem';
 import { runCombine } from '../game/combine';
 import { aiAjustarEstilos, setCoordStyle } from '../game/coordinators';
 import { acceptTradeDown, acceptTradeUp, onClock, pedirMaisDraft } from '../game/livedraft';
 import { conversarJogador, type OpcaoConversa } from '../game/termometro';
 import { definirCapitao } from '../game/capitaes';
 import type { Unidade } from '../game/unidades';
-import { vazarInteresse } from '../game/blefe';
 import { MUDOS_PADRAO, PERGUNTAS, type Pergunta } from '../game/decisoes';
-import { apurarRumor } from '../game/rumores';
-import { discursar } from '../game/discurso';
+import { responderDono, type RespostaDono } from '../game/dono';
+import { proporComDisputa, responderDisputa } from '../game/disputa';
+import { definirPlano, escolhaDoPlano, sugerirPlano } from '../game/planoDraft';
+import { responderPedido } from '../game/pedidoTroca';
 import { resolverAssedio } from '../game/messaging';
+import { abrirDia, avancarHora, fecharDia } from '../game/diaPrazo';
 import { cotacaoDespejo, despejarContrato, responderOferta } from '../game/aitrades';
 import { ensureStaffMarket, hireStaff, releaseJune, renewAllPending, resolveOfferSheet, exerceOpcao5, runMinicamp, tenderRfa, type Intensidade } from '../game/offseason';
 import { checkAchievements } from '../game/achievements';
 import { simTargetReached, type SimTarget } from '../game/checks';
-import { executeProposal } from '../game/trades';
+import { responderContra, executeProposal } from '../game/trades';
 import { castCoachVote, castFanVote, recalculateWeightedVotes } from '../game/probowl';
-import { resolverLeilao, retirarProposta } from '../game/fabid';
+import { prometer, type AlvoPromessa } from '../game/promessaDono';
+import { definirMaximo, disputa, resolverLeilao, retirarProposta } from '../game/fabid';
 import { abrirCamp, favorecer, pedirWaiver } from '../game/camp';
 import { fazerReuniao, type MetaPosicao, type Orcamento, type Pedido } from '../game/donoreuniao';
 import { alternarProtecao, rebaixarAoPS } from '../game/practicesquad';
+import { alternarBloco, responderBloco } from '../game/bloco';
+import { proporTripla, type Tripla } from '../game/tripla';
 import { aceitarContraproposta, recusarContraproposta } from '../game/agente';
-import { boardOrdenado, investigate, moverNoBoard, studyOpponent, toggleBoard, definirRegiao } from '../game/scouting';
+import { boardOrdenado, investigate, moverNoBoard, studyOpponent, toggleBoard, entrevistasDoCombine } from '../game/scouting';
 import { initializeOwnerGoals } from '../game/ownership';
-import { answerJobInterview, answerPressResponse, pickPressQuestion, autoArchiveInfo, markRead, toggleStar, toggleArchive, removeMessage, markAllRead, applyToJob, publishNews, responderEntrevista, assinarContrato, desistirEntrevista } from '../game/messaging';
+import { answerJobInterview, answerPressResponse, pickPressQuestion, markRead, toggleStar, toggleArchive, removeMessage, applyToJob, publishNews, responderEntrevista, assinarContrato, desistirEntrevista } from '../game/messaging';
 
 
 /** Completa campos que saves de versões antigas não têm. Devolve null se não for um save válido. */
@@ -80,7 +99,7 @@ export function normalizeSave(s: GameState | null): GameState | null {
     }
     for (const t of s.teams) { const d = TEAMS_DEF.find(x => x.sigla === t.sigla); if (d) { t.cor = d.cor; t.cor2 = d.cor2; } }
     if (s.settings.fase === 'OFF') ensureStaffMarket(s);
-    if (s.settings.fase === 'OFF' && (s.offPhase ?? 0) >= 2 && s.draftClass?.length && !s.draftClass.some(p => p.scout?.combine)) runCombine(s, new Rng(newSeed()));
+    if (s.settings.fase === 'OFF' && (s.offPhase ?? 0) >= 2 && s.draftClass?.length && !s.draftClass.some(p => p.scout?.combine)) { runCombine(s, new Rng(newSeed())); entrevistasDoCombine(s); }
     for (const history of Object.values(s.historico)) {
       history.superBowls ??= 0;
       history.superBowlAppearances ??= 0;
@@ -203,7 +222,7 @@ export function normalizeSave(s: GameState | null): GameState | null {
           const kept = s.matches.filter(m => m.fase !== 'REG');
           const reg = generateNFLSchedule(
             s.teams.map(t => ({ id: t.id, conf: t.conf, div: t.div })),
-            s.settings.temporada, ranks, rng,
+            s.settings.temporada, ranks, rng, s.campeoes.filter(c => c.temporada < s.settings.temporada).pop()?.teamId ?? 'sea',
           );
           s.matches = [...kept, ...reg];
           publishNews(s, 'LIGA', 'Calendário da temporada regular regenerado (17 jogos por franquia).');
@@ -218,7 +237,10 @@ export function normalizeSave(s: GameState | null): GameState | null {
 }
 
 export type Action =
-  | { type: 'NEW_GAME'; teamId: string }
+  | { type: 'NEW_GAME'; teamId: string; dificuldade?: Dificuldade; assistente?: boolean }
+  | { type: 'DIFICULDADE'; nivel: Dificuldade }
+  | { type: 'ASSISTENTE'; tarefa?: Tarefa; ligar: boolean }
+  | { type: 'RESOLVER_FASE' }
   | { type: 'OPEN_CARD'; playerId: string; lista?: string[] }
   | { type: 'LIVE_CALL'; call: PlayCall }
   | { type: 'LIVE_AUTO' }
@@ -230,8 +252,10 @@ export type Action =
   | { type: 'CLOSE_CARD' }
   | { type: 'LOAD_SAVE'; game: GameState; slotId: string }
   | { type: 'QUIT' }
-  | { type: 'CONTINUE'; auto?: boolean }
-  | { type: 'SIM_UNTIL'; target: SimTarget }
+  /** `direto`: simula e volta para a visão geral, sem passar pelo pós-jogo */
+  | { type: 'CONTINUE'; auto?: boolean; direto?: boolean }
+  | { type: 'SIM_INICIO'; target: SimTarget }
+  | { type: 'SIM_PASSO'; parar?: boolean }
   | { type: 'UNDO' }
   | { type: 'COMPARE'; playerId: string | null }
   | { type: 'SEARCH'; mode: 'open' | 'compare' | null }
@@ -261,6 +285,9 @@ export type Action =
   | { type: 'IMPRENSA_IMPASSE'; playerId: string; resposta: RespostaImprensa }
   | { type: 'PACTO'; playerId: string }
   | { type: 'WAIVER_PEDIR'; playerId: string }
+  | { type: 'FA_COBRIR'; playerId: string }
+  | { type: 'FA_MAXIMO'; playerId: string; max: number | null }
+  | { type: 'PROMETER'; alvo: AlvoPromessa | null; anos: number }
   | { type: 'FA_RETIRAR'; playerId: string }
   | { type: 'FOCO'; foco: FocoPlano }
   | { type: 'ENSAIAR'; id: import('../game/playbook').OffPlayId }
@@ -282,18 +309,16 @@ export type Action =
   | { type: 'ABRIR_COM'; screen: Screen; playerId: string }
   | { type: 'ASSEDIO'; segurar: boolean }
   | { type: 'CONFLITO'; lado: LadoConflito }
+  | { type: 'ASSUMIR_CONTRATO'; playerId: string }
   | { type: 'MENTORIA'; mentor: string; pupilo: string; criar: boolean }
   | { type: 'REUNIAO_ELENCO' }
   | { type: 'TREINADOR'; playerId: string; acao: 'contratar' | 'recusar' | 'dispensar' | 'promover' | 'liberar' }
   | { type: 'VISITA'; playerId: string }
-  | { type: 'VAZAR'; playerId: string }
-  | { type: 'APURAR'; playerId: string }
-  | { type: 'DISCURSO'; unidade: Unidade }
   | { type: 'FISIO'; playerId: string; entrar: boolean }
-  | { type: 'ENTREVISTAR'; playerId?: string }
-  | { type: 'CONVERSAR'; playerId: string; opcao: OpcaoConversa }
+  | { type: 'CONVERSAR'; playerId: string; opcao: OpcaoConversa; iniciativa?: boolean }
   | { type: 'DRAFT_TRADE_DOWN'; teamId: string }
-  | { type: 'DRAFT_TRADE_UP' }
+  | { type: 'DRAFT_TRADE_UP'; idx?: number }
+  | { type: 'RESPONDER_DONO'; resposta: RespostaDono }
   | { type: 'DRAFT_PEDIR_MAIS'; teamId: string }
   | { type: 'RENEW_ALL'; minOvr: number }
   | { type: 'MINICAMP'; intensidade: Intensidade }
@@ -303,13 +328,24 @@ export type Action =
   | { type: 'DRAFT_ALL' }
   | { type: 'ADVANCE_OFFPHASE' }
   | { type: 'START_SEASON' }
-  | { type: 'AUTO_FIX' }
   | { type: 'NEGOTIATE'; playerId: string; offer: ContractOffer }
   | { type: 'SIGN_OFFER'; playerId: string; offer: ContractOffer }
   | { type: 'RENEW_STAFF'; staffId: string; offer: ContractOffer }
+  | { type: 'TRADE_CONTRA'; aceitar: boolean }
+  | { type: 'DISPUTA'; cobrir: boolean }
+  /** sem rodada: sugere o plano inteiro */
+  | { type: 'PLANO_DRAFT'; rodada?: number; pos?: Pos; alvo?: string }
+  | { type: 'TRADE_TRIPLA'; troca: Tripla }
+  | { type: 'BLOCO'; playerId: string }
+  | { type: 'PEDIDO_TROCA'; playerId: string; negar: boolean }
+  | { type: 'DESPEDIDA'; playerId: string; pedir: boolean }
+  | { type: 'RETORNO'; playerId?: string }
+  | { type: 'CAMP_RESP'; id: string }
+  | { type: 'POUPAR' }
+  | { type: 'DIA_PRAZO'; acao: 'abrir' | 'hora' | 'fechar' }
+  | { type: 'BLOCO_RESP'; id: string; aceitar: boolean }
   | { type: 'TRADE_PROPOSE'; to: string; give: TradeAsset[]; get: TradeAsset[] }
   | { type: 'INVESTIGATE'; playerId: string }
-  | { type: 'SCOUT_REGIAO'; regiao: string }
   | { type: 'STUDY_OPPONENT'; teamId: string }
   | { type: 'TOGGLE_BOARD'; playerId: string }
   | { type: 'HIRE_SCOUT' }
@@ -320,12 +356,10 @@ export type Action =
   | { type: 'MSG_READ'; id: number }
   | { type: 'MSG_STAR'; id: number }
   | { type: 'MSG_ARCHIVE'; id: number }
-  | { type: 'MSG_ARCHIVE_INFO' }
   | { type: 'TENDER_RFA'; playerId: string; nivel: 0 | 1 | 2 }
   | { type: 'OFFER_SHEET'; playerId: string; igualar: boolean }
   | { type: 'OPCAO5'; playerId: string }
   | { type: 'MSG_DELETE'; id: number }
-  | { type: 'MSG_READ_ALL'; category?: MessageCategory }
   | { type: 'APPLY_JOB'; jobId: number }
   | { type: 'PRESS_RESPONSE'; messageId: number; response: PressResponse }
   | { type: 'PRESS_PICK'; messageId: number; pick: number }
@@ -340,6 +374,8 @@ interface StoreState {
   /** Slot onde o autosave grava o jogo aberto. */
   slotId: string | null;
   toast: string | null;
+  /** Simulação de várias semanas em andamento: uma semana por passo, com a tela mostrando o progresso. */
+  sim?: { alvo: SimTarget; semanas: number; inicio: GameState } | null;
   /** false quando o navegador recusou o último autosave (ex.: sem espaço). */
   saveOk?: boolean;
   /** Jogador com o cartão aberto. */
@@ -366,14 +402,14 @@ interface StoreState {
   search?: 'open' | 'compare' | null;
 }
 
-/** Antes do jogo: com o depth chart automático ligado, cobre lesões e vagas do seu time. */
 type Mudos = Partial<Record<'criticos' | 'completo', Pergunta[]>>;
 export const mudosDe = (m: Mudos | undefined, modo: 'criticos' | 'completo'): Pergunta[] => m?.[modo] ?? MUDOS_PADRAO[modo];
 
+/** Antes do jogo: cobre lesões e vagas e faz as tarefas que você deixou com a comissão. */
 function prepDepth(g: GameState): GameState {
-  if (g.depthAuto === false || (g.settings.fase !== 'REG' && g.settings.fase !== 'PO' && g.settings.fase !== 'PRE')) return g;
+  if (g.settings.fase === 'OFF') return g;
   const c = structuredClone(g);
-  return fillStarterHoles(c, c.userTeam) ? c : g;
+  return prepararSemana(c) ? c : g;
 }
 
 function runAdvance(st: StoreState, plan?: LivePlan): StoreState {
@@ -388,6 +424,11 @@ function runAdvance(st: StoreState, plan?: LivePlan): StoreState {
   return { ...st, game: state, screen, toast: toastMsg, watched: true, semanaAnterior: st.game };
 }
 
+const resumoSim = (g: GameState, semanas: number) => {
+  const row = standings(g).find(x => x.teamId === g.userTeam), t = g.teams.find(x => x.id === g.userTeam)!;
+  return `⏩ ${semanas} rodada(s) simulada(s). ${t.sigla}: ${row ? `${row.v}-${row.d}${row.e ? `-${row.e}` : ''}` : ''}.`;
+};
+
 function reducerCore(st: StoreState, a: Action): StoreState {
   switch (a.type) {
     case 'NEW_GAME': {
@@ -396,6 +437,8 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       game.faInicioTemporada = game.faPool.map(p => p.id);
       if (game.settings.fase === 'PRE') abrirCamp(game);
       aiAjustarEstilos(game);
+      game.dificuldade = a.dificuldade ?? 'facil'; refazerMeta(game);
+      game.assistente = a.assistente === false ? {} : assistenteCompleto();
       return { game, screen: 'home', slotId: newSlotId(), toast: null, modoJogo: st.modoJogo, mudos: st.mudos };
     }
     case 'LOAD_SAVE': {
@@ -415,19 +458,37 @@ function reducerCore(st: StoreState, a: Action): StoreState {
         const m = userMatchThisWeek(gp);
         if (m) return { ...st, screen: 'partida', live: { matchId: m.id, seed: newSeed(), decisions: [], modo: st.modoJogo ?? 'assistir', mudos: st.modoJogo === 'criticos' || st.modoJogo === 'completo' ? mudosDe(st.mudos, st.modoJogo) : [] } };
       }
-      return runAdvance(st);
+      const depois = runAdvance(st);
+      return a.direto ? { ...depois, screen: 'home' } : depois;
     }
-    case 'SIM_UNTIL': {
-      if (!st.game || st.live) return st;
-      let g = st.game; let semanas = 0;
-      const ano = g.settings.temporada;
-      while (semanas < 30 && !simTargetReached(g, a.target) && g.settings.temporada === ano) {
-        g = advance(prepDepth(g)).state; semanas++;
+    case 'SIM_INICIO':
+      if (!st.game || st.live || st.sim) return st;
+      return { ...st, screen: 'home', sim: { alvo: a.target, semanas: 0, inicio: st.game } };
+    case 'SIM_PASSO': {
+      if (!st.game || !st.sim) return st;
+      const { alvo, semanas, inicio } = st.sim;
+      const chegou = (g: GameState, n: number) => n >= 30 || simTargetReached(g, alvo) || g.settings.temporada !== inicio.settings.temporada || (alvo !== 'fim' && !!g.coachFired);
+      if (!a.parar && !chegou(st.game, semanas)) {
+        const g = advance(prepDepth(st.game)).state;
+        if (!chegou(g, semanas + 1)) return { ...st, game: g, sim: { ...st.sim, semanas: semanas + 1 } };
+        return { ...st, game: g, sim: null, watched: true, semanaAnterior: inicio, toast: resumoSim(g, semanas + 1) };
       }
-      const row = standings(g).find(x => x.teamId === g.userTeam);
-      const t = g.teams.find(x => x.id === g.userTeam)!;
-      return { ...st, game: g, screen: 'home', watched: true, semanaAnterior: st.game,
-        toast: `⏩ ${semanas} rodada(s) simulada(s). ${t.sigla}: ${row ? `${row.v}-${row.d}${row.e ? `-${row.e}` : ''}` : ''}.` };
+      return { ...st, sim: null, watched: true, semanaAnterior: semanas ? inicio : st.semanaAnterior, toast: resumoSim(st.game, semanas) };
+    }
+    case 'DIFICULDADE': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game); g.dificuldade = a.nivel; refazerMeta(g);
+      return { ...st, game: g, toast: `Dificuldade: ${DIFICULDADES[a.nivel].label}.` };
+    }
+    case 'ASSISTENTE': {
+      if (!st.game) return st;
+      const lista = a.tarefa ? [a.tarefa] : LISTA_TAREFAS;
+      return { ...st, game: { ...st.game, assistente: { ...st.game.assistente, ...Object.fromEntries(lista.map(t => [t, a.ligar])) } } };
+    }
+    case 'RESOLVER_FASE': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game), r = resolverFase(g);
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
     }
     case 'UNDO_WEEK':
       if (!st.semanaAnterior || st.live) return st;
@@ -477,7 +538,7 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       return { ...st, modoJogo: a.modo, toast: MODO_TOAST[a.modo] };
     }
     case 'DISMISS_RESULT':
-      return { ...st, screen: st.game?.settings.fase === 'OFF' ? 'offseason' : 'home' };
+      return { ...st, screen: 'home' };
     case 'SCREEN':
       return { ...st, screen: a.screen, foco: undefined };
     case 'SIGN': {
@@ -495,8 +556,8 @@ function reducerCore(st: StoreState, a: Action): StoreState {
     case 'RENEW': {
       if (!st.game) return st;
       const g = structuredClone(st.game);
-      const r = renewPlayer(g, a.playerId);
-      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+      const r: { ok: boolean; msg: string; mudou?: boolean } = renewPlayer(g, a.playerId);
+      return { ...st, game: r.ok || r.mudou ? g : st.game, toast: r.msg };
     }
     case 'RESTRUCTURE': {
       if (!st.game) return st;
@@ -643,6 +704,12 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       const txt = despejarContrato(g, a.playerId);
       return txt ? { ...st, game: g, toast: txt } : st;
     }
+    case 'ASSUMIR_CONTRATO': {
+      if (!st.game) return st;
+      if (st.live) return { ...st, toast: 'Termine a partida em andamento antes.' };
+      const g = structuredClone(st.game), r = assumirContrato(g, a.playerId);
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
     case 'DRAFT_PICK': {
       if (!st.game) return st;
       const g = structuredClone(st.game);
@@ -658,28 +725,24 @@ function reducerCore(st: StoreState, a: Action): StoreState {
     case 'DRAFT_TIMEOUT': {
       if (!st.game?.draftState || onClock(st.game) !== st.game.userTeam) return st;
       const g = structuredClone(st.game);
-      const doBoard = boardOrdenado(g)[0];
-      const p = doBoard ?? aiPickFor(g, g.userTeam);
+      const doPlano = escolhaDoPlano(g), doBoard = doPlano ? undefined : boardOrdenado(g)[0];
+      const p = doPlano?.p ?? doBoard ?? aiPickFor(g, g.userTeam);
       if (!p) return st;
       const r = userDraftPick(g, p.id, true);
-      return { ...st, game: r.ok ? g : st.game, toast: r.ok ? `⏱ O relógio zerou: ${doBoard ? `o scout seguiu seu board e escolheu ${p.nome}` : `a sala de guerra escolheu ${p.nome}`}.` : r.msg };
+      return { ...st, game: r.ok ? g : st.game, toast: r.ok ? `⏱ O relógio zerou: ${doPlano ? `o scout seguiu o plano da sala de guerra e escolheu ${p.nome}` : doBoard ? `o scout seguiu seu board e escolheu ${p.nome}` : `a sala de guerra escolheu ${p.nome}`}.` : r.msg };
     }
     case 'TREINADOR':
     case 'VISITA':
-    case 'VAZAR':
-    case 'APURAR':
-    case 'DISCURSO':
     case 'FISIO':
     case 'CONFLITO':
     case 'MENTORIA':
-    case 'REUNIAO_ELENCO':
-    case 'ENTREVISTAR': {
+    case 'REUNIAO_ELENCO': {
       if (!st.game) return st;
       if (st.live) return { ...st, toast: 'Termine a partida em andamento antes.' };
       const g = structuredClone(st.game), rng = new Rng(newSeed());
-      const r = a.type === 'VISITA' ? visitarProspecto(g, a.playerId) : a.type === 'VAZAR' ? vazarInteresse(g, a.playerId, rng) : a.type === 'APURAR' ? apurarRumor(g, a.playerId, rng) : a.type === 'DISCURSO' ? discursar(g, a.unidade, rng) : a.type === 'FISIO' ? definirFisio(g, a.playerId, a.entrar)
-        : a.type === 'TREINADOR' ? (a.acao === 'promover' ? promoverTreinador(g, a.playerId) : a.acao === 'liberar' ? liberarTreinador(g, a.playerId) : a.acao === 'dispensar' ? dispensarTreinador(g, a.playerId) : responderTreinador(g, a.playerId, a.acao === 'contratar')) : a.type === 'CONFLITO' ? resolverConflito(g, a.lado, rng) : a.type === 'MENTORIA' ? definirMentoria(g, a.mentor, a.pupilo, a.criar)
-        : a.type === 'REUNIAO_ELENCO' ? reunirElenco(g, rng) : a.playerId ? entrevistarProspecto(g, a.playerId) : entrevistarBoard(g);
+      const r = a.type === 'VISITA' ? visitarProspecto(g, a.playerId) : a.type === 'FISIO' ? definirFisio(g, a.playerId, a.entrar)
+        : a.type === 'TREINADOR' ? (a.acao === 'promover' ? promoverTreinador(g, a.playerId) : a.acao === 'liberar' ? liberarTreinador(g, a.playerId) : a.acao === 'dispensar' ? dispensarTreinador(g, a.playerId) : responderTreinador(g, a.playerId, a.acao === 'contratar')) : a.type === 'CONFLITO' ? resolverConflito(g, a.lado, rng) : a.type === 'MENTORIA' ? (g.mentoriasMinhas = true, definirMentoria(g, a.mentor, a.pupilo, a.criar))
+        : reunirElenco(g, rng);
       return { ...st, game: r.ok ? g : st.game, toast: r.msg };
     }
     case 'CAPITAO':
@@ -692,7 +755,11 @@ function reducerCore(st: StoreState, a: Action): StoreState {
     case 'CONVERSAR': {
       if (!st.game) return st;
       const g = structuredClone(st.game);
+      // conversa que parte de você gasta a ação de vestiário da semana; responder a quem procurou, não
+      const gasta = a.iniciativa && g.settings.fase !== 'OFF';
+      if (gasta && jaFalou(g)) return { ...st, toast: 'Você já usou a ação de vestiário desta semana.' };
       const r = conversarJogador(g, a.playerId, a.opcao);
+      if (r.ok && gasta) usarAcao(g);
       return { ...st, game: r.ok ? g : st.game, toast: r.msg };
     }
     case 'BOARD_MOVE': {
@@ -708,7 +775,7 @@ function reducerCore(st: StoreState, a: Action): StoreState {
     case 'RELEASE_JUNE': {
       if (!st.game) return st;
       const g = structuredClone(st.game);
-      const r = a.type === 'DRAFT_TRADE_UP' ? acceptTradeUp(g)
+      const r = a.type === 'DRAFT_TRADE_UP' ? acceptTradeUp(g, a.idx)
         : a.type === 'RENEW_ALL' ? renewAllPending(g, a.minOvr)
           : a.type === 'MINICAMP' ? runMinicamp(g, a.intensidade)
             : a.type === 'HIRE_STAFF' ? hireStaff(g, a.staffId, a.premium)
@@ -753,25 +820,77 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       const g = newSeason(st.game, buildWorldFor);
       return { ...st, game: g, screen: 'home', toast: `Temporada ${g.settings.temporada} iniciada!` };
     }
-    case 'AUTO_FIX': {
-      if (!st.game) return st;
-      const g = structuredClone(st.game);
-      const r = autoFixRoster(g);
-      return { ...st, game: g, toast: r.msg };
-    }
     case 'TRADE_PROPOSE': {
       if (!st.game) return st;
-      const g = structuredClone(st.game);
-      const r = executeProposal(g, {
-        from: g.userTeam, to: a.to, give: a.give, get: a.get,
-      }, new Rng(newSeed()));
+      const { g, r } = proporComDisputa(st.game, { from: st.game.userTeam, to: a.to, give: a.give, get: a.get }, new Rng(newSeed()));
       return { ...st, game: r.ok ? g : st.game, toast: r.msg };
     }
-    case 'SCOUT_REGIAO': {
+    case 'TRADE_TRIPLA': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game), r = proporTripla(g, a.troca, new Rng(newSeed()));
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
+    case 'DIA_PRAZO': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game), rng = new Rng(newSeed());
+      if (a.acao === 'abrir') { if (!abrirDia(g, rng)) return st; } else if (a.acao === 'hora') { if (!avancarHora(g, rng)) return st; } else fecharDia(g);
+      return { ...st, game: g };
+    }
+    case 'RESPONDER_DONO': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game), r = responderDono(g, a.resposta);
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
+    case 'PEDIDO_TROCA': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game), r = responderPedido(g, a.playerId, a.negar);
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
+    case 'DESPEDIDA': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game), r = responderDespedida(g, a.playerId, a.pedir, new Rng(newSeed()));
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
+    case 'RETORNO': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game), r = responderRetorno(g, a.playerId, new Rng(newSeed()));
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
+    case 'POUPAR': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game), r = alternarPoupar(g);
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
+    case 'CAMP_RESP': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game), r = a.id.startsWith('hk_') ? responderHardKnocks(g, a.id) : a.id.startsWith('su_') ? responderSuspensao(g, a.id) : a.id.startsWith('ne_') ? escolherNome(g, a.id) : a.id.startsWith('sb_') ? acompanharSenior(g, a.id.slice(3) as GrupoSenior) : a.id.startsWith('hd_') ? responderIndicacao(g, a.id.slice(3)) : responderConjunto(g, a.id);
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
+    case 'BLOCO': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game), r = alternarBloco(g, a.playerId);
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
+    case 'BLOCO_RESP': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game), r = responderBloco(g, a.id, a.aceitar, new Rng(newSeed()));
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
+    case 'DISPUTA': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game), r = responderDisputa(g, a.cobrir, new Rng(newSeed()));
+      return { ...st, game: g, toast: r.msg };
+    }
+    case 'PLANO_DRAFT': {
       if (!st.game) return st;
       const g = structuredClone(st.game);
-      const r = definirRegiao(g, a.regiao);
-      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+      if (a.rodada == null) sugerirPlano(g); else definirPlano(g, a.rodada, a.pos, a.alvo);
+      return { ...st, game: g };
+    }
+    case 'TRADE_CONTRA': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game), r = responderContra(g, a.aceitar, new Rng(newSeed()));
+      return { ...st, game: g, toast: r.msg };
     }
     case 'INVESTIGATE': {
       if (!st.game) return st;
@@ -851,6 +970,19 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       const r = a.type === 'PS_PROTEGER' ? alternarProtecao(g, a.playerId) : rebaixarAoPS(g, a.playerId);
       return { ...st, game: r.ok ? g : st.game, toast: r.msg };
     }
+    case 'FA_MAXIMO':
+    case 'PROMETER': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game), r = a.type === 'PROMETER' ? prometer(g, a.alvo, a.anos) : definirMaximo(g, a.playerId, a.max);
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
+    case 'FA_COBRIR': {
+      if (!st.game) return st;
+      const g = structuredClone(st.game), pr = g.faLeilao?.propostas.find(x => x.playerId === a.playerId), p = g.faPool.find(x => x.id === a.playerId), c = pr && disputa(g, pr).cobrir;
+      if (!pr || !p || !c) return { ...st, toast: 'Não há como cobrir só com salário: tente bônus ou incentivo.' };
+      const r = signFAWithOffer(g, p, { ...pr.offer, ...c });
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
     case 'FA_DIA':
     case 'FA_RETIRAR': {
       if (!st.game) return st;
@@ -890,12 +1022,6 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       toggleArchive(g, a.id);
       return { ...st, game: g };
     }
-    case 'MSG_ARCHIVE_INFO': {
-      if (!st.game) return st;
-      const g = structuredClone(st.game);
-      const n = autoArchiveInfo(g, true);
-      return { ...st, game: g, toast: n ? `${n} mensagens informativas arquivadas.` : 'Nada a arquivar.' };
-    }
     case 'TENDER_RFA': {
       if (!st.game) return st;
       const g = structuredClone(st.game);
@@ -918,12 +1044,6 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       if (!st.game) return st;
       const g = structuredClone(st.game);
       removeMessage(g, a.id);
-      return { ...st, game: g };
-    }
-    case 'MSG_READ_ALL': {
-      if (!st.game) return st;
-      const g = structuredClone(st.game);
-      markAllRead(g, a.category);
       return { ...st, game: g };
     }
     case 'APPLY_JOB': {
@@ -979,7 +1099,7 @@ function reducerCore(st: StoreState, a: Action): StoreState {
     }
     case 'SAVE_STATUS':
       if ((st.saveOk ?? true) === a.ok) return st;
-      return { ...st, saveOk: a.ok, toast: a.ok ? 'Save automático voltou a funcionar.' : 'O navegador recusou o save automático (sem espaço). Seu progresso desde então não está salvo.' };
+      return { ...st, saveOk: a.ok, toast: a.ok ? 'Save automático voltou a funcionar.' : 'O navegador recusou o save automático (sem espaço). Sem a cópia na conta, exporte a carreira para não perder.' };
     case 'OPEN_CARD':
       return { ...st, cardId: a.playerId, cardLista: a.lista, compareId: null, search: null };
     case 'ABRIR_COM':
@@ -995,17 +1115,31 @@ function reducerCore(st: StoreState, a: Action): StoreState {
 
 const UNDOABLE: Partial<Record<Action['type'], string>> = {
   IR: 'IR',
-  SIGN: 'contratação', SIGN_OFFER: 'contratação', RELEASE: 'corte', TRADE_PROPOSE: 'troca',
+  SIGN: 'contratação', SIGN_OFFER: 'contratação', RELEASE: 'corte', TRADE_PROPOSE: 'troca', TRADE_CONTRA: 'troca', TRADE_TRIPLA: 'troca', BLOCO_RESP: 'troca',
   RESTRUCTURE: 'reestruturação', TAG: 'franchise tag', RENEW: 'renovação',
   TAG_PENDING: 'franchise tag', RENEW_ALL: 'renovação em lote', HIRE_STAFF: 'contratação de técnico',
-  RELEASE_JUNE: 'corte pós-1º de junho', TENDER_RFA: 'tender', OFFER_SHEET: 'offer sheet', OPCAO5: 'opção de 5º ano', RESPOND_TRADE: 'troca', DRAFT_TRADE_UP: 'troca no Draft', DRAFT_TRADE_DOWN: 'troca no Draft',
+  ADVANCE_OFFPHASE: 'avanço de fase', RESOLVER_FASE: 'decisões da comissão', DRAFT_ALL: 'draft automático',
+  RELEASE_JUNE: 'corte pós-1º de junho', TENDER_RFA: 'tender', OFFER_SHEET: 'offer sheet', OPCAO5: 'opção de 5º ano', RESPOND_TRADE: 'troca', ASSUMIR_CONTRATO: 'troca', DRAFT_TRADE_UP: 'troca no Draft', DRAFT_TRADE_DOWN: 'troca no Draft',
 };
 /** Ações que não mexem no jogo e por isso não apagam o "desfazer". */
 const KEEPS_UNDO = new Set<Action['type']>(['SEARCH', 'SCREEN', 'ABRIR_COM', 'TOAST_CLEAR', 'OPEN_CARD', 'CLOSE_CARD', 'COMPARE', 'SAVE_STATUS', 'UNDO', 'MODO_JOGO', 'PERGUNTA']);
 
+/** Contrato recusado por esta pessoa: serve para notar uma recusa nova. */
+const recusas = (g: GameState | null, id: string | null | undefined) => JSON.stringify((g?.players.find(p => p.id === id) ?? g?.faPool.find(p => p.id === id))?.recusou ?? null);
+
+/** Mexer numa tarefa da comissão devolve essa tarefa a você. */
+const TAREFA_DA_ACAO: Partial<Record<Action['type'], Tarefa>> = {
+  SWAP_STARTER: 'titulares', FORMATION: 'titulares', FOCUS: 'treino', TRAINING_INTENSITY: 'treino', TRAINING_PLANO: 'treino', TRAINING_INDIVIDUAL: 'treino', COORD_STYLE: 'treino',
+};
+function assumirTarefa(st: StoreState, a: Action, antes: GameState | null): StoreState {
+  const t = a.type === 'SET_STATUS' && a.status !== 'PS' ? 'titulares' : TAREFA_DA_ACAO[a.type], g = st.game;
+  if (!t || !g?.assistente?.[t] || g === antes) return st;
+  return { ...st, game: { ...g, assistente: { ...g.assistente, [t]: false } }, toast: `${st.toast ? `${st.toast} ` : ''}Você assumiu ${TAREFAS[t].assumiu}.` };
+}
+
 function reducer(st: StoreState, a: Action): StoreState {
   try {
-    let next = reducerCore(st, a);
+    let next = assumirTarefa(reducerCore(st, a), a, st.game);
     if (next.game && next.game !== st.game && a.type !== 'LOAD_SAVE' && a.type !== 'NEW_GAME') {
       const liveWin = a.type === 'LIVE_COMMIT';
       const novas = checkAchievements(next.game, { liveWin });
@@ -1014,7 +1148,10 @@ function reducer(st: StoreState, a: Action): StoreState {
         next = { ...next, toast: `Conquista desbloqueada: ${txt}!${next.toast ? ` ${next.toast}` : ''}` };
       }
     }
-    const label = UNDOABLE[a.type];
+    // recusa não se desfaz: senão bastaria repetir a oferta até o outro time dizer sim
+    const recusa = ((a.type === 'TRADE_PROPOSE' || a.type === 'TRADE_TRIPLA') && !next.game?.tradeLog[0]?.aceita) || (a.type === 'TRADE_CONTRA' && !a.aceitar) || (a.type === 'TRADE_PROPOSE' && !!next.game?.disputa)
+      || ('playerId' in a && recusas(next.game, a.playerId) !== recusas(st.game, a.playerId) && !next.game?.players.some(p => p.id === a.playerId && !p.recusou));
+    const label = recusa ? undefined : UNDOABLE[a.type];
     if (label && next.game !== st.game && st.game) {
       const id = 'playerId' in a ? a.playerId : null;
       const nome = id ? (st.game.players.find(p => p.id === id) ?? st.game.faPool.find(p => p.id === id))?.nome : null;
@@ -1024,7 +1161,7 @@ function reducer(st: StoreState, a: Action): StoreState {
     return next;
   } catch (e) {
     console.error('TAG — erro na ação', a.type, e);
-    return { ...st, toast: 'Algo deu errado na simulação (save preservado).' };
+    return { ...st, sim: null, toast: 'Algo deu errado na simulação (save preservado).' };
   }
 }
 
@@ -1054,12 +1191,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
     toast: null,
   }));
 
+  useEffect(() => { if (st.slotId) protegerSaves(); }, [st.slotId]);
+
   // autosave: agrupa cliques seguidos e avisa se o navegador recusar (cota cheia)
   useEffect(() => {
     if (!st.game || !st.slotId) return;
     const game = st.game, slot = st.slotId;
     const t = setTimeout(() => {
-      writeSlot(slot, game).then(ok => dispatch({ type: 'SAVE_STATUS', ok }));
+      writeSlot(slot, game).then(ok => { dispatch({ type: 'SAVE_STATUS', ok }); marcarMudou(slot); });
     }, 500);
     return () => clearTimeout(t);
   }, [st.game, st.slotId]);
@@ -1071,7 +1210,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     prevGame.current = st.game;
     if (!st.game || !st.slotId || !prev) return;
     if (!prev.draftState && st.game.draftState && prev.settings.temporada === st.game.settings.temporada)
-      writeSlot(`${st.slotId}-draft`, prev, 'Backup antes do draft');
+      { const id = `${st.slotId}-draft`; writeSlot(id, prev, 'Backup antes do draft').then(() => marcarMudou(id)); }
   }, [st.game, st.slotId]);
 
   // auto-dismiss toast

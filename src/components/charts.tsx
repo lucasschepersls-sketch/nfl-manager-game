@@ -1,13 +1,15 @@
 /* Kit de gráficos em SVG puro: linha (com crosshair), barras horizontais, dispersão,
  * barras com marcador, faixa de calor e radar. Cores vêm das variáveis --series-* (index.css). */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 /** Largura real do contêiner, para o SVG desenhar em pixels (texto sempre do mesmo tamanho). */
-function useWidth(fallback = 640) {
+function useWidth(fallback = 260) {
   const ref = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(fallback);
-  useEffect(() => {
+  // mede antes de pintar: sem isso o gráfico nascia largo e a página pulava no celular
+  useLayoutEffect(() => {
     const el = ref.current; if (!el) return;
+    setW(Math.max(260, Math.round(el.clientWidth)));
     const ro = new ResizeObserver(([e]) => setW(Math.max(260, Math.round(e.contentRect.width))));
     ro.observe(el); return () => ro.disconnect();
   }, []);

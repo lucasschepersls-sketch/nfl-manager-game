@@ -21,11 +21,17 @@ const JobsIcon = (
 
 import StartScreen from './screens/Start';
 import { ClubHomeScreen } from './screens/Club';
-import { isInformativa, unreadCount } from './game/messaging';
+import { isInformativa } from './game/messaging';
 import { PlayerCard } from './components/PlayerCard';
 import { SearchPalette } from './components/Search';
-import { ModoJogoSelect, PlayControl, Shortcuts, UndoBar } from './components/Controls';
+import { Ajuda, abrirAjuda, Dica } from './components/Ajuda';
+import { BotaoPendencias } from './components/Pendencias';
+import { SimPainel } from './components/SimPainel';
+import { AvancarOffseason, ModoJogoSelect, PlayControl, Shortcuts, UndoBar } from './components/Controls';
 import { exportSave, writeSlot } from './state/saves';
+import { enviarJa, marcarMudou, useNuvem } from './state/nuvem';
+import { vestiario } from './game/holdout';
+import { abrirDobra, Dobra } from './components/Dobra';
 import { usePersistentState } from './state/persist';
 import { currentTheme, followSystemTheme, setTeamPalette, teamDarkPalette } from './theme';
 
@@ -43,7 +49,6 @@ const LeagueRostersScreen = L(() => import('./screens/Team'), 'LeagueRostersScre
 const PlanningScreen = L(() => import('./screens/Team'), 'PlanningScreen');
 const DepthChartScreen = L(() => import('./screens/DepthChart'), 'DepthChartScreen');
 const ScheduleScreen = L(() => import('./screens/League'), 'ScheduleScreen');
-const FinanceScreen = L(() => import('./screens/League'), 'FinanceScreen');
 const RivalriesScreen = L(() => import('./screens/League'), 'RivalriesScreen');
 const TeamComparatorScreen = L(() => import('./screens/League'), 'TeamComparatorScreen');
 const PowerRankingsScreen = L(() => import('./screens/League'), 'PowerRankingsScreen');
@@ -56,6 +61,7 @@ const ScoutingScreen = L(() => import('./screens/Scouting'), 'ScoutingScreen');
 const NegotiationsScreen = L(() => import('./screens/Negotiations'), 'NegotiationsScreen');
 const TradeMarketScreen = L(() => import('./screens/TradeMarket'), 'TradeMarketScreen');
 const InboxScreen = L(() => import('./screens/Inbox'), 'InboxScreen');
+const AvisosDoClube = L(() => import('./screens/Inbox'), 'AvisosDoClube');
 const JobsScreen = L(() => import('./screens/Inbox'), 'JobsScreen');
 const StandingsScreen = L(() => import('./screens/Standings'), 'StandingsScreen');
 const WeekLeagueScreen = L(() => import('./screens/WeekLeague'), 'WeekLeagueScreen');
@@ -66,6 +72,9 @@ const RecordsScreen = L(() => import('./screens/Records'), 'RecordsScreen');
 const AchievementsScreen = L(() => import('./screens/Achievements'), 'AchievementsScreen');
 const MediaScreen = L(() => import('./screens/Media'), 'MediaScreen');
 const RetrospectivaScreen = L(() => import('./screens/Retrospectiva'), 'RetrospectivaScreen');
+const LinhaTempoScreen = L(() => import('./screens/LinhaTempo'), 'LinhaTempoScreen');
+const DraftsCarreiraScreen = L(() => import('./screens/DraftsCarreira'), 'DraftsCarreiraScreen');
+const TrocasCarreiraScreen = L(() => import('./screens/TrocasCarreira'), 'TrocasCarreiraScreen');
 const StaffScreen = L(() => import('./screens/Staff'), 'StaffScreen');
 const WeeklyScreen = L(() => import('./screens/Weekly'), 'WeeklyScreen');
 const HistoryScreen = L(() => import('./screens/History'));
@@ -107,46 +116,79 @@ const NAV: { s: Screen; label: string; glyph: ReactNode; grupo: string }[] = [
   { s: 'hall-of-fame', label: 'Hall of Fame', glyph: Icons.trophy, grupo: 'Histórico' },
   { s: 'recordes', label: 'Recordes', glyph: Icons.trophy, grupo: 'Histórico' },
   { s: 'retrospectiva', label: 'Retrospectiva', glyph: Icons.standings, grupo: 'Histórico' },
+  { s: 'linha-tempo', label: 'Linha do tempo', glyph: Icons.calendar, grupo: 'Histórico' },
+  { s: 'drafts-carreira', label: 'Seus drafts', glyph: Icons.standings, grupo: 'Histórico' },
+  { s: 'trocas-carreira', label: 'Trocas da carreira', glyph: Icons.standings, grupo: 'Histórico' },
   { s: 'conquistas', label: 'Conquistas', glyph: Icons.trophy, grupo: 'Histórico' },
   { s: 'history', label: 'Histórico da Franquia', glyph: Icons.standings, grupo: 'Histórico' },
 ];
 
 /* famílias: uma entrada no menu lateral, abas no topo da tela */
+/** Telas que viraram seções recolhidas de outra: o endereço antigo continua valendo e abre a seção. */
+const SECOES: Partial<Record<Screen, { s: Screen; titulo: string; resumo: string }[]>> = {
+  'linha-tempo': [
+    { s: 'retrospectiva', titulo: 'Retrospectiva', resumo: 'A temporada semana a semana' },
+    { s: 'trocas-carreira', titulo: 'Trocas da carreira', resumo: 'Quem levou a melhor em cada uma' },
+    { s: 'drafts-carreira', titulo: 'Seus drafts', resumo: 'O que virou cada escolha' },
+    { s: 'conquistas', titulo: 'Conquistas', resumo: 'Marcos da carreira' },
+  ],
+  jornal: [
+    { s: 'midia', titulo: 'Mídia', resumo: 'Coletivas, manchetes, repórteres e redes' },
+    { s: 'storylines', titulo: 'Narrativas da temporada', resumo: 'As histórias que a liga acompanha' },
+  ],
+  calendario: [{ s: 'calendario-liga', titulo: 'Semana da liga', resumo: 'Todos os jogos da rodada' }],
+  classificacao: [
+    { s: 'previsoes', titulo: 'Previsões', resumo: 'Chances de playoffs e projeção final' },
+    { s: 'power-rankings', titulo: 'Power rankings', resumo: 'A força dos 32 times hoje' },
+  ],
+  'stats-teams': [{ s: 'graficos', titulo: 'Gráficos', resumo: 'Times e jogadores comparados em gráfico' }],
+  'elencos-liga': [
+    { s: 'comparador', titulo: 'Comparar dois times', resumo: 'Setor por setor' },
+    { s: 'rivalidades', titulo: 'Rivalidades', resumo: 'Histórico dos clássicos' },
+  ],
+  premios: [{ s: 'probowl', titulo: 'Pro Bowl', resumo: 'Votação e selecionados' }],
+  history: [
+    { s: 'recordes', titulo: 'Recordes', resumo: 'Da liga e da franquia' },
+    { s: 'hall-of-fame', titulo: 'Hall of Fame', resumo: 'Os eternizados' },
+  ],
+};
+const BASE_DE = Object.fromEntries(Object.entries(SECOES).flatMap(([b, l]) => l!.map(x => [x.s, b]))) as Partial<Record<Screen, Screen>>;
+
 type Familia = { id: string; label: string; glyph: ReactNode; grupo: string; telas: Screen[]; extra?: Screen[]; soOff?: boolean };
 const FAMILIAS: Familia[] = [
   { id: 'home', label: 'Visão Geral', glyph: Icons.home, grupo: 'Clube', telas: ['home'] },
   { id: 'inbox', label: 'Mensagens', glyph: InboxIcon, grupo: 'Clube', telas: ['inbox'] },
   { id: 'offseason', label: 'Offseason', glyph: Icons.offseason, grupo: 'Clube', telas: ['offseason'], soOff: true },
-  { id: 'jobs', label: 'Carreira', glyph: JobsIcon, grupo: 'Clube', telas: ['jobs', 'retrospectiva', 'conquistas'] },
+  { id: 'jobs', label: 'Carreira', glyph: JobsIcon, grupo: 'Clube', telas: ['jobs', 'linha-tempo'] },
   { id: 'elenco', label: 'Elenco', glyph: Icons.roster, grupo: 'Gestão', telas: ['elenco', 'depth', 'dm'] },
   { id: 'taticas', label: 'Táticas & Treino', glyph: Icons.tactics, grupo: 'Gestão', telas: ['taticas', 'staff'] },
   { id: 'contratos', label: 'Contratos', glyph: Icons.contract, grupo: 'Gestão', telas: ['negociacoes', 'mercado', 'trades', 'planejamento'], extra: ['mercado-trocas', 'financas'] },
-  { id: 'jornal', label: 'Jornal & mídia', glyph: Icons.grid, grupo: 'Temporada', telas: ['jornal', 'midia', 'storylines'] },
-  { id: 'calendario', label: 'Calendário', glyph: Icons.calendar, grupo: 'Temporada', telas: ['calendario', 'calendario-liga'] },
-  { id: 'classificacao', label: 'Classificação', glyph: Icons.standings, grupo: 'Temporada', telas: ['classificacao', 'stats-teams', 'graficos'], extra: ['previsoes', 'power-rankings', 'stats-off', 'stats-def', 'stats-st'] },
+  { id: 'jornal', label: 'Jornal', glyph: Icons.grid, grupo: 'Temporada', telas: ['jornal'] },
+  { id: 'calendario', label: 'Calendário', glyph: Icons.calendar, grupo: 'Temporada', telas: ['calendario'] },
+  { id: 'classificacao', label: 'Classificação', glyph: Icons.standings, grupo: 'Temporada', telas: ['classificacao', 'stats-teams'], extra: ['stats-off', 'stats-def', 'stats-st'] },
   { id: 'draft', label: 'Draft & Scouting', glyph: Icons.draft, grupo: 'Liga', telas: ['draft', 'scouting'] },
-  { id: 'liga', label: 'Liga & história', glyph: Icons.trophy, grupo: 'Liga', telas: ['elencos-liga', 'comparador', 'rivalidades', 'probowl', 'premios', 'history', 'recordes', 'hall-of-fame'] },
+  { id: 'liga', label: 'Liga & história', glyph: Icons.trophy, grupo: 'Liga', telas: ['elencos-liga', 'premios', 'history'] },
 ];
 const TAB_LABEL: Partial<Record<Screen, string>> = {
   elenco: 'Elenco', depth: 'Depth chart', dm: 'Depto. médico',
   negociacoes: 'Negociações', planejamento: 'Cap & finanças', financas: 'Finanças',
-  jobs: 'Vagas e carreira', retrospectiva: 'Retrospectiva', jornal: 'Jornal', midia: 'Mídia', taticas: 'Táticas e treino', staff: 'Comissão', mercado: 'Free agents', trades: 'Trocas', 'mercado-trocas': 'Mercado de trocas', graficos: 'Gráficos',
+  jobs: 'Vagas', retrospectiva: 'Retrospectiva', 'trocas-carreira': 'Trocas da carreira', 'drafts-carreira': 'Seus drafts', 'linha-tempo': 'Sua história', jornal: 'Jornal', midia: 'Mídia', taticas: 'Táticas e treino', staff: 'Comissão', mercado: 'Free agents', trades: 'Trocas', 'mercado-trocas': 'Mercado de trocas', graficos: 'Gráficos',
   calendario: 'Meu calendário', 'calendario-liga': 'Semana da liga',
   classificacao: 'Classificação', previsoes: 'Previsões', 'power-rankings': 'Power rankings', 'stats-teams': 'Estatísticas',
   draft: 'Draft', scouting: 'Scouting',
-  'elencos-liga': 'Elencos', comparador: 'Comparador', rivalidades: 'Rivalidades', storylines: 'Narrativas', probowl: 'Pro Bowl', premios: 'Premiação',
+  'elencos-liga': 'Times', comparador: 'Comparador', rivalidades: 'Rivalidades', storylines: 'Narrativas', probowl: 'Pro Bowl', premios: 'Premiação',
   history: 'Franquia', recordes: 'Recordes', 'hall-of-fame': 'Hall of Fame', conquistas: 'Conquistas',
 };
 const TAB_ORDER = FAMILIAS.flatMap(f => f.telas.map(s => ({ s, grupo: f.id })));
 /** Telas sem aba própria acendem a aba de onde se chega a elas. */
-const ABA_PAI: Partial<Record<Screen, Screen>> = { 'stats-off': 'stats-teams', 'stats-def': 'stats-teams', 'stats-st': 'stats-teams', previsoes: 'classificacao', 'power-rankings': 'classificacao', 'mercado-trocas': 'trades', financas: 'planejamento' };
-const familiaDe = (sc: Screen) => FAMILIAS.find(f => f.telas.includes(sc) || f.extra?.includes(sc));
+const ABA_PAI: Partial<Record<Screen, Screen>> = { 'stats-off': 'stats-teams', 'stats-def': 'stats-teams', 'stats-st': 'stats-teams', previsoes: 'classificacao', 'power-rankings': 'classificacao', 'mercado-trocas': 'trades', financas: 'planejamento', ...BASE_DE };
+const familiaDe = (sc: Screen) => FAMILIAS.find(f => f.telas.includes(BASE_DE[sc] ?? sc) || f.extra?.includes(sc));
 
 function FamilyTabs() {
   const { st, dispatch } = useGame();
   const f = familiaDe(st.screen);
   if (!f || f.telas.length < 2) return null;
-  const ativa = f.extra?.includes(st.screen) ? (ABA_PAI[st.screen] ?? f.telas[f.telas.length - 1]) : st.screen;
+  const ativa = ABA_PAI[st.screen] ?? st.screen;
   return (
     <nav className="family-tabs mb-4 flex gap-1 overflow-x-auto border-b border-line" aria-label={f.label}>
       {f.telas.map(sc => (
@@ -195,8 +237,8 @@ function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
 
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-pitcho/95 backdrop-blur-sm">
-      <div className="mx-auto flex max-w-[1460px] items-center gap-4 px-5 py-2.5">
-        <button className="flex items-center gap-3" onClick={() => dispatch({ type: 'SCREEN', screen: 'home' })} title="Visão geral">
+      <div className="mx-auto flex max-w-[1460px] items-center gap-4 px-5 py-2.5 max-sm:gap-2 max-sm:px-3 max-[399px]:gap-1.5 max-[399px]:px-2 sm:flex-wrap sm:gap-y-2">
+        <button className="flex shrink-0 items-center gap-3" onClick={() => dispatch({ type: 'SCREEN', screen: 'home' })} title="Visão geral">
           <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={38} />
           <span className="hidden text-left leading-tight sm:block">
             <span className="block font-disp text-[19px] font-extrabold ">{t.cidade} {t.nome}</span>
@@ -212,13 +254,15 @@ function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
           {faseChip}
         </span>
 
-        <div className="ml-auto flex items-center gap-2">
-          <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'SEARCH', mode: 'open' })} title="Buscar (atalho: /)" aria-label="Buscar jogador ou tela">
-            <span aria-hidden>⌕</span><span className="hidden lg:inline">Buscar</span>
+        <div className="ml-auto flex items-center gap-2 max-sm:gap-1.5 max-[399px]:gap-1 sm:flex-wrap sm:justify-end">
+          <button className="btn btn-sm btn-ghost max-[339px]:!hidden" onClick={() => dispatch({ type: 'SEARCH', mode: 'open' })} title="Buscar (atalho: /)" aria-label="Buscar jogador ou tela">
+            <span aria-hidden>⌕</span>
           </button>
-          <ThemeToggle />
-          <span className="hidden font-mono text-[12px] text-dim md:block">
-            Caixa <b className="text-goldhi">${t.dinheiro}M</b> · Moral <b className="text-ink">{t.moral}</b>
+          <button className="btn btn-sm btn-ghost max-sm:!hidden" onClick={() => abrirAjuda()} title="Ajuda e glossário" aria-label="Ajuda e glossário">?</button>
+          <BotaoPendencias />
+          <ThemeToggle curto className="max-[399px]:!hidden" />
+          <span className="hidden whitespace-nowrap font-mono text-[12px] text-dim md:block xl:max-[1459px]:hidden">
+            Caixa <b className="text-goldhi">${t.dinheiro}M</b> · Vestiário <b className="text-ink">{vestiario(g, t.id)}</b>
           </span>
           {fase !== 'OFF' && (
             <ModoJogoSelect className="hidden sm:flex" />
@@ -229,10 +273,9 @@ function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
             </button>
           )}
           {fase !== 'OFF' && !st.live && st.screen !== 'partida' && <PlayControl />}
+          {fase !== 'OFF' && !st.live && st.screen === 'partida' && <button className="btn btn-gold" onClick={() => dispatch({ type: 'DISMISS_RESULT' })}>Continuar »</button>}
           {fase === 'OFF' && (
-            <button className="btn btn-gold btn-pulse" onClick={() => dispatch({ type: 'SCREEN', screen: 'offseason' })}>
-              {Icons.offseason}<span className="hidden sm:inline"> Offseason · Fase {g.offPhase ?? 1}/4 »</span><span className="sm:hidden"> Offseason »</span>
-            </button>
+            <AvancarOffseason />
           )}
         </div>
       </div>
@@ -308,16 +351,18 @@ function Sidebar() {
 }
 
 function SaveActions() {
-  const { st, dispatch } = useGame();
+  const { st, dispatch } = useGame(), nuvem = useNuvem();
   const g = st.game!;
   return (
     <div className="mt-5 space-y-2 px-4 text-center">
-      {st.saveOk === false
+      {st.saveOk === false && nuvem.ligada && !nuvem.erro
+        ? <div className="font-mono text-[11.5px] text-faint" role="status">Sem espaço neste navegador: salvando só na sua conta</div>
+        : st.saveOk === false
         ? <div className="font-mono text-[11.5px] font-semibold text-blood" role="status">Save automático falhou: sem espaço no navegador. Exporte o save.</div>
-        : <div className="font-mono text-[11.5px] text-faint">Salvo automaticamente ✓</div>}
+        : <div className="font-mono text-[11.5px] text-faint" data-salvo>{!nuvem.ligada ? 'Salvo neste navegador ✓' : nuvem.erro === 'cheia' ? 'Salvo aqui; sua conta está sem espaço' : nuvem.erro ? 'Salvo aqui; tentando a conta de novo' : 'Salvo aqui e na sua conta ✓'}</div>}
       <div className="flex justify-center gap-1.5">
         <button className="btn btn-ghost btn-sm" onClick={() => exportSave(g, `tagm-${g.userTeam}-${g.settings.temporada}`)} title="Baixar arquivo do save">Exportar</button>
-        <button className="btn btn-ghost btn-sm" onClick={async () => { if (st.slotId) await writeSlot(st.slotId, g); dispatch({ type: 'QUIT' }); }} title="Voltar à escolha de carreira">Menu inicial</button>
+        <button className="btn btn-ghost btn-sm" onClick={async () => { if (st.slotId) { await writeSlot(st.slotId, g); marcarMudou(st.slotId); enviarJa(); } dispatch({ type: 'QUIT' }); }} title="Voltar à escolha de carreira">Menu inicial</button>
       </div>
     </div>
   );
@@ -346,6 +391,7 @@ function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
         </div>
         <MobileLiveToggle />
         <NavigationGroups onNavigate={onClose} />
+        <div className="mt-4 px-4"><button className="btn btn-ghost btn-sm w-full" onClick={() => { onClose(); abrirAjuda(); }}>Ajuda e glossário</button></div>
         <SaveActions />
       </aside>
     </div>
@@ -355,19 +401,46 @@ function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
 /* ---------- roteador de telas ---------- */
 function Content() {
   return (
-    <Suspense fallback={<div className="px-2 py-10 text-center text-[13px] text-faint" role="status">Abrindo…</div>}>
+    <Suspense fallback={<Abrindo />}>
       <ScreenView />
     </Suspense>
   );
 }
 
+const Abrindo = () => <div className="px-2 py-10 text-center text-[13px] text-faint" role="status">Abrindo…</div>;
+
+function irParaSecao(s: Screen) {
+  abrirDobra(`tela-${s}`);
+  let n = 0; const id = setInterval(() => {
+    if (++n < 20 && document.querySelector('main [role=status]')) return;
+    clearInterval(id); document.getElementById(`dobra-tela-${s}`)?.scrollIntoView({ block: 'start' });
+  }, 50);
+  return () => clearInterval(id);
+}
+
 function ScreenView() {
-  const { st } = useGame();
-  switch (st.screen) {
+  const { st, dispatch } = useGame();
+  const secao = BASE_DE[st.screen] ? st.screen : null, base = BASE_DE[st.screen] ?? st.screen, secoes = SECOES[base];
+  // chegou por um atalho: abre a seção e rola até ela quando o conteúdo de cima já tem altura
+  useEffect(() => secao ? irParaSecao(secao) : undefined, [secao]);
+  if (!secoes) return <Tela s={base} />;
+  return (
+    <div className="space-y-5">
+      <p className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]" data-nesta-pagina><span className="text-faint">Mais abaixo:</span>{secoes.map(x => (
+        <button key={x.s} className="text-gold hover:underline" onClick={() => st.screen === x.s ? irParaSecao(x.s) : dispatch({ type: 'SCREEN', screen: x.s })}>{x.titulo}</button>))}</p>
+      <Suspense fallback={<Abrindo />}><Tela s={base} /></Suspense>
+      {base === 'jornal' && <Suspense fallback={null}><AvisosDoClube /></Suspense>}
+      {secoes.map(x => <Dobra key={x.s} id={`tela-${x.s}`} titulo={x.titulo} resumo={x.resumo} solto><Suspense fallback={<Abrindo />}><Tela s={x.s} /></Suspense></Dobra>)}
+    </div>
+  );
+}
+
+function Tela({ s }: { s: Screen }) {
+  switch (s) {
     case 'partida': return <MatchScreen />;
     case 'elenco': return <RosterScreen />;
     case 'depth': return <DepthChartScreen />;
-    case 'planejamento': return <div className="space-y-5"><PlanningScreen /><div id="financas" className="scroll-mt-20"><FinanceScreen embutido /></div></div>;
+    case 'planejamento': case 'financas': return <PlanningScreen />;
     case 'taticas': return <TacticsScreen />;
     case 'dm': return <MedicalScreen />;
     case 'negociacoes': return <NegotiationsScreen />;
@@ -375,7 +448,6 @@ function ScreenView() {
     case 'mercado-trocas': return <TradeMarketScreen />;
     case 'graficos': return <ChartsScreen />;
     case 'mercado': return <MarketScreen />;
-    case 'financas': return <div className="space-y-5"><PlanningScreen /><div id="financas" className="scroll-mt-20"><FinanceScreen embutido rolar /></div></div>;
     case 'calendario': return <ScheduleScreen />;
     case 'calendario-liga': return <WeekLeagueScreen />;
     case 'probowl': return <ProBowlScreen />;
@@ -385,6 +457,9 @@ function ScreenView() {
     case 'conquistas': return <AchievementsScreen />;
     case 'jornal': return <WeeklyScreen />;
     case 'retrospectiva': return <RetrospectivaScreen />;
+    case 'linha-tempo': return <LinhaTempoScreen />;
+    case 'drafts-carreira': return <DraftsCarreiraScreen />;
+    case 'trocas-carreira': return <TrocasCarreiraScreen />;
     case 'midia': return <MediaScreen />;
     case 'staff': return <StaffScreen />;
     case 'history': return <HistoryScreen />;
@@ -414,7 +489,7 @@ function Toast() {
   if (!st.toast) return null;
   return (
     <button
-      className="toast-anim fixed bottom-6 left-1/2 z-50 max-w-[620px] -translate-x-1/2 border border-gold/60 bg-panel px-5 py-3 text-left shadow-[0_14px_40px_rgb(var(--ink-rgb)_/_0.14)]"
+      className="toast-anim fixed bottom-6 max-sm:bottom-24 left-1/2 z-50 w-max max-w-[min(620px,calc(100vw-24px))] border border-gold/60 bg-panel px-5 py-3 text-left shadow-[0_14px_40px_rgb(var(--ink-rgb)_/_0.14)]"
       onClick={() => dispatch({ type: 'TOAST_CLEAR' })}
       title="Clique para fechar"
     >
@@ -440,6 +515,8 @@ function Shell() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const myTeam = st.game ? teamById(st.game, st.game.userTeam) : undefined;
   useTeamPalette(myTeam?.cor, myTeam?.cor2);
+  // carreira nova ou carregada começa no topo da página
+  useEffect(() => { window.scrollTo(0, 0); }, [st.slotId, st.sim === null]);
   if (!st.game) return <StartScreen />;
   return (
     <div className="min-h-screen">
@@ -450,10 +527,13 @@ function Shell() {
         <main className="min-w-0 flex-1 px-3 py-4 sm:px-5 sm:py-5">
           <div key={st.screen} className="reveal">
             {st.game.settings.fase === 'OFF' && <Suspense fallback={null}><OffseasonStrip /></Suspense>}
-            <FamilyTabs />
-            <ErrorBoundary>
-              <Content />
-            </ErrorBoundary>
+            {st.sim ? <SimPainel /> : <>
+              <FamilyTabs />
+              <Dica />
+              <ErrorBoundary>
+                <Content />
+              </ErrorBoundary>
+            </>}
           </div>
         </main>
       </div>
@@ -461,6 +541,7 @@ function Shell() {
       <SearchPalette nav={NAV} />
       <Shortcuts order={TAB_ORDER} />
       <UndoBar />
+      <Ajuda />
       <Toast />
     </div>
   );

@@ -1,10 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { mudosDe, useGame } from '../state/store';
 import { preWeekIssues, SIM_TARGETS, simTargetAvailable } from '../game/checks';
+import { validateRoster } from '../game/season';
 import { Icons } from './ui';
+import { abrirDobra } from './Dobra';
 import { PERGUNTAS, type Pergunta } from '../game/decisoes';
 import type { Screen } from '../game/types';
 import type { ModoPartida } from '../game/engine';
+
+/** Próximo passo da offseason: na tela da offseason avança a fase; nas outras, leva até ela. */
+export function AvancarOffseason({ curto = false }: { curto?: boolean }) {
+  const { st, dispatch } = useGame();
+  const g = st.game!, ph = g.offPhase ?? 1, aqui = st.screen === 'offseason' || curto;
+  const pronto = useMemo(() => ph < 4 || validateRoster(g).ok, [g, ph]);
+  const draftAberto = ph === 3 && !g.draftState?.done;
+  const [txt, acao]: [string, () => void] = !aqui ? [`Offseason · Fase ${ph}/4 »`, () => dispatch({ type: 'SCREEN', screen: 'offseason' })]
+    : draftAberto ? ['Ir ao Draft »', () => dispatch({ type: 'SCREEN', screen: 'draft' })]
+      : ph < 4 ? [ph === 1 ? 'Abrir a Free Agency »' : ph === 2 ? 'Fechar o mercado e ir ao Draft »' : 'Ir para o elenco final »', () => { dispatch({ type: 'ADVANCE_OFFPHASE' }); window.scrollTo(0, 0); }]
+        : pronto ? [`Iniciar temporada ${g.settings.temporada + 1} »`, () => { dispatch({ type: 'START_SEASON' }); window.scrollTo(0, 0); }] : ['Acertar o elenco', () => dispatch({ type: 'RESOLVER_FASE' })];
+  const breve = !aqui ? 'Offseason »' : draftAberto ? 'Draft »' : ph < 4 ? 'Avançar »' : pronto ? 'Começar »' : 'Acertar';
+  return <button className="btn btn-gold" data-avancar onClick={acao}>{curto ? txt : <><span className="hidden lg:inline">{txt}</span><span className="lg:hidden">{breve}</span></>}</button>;
+}
 
 /** Botão "Jogar semana" com avisos antes da partida e o menu "Simular até…". */
 export function PlayControl() {
@@ -30,23 +46,28 @@ export function PlayControl() {
   const play = () => (issues.length ? setIssuesOpen(true) : dispatch({ type: 'CONTINUE' }));
   const targets = SIM_TARGETS.filter(t => simTargetAvailable(g, t.k));
 
+  if (st.sim) return null;
   return (
     <div ref={wrap} className="relative flex">
       <button className="btn btn-gold btn-pulse rounded-r-none" onClick={play} title={issues.length ? `${issues.length} aviso(s) antes da partida` : 'Atalho: espaço'}>
         <span className="text-white">{issues.length ? '⚠' : Icons.play}</span>
         <span className="whitespace-nowrap">{fase === 'PRE' || fase === 'REG' ? <><span className="hidden sm:inline">Jogar </span>Semana {semana}</> : <><span className="hidden sm:inline">Simular </span>Rodada</>} »</span>
       </button>
+      <button className="btn btn-gold rounded-none border-l border-white/30 px-2.5 max-sm:!hidden" data-simular title="Simula a semana e volta para a visão geral, sem abrir a partida"
+        onClick={() => dispatch({ type: 'CONTINUE', auto: true, direto: true })}>Simular</button>
       <button className="btn btn-gold rounded-l-none border-l border-white/30 px-2" aria-label="Simular várias semanas" aria-expanded={menu}
         onClick={() => setMenu(m => !m)}>▾</button>
       {menu && (
         <div className="absolute right-0 top-full z-40 mt-1 w-[260px] rounded-lg border border-line bg-panel p-1 shadow-xl" role="menu">
+          <button role="menuitem" className="block w-full rounded px-3 py-2 text-left text-[13.5px] hover:bg-raise sm:hidden"
+            onClick={() => { setMenu(false); dispatch({ type: 'CONTINUE', auto: true, direto: true }); }}>⏭ Simular a semana</button>
           {(fase === 'PRE' || fase === 'REG' || fase === 'PO') && (
             <button role="menuitem" className="block w-full rounded px-3 py-2 text-left text-[13.5px] hover:bg-raise"
-              onClick={() => { setMenu(false); dispatch({ type: 'CONTINUE', auto: true }); }}>⏭ Só o resultado desta semana</button>
+              onClick={() => { setMenu(false); dispatch({ type: 'CONTINUE', auto: true }); }}>📋 Simular e abrir o pós-jogo</button>
           )}
           {targets.map(t => (
             <button key={t.k} role="menuitem" className="block w-full rounded px-3 py-2 text-left text-[13.5px] hover:bg-raise"
-              onClick={() => { setMenu(false); dispatch({ type: 'SIM_UNTIL', target: t.k }); }}>⏩ {t.label}</button>
+              onClick={() => { setMenu(false); dispatch({ type: 'SIM_INICIO', target: t.k }); }}>⏩ {t.label}</button>
           ))}
           <p className="px-3 pb-1.5 pt-1 text-[11.5px] text-faint">As partidas são simuladas sem narração. Avisos do elenco não interrompem.</p>
         </div>
@@ -164,7 +185,7 @@ export function Shortcuts({ order }: { order: { s: Screen; grupo: string }[] }) 
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
-      if (!st.game) return;
+      if (!st.game || st.sim) return;
       const modal = st.cardId || st.search || help || document.querySelector('[aria-modal="true"]');
       if ((e.key === 'k' && (e.ctrlKey || e.metaKey)) || (e.key === '/' && !modal)) { e.preventDefault(); dispatch({ type: 'SEARCH', mode: 'open' }); return; }
       if (e.key === 'z' && (e.ctrlKey || e.metaKey) && st.undo) { e.preventDefault(); dispatch({ type: 'UNDO' }); return; }
@@ -193,12 +214,12 @@ export function Shortcuts({ order }: { order: { s: Screen; grupo: string }[] }) 
       if (k === 'g') { gPressed.current = Date.now(); return; }
       if (Date.now() - gPressed.current < 1200 && GOTO[k]) { gPressed.current = 0; dispatch({ type: 'SCREEN', screen: GOTO[k] }); return; }
       if (e.key === 'U' && e.shiftKey && st.semanaAnterior) { dispatch({ type: 'UNDO_WEEK' }); return; }
-      if (k === 'p') { dispatch({ type: 'SCREEN', screen: 'home' }); setTimeout(() => document.getElementById('plano-de-jogo')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60); return; }
+      if (k === 'p') { dispatch({ type: 'SCREEN', screen: 'home' }); setTimeout(() => { abrirDobra('preparar'); setTimeout(() => document.getElementById('plano-de-jogo')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60); }, 60); return; }
       if (k === 'a') { dispatch({ type: 'DEPTH_AUTO_TOGGLE' }); return; }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [st.game, st.cardId, st.search, st.undo, st.semanaAnterior, st.live, st.screen, help, order, dispatch]);
+  }, [st.game, st.cardId, st.search, st.undo, st.semanaAnterior, st.live, st.sim, st.screen, help, order, dispatch]);
   // clique com o mouse não deixa o botão focado: assim a barra de espaço segue jogando/avançando
   useEffect(() => {
     const onClick = (e: MouseEvent) => { if (e.detail > 0) (e.target as HTMLElement | null)?.closest?.('button')?.blur(); };

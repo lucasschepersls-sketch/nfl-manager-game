@@ -1,3 +1,4 @@
+import { ResumoOff } from '../components/ResumoOff';
 import { TagBotao } from '../components/TagBotao';
 import { useMemo, type ReactNode } from 'react';
 import { usePersistentState } from '../state/persist';
@@ -12,11 +13,19 @@ import {
 } from '../game/season';
 import { calcExpectations } from '../game/contracts';
 import { estimateAspect } from '../game/scouting';
-import { Panel, Bar, PosBadge, Ovr, TeamCrest } from '../components/ui';
+import { AvancarOffseason } from '../components/Controls';
+import { LinkSiglas, Termo } from '../components/Ajuda';
+import { Panel, Bar, PosBadge, Ovr, TeamCrest, TimeSigla } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import type { GameState, Player, Screen, Staff } from '../game/types';
 
 
+const RESOLVE: Record<number, string> = {
+  1: 'A comissão renova titulares e reservas úteis que cabem no teto. Você ainda pode mexer antes de avançar.',
+  2: 'A comissão disputa reforços, cobre as carências e guarda espaço para os novatos.',
+  3: 'A comissão faz as suas escolhas nas 7 rodadas.',
+  4: 'A comissão corta e contrata até fechar 53 dentro do teto e escala os melhores.',
+};
 const PASSOS: Record<number, string[]> = {
   1: [
     'Renove quem teve o contrato encerrado e você quer manter. Quem ficar sem renovação vai ao mercado.',
@@ -33,7 +42,7 @@ const PASSOS: Record<number, string[]> = {
   ],
   4: [
     'Feche com 53 jogadores ativos, mínimos por posição e dentro do cap.',
-    'O Auto-Fix corta ou contrata o necessário se você preferir.',
+    '“Acertar o elenco” corta ou contrata o necessário por você.',
   ],
 };
 
@@ -80,9 +89,15 @@ export function OffseasonScreen() {
           </div>
         </div>
 
+        <p className="mt-3 text-[13px] text-dim"><span className="text-faint">Agora: </span>{PASSOS[ph][0]}</p>
+        <div className="mt-3 flex flex-wrap items-center gap-2" data-guia-off>
+          {(ph !== 3 || !draftDone) && <button className={`btn ${ph === 4 && allOk ? 'btn-ghost' : 'btn-gold'}`} title={RESOLVE[ph]} onClick={() => dispatch({ type: 'RESOLVER_FASE' })}>Resolver por mim</button>}
+          <span className="min-w-[200px] flex-1 text-[12.5px] text-dim">{RESOLVE[ph]}</span>
+          <LinkSiglas grupo="Offseason" />
+        </div>
+
         <OffTimeline ph={ph} temporada={g.settings.temporada} cortesIA={g.cortesJunhoIA?.temporada === g.settings.temporada ? g.cortesJunhoIA.lista.length : 0} />
 
-        <p className="mt-3 text-[13px] text-dim"><span className="text-faint">Agora: </span>{PASSOS[ph][0]}</p>
       </div>
 
       <AvisoContrapropostas ir={() => irPara('negociacoes')} />
@@ -101,18 +116,7 @@ export function OffseasonScreen() {
 
       <div className="panel flex flex-wrap items-center gap-4 px-5 py-3">
         <div className="min-w-[220px] flex-1 text-[13px] text-dim"><span className="mr-1.5 text-faint">Ao avançar:</span>{consequencias}</div>
-        {ph < 4 ? (
-          <button className="btn btn-gold" onClick={() => dispatch({ type: 'ADVANCE_OFFPHASE' })}
-            disabled={ph === 3 && !draftDone}>
-            {ph === 1 ? 'Abrir a Free Agency »' : ph === 2 ? 'Fechar o mercado e ir ao Draft »' : 'Ir para o elenco final »'}
-          </button>
-        ) : (
-          <button className="btn btn-gold btn-pulse" disabled={!allOk}
-            title={allOk ? '' : rules.find(r => !r.ok)?.detalhe}
-            onClick={() => dispatch({ type: 'START_SEASON' })}>
-            Iniciar temporada {g.settings.temporada + 1} »
-          </button>
-        )}
+        <AvancarOffseason curto />
       </div>
     </div>
   );
@@ -120,8 +124,8 @@ export function OffseasonScreen() {
 
 function TipoTag({ p }: { p: Player }) {
   return p.rfa
-    ? <span className="tag border-ice/60 text-ice" title="Restricted free agent: menos de 3 temporadas. No mercado, você pode igualar qualquer oferta.">RFA</span>
-    : <span className="tag border-line text-dim" title="Unrestricted free agent: pode assinar com qualquer time.">UFA</span>;
+    ? <span className="tag border-ice/60 text-ice" title="Restricted free agent: menos de 3 temporadas. No mercado, você pode igualar qualquer oferta."><Termo k="RFA" /></span>
+    : <span className="tag border-line text-dim" title="Unrestricted free agent: pode assinar com qualquer time."><Termo k="UFA" /></span>;
 }
 
 function FaseRenov({ g, pendentes, irPara }: { g: GameState; pendentes: Player[]; irPara: (s: Screen) => void }) {
@@ -152,7 +156,7 @@ function FaseRenov({ g, pendentes, irPara }: { g: GameState; pendentes: Player[]
                       <td><TipoTag p={p} /></td>
                       <td className="num whitespace-nowrap text-goldhi">{fmtM(exp.aav)}/ano · {exp.anos}a</td>
                       <td className="whitespace-nowrap text-right">
-                        <button className="btn btn-sm btn-gold mr-1.5" title="Oferece exatamente o que o agente pede"
+                        <button className="btn btn-sm btn-ghost mr-1.5" title="Oferece exatamente o que o agente pede"
                           onClick={() => dispatch({ type: 'SIGN_OFFER', playerId: p.id, offer: { years: exp.anos, base: exp.aav, bonus: 0, structure: exp.structure } })}>
                           Renovar
                         </button>
@@ -321,7 +325,6 @@ function FaseDraft({ g, irPara }: { g: GameState; irPara: (s: Screen) => void })
         </div>
         <div className="flex flex-wrap gap-2 border-t border-line px-4 py-3">
           <button className="btn btn-gold" onClick={() => irPara('draft')}>{done ? 'Ver o Draft' : 'Ir ao Draft »'}</button>
-          {!done && <button className="btn btn-ghost" onClick={() => dispatch({ type: 'DRAFT_ALL' })}>Deixar a IA escolher por mim</button>}
           <button className="btn btn-ghost" onClick={() => irPara('scouting')}>Scouting</button>
         </div>
         <p className="border-t border-line2 px-4 py-2 text-[12px] text-faint">Ordem inversa da campanha: o campeão escolhe por último.</p>
@@ -348,6 +351,7 @@ function FaseValida({ g, rules, allOk, nErr, ativos, folha, espaco, irPara }: {
   const { dispatch } = useGame();
   return (
     <>
+    <Panel title="Sua offseason até aqui" pad={false}><ResumoOff /></Panel>
     <UdfaPromissores g={g} />
     <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
       <Panel title="Elenco final: notas e pendências" pad={false}
@@ -365,11 +369,6 @@ function FaseValida({ g, rules, allOk, nErr, ativos, folha, espaco, irPara }: {
             </div>
           ))}
         </div>
-        {!allOk && (
-          <div className="border-t border-line px-4 py-3">
-            <button className="btn" onClick={() => dispatch({ type: 'AUTO_FIX' })}>Auto-Fix: cortar e contratar o necessário</button>
-          </div>
-        )}
       </Panel>
 
       <div className="space-y-4">
@@ -606,8 +605,8 @@ function CortesDaLiga({ g, ph, irPara }: { g: GameState; ph: number; irPara: (s:
         <div key={id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line2 px-4 py-2 text-[13px] last:border-b-0">
           <PosBadge pos={p!.pos} /><span className="min-w-[140px] flex-1"><PlayerLink p={p!} /></span>
           <Ovr v={p!.ovr} /><span className="text-faint">{p!.idade}a</span>
-          <span className="text-dim">cortado pelo {teamById(g, de).sigla} · {motivo === 'rebuild' ? 'reconstrução' : 'abrir espaço no cap'}</span>
-          <span className={p!.teamId ? 'text-faint' : 'text-grass'}>{p!.teamId ? `assinou com ${teamById(g, p!.teamId).sigla}` : 'livre'}</span>
+          <span className="text-dim">cortado pelo <TimeSigla t={teamById(g, de)} size={16} /> · {motivo === 'rebuild' ? 'reconstrução' : 'abrir espaço no cap'}</span>
+          <span className={p!.teamId ? 'text-faint' : 'text-grass'}>{p!.teamId ? <>assinou com <TimeSigla t={teamById(g, p!.teamId)} size={16} /></> : 'livre'}</span>
         </div>
       ))}
     </Panel>

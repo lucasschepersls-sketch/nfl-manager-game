@@ -1,37 +1,33 @@
 import { TagPersonalidade } from '../components/Tracos';
 import { bonusPalavra } from '../game/palavra';
+import { boaVontade, DIFICULDADES, dificuldadeDe } from '../game/dificuldade';
 import { ajusteSalario, lealdadeDe, PERSONALIDADE_INFO } from '../game/personalidade';
 import { bonusPremio } from '../game/premios';
 import { VestiarioChip } from '../components/VestiarioChip';
-import { IncentivoEditor } from '../components/IncentivoEditor';
-import { SaidaEditor } from '../components/SaidaEditor';
+import { MontarOferta } from '../components/Oferta';
+import { Dobra } from '../components/Dobra';
 import { TagBotao } from '../components/TagBotao';
 import { HOLDOUT_LIMITE, podePacto, valorPacto } from '../game/holdout';
 import type { Player as Jogador } from '../game/types';
-import type { ContractOffer, IncentivoTipo } from '../game/types';
+import type { ContractOffer } from '../game/types';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useGame } from '../state/store';
 import { Contrapropostas } from '../components/Contrapropostas';
 import { contrapropostasAtivas } from '../game/agente';
 import { teamById, playersOf, capUsed, capHitOf, fmtM, pendentesDoUsuario } from '../game/season';
 import { playerHappiness } from '../game/negotiations';
+import { AvisoRepetida, ListaNegociacoes } from '../components/Negociacoes';
+import { jaRecusou, msgRepetida } from '../game/aceite';
 import {
   calcExpectations, negotiationHappiness, happinessVerdict, makeContract,
-  STRUCT_DESC, STRUCT_LABEL,
+  bonusPadrao, STRUCT_LABEL,
 } from '../game/contracts';
 import { extensaoAdiada, restructureSaving as restructureSavingVY, riscoHoldout } from '../game/contracts';
-import type { ContractStructure, Player } from '../game/types';
+import type { Player } from '../game/types';
 import type { Pos } from '../game/types';
 import { Panel, PosBadge, Ovr, TeamCrest } from '../components/ui';
 
 type RowKind = 'holdout' | 'renovacao' | 'ultimo' | 'extensao';
-
-const STRUCTS: ContractStructure[] = ['FRONT', 'BALANCED', 'BACK'];
-const STRUCT_BARS: Record<ContractStructure, number[]> = {
-  FRONT: [35, 30, 22.5, 12.5],
-  BALANCED: [25, 25, 25, 25],
-  BACK: [12.5, 22.5, 30, 35],
-};
 
 const probColor = (v: number) => (v >= 70 ? 'var(--color-grass)' : v >= 40 ? 'var(--color-gold)' : 'var(--color-blood)');
 
@@ -57,48 +53,47 @@ export function NegotiationsScreen() {
   }, [roster, g]);
 
   const [selId, setSelId] = useState<string | null>(null);
+  const [quemHist, setQuemHist] = useState<'ele' | 'todos'>('ele');
+  const conversas = g.negociacoes ?? [];
   const [position, setPosition] = useState<Pos | 'ALL'>('ALL');
+  const [todosNeg, setTodosNeg] = useState(false);
   const visibleRows = rows.filter(r => position === 'ALL' || r.p.pos === position);
   const sel = visibleRows.find(r => r.p.id === selId)?.p ?? visibleRows[0]?.p ?? null;
 
   // veio do cartão do jogador ("Renovar")
   useEffect(() => { if (st.foco) { setPosition('ALL'); setSelId(st.foco.playerId); } }, [st.foco?.n]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const [years, setYears] = useState(3);
-  const [base, setBase] = useState(5);
-  const [bonus, setBonus] = useState(0);
-  const [incentivo, setIncentivo] = useState<{ tipo: IncentivoTipo; valor: number } | undefined>(undefined);
-  const [structure, setStructure] = useState<ContractStructure>('BALANCED');
-  const [saidaApos, setSaidaApos] = useState<number | undefined>(undefined);
+  const [offer, setOffer] = useState<ContractOffer>({ years: 3, base: 5, bonus: 1.5, structure: 'BALANCED' });
 
   const pulaReset = useRef(false);   // "Ajustar" uma contraproposta: mantém os números do agente
   const ajustar = (id: string, o: ContractOffer) => {
     if (!rows.some(r => r.p.id === id)) return false;
     pulaReset.current = id !== sel?.id;
     setPosition('ALL'); setSelId(id);
-    setYears(o.years); setBase(o.base); setBonus(o.bonus); setStructure(o.structure); setIncentivo(o.incentivo); setSaidaApos(o.saidaApos);
+    setOffer({ ...o });
     return true;
   };
   useEffect(() => {
     if (!sel) return;
     if (pulaReset.current) { pulaReset.current = false; return; }
     const exp = calcExpectations(sel, infl);
-    setYears(exp.anos);
-    setBase(Math.round(exp.aav * 10) / 10);
-    setBonus(Math.round(exp.aav * exp.anos * 0.1 * 10) / 10);
-    setStructure(exp.structure);
-    setIncentivo(undefined); setSaidaApos(undefined);
+    setOffer({ years: exp.anos, base: exp.aav, structure: exp.structure, bonus: bonusPadrao({ base: exp.aav, years: exp.anos }) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selId, sel?.id, infl]);
 
+  const doHist = quemHist === 'todos' ? conversas : conversas.filter(n => n.playerId === sel?.id);
   const exp = sel ? calcExpectations(sel, infl) : null;
-  const offer: ContractOffer = { years, base, bonus, structure, incentivo, saidaApos: saidaApos && saidaApos < years ? saidaApos : undefined };
+  const { years, base } = offer;
   const renovando = !!sel && rows.some(r => r.p.id === sel.id && r.kind === 'renovacao');
-  const palavra = sel ? bonusPalavra(g, sel.id) : 0;
-  const hap0 = sel ? negotiationHappiness(sel, offer, infl, { lealdade: true, palavra }) : null;
+  const palavra = sel ? bonusPalavra(g, sel.id) : 0, vontade = boaVontade(g);
+  const hap0 = sel ? negotiationHappiness(sel, offer, infl, { lealdade: true, palavra: palavra + vontade }) : null;
   // renovação de contrato encerrado segue a regra do mercado (com bônus de lealdade), como no motor
   const renovMkt = sel && renovando ? playerHappiness(sel, offer, infl, t.reputacao, false) : null;
-  const hap = hap0 && renovMkt ? { ...hap0, total: Math.max(0, Math.min(100, renovMkt.value + lealdadeDe(sel!) + palavra)) } : hap0;
+  const hap = hap0 && renovMkt ? { ...hap0, total: Math.max(0, Math.min(100, renovMkt.value + lealdadeDe(sel!) + palavra + vontade)) } : hap0;
+  const chance = (o: ContractOffer) => renovando
+    ? Math.max(0, Math.min(100, playerHappiness(sel!, o, infl, t.reputacao, false).value + lealdadeDe(sel!) + palavra + vontade))
+    : negotiationHappiness(sel!, o, infl, { lealdade: true, palavra: palavra + vontade }).total;
+  const repetida = !!sel && jaRecusou(g, sel, offer, chance);
   const verdict = hap ? happinessVerdict(hap.total) : null;
   const contrato = sel ? makeContract(offer) : null;
 
@@ -118,6 +113,7 @@ export function NegotiationsScreen() {
   const livreBase = Math.round((tetoInicio - usadoSemEle) * 10) / 10;
   const maxBase = sel && exp ? Math.max(0.75, adiada ? Math.round(exp.aav * 1.5 * 10) / 10 : Math.min(livreBase, Math.max(5, Math.round(exp.aav * 2 * 10) / 10))) : 1;
   const canRestructure = !!sel?.contract && sel.contract.capHits.length >= 2 && !sel.contract.restructured;
+  const podeEsticar = !!sel?.contract && !sel.contract.restructured && sel.contract.capHits.length < 5;
   const restructureSaving = canRestructure && sel?.contract ? Math.max(0, Math.round((sel.contract.capHits[0] - (sel.salario * 0.4 + sel.salario * 0.6 / sel.contract.capHits.length)) * 10) / 10) : 0;
 
 
@@ -141,12 +137,16 @@ export function NegotiationsScreen() {
                 </span>
                 <span className="ml-auto flex gap-1">
                   <button className="btn btn-sm btn-gold" onClick={() => setSelId(p.id)}>Negociar</button>
+                </span>
+                {(podePacto(g, p) || p.holdout || p.declaracao) && <details className="w-full text-[12.5px]" data-impasse>
+                  <summary className="cursor-pointer text-dim">Outras saídas{p.declaracao ? ' e resposta à imprensa' : ''}</summary>
+                  <div className="mt-1.5 flex flex-wrap gap-1">
                   {podePacto(g, p) && <PactoBotao p={p} />}
                   {p.holdout && <button className="btn btn-sm btn-ghost" title={p.multaPerdoada ? 'Voltar a cobrar: o caixa recebe o cheque do jogo, mas o atrito cresce 5 por semana' : 'Perdoar: o caixa não recebe nada, mas o atrito cresce só 2 por semana'}
                     onClick={() => dispatch({ type: 'MULTA_HOLDOUT', playerId: p.id, perdoar: !p.multaPerdoada })}>{p.multaPerdoada ? 'Voltar a multar' : 'Perdoar multas'}</button>}
-                </span>
+                  </div>
                 {p.declaracao && (
-                  <div className="flex w-full flex-wrap items-center gap-2 border-l-2 border-ice/60 bg-panel2 px-3 py-1.5">
+                  <div className="mt-1.5 flex w-full flex-wrap items-center gap-2 border-l-2 border-ice/60 bg-panel2 px-3 py-1.5">
                     <span className="text-[12.5px] italic text-ink">{p.declaracao.texto}</span>
                     <span className="ml-auto flex gap-1">
                       <button className="btn btn-sm btn-ghost" title="Atrito com o agente +3; elenco +1 de moral (+2 com vestiário unido, 0 se dividido)" onClick={() => dispatch({ type: 'IMPRENSA_IMPASSE', playerId: p.id, resposta: 'defender' })}>Defender o clube</button>
@@ -155,6 +155,7 @@ export function NegotiationsScreen() {
                     </span>
                   </div>
                 )}
+                </details>}
               </div>
             ))}
             <Contrapropostas onAjustar={ajustar} embutido />
@@ -165,7 +166,6 @@ export function NegotiationsScreen() {
                 <span className="font-mono text-[12px] text-dim">ganha {Math.round(r.gap * 100)}% abaixo do mercado ({fmtM(p.salario)} × {fmtM(r.mercado)}): pode entrar em impasse no último ano</span>
                 <span className="ml-auto flex gap-1">
                   <button className="btn btn-sm btn-ghost" onClick={() => setSelId(p.id)}>Estender</button>
-                  {podePacto(g, p) && <PactoBotao p={p} />}
                 </span>
               </div>
             ); })}
@@ -189,7 +189,7 @@ export function NegotiationsScreen() {
                 Ninguém para negociar agora.<br />Renovações abrem quando um contrato entra nos 2 últimos anos (ou em holdout).
               </p>
             )}
-            {visibleRows.map(({ p, kind }) => {
+            {visibleRows.filter((r, i) => todosNeg || i < 6 || r.kind === 'holdout' || r.p.id === sel?.id).map(({ p, kind }) => {
               const isSel = sel?.id === p.id;
               return (
                 <button key={p.id}
@@ -213,6 +213,7 @@ export function NegotiationsScreen() {
                 </button>
               );
             })}
+            {visibleRows.length > 6 && <button className="btn btn-sm btn-ghost m-3" aria-expanded={todosNeg} onClick={() => setTodosNeg(!todosNeg)}>{todosNeg ? 'Mostrar só os 6 primeiros' : `Ver os ${visibleRows.length}`}</button>}
           </div>
         </Panel>
 
@@ -235,9 +236,9 @@ export function NegotiationsScreen() {
                 <div className="ml-auto text-right">
                   <div className="font-disp text-[13px] font-semibold text-faint">O agente quer</div>
                   <div className="font-disp text-[26px] font-extrabold leading-none text-goldhi">
-                    {exp.anos} anos · {fmtM(exp.aav)}/ano
+                    {exp.anos} ano{exp.anos > 1 ? 's' : ''}, {fmtM(exp.aav)}/ano
                   </div>
-                  <div className="mt-0.5 font-mono text-[11px] text-dim">{STRUCT_LABEL[exp.structure]} · total ~{fmtM(exp.total)}</div>
+                  <div className="mt-0.5 font-mono text-[11px] text-dim">Quando pagar: {STRUCT_LABEL[exp.structure].toLowerCase()}</div>
                   {(() => { const b = bonusPremio(sel); return b ? <div className="mt-0.5 text-[11.5px] text-goldhi" title="Prêmios da última temporada ou da anterior valorizam o jogador no mercado">🏆 {b.motivo}: pedido +{Math.round((b.mult - 1) * 100)}%</div> : null; })()}
                 </div>
               </div>
@@ -245,80 +246,34 @@ export function NegotiationsScreen() {
 
             <div className="grid gap-5 xl:grid-cols-[1fr_340px]">
               <Panel title="Sua oferta">
-                <div className="mb-5">
-                  <div className="mb-1.5 flex items-baseline justify-between">
-                    <span className="font-disp text-[15px] font-semibold text-dim">Duração</span>
-                    <span className={`font-disp text-[24px] font-extrabold leading-none ${years === exp.anos ? 'text-grass' : 'text-ink'}`}>
-                      {years} ano{years > 1 ? 's' : ''}
-                    </span>
-                  </div>
-                  <input type="range" min={1} max={5} step={1} value={years} onChange={e => setYears(+e.target.value)} className="w-full" />
-                  <div className="mt-0.5 flex justify-between font-mono text-[11.5px] text-faint">
-                    <span>1</span><span>2</span><span>3</span><span>4</span><span>5</span>
-                  </div>
+                <MontarOferta p={sel} offer={offer} onChange={setOffer} pedido={exp} chance={chance} maxBase={maxBase} />
+                <div className="mt-4 space-y-2">
+                  {repetida && <AvisoRepetida g={g} playerId={sel.id} msg={msgRepetida(sel.nome)} className="text-[13px] text-blood" />}
+                  <button className="btn btn-gold w-full text-[16px]" disabled={estoura || repetida}
+                    onClick={() => dispatch(renovando ? { type: 'SIGN_OFFER', playerId: sel.id, offer } : { type: 'NEGOTIATE', playerId: sel.id, offer })}>
+                    Apresentar oferta: {years} ano{years > 1 ? 's' : ''}, {fmtM(base)}/ano
+                  </button>
                 </div>
-
-                <div className="mb-5">
-                  <div className="mb-1.5 flex items-baseline justify-between">
-                    <span className="font-disp text-[15px] font-semibold text-dim">Salário-base</span>
-                    <span className={`font-disp text-[24px] font-extrabold leading-none ${base >= exp.aav ? 'text-grass' : base >= exp.aav * 0.9 ? 'text-goldhi' : 'text-blood'}`}>
-                      {fmtM(base)}/ano
-                    </span>
+                {(((sel.contrato === 1 && !sel.tag) || renovando) || canRestructure || podeEsticar || podePacto(g, sel)) && <details className="mt-4 border-t border-line2 pt-2" data-outras>
+                  <summary className="cursor-pointer text-[12.5px] text-dim">Outras saídas: {[((sel.contrato === 1 && !sel.tag) || renovando) && 'segurar com a tag', podePacto(g, sel) && 'pacto contra impasse', (canRestructure || podeEsticar) && 'aliviar o teto com o contrato atual'].filter(Boolean).join(' ou ')}</summary>
+                  <div className="mt-3 flex flex-wrap items-start gap-3">
+                    {((sel.contrato === 1 && !sel.tag) || renovando) && <TagBotao p={sel} pendente={renovando} />}
+                    {podePacto(g, sel) && <PactoBotao p={sel} />}
+                    {canRestructure && <button className="btn btn-ghost" title="Troca salário deste ano por bônus dividido nos próximos: alivia agora e pesa depois" onClick={() => dispatch({ type: 'RESTRUCTURE', playerId: sel.id })}>Adiar salário: libera {fmtM(restructureSaving)}</button>}
+                    {podeEsticar && <button className="btn btn-ghost" title="Dilui o bônus em mais 2 anos fictícios (void years): libera mais agora, mas o que sobrar vira dead cap quando o contrato acabar" onClick={() => dispatch({ type: 'RESTRUCTURE', playerId: sel.id, voidYears: 2 })}>Adiar com 2 anos fictícios: libera {fmtM(restructureSavingVY(sel, 2))}</button>}
                   </div>
-                  <input type="range" min={0.75} max={Math.max(1, maxBase)} step={0.05} value={Math.min(base, maxBase)} onChange={e => setBase(+e.target.value)} className="w-full" />
-                  <div className="mt-0.5 flex justify-between font-mono text-[11.5px] text-faint">
-                    <span>{fmtM(0.75)}</span>
-                    <span className="text-gold">pedido: {fmtM(exp.aav)}</span>
-                    <span>{fmtM(Math.max(1, maxBase))}</span>
-                  </div>
-                </div>
-
-                <div className="mb-5">
-                  <div className="mb-1.5 flex items-baseline justify-between">
-                    <span className="font-disp text-[15px] font-semibold text-dim">Bônus de assinatura</span>
-                    <span className="font-disp text-[24px] font-extrabold leading-none text-ink">{fmtM(bonus)}</span>
-                  </div>
-                  <input type="range" min={0} max={Math.max(1, Math.round(exp.aav * years))} step={0.5} value={bonus} onChange={e => setBonus(+e.target.value)} className="w-full" />
-                  <div className="mt-0.5 font-mono text-[11.5px] text-faint">amortizado igualmente nos {years} ano(s) — ajuda a convencer sem elevar tanto o cap hit do ano 1</div>
-                </div>
-                <IncentivoEditor p={sel} base={base} valor={incentivo} onChange={setIncentivo} />
-                <SaidaEditor offer={offer} onChange={setSaidaApos} />
-
-                <div>
-                  <div className="mb-2 font-disp text-[15px] font-semibold text-dim">Estrutura de pagamento</div>
-                  <div className="grid grid-cols-3 gap-2.5">
-                    {STRUCTS.map(st2 => {
-                      const on = structure === st2;
-                      const pref = exp.structure === st2;
-                      return (
-                        <button key={st2} onClick={() => setStructure(st2)}
-                          className={`border px-2.5 py-2.5 text-left transition-all ${on ? 'border-gold bg-raise' : 'border-line hover:border-line/70 hover:bg-raise/40'}`}
-                          style={on ? { boxShadow: '3px 3px 0 rgb(var(--ink-rgb) / 0.14)' } : undefined}>
-                          <span className={`block font-disp text-[14px] font-bold leading-none ${on ? 'text-goldhi' : 'text-ink'}`}>
-                            {STRUCT_LABEL[st2]}{pref && <span className="ml-1 text-grass">✓</span>}
-                          </span>
-                          <span className="mt-1.5 flex h-[14px] items-end gap-[2px]">
-                            {STRUCT_BARS[st2].slice(0, Math.max(2, years)).map((w, i) => (
-                              <span key={i} className="flex-1" style={{ height: `${Math.max(18, w * 2.4)}%`, background: on ? 'var(--color-gold)' : 'var(--color-faint)' }} />
-                            ))}
-                          </span>
-                          <span className="mt-1.5 block font-mono text-[11px] leading-snug text-faint">{STRUCT_DESC[st2]}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                </details>}
               </Panel>
 
               <div className="space-y-5">
                 <Panel title="Resumo da oferta">
                   <div className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-1">
-                    <span className="row-span-2 font-disp text-[46px] font-extrabold leading-none tabular-nums" style={{ color: probColor(hap.total) }}>{hap.total}%</span>
-                    <span className={`font-disp text-[15px] font-bold ${verdict.tone === 'good' ? 'text-grass' : verdict.tone === 'mid' ? 'text-gold' : 'text-blood'}`}>{verdict.label}</span>
+                    <span className="row-span-2 font-disp text-[46px] font-extrabold leading-none tabular-nums" style={{ color: probColor(repetida ? 0 : hap.total) }}>{repetida ? 0 : hap.total}%</span>
+                    <span className={`font-disp text-[15px] font-bold ${repetida ? 'text-blood' : verdict.tone === 'good' ? 'text-grass' : verdict.tone === 'mid' ? 'text-gold' : 'text-blood'}`}>{repetida ? 'Já recusada' : verdict.label}</span>
                     <span className="text-[12.5px] text-dim">chance de ele aceitar</span>
                   </div>
                   <div className="rbar my-3" style={{ height: 10 }}>
-                    <i style={{ width: `${hap.total}%`, ['--rbar' as string]: probColor(hap.total) }} />
+                    <i style={{ width: `${repetida ? 0 : hap.total}%`, ['--rbar' as string]: probColor(hap.total) }} />
                   </div>
                   <div className="grid grid-cols-3 gap-2 text-[12px]">
                     <div><div className="text-faint">{adiada ? `Cap ${g.settings.temporada + anoInicio}` : 'Cap após assinar'}</div><b style={{ color: passaTeto ? 'var(--color-blood)' : 'var(--color-grass)' }}>{fmtM(capDepois)}</b><span className="text-faint"> / {fmtM(tetoInicio)}</span></div>
@@ -338,7 +293,7 @@ export function NegotiationsScreen() {
                   ] : [
                     { k: 'Salário', v: hap.salary, w: '40%' },
                     { k: 'Duração', v: hap.years, w: '20%' },
-                    { k: 'Estrutura', v: hap.structure, w: '20%' },
+                    { k: 'Quando pagar', v: hap.structure, w: '20%' },
                     { k: 'Situação', v: hap.situation, w: '20%' },
                   ]).map(f => (
                     <div key={f.k} className="mb-2">
@@ -353,12 +308,13 @@ export function NegotiationsScreen() {
                     <span className="text-grass">♥ Bônus de lealdade</span>
                     <b className="text-grass">+{lealdadeDe(sel)}</b>
                   </div>
+                  {vontade !== 0 && <div className="flex justify-between font-mono text-[11px]"><span className="text-dim">Dificuldade {DIFICULDADES[dificuldadeDe(g)].label}</span><b className={vontade > 0 ? 'text-grass' : 'text-blood'}>{vontade > 0 ? '+' : ''}{vontade}</b></div>}
                   {palavra !== 0 && <div className="flex justify-between font-mono text-[11px]" title="Promessas que você cumpriu ou quebrou nos últimos anos"><span className="text-dim">Sua palavra</span><b className={palavra > 0 ? 'text-grass' : 'text-blood'}>{palavra > 0 ? '+' : ''}{palavra}</b></div>}
                   {ajusteSalario(sel, renovMkt ? renovMkt.partes.salario : hap.salary) !== 0 && <div className="flex justify-between font-mono text-[11px]" title={PERSONALIDADE_INFO.mercenario.desc}><span className="text-dim">Mercenário: peso do salário</span><b>{ajusteSalario(sel, renovMkt ? renovMkt.partes.salario : hap.salary)}</b></div>}
                   {(sel.atrito ?? 0) >= 4 && <div className="flex justify-between font-mono text-[11px]" title="Multas de holdout azedam a relação com o agente"><span className="text-blood">Atrito com o agente</span><b className="text-blood">−{Math.round((sel.atrito ?? 0) / 4)}</b></div>}
                   {renovMkt && renovMkt.partes.reputacao ? <div className="flex justify-between font-mono text-[11px]"><span className="text-dim">Reputação do clube</span><b className={renovMkt.partes.reputacao > 0 ? 'text-grass' : 'text-blood'}>{renovMkt.partes.reputacao > 0 ? '+' : ''}{renovMkt.partes.reputacao}</b></div> : null}
                   <p className="mt-2 font-mono text-[11.5px] leading-relaxed text-faint">
-                    A decisão final tem ±10 de personalidade — uma oferta na corda bamba pode surpreender.
+                    A resposta é firme: repetir a mesma oferta não muda nada. Só uma proposta melhor reabre a conversa.
                   </p>
                     </div>
                   </details>
@@ -388,41 +344,14 @@ export function NegotiationsScreen() {
                         Passa a projeção de {g.settings.temporada + anoInicio} em {fmtM(Math.round((capDepois - tetoInicio) * 10) / 10)}: dá para assinar, mas será preciso abrir espaço até lá.
                       </div>
                     )}
-                    {sel.contract && sel.contract.capHits.length >= 2 && (
-                      <div className="mt-3 border-t border-line2 pt-2 font-mono text-[11px]">
-                        {sel.contract.restructured
-                          ? <span className="text-faint">Contrato já reestruturado nesta vigência.</span>
-                          : <span className="text-ice">Reestruturação disponível: libera {fmtM(restructureSaving)} de cap agora e aumenta os anos futuros.</span>}
-                      </div>
-                    )}
                   </div>
                   </details>
                 </Panel>
-                <ComparaContratos p={sel} base={base} />
+                <Dobra id="neg-compara" titulo={`Os maiores salários de ${sel.pos}`} resumo="Onde a sua oferta entraria" solto><ComparaContratos p={sel} base={base} /></Dobra>
+                {conversas.length > 0 && <Dobra id="neg-historico" titulo="Histórico de propostas" resumo={doHist.length ? `${doHist.length} ${doHist.length === 1 ? 'proposta' : 'propostas'}` : 'Nenhuma a este jogador'} ><div className="px-4 py-3"><div className="mb-2 flex gap-1.5">{([['ele', sel.nome], ['todos', 'Todos']] as const).map(([k, l]) => <button key={k} className={`btn btn-sm max-w-[60%] truncate ${quemHist === k ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={quemHist === k} onClick={() => setQuemHist(k)}>{l}</button>)}</div>{doHist.length ? <div className="max-h-[320px] overflow-y-auto"><ListaNegociacoes itens={doHist.slice(0, 40)} nomes={quemHist === 'todos'} /></div> : <p className="text-[12.5px] text-dim">Você ainda não fez proposta a {sel.nome}.</p>}</div></Dobra>}
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-              <button className="btn btn-gold btn-pulse text-[17px]"
-                disabled={estoura}
-                onClick={() => dispatch(renovando ? { type: 'SIGN_OFFER', playerId: sel.id, offer } : { type: 'NEGOTIATE', playerId: sel.id, offer })}>
-                Apresentar oferta de {years} ano{years > 1 ? 's' : ''} · {fmtM(base)}/ano »
-              </button>
-              {((sel.contrato === 1 && !sel.tag) || renovando) && <TagBotao p={sel} pendente={renovando} />}
-              {canRestructure && (
-                <button className="btn btn-ghost border-ice/60 text-ice"
-                  onClick={() => dispatch({ type: 'RESTRUCTURE', playerId: sel.id })}>
-                  Reestruturar contrato · liberar {fmtM(restructureSaving)}
-                </button>
-              )}
-              {sel && sel.contract && !sel.contract.restructured && sel.contract.capHits.length < 5 && (
-                <button className="btn btn-ghost border-blood/50 text-blood" title="Dilui o bônus em mais 2 anos fictícios: libera mais agora, mas o que sobrar vira dead cap quando o contrato acabar"
-                  onClick={() => dispatch({ type: 'RESTRUCTURE', playerId: sel.id, voidYears: 2 })}>
-                  Com 2 void years · liberar {fmtM(restructureSavingVY(sel, 2))}
-                </button>
-              )}
-              <button className="btn btn-ghost" onClick={() => dispatch({ type: 'SCREEN', screen: 'elenco' })}>Ver elenco</button>
-            </div>
           </div>
         ) : (
           <Panel title="Mesa de negociação">

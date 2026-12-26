@@ -1,13 +1,14 @@
 /** Mentores: um veterano da mesma posição acelera a evolução de um jovem. */
 import type { GameState, Player } from './types';
 import { clamp } from './rng';
+import { notify } from './messaging';
 import { anotarMoral } from './termometro';
 import { ehCapitao } from './capitaes';
 import { personalidade } from './personalidade';
 
 export const MAX_MENTORIAS = 2;
 export const MORAL_MENTOR = 50;
-export interface Mentoria { mentor: string; pupilo: string }
+export interface Mentoria { mentor: string; pupilo: string; /** ano em que começou */ desde?: number; /** nota do jovem no começo */ ovr0?: number; /** pontos de atributo ganhos por causa do mentor */ extra?: number; /** já deixou a marca no potencial */ legou?: boolean }
 
 const doTime = (s: GameState, id: string) => s.players.find(p => p.id === id && p.teamId === s.userTeam && p.status !== 'PS');
 /** Líder ou capitão ensina mais. */
@@ -21,11 +22,11 @@ export function podeSerMentor(m: Player, pupilo: Player): boolean {
     && m.status !== 'PS' && !m.holdout && !m.holdin && t !== 'explosivo' && t !== 'mercenario';
 }
 
-export function mentorias(s: GameState): { mentor: Player; pupilo: Player; bonus: number; ativa: boolean }[] {
+export function mentorias(s: GameState): { mentor: Player; pupilo: Player; bonus: number; ativa: boolean; m: Mentoria }[] {
   return (s.mentorias ?? []).flatMap(x => {
     const mentor = doTime(s, x.mentor), pupilo = doTime(s, x.pupilo);
     if (!mentor || !pupilo) return [];
-    return [{ mentor, pupilo, bonus: forca(s, mentor), ativa: mentor.moral >= MORAL_MENTOR && !mentor.holdout && !mentor.holdin && pupilo.pot > pupilo.ovr }];
+    return [{ mentor, pupilo, m: x, bonus: forca(s, mentor), ativa: mentor.moral >= MORAL_MENTOR && !mentor.holdout && !mentor.holdin && pupilo.pot > pupilo.ovr }];
   });
 }
 /** Multiplicador da evolução semanal dos pupilos (só os que têm mentor ativo aparecem). */
@@ -40,7 +41,7 @@ export function paresPossiveis(s: GameState): { mentor: Player; pupilo: Player; 
 }
 
 export function definirMentoria(s: GameState, mentorId: string, pupiloId: string, criar: boolean): { ok: boolean; msg: string } {
-  s.mentorias = mentorias(s).map(x => ({ mentor: x.mentor.id, pupilo: x.pupilo.id }));
+  s.mentorias = mentorias(s).map(x => x.m);
   if (!criar) {
     const n = s.mentorias.length;
     s.mentorias = s.mentorias.filter(x => !(x.mentor === mentorId && x.pupilo === pupiloId));
@@ -50,7 +51,7 @@ export function definirMentoria(s: GameState, mentorId: string, pupiloId: string
   if (!m || !p || !podeSerPupilo(p) || !podeSerMentor(m, p)) return { ok: false, msg: 'Essa dupla não funciona como mentoria.' };
   if (s.mentorias.length >= MAX_MENTORIAS) return { ok: false, msg: `O limite é de ${MAX_MENTORIAS} mentorias.` };
   if (s.mentorias.some(x => [x.mentor, x.pupilo].some(id => id === m.id || id === p.id))) return { ok: false, msg: 'Um dos dois já está em outra mentoria.' };
-  s.mentorias.push({ mentor: m.id, pupilo: p.id });
+  s.mentorias.push({ mentor: m.id, pupilo: p.id, desde: s.settings.temporada, ovr0: p.ovr, extra: 0 });
   if (!s.jaMentor?.includes(m.id)) (s.jaMentor ??= []).push(m.id);
   // o ganho de moral vale uma vez por temporada para cada um: refazer a dupla não rende de novo
   const txt = 'começou uma mentoria';
@@ -61,5 +62,24 @@ export function definirMentoria(s: GameState, mentorId: string, pupiloId: string
 
 /** Pré-temporada: some quem saiu, quem já chegou ao potencial e quem passou da idade. */
 export function revisarMentorias(s: GameState) {
-  s.mentorias = mentorias(s).filter(x => podeSerPupilo(x.pupilo)).map(x => ({ mentor: x.mentor.id, pupilo: x.pupilo.id }));
+  s.mentorias = mentorias(s).filter(x => podeSerPupilo(x.pupilo)).map(x => x.m);
+}
+
+/** Quantos pontos de nota o jovem precisa ganhar para o mentor deixar uma marca no potencial dele. */
+export const GANHO_LEGADO = 3;
+/** Fim da temporada: conta o que cada mentoria rendeu. Devolve o empurrão de cada pupilo na evolução da offseason. */
+export function fecharMentorias(s: GameState): Map<string, number> {
+  const out = new Map<string, number>(), linhas: string[] = [];
+  for (const { mentor, pupilo, m, ativa, bonus } of mentorias(s)) {
+    m.ovr0 ??= pupilo.ovr;
+    if (ativa) out.set(pupilo.id, bonus >= 0.4 ? 1 : 0.5);
+    const ganho = pupilo.ovr - m.ovr0; let fim = '';
+    if (!m.legou && ganho >= GANHO_LEGADO) {
+      m.legou = true; pupilo.pot = Math.min(99, pupilo.pot + 1); mentor.moral = clamp(mentor.moral + 5, 25, 95); anotarMoral(s, mentor, 5, `viu ${pupilo.nome} evoluir`);
+      fim = ` O potencial de ${pupilo.nome} subiu para ${pupilo.pot}.`;
+    }
+    linhas.push(`${mentor.nome} e ${pupilo.nome} (${pupilo.pos}): nota ${m.ovr0} → ${pupilo.ovr} desde ${m.desde ?? s.settings.temporada}.${fim}`);
+  }
+  if (linhas.length) notify(s, { category: 'front_office', priority: 'low', sender: 'Comissão técnica', senderIcon: '🎓', subject: 'O que as mentorias renderam', body: linhas.join('\n\n') });
+  return out;
 }

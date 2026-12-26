@@ -423,6 +423,20 @@ def hist_out(p):
 def pack(p, status):
     car, marcos = p['car']
     return [p[k] for k in KEYS] + contract_fields(p) + [status, p.get('h'), hist_out(p), car, marcos]
+# QBs que se aposentaram antes desta temporada: podem ser chamados de volta no jogo (nota definida à mão)
+APOSENTADOS = [('Russell Wilson', 'WilsRu00', '1988-11-29', 2012, 75, 'Wisconsin', 3, 72),
+               ('Philip Rivers', 'RivePh00', '1981-12-08', 2004, 4, 'NC State', 17, 68),
+               ('Teddy Bridgewater', 'BridTe00', '1992-11-10', 2014, 32, 'Louisville', 5, 65)]
+retired = []
+for nome, pfr, nasc, estreia, pick, college, jersey, ovr in APOSENTADOS:
+    gsis = next(i for y in range(YEAR - 1, FIRST, -1) for i, r in season_rows[y].items() if r.get('player_display_name') == nome and r.get('position') == 'QB')
+    q = dict(nome=nome, pos='QB', idade=age_of(nasc), exp=YEAR - estreia, pick=pick, college=college, jersey=jersey, ovr=ovr, contract=None,
+             h=season_line('QB', gsis), hist=full_history('QB', gsis, pfr), car=career(gsis))
+    linha = pack(q, 'FA')
+    for h in linha[13]:  # poucos jogos não dizem o nível do ano
+        if h[3] < 6: h[2] = min(h[2], ovr + 2)
+    retired.append(linha)
+json.dump(retired, open(os.path.join(ROOT, 'src', 'game', 'aposentadosReais.json'), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 out = {
     'season': YEAR,
     'source': 'nflverse-data (rosters, snap_counts, stats_player)',

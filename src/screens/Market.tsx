@@ -1,15 +1,27 @@
+import { Dobra } from '../components/Dobra';
+import { TeamCrest } from '../components/ui';
+import type { GameState } from '../game/types';
+import { boaVontade } from '../game/dificuldade';
 import { sobrenome } from '../game/nome';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { nomeBate, usePersistentState } from '../state/persist';
 import { useGame } from '../state/store';
 import { carencias } from '../game/offseason';
-import { IncentivoEditor } from '../components/IncentivoEditor';
-import { SaidaEditor } from '../components/SaidaEditor';
+import { QuadroPosicoes } from '../components/QuadroPosicoes';
+import { AlvosSugeridos, SimuladorCap } from '../components/Alvos';
+import type { ItemSim } from '../game/alvos';
+import { corChance, MontarOferta } from '../components/Oferta';
 import { textoIncentivo } from '../game/incentivos';
-import { FA_DIAS, FA_LEILAO_OVR, leilaoAtual, situacao } from '../game/fabid';
+import { nivelRival } from '../game/rivalidade';
+import { textoMemoria } from '../game/gms';
+import type { PropostaLeilao } from '../game/fabid';
+import { disputa, FA_DIAS, FA_LEILAO_OVR, leilaoAtual, situacao } from '../game/fabid';
 import { canSign, capUsed, playersOf, faInSeason, faOpen, pendenteDoUsuario, FA_MAX_ANOS_TEMPORADA, fmtM, notaContratoFA, saldosFA, teamById } from '../game/season';
-import { marketValue, playerExpectations, playerHappiness, makeContract, STRUCT_LABEL } from '../game/negotiations';
-import { Panel, PosBadge, Ovr, AttrCell, Bar } from '../components/ui';
+import { playerExpectations, playerHappiness } from '../game/negotiations';
+import { bonusPadrao, makeContract } from '../game/contracts';
+import { AvisoRepetida, ConversasCom } from '../components/Negociacoes';
+import { jaRecusou, msgRepetida } from '../game/aceite';
+import { Panel, PosBadge, Ovr, Bar, TimeSigla } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import { ATTR_KEYS, OVR_WEIGHTS } from '../game/data';
 import { Legend, LineChart, Radar, SERIES } from '../components/charts';
@@ -30,7 +42,7 @@ const keyAttrs = (pos: Player['pos']) => {
 export function MarketScreen() {
   const { st, dispatch } = useGame();
   const g = st.game!;
-  const off = g.settings.fase === 'OFF';
+  const off = g.settings.fase === 'OFF', fora = !off;
   const marketOpen = faOpen(g);
   const emTemporada = faInSeason(g);
   const maxAnos = emTemporada ? FA_MAX_ANOS_TEMPORADA : 5;
@@ -38,7 +50,8 @@ export function MarketScreen() {
   const [position, setPosition] = usePersistentState<Pos | 'ALL'>('market.pos', 'ALL');
   const [soCarencias, setSoCarencias] = usePersistentState<boolean>('market.carencias', false);
   const [todos, setTodos] = usePersistentState<boolean>('market.todos', false);
-  const [limite, setLimite] = useState(120);
+  const [limite, setLimite] = useState(8);
+  const [comparando, setComparando] = useState(false);
   const [busca, setBusca] = useState('');
   const faltam = useMemo(() => new Set(carencias(g).map(c => c.pos)), [g]);
   const [selId, setSelId] = useState<string | null>(null);
@@ -57,31 +70,50 @@ export function MarketScreen() {
   const sel = selId ? pool.find(p => p.id === selId) ?? null : null;
   const space = g.settings.cap - capUsed(g, g.userTeam);
 
+  const ofertaPadrao = (p: Player): ContractOffer => {
+    const exp = playerExpectations(p, g.settings.inflacao, emTemporada);
+    return { years: exp.anos, base: exp.aav, bonus: emTemporada ? 0 : bonusPadrao({ base: exp.aav, years: exp.anos }), structure: 'BALANCED' };
+  };
   const openOffer = (p: Player) => {
     setSelId(p.id);
     const atual = leilaoAtual(g)?.propostas.find(x => x.playerId === p.id);
     if (atual) { setOffer({ ...atual.offer }); return; }   // "Melhorar": parte da proposta já enviada
-    const exp = playerExpectations(p, g.settings.inflacao, emTemporada);
-    setOffer({ years: exp.anos, base: Math.max(1, Math.round(exp.aav)), bonus: emTemporada ? 0 : Math.round(exp.aav * exp.anos * 0.1), structure: 'BALANCED' });
+    setOffer(ofertaPadrao(p));
   };
+  // lista de "e se": fica só na tela, separada por time e temporada
+  const [sim, setSim] = usePersistentState<ItemSim[]>(`market.sim.${g.userTeam}.${g.settings.temporada}`, []);
+  const simular = (p: Player, oferta: ContractOffer) => setSim(l => [...l.filter(i => i.id !== p.id), { id: p.id, offer: oferta }]);
 
-  // veio do cartão do jogador ("Fazer proposta"): limpa os filtros que o esconderiam
-  useEffect(() => {
-    const p = st.foco && g.faPool.find(x => x.id === st.foco!.playerId);
+  const mesa = useRef<HTMLDivElement>(null);
+  // no celular a oferta fica embaixo da lista: leva a tela até ela
+  const painel = useRef<HTMLDivElement>(null);
+  const irOferta = () => { if (window.innerWidth < 1024) setTimeout(() => painel.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 50); };
+  const irMesa = () => setTimeout(() => mesa.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 50);
+  const proporA = (id: string, oferta?: ContractOffer) => {
+    const p = g.faPool.find(x => x.id === id);
     if (!p) return;
     setPosition('ALL'); setSoCarencias(false); setBusca(''); if (p.ovr < 50) setTodos(true);
-    openOffer(p);
+    openOffer(p); if (oferta) setOffer({ ...oferta });
+  };
+  // veio do cartão do jogador ("Fazer proposta"): limpa os filtros que o esconderiam
+  useEffect(() => {
+    if (st.foco) proporA(st.foco.playerId);
   }, [st.foco?.n]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const vontade = boaVontade(g), pedido = sel ? playerExpectations(sel, g.settings.inflacao, emTemporada) : null;
   const hap = sel && offer ? playerHappiness(sel, offer, g.settings.inflacao, teamById(g, g.userTeam).reputacao, emTemporada) : null;
+  const chance = (o: ContractOffer) => Math.max(0, Math.min(100, playerHappiness(sel!, o, g.settings.inflacao, teamById(g, g.userTeam).reputacao, emTemporada).value + vontade));
+  if (hap) hap.value = Math.max(0, Math.min(100, hap.value + vontade));
+  const repetida = !!sel && !!offer && !pendenteDoUsuario(g, sel) && jaRecusou(g, sel, offer, chance);
+  const hit = offer ? makeContract(offer).capHits[0] : 0, estoura = hit > space + 0.05;
 
   return (
     <div className="space-y-4">
       {emTemporada ? (
         <div className="panel flex flex-wrap items-center justify-between gap-3 border-l-2 border-l-grass px-4 py-3">
           <div>
-            <div className="font-disp text-[18px] font-bold text-goldhi">Free agents disponíveis na temporada</div>
-            <p className="font-body text-[13px] text-dim">Quem ficou sem time aceita contrato de 1 ou 2 anos e pede bem menos. Elenco cheio? Dispense alguém no Elenco antes de contratar.</p>
+            <div className="font-disp text-[18px] font-bold text-goldhi">Free agents</div>
+            <p className="font-body text-[13px] text-dim">Aceitam 1 ou 2 anos, por bem menos.</p>
           </div>
           <span className="font-mono text-[12px] text-dim">Espaço no cap: <b className="text-goldhi">{fmtM(space)}</b></span>
         </div>
@@ -96,50 +128,40 @@ export function MarketScreen() {
       </div>
       )}
       <LeilaoPainel abrir={id => { const p = g.faPool.find(x => x.id === id); if (p) openOffer(p); }} />
-      {g.settings.fase !== 'OFF' && <ProximaClasse />}
-      {g.settings.fase === 'OFF' && (g.offPhase ?? 1) <= 2 && <TagsDaIA />}
-      <RankingFA />
-      <RelatorioFAPorTime />
       {cmp.length > 0 && <Comparador ids={cmp} limpar={() => setCmp([])} remover={togCmp} ofertar={id => { const p = g.faPool.find(x => x.id === id); if (p) openOffer(p); }} space={space} emTemporada={emTemporada} />}
-      <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
+      <QuadroPosicoes g={g} sel={position} onSel={setPosition} />
+      {marketOpen && <AlvosSugeridos g={g} sel={position} onOferta={id => { proporA(id); irMesa(); }} />}
+      {marketOpen && !emTemporada && <SimuladorCap g={g} lista={sim} onTirar={id => setSim(l => l.filter(i => i.id !== id))} onLimpar={() => setSim([])} onOferta={i => { proporA(i.id, i.offer); irMesa(); }} />}
+      <div ref={mesa} className={`grid scroll-mt-20 gap-4 ${sel ? 'lg:grid-cols-[1fr_340px]' : ''}`}>
         <Panel title={<span className="whitespace-nowrap">Agentes livres</span>} pad={false}
           right={
             <div className="flex flex-wrap items-center justify-end gap-2 font-mono text-[11px]">
-              <span className="whitespace-nowrap text-faint">{pool.length} de {g.faPool.length} ·</span>
+              <span className="whitespace-nowrap text-faint">{pool.length} jogadores</span>
               <input type="search" aria-label="Buscar free agent por nome" className="min-w-[150px] flex-1 border border-line bg-panel px-2 py-1.5 font-mono text-[11px] text-ink placeholder:text-faint focus:border-gold focus:outline-none sm:flex-none" placeholder="Buscar por nome..." value={busca} onChange={e => setBusca(e.target.value)} />
-              {(['ovr', 'idade', 'salario'] as const).map(o => (
-                <button key={o} className={`btn btn-sm ${ord === o ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setOrd(o)}>
-                  {o === 'ovr' ? 'OVR' : o === 'idade' ? 'Idade' : 'Salário'}
-                </button>
-              ))}
-              <button className={`btn btn-sm whitespace-nowrap ${soCarencias ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={soCarencias} title={`Posições abaixo do ideal: ${[...faltam].join(', ') || 'nenhuma'}`} onClick={() => setSoCarencias(v => !v)}>Só carências</button>
-              <button className={`btn btn-sm whitespace-nowrap ${todos ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={todos} title="Por padrão, jogadores com OVR abaixo de 50 ficam escondidos" onClick={() => setTodos(v => !v)}>Com OVR &lt; 50</button>
-              <select className="sel" aria-label="Filtrar free agents por posição" value={position}
-                onChange={e => setPosition(e.target.value as Pos | 'ALL')}>
-                <option value="ALL">Todas posições</option>
-                {(['QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'CB', 'S', 'K', 'P'] as Pos[]).map(pos => <option key={pos} value={pos}>{pos}</option>)}
+              <select className="sel" aria-label="Ordenar free agents" value={ord} onChange={e => setOrd(e.target.value as typeof ord)}>
+                <option value="ovr">Melhores</option><option value="idade">Mais jovens</option><option value="salario">Mais baratos</option>
               </select>
+              <select className="sel" aria-label="Quais free agents mostrar" title={`Posições abaixo do ideal: ${[...faltam].join(', ') || 'nenhuma'}`} value={soCarencias ? 'carencias' : todos ? 'todos' : 'uteis'} onChange={e => { setSoCarencias(e.target.value === 'carencias'); setTodos(e.target.value === 'todos'); }}>
+                <option value="uteis">OVR 50 ou mais</option><option value="carencias">Só carências</option><option value="todos">Todos</option>
+              </select>
+              <button className={`btn btn-sm whitespace-nowrap ${comparando ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={comparando} title="Marque até 3 jogadores para ver lado a lado" onClick={() => { setComparando(v => !v); setCmp([]); }}>Comparar</button>
             </div>
           }>
           <div className="max-h-[600px] overflow-y-auto">
             <table className="tbl">
-              <thead><tr><th title="Comparar (até 3)">⚖</th><th>POS</th><th>Jogador</th><th className="num">Idade</th><th className="num">OVR</th><th className="num">Atributos</th><th className="num">Valor mercado</th><th /></tr></thead>
+              <thead><tr>{comparando && <th title="Comparar (até 3)">⚖</th>}<th>POS</th><th>Jogador</th><th className="num max-sm:!hidden">Idade</th><th className="num">OVR</th><th className="num">Pede<span className="max-sm:hidden"> por ano</span></th><th /></tr></thead>
               <tbody>
                 {pool.slice(0, limite).map(p => {
                   const leilao = leilaoAtual(g);
                   const chk = canSign(g, p);
-                  const keys = keyAttrs(p.pos);
                   return (
                     <tr key={p.id} className={cmp.includes(p.id) ? 'bg-[rgba(200,160,40,0.07)]' : undefined}>
-                      <td><input type="checkbox" aria-label={`Comparar ${p.nome}`} checked={cmp.includes(p.id)} onChange={() => togCmp(p.id)} /></td>
+                      {comparando && <td><input type="checkbox" aria-label={`Comparar ${p.nome}`} checked={cmp.includes(p.id)} onChange={() => togCmp(p.id)} /></td>}
                       <td><PosBadge pos={p.pos} /></td>
                       <td><PlayerLink p={p} face /></td>
-                      <td className="num">{p.idade}</td>
+                      <td className="num max-sm:!hidden">{p.idade}</td>
                       <td className="num"><Ovr v={p.ovr} /></td>
-                      <td className="num">
-                        {keys.map((k, i) => <span key={k}>{i > 0 && <span className="text-faint"> </span>}<AttrCell v={p.attrs[k]} /></span>)}
-                      </td>
-                      <td className="num text-goldhi">{fmtM(emTemporada ? playerExpectations(p, g.settings.inflacao, true).aav : marketValue(p.ovr, p.idade, g.settings.inflacao, p.pos))}</td>
+                      <td className="num text-goldhi">{fmtM(playerExpectations(p, g.settings.inflacao, emTemporada).aav)}</td>
                       <td>
                         {p.waiver ? (
                           <button className={`btn btn-sm ${(g.waiverPedidos ?? []).includes(p.id) ? 'btn-gold' : ''}`} disabled={p.waiver.de === g.userTeam}
@@ -150,80 +172,44 @@ export function MarketScreen() {
                           const prop = leilao?.propostas.find(x => x.playerId === p.id);
                           if (prop) { const st = situacao(g, prop); return (
                             <button className={`btn btn-sm ${st.lidera ? 'btn-gold' : ''}`} title={`Em leilão · ${st.lidera ? 'você lidera' : `atrás do ${st.melhorRival ? teamById(g, st.melhorRival.teamId).sigla : 'rival'}`} · decide no dia ${prop.decideDia}`}
-                              onClick={() => openOffer(p)}>{st.lidera ? 'Liderando' : 'Melhorar'}</button>); }
+                              onClick={() => { openOffer(p); irOferta(); }}>{st.lidera ? 'Liderando' : 'Melhorar'}</button>); }
                           return (
                         <button className="btn btn-sm btn-gold" disabled={!marketOpen && !pendenteDoUsuario(g, p)} title={!marketOpen && !pendenteDoUsuario(g, p) ? 'A Free Agency abre na fase 2' : chk.ok ? 'Fazer oferta' : chk.motivo}
-                          onClick={() => openOffer(p)}>Ofertar</button>); })()
+                          onClick={() => { openOffer(p); irOferta(); }}>Ofertar</button>); })()
                         )}
                       </td>
                     </tr>
                   );
                 })}
-                {!pool.length && <tr><td colSpan={8} className="py-6 text-center text-faint">Mercado vazio.</td></tr>}
+                {!pool.length && <tr><td colSpan={7} className="py-6 text-center text-faint">Mercado vazio.</td></tr>}
               </tbody>
             </table>
-            {pool.length > limite && <button className="btn btn-sm btn-ghost m-2" onClick={() => setLimite(l => l + 120)}>Mostrar mais {Math.min(120, pool.length - limite)} de {pool.length - limite}</button>}
+            {pool.length > limite && <button className="btn btn-sm btn-ghost m-2" onClick={() => setLimite(l => l + 30)}>Mostrar mais {Math.min(30, pool.length - limite)} de {pool.length - limite}</button>}
           </div>
         </Panel>
 
         {/* montador de oferta */}
-        <div className="space-y-4 lg:sticky lg:top-6 lg:self-start">
-          {sel && offer && hap ? (
+        <div ref={painel} className={sel ? 'scroll-mt-20 space-y-4 lg:sticky lg:top-6 lg:self-start' : 'hidden'}>
+          {sel && offer && hap && (
             <Panel title={`Oferta — ${sel.nome}`}>
               <div className="mb-3 flex items-center gap-3">
                 <PosBadge pos={sel.pos} />
                 <div>
                   <div className="font-disp text-[17px] font-bold ">{sel.nome}</div>
-                  <div className="font-mono text-[11px] text-faint">OVR {sel.ovr} · {sel.idade} anos · pede ~{fmtM(playerExpectations(sel, g.settings.inflacao, emTemporada).aav)}/ano</div>
+                  <div className="font-mono text-[11px] text-faint">OVR {sel.ovr} · {sel.idade} anos · pede {fmtM(pedido!.aav)}/ano</div>
                 </div>
               </div>
 
-              <label className="block">
-                <div className="mb-1 flex justify-between font-mono text-[11.5px] text-dim"><span>Duração</span><b className="text-ink">{offer.years} ano{offer.years > 1 ? 's' : ''}</b></div>
-                <input type="range" min={1} max={maxAnos} value={Math.min(offer.years, maxAnos)} className="w-full"
-                  onChange={e => setOffer({ ...offer, years: +e.target.value })} />
-              </label>
-              <label className="mt-3 block">
-                <div className="mb-1 flex justify-between font-mono text-[11.5px] text-dim"><span>Salário/ano</span><b className="text-goldhi">{fmtM(offer.base)}</b></div>
-                <input type="range" min={1} max={60} value={offer.base} className="w-full"
-                  onChange={e => setOffer({ ...offer, base: +e.target.value })} />
-              </label>
-              <label className="mt-3 block">
-                <div className="mb-1 flex justify-between font-mono text-[11.5px] text-dim"><span>Bônus assinatura</span><b className="text-ink">{fmtM(offer.bonus)}</b></div>
-                <input type="range" min={0} max={30} value={offer.bonus} className="w-full"
-                  onChange={e => setOffer({ ...offer, bonus: +e.target.value })} />
-              </label>
-              <IncentivoEditor p={sel} base={offer.base} valor={offer.incentivo} onChange={inc => setOffer({ ...offer, incentivo: inc })} />
-              <SaidaEditor offer={offer} onChange={n => setOffer({ ...offer, saidaApos: n })} />
-              <div className="mt-3">
-                <div className="mb-1 font-mono text-[11.5px] text-dim">Estrutura</div>
-                <div className="flex gap-1.5">
-                  {(['FRONT', 'BALANCED', 'BACK'] as ContractStructure[]).map(s2 => (
-                    <button key={s2} className={`btn btn-sm flex-1 ${offer.structure === s2 ? 'btn-gold' : 'btn-ghost'}`}
-                      onClick={() => setOffer({ ...offer, structure: s2 })}>{STRUCT_LABEL[s2]}</button>
-                  ))}
-                </div>
-              </div>
+              <MontarOferta p={sel} offer={offer} onChange={setOffer} pedido={{ ...pedido!, structure: 'BALANCED' }} chance={chance} maxBase={Math.min(60, Math.max(5, pedido!.aav * 2))} maxAnos={maxAnos} comBonus={!emTemporada} />
 
-              <div className="mt-4">
-                <div className="mb-1 flex justify-between font-mono text-[11.5px] text-dim">
-                  <span>Probabilidade de aceite</span><b className="text-ink">{hap.value}%</b>
-                </div>
-                <Bar pct={hap.value} color={hap.value >= 70 ? 'var(--color-grass)' : hap.value >= 40 ? 'var(--color-gold)' : 'var(--color-blood)'} />
-                <div className="mt-1 font-mono text-[11px] text-faint">
-                  Salário {hap.partes.salario} · Duração {hap.partes.duracao} · Situação {hap.partes.situacao} · Moral {hap.partes.moral} · Reputação {hap.partes.reputacao! > 0 ? '+' : ''}{hap.partes.reputacao}
-                </div>
+              <div className="mt-4 flex items-center gap-3">
+                <b className="text-[30px] leading-none" style={{ color: corChance(repetida ? 0 : hap.value) }}>{repetida ? 0 : hap.value}%</b>
+                <span className="text-[12.5px] text-dim">{repetida ? 'Já recusada' : 'chance de aceitar'}<br /><span className={estoura ? 'text-blood' : ''}>{estoura ? `Passa do teto em ${fmtM(hit - space)}` : `Pesa ${fmtM(hit)} no teto; sobram ${fmtM(space - hit)}`}</span></span>
               </div>
+              <details className="mt-2"><summary className="cursor-pointer text-[12.5px] text-dim">Por que {hap.value}%</summary>
+                <p className="mt-1 text-[12px] text-faint">Salário {hap.partes.salario} (vale 40%), situação {hap.partes.situacao} (25%), duração {hap.partes.duracao} (20%), moral {hap.partes.moral} (15%). Reputação do clube: {hap.partes.reputacao! > 0 ? '+' : ''}{hap.partes.reputacao}.</p></details>
 
-              <div className="mt-3 border-t border-line2 pt-2 font-mono text-[11.5px] text-dim">
-                <div className="flex justify-between"><span>Cap hit ano 1</span><b className="text-ink">{fmtM(offer.base + offer.bonus / Math.max(1, offer.years))}</b></div>
-                <div className="flex justify-between"><span>Espaço após assinar</span>
-                  <b style={{ color: space - (offer.base + offer.bonus / Math.max(1, offer.years)) < 0 ? 'var(--color-blood)' : 'var(--color-grass)' }}>
-                    {fmtM(space - (offer.base + offer.bonus / Math.max(1, offer.years)))}
-                  </b>
-                </div>
-              </div>
-
+              {marketOpen && <button className="btn btn-sm btn-ghost mt-3 w-full" onClick={() => simular(sel, offer)}>{sim.some(i => i.id === sel.id) ? 'Atualizar na simulação do cap' : 'Pôr na simulação do cap'}</button>}
               {g.offPhase === 2 && off && sel.ovr >= FA_LEILAO_OVR && !sel.rfa && (
                 (() => {
                   const prop = leilaoAtual(g)?.propostas.find(x => x.playerId === sel.id);
@@ -238,7 +224,7 @@ export function MarketScreen() {
                       <div className="grid grid-cols-[1fr_auto_auto] gap-x-3 gap-y-0.5 text-dim">
                         <span /><span className="text-faint">oferta</span><span className="text-faint">nota</span>
                         <span>Você</span><span className="num text-ink">{fmtM(offer.base)} × {offer.years}{offer.incentivo?.valor ? ` + ${fmtM(offer.incentivo.valor)}` : ''}</span><b className={`num ${agora.lidera ? 'text-grass' : 'text-blood'}`}>{pct(agora.minha)}</b>
-                        {r && <><span>{teamById(g, r.teamId).sigla}</span><span className="num text-ink">{fmtM(r.base)} × {r.years}{r.inc?.valor ? ` + ${fmtM(r.inc.valor)}` : ''}</span><b className="num text-ink">{pct(agora.notaRival)}</b></>}
+                        {r && <><TimeSigla t={teamById(g, r.teamId)} /><span className="num text-ink">{fmtM(r.base)} × {r.years}{r.inc?.valor ? ` + ${fmtM(r.inc.valor)}` : ''}</span><b className="num text-ink">{pct(agora.notaRival)}</b></>}
                       </div>
                       <div className={`mt-1 ${agora.lidera ? 'text-grass' : 'text-blood'}`}>
                         {agora.lidera ? (antes.lidera ? 'Você continua na frente.' : 'Com esta oferta você passa a liderar.') : 'Ainda atrás: suba salário, anos ou incentivo.'} Decide no dia {prop.decideDia}.
@@ -249,25 +235,27 @@ export function MarketScreen() {
                 })()
               )}
               {!canSign(g, sel).ok && <div className="mt-3 border border-blood/50 px-2 py-1.5 font-mono text-[11.5px] text-blood">{canSign(g, sel).motivo} {canSign(g, sel).motivo.includes('53') ? 'Dispense alguém no Elenco antes de assinar.' : ''}</div>}
+              {repetida && <AvisoRepetida g={g} playerId={sel.id} msg={msgRepetida(sel.nome)} className="mt-3 text-[12.5px] text-blood" />}
+              <ConversasCom g={g} playerId={sel.id} />
               <button className="btn btn-gold mt-4 w-full"
-                disabled={(!marketOpen && !pendenteDoUsuario(g, sel)) || !canSign(g, sel).ok}
+                disabled={repetida || estoura || (!marketOpen && !pendenteDoUsuario(g, sel)) || !canSign(g, sel).ok}
                 onClick={() => { dispatch({ type: 'SIGN_OFFER', playerId: sel.id, offer }); setSelId(null); setOffer(null); }}>
                 Apresentar oferta »
               </button>
               <button className="btn btn-ghost mt-2 w-full" onClick={() => { setSelId(null); setOffer(null); }}>Cancelar</button>
             </Panel>
-          ) : (
-            <Panel title="Como contratar">
-              <p className="font-mono text-[12.5px] leading-relaxed text-dim">
-                Clique em <b className="text-gold">Ofertar</b> num agente livre para montar uma proposta.
-                A probabilidade de aceite considera salário pedido, duração, momento e moral.
-                Contratos usam estruturas <b className="text-ink">frontloaded / balanceada / backloaded</b> com bônus amortizado.
-              </p>
-              <p className="mt-2 font-mono text-[11.5px] text-faint">Espaço no cap: <b className="text-goldhi">{fmtM(space)}</b></p>
-            </Panel>
           )}
         </div>
       </div>
+      <Dobra id="fa-liga" titulo="Movimento da liga" resumo={fora ? 'Quem está no último ano de contrato e como foi a última Free Agency' : 'Tags, maiores contratos e quem se reforçou melhor'} solto>
+        <div className="space-y-4">
+          {fora && <ProximaClasse />}
+          {!fora && (g.offPhase ?? 1) <= 2 && <TagsDaIA />}
+          <RankingFA />
+          <RelatorioFAPorTime />
+          {!fora && !g.faAssinaturas?.lista.length && !g.tagsIA?.lista.length && <p className="panel px-4 py-3 text-[13px] text-dim">Nenhuma assinatura ainda nesta Free Agency.</p>}
+        </div>
+      </Dobra>
     </div>
   );
 }
@@ -337,6 +325,20 @@ function Comparador({ ids, limpar, remover, ofertar, space, emTemporada }: { ids
   );
 }
 
+const space = (g: GameState) => g.settings.cap - capUsed(g, g.userTeam) - (leilaoAtual(g)?.propostas ?? []).reduce((a, x) => a + x.offer.base, 0);
+
+/** Limite por ano: enquanto couber, a comissão responde às ofertas dos outros times por você. */
+function LimiteLeilao({ g, pr, sugerido }: { g: GameState; pr: PropostaLeilao; sugerido: number }) {
+  const { dispatch } = useGame(), [v, setV] = useState(String(Math.ceil(Math.min(sugerido * 1.1, pr.offer.base + Math.max(0, space(g))) * 2) / 2).replace('.', ',')), n = Number(v.replace(',', '.'));
+  if (pr.max != null) return <p className="mt-2 text-[12.5px] text-dim" data-limite>A comissão cobre sozinha até <b className="text-ink">{fmtM(pr.max)} por ano</b>. <button className="text-gold hover:underline" onClick={() => dispatch({ type: 'FA_MAXIMO', playerId: pr.playerId, max: null })}>Tirar o limite</button></p>;
+  return (
+    <form className="mt-2 flex flex-wrap items-center gap-2 text-[12.5px] text-dim" data-limite onSubmit={e => { e.preventDefault(); if (n > 0) dispatch({ type: 'FA_MAXIMO', playerId: pr.playerId, max: n }); }}>
+      <label className="flex items-center gap-1.5">Deixar a comissão cobrir até $<input className="w-16 border border-line bg-panel px-1.5 py-1 text-right tabular-nums text-ink" inputMode="decimal" value={v} onChange={e => setV(e.target.value)} aria-label="Limite por ano, em milhões" />M por ano</label>
+      <button className="btn btn-sm btn-ghost" disabled={!(n >= pr.offer.base)}>Definir limite</button>
+    </form>
+  );
+}
+
 function LeilaoPainel({ abrir }: { abrir: (id: string) => void }) {
   const { st, dispatch } = useGame();
   const g = st.game!;
@@ -347,22 +349,39 @@ function LeilaoPainel({ abrir }: { abrir: (id: string) => void }) {
   return (
     <Panel title={`Leilão da free agency · dia ${Math.min(L.dia, FA_DIAS)} de ${FA_DIAS}`} pad={false}
       right={<button className="btn btn-sm btn-gold" disabled={L.dia > FA_DIAS} onClick={() => dispatch({ type: 'FA_DIA' })}>{L.dia > FA_DIAS ? 'Dias encerrados' : 'Encerrar o dia »'}</button>}>
+      {L.propostas.length > 0 && L.dia <= FA_DIAS && <p className="border-b border-line2 px-4 py-2 text-[12.5px] text-dim">Barra maior agrada mais o jogador: pesa o salário, depois os anos e a força do time. A cada dia encerrado, quem está atrás pode subir uns 7%.</p>}
       {L.propostas.length === 0 && <p className="px-4 py-3 text-[13px] text-faint">Nenhuma proposta em aberto. Ofereça contrato a um free agent OVR {FA_LEILAO_OVR}+ para entrar na disputa.</p>}
       {L.propostas.map(pr => {
         const f = g.faPool.find(x => x.id === pr.playerId);
         if (!f) return null;
-        const sit = situacao(g, pr);
+        const d = disputa(g, pr), top = Math.max(...d.lados.map(x => x.nota)), cabe = d.cobrir ? space(g) - (d.cobrir.base - pr.offer.base) >= 0 : false;
         return (
-          <div key={pr.playerId} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line2 px-4 py-2 text-[13px] last:border-b-0">
-            <span className="min-w-[150px] flex-1"><b className="text-ink">{f.nome}</b> <span className="text-faint">{f.pos} · OVR {f.ovr}</span></span>
-            <span className="text-dim">Você: <b className="text-ink">{fmtM(pr.offer.base)}</b>/ano × {pr.offer.years}</span>
-            <span className="text-dim">{pr.rivais.length} rival(is){sit.melhorRival ? <> · melhor: {teamById(g, sit.melhorRival.teamId).sigla} {fmtM(sit.melhorRival.base)} × {sit.melhorRival.years}{sit.melhorRival.inc?.valor ? <span title={`Incentivo: ${textoIncentivo(g.faPool.find(x => x.id === pr.playerId)?.pos ?? 'QB', sit.melhorRival.inc.tipo)}`}> + {fmtM(sit.melhorRival.inc.valor)} incentivo</span> : null}</> : null}</span>
-            <b style={{ color: sit.lidera ? 'var(--color-grass)' : 'var(--color-blood)' }}>{sit.lidera ? 'Você lidera' : 'Você está atrás'}</b>
-            <span className="text-faint">decide no dia {pr.decideDia}</span>
-            <span className="flex gap-1">
-              <button className="btn btn-sm" onClick={() => abrir(f.id)}>Melhorar</button>
+          <div key={pr.playerId} className="border-b border-line2 px-4 py-3 text-[13px] last:border-b-0" data-leilao={f.id}>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <PosBadge pos={f.pos} /><b className="text-ink">{f.nome}</b><span className="text-dim">OVR {f.ovr}</span>
+              <span className="text-dim">{pr.decideDia <= L.dia ? 'decide hoje' : pr.decideDia === L.dia + 1 ? 'decide amanhã' : `decide no dia ${pr.decideDia}`}</span>
+              <b className={`ml-auto ${d.lidera ? 'text-grass' : 'text-blood'}`}>{d.lidera ? 'Você lidera' : `Você está em ${d.lados.findIndex(x => x.eu) + 1}º`}</b>
+            </div>
+            <ol className="mt-2 space-y-1" aria-label={`Propostas por ${f.nome}`}>
+              {d.lados.map((x, i) => { const tm = teamById(g, x.teamId); return (
+                <li key={x.teamId} className="grid grid-cols-[1.2rem_4.2rem_1fr_8.6rem] items-center gap-2">
+                  <span className="text-right tabular-nums text-faint">{i + 1}º</span>
+                  <span className="inline-flex items-center gap-1.5"><TeamCrest {...tm} size={18} /><b className={x.eu ? 'text-gold' : 'text-ink'} title={nivelRival(g, x.teamId) ? textoMemoria(g, x.teamId) : undefined}>{x.eu ? 'Você' : tm.sigla}{nivelRival(g, x.teamId) >= 2 && <span className="text-blood" aria-label="rival"> !</span>}</b></span>
+                  <span className="h-1.5 rounded bg-raise"><span className="block h-full rounded" style={{ width: `${Math.max(6, (x.nota / top - 0.7) / 0.3 * 100)}%`, background: x.eu ? 'var(--color-gold)' : 'var(--color-faint)' }} /></span>
+                  <span className="whitespace-nowrap text-right tabular-nums text-dim"><b className="text-ink">{fmtM(x.base)}</b> × {x.years}{x.inc?.valor ? <span title={`Incentivo: ${textoIncentivo(f.pos, x.inc.tipo)}`}> + {fmtM(x.inc.valor)}</span> : null}</span>
+                </li>); })}
+            </ol>
+            <p className="mt-2 text-dim">
+              {d.lidera ? d.segundoPrecisa ? <>O {teamById(g, d.segundoPrecisa.teamId).sigla} só passa você com {fmtM(d.segundoPrecisa.base)} por ano.</> : <>Ninguém alcança a sua oferta só com salário.</>
+                : d.cobrir ? <>Para liderar: <b className="text-ink">{fmtM(d.cobrir.base)} por ano × {d.cobrir.years}</b>{d.cobrir.base > pr.offer.base ? ` (mais ${fmtM(d.cobrir.base - pr.offer.base)} por ano)` : ''}.{!cabe && <span className="text-blood"> Não cabe no seu teto.</span>}</>
+                  : <>Só salário e anos não bastam. Tente um incentivo ou desista deste.</>}
+            </p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {!d.lidera && d.cobrir && <button className="btn btn-sm btn-gold" disabled={!cabe} onClick={() => dispatch({ type: 'FA_COBRIR', playerId: f.id })}>Cobrir por {fmtM(d.cobrir.base)}</button>}
+              <button className="btn btn-sm btn-ghost" onClick={() => abrir(f.id)}>Mudar oferta</button>
               <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'FA_RETIRAR', playerId: f.id })}>Retirar</button>
-            </span>
+            </div>
+            <LimiteLeilao key={`${f.id}-${pr.max ?? 0}`} g={g} pr={pr} sugerido={d.cobrir?.base ?? pr.offer.base} />
             {(pr.hist?.length ?? 0) > 0 && (
               <details className="w-full text-[12px] text-dim">
                 <summary className="cursor-pointer text-faint">Histórico ({pr.hist!.length} lances)</summary>
@@ -373,7 +392,7 @@ function LeilaoPainel({ abrir }: { abrir: (id: string) => void }) {
                     return (
                       <li key={i} className="flex gap-2">
                         <span className="w-12 shrink-0 text-faint">dia {h.dia}</span>
-                        <b className={eu ? 'text-gold' : 'text-ink'}>{eu ? 'Você' : teamById(g, h.teamId).sigla}</b>
+                        <b className={eu ? 'text-gold' : 'text-ink'}>{eu ? 'Você' : <TimeSigla t={teamById(g, h.teamId)} size={16} />}</b>
                         <span>{anterior ? `sobe para ${fmtM(h.base)}` : `entra com ${fmtM(h.base)}`}/ano × {h.anos}</span>
                       </li>
                     );
@@ -418,7 +437,7 @@ function RankingFA() {
           return (
             <tr key={x.id} className={minha ? 'bg-raise' : undefined}>
               <td className="num text-faint">{i + 1}</td><td><PosBadge pos={p.pos} /></td><td><PlayerLink p={p} /></td>
-              <td className="whitespace-nowrap text-dim">{x.de ? teamById(g, x.de).sigla : 'livre'} → <b className={minha ? 'text-goldhi' : 'text-ink'}>{teamById(g, x.teamId).sigla}</b></td>
+              <td className="whitespace-nowrap text-dim">{x.de ? <TimeSigla t={teamById(g, x.de)} /> : 'livre'} → <b className={minha ? 'text-goldhi' : 'text-ink'}><TimeSigla t={teamById(g, x.teamId)} /></b></td>
               <td className="num"><Ovr v={x.ovr} /></td>
               <td className="num whitespace-nowrap text-goldhi">{fmtM(x.aav)} × {x.anos}</td>
               <td className="num text-dim">{fmtM(x.mv)}</td>
@@ -462,7 +481,7 @@ function RelatorioFAPorTime() {
           return (
             <tr key={r.t.id} className={meu ? 'bg-raise' : undefined}>
               <td className="num text-faint">{i + 1}</td>
-              <td className={`whitespace-nowrap font-bold ${meu ? 'text-goldhi' : 'text-ink'}`}>{r.t.sigla}</td>
+              <td className={`whitespace-nowrap font-bold ${meu ? 'text-goldhi' : 'text-ink'}`}><TimeSigla t={r.t} /></td>
               <td className="text-[12px] text-dim">{r.chegou.length ? nomes(r.chegou) : '—'}</td>
               <td className="text-[12px] text-dim">{r.saiu.length ? nomes(r.saiu) : '—'}</td>
               <td className={`num ${r.score >= 0 ? 'text-grass' : 'text-blood'}`}>{r.score >= 0 ? '+' : ''}{Math.round(r.score)}</td>
@@ -513,7 +532,7 @@ function TagsDaIA() {
     <Panel title="Fora do mercado pela franchise tag" right={<span className="text-[12px] text-faint">{lista.length} estrela(s) · 1 ano garantido</span>}>
       <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-[12.5px]">
         {lista.map(e => { const p = g.players.find(x => x.id === e.id); return p ? (
-          <li key={e.id} className="flex items-center gap-2"><PosBadge pos={p.pos} /><PlayerLink p={p} /><span className="text-faint">OVR {p.ovr} · {teamById(g, e.teamId).sigla} · {fmtM(e.valor)}{p.tagRisco && p.tagRisco !== 'baixo' ? ` · risco de holdout ${p.tagRisco === 'alto' ? 'alto' : 'médio'}` : ''}</span></li>
+          <li key={e.id} className="flex items-center gap-2"><PosBadge pos={p.pos} /><PlayerLink p={p} /><span className="text-faint">OVR {p.ovr} · <TimeSigla t={teamById(g, e.teamId)} size={16} /> · {fmtM(e.valor)}{p.tagRisco && p.tagRisco !== 'baixo' ? ` · risco de holdout ${p.tagRisco === 'alto' ? 'alto' : 'médio'}` : ''}</span></li>
         ) : null; })}
       </ul>
     </Panel>
@@ -535,7 +554,7 @@ function ProximaClasse() {
           <table className="tbl">
             <thead><tr><th>POS</th><th>Jogador</th><th>Time</th><th className="num">Idade</th><th className="num">OVR</th><th className="num">Salário</th></tr></thead>
             <tbody>{top.map(p => (
-              <tr key={p.id}><td><PosBadge pos={p.pos} /></td><td><PlayerLink p={p} /></td><td className="text-dim">{teamById(g, p.teamId!).sigla}</td>
+              <tr key={p.id}><td><PosBadge pos={p.pos} /></td><td><PlayerLink p={p} /></td><td className="text-dim"><TimeSigla t={teamById(g, p.teamId!)} /></td>
                 <td className="num">{p.idade}</td><td className="num"><Ovr v={p.ovr} /></td><td className="num text-goldhi">{fmtM(p.salario)}</td></tr>
             ))}</tbody>
           </table>
@@ -546,7 +565,7 @@ function ProximaClasse() {
           {ext.length === 0 ? <p className="text-[12.5px] text-faint">Ninguém estendeu ainda. A IA costuma renovar seus destaques nas semanas 6 e 13.</p> : (
             <ul className="space-y-1 text-[12.5px]">
               {ext.map(e => { const p = g.players.find(x => x.id === e.id); return p ? (
-                <li key={e.id} className="flex flex-wrap items-center gap-x-2"><PosBadge pos={p.pos} /><PlayerLink p={p} /><span className="text-faint">{teamById(g, e.teamId).sigla} · {e.anos}a · {fmtM(e.base)}/ano · sem. {e.semana}</span></li>
+                <li key={e.id} className="flex flex-wrap items-center gap-x-2"><PosBadge pos={p.pos} /><PlayerLink p={p} /><span className="text-faint"><TimeSigla t={teamById(g, e.teamId)} size={16} /> · {e.anos}a · {fmtM(e.base)}/ano · sem. {e.semana}</span></li>
               ) : null; })}
             </ul>
           )}

@@ -92,7 +92,7 @@ function sortearAttr(p: Player, focus: Focus, rng: Rng, prioridade?: AttrKey): A
 }
 
 /** Plano de treino da IA: foco no lado mais fraco, intensidade normal, os 2 jovens de maior potencial no individual. */
-function planoIA(s: GameState, teamId: string): TrainingCenterState {
+export function planoIA(s: GameState, teamId: string): TrainingCenterState {
   const elenco = s.players.filter(p => p.teamId === teamId && p.status === 'TIT');
   const media = (pos: string[]) => { const l = elenco.filter(p => pos.includes(p.pos)); return l.length ? l.reduce((a, p) => a + p.ovr, 0) / l.length : 70; };
   const ataque = media(['QB', 'RB', 'WR', 'TE', 'OL']), defesa = media(['DL', 'LB', 'CB', 'S']);
@@ -122,6 +122,8 @@ export function semanaDeTreino(s: GameState, rng: Rng, snaps: Record<string, num
       const individual = plano.playersTraining.includes(p.id);
       const esperado = ganhoSemanal(p, snaps[p.id] ?? 0, t.centroTreino, plano.intensity, individual, plano.focus) * (meu ? (mentor.get(p.id) ?? 1) * bonusTreinador(s, p) * bonusEncaixe(s, p) * (emFisio(p) ? TREINO_FISIO : 1) : 1);
       if (esperado <= 0) continue;
+      const mult = meu ? mentor.get(p.id) : undefined, par = mult && s.mentorias?.find(x => x.pupilo === p.id);
+      if (mult && par) { par.ovr0 ??= p.ovr; par.extra = Math.round(((par.extra ?? 0) + esperado * (1 - 1 / mult)) * 100) / 100; }
       // pontos inteiros + chance pela fração
       let pontos = Math.floor(esperado) + (rng.chance(esperado - Math.floor(esperado)) ? 1 : 0);
       if (!pontos) continue;
@@ -139,7 +141,8 @@ export function semanaDeTreino(s: GameState, rng: Rng, snaps: Record<string, num
     // custo e benefício da intensidade
     const info = INTENSIDADE_INFO[plano.intensity];
     if (rng.chance(info.lesao)) {
-      const sadios = elenco.filter(p => p.lesao === 0 && p.status !== 'IR');
+      const poupados = new Set([...(s.poupar?.ids ?? []), ...(s.poupadosIA?.ids ?? [])]);   // quem descansa na semana também não treina forte
+      const sadios = elenco.filter(p => p.lesao === 0 && p.status !== 'IR' && !poupados.has(p.id));
       const vitima = sadios.length ? rng.pick(sadios) : null;
       if (vitima) {
         const semanas = rng.int(1, plano.intensity === 'INTENSO' ? 3 : 2);

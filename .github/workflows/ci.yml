@@ -1,34 +1,95 @@
-name: CI
+name: Pente fino
 
 on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
+# um commit novo cancela a rodada anterior do mesmo branch
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  check:
+  tipos:
+    name: Tipos e build
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
+        with: { node-version: 20, cache: npm }
       - run: npm ci
-      - name: Tipos
-        run: npx tsc --noEmit
-      - name: Simulação (3 temporadas, 2 seeds)
-        run: npm run sim -- --seeds 1,2 --seasons 3
-      - name: Build
-        run: npm run build
-      - name: Ponta a ponta (Playwright)
+      - run: npm run typecheck
+      - run: npm run build
+
+  partida:
+    name: Partida (semente ${{ matrix.seed }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix: { seed: [1, 2] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - run: npm run test:partida -- --seed ${{ matrix.seed }}
+
+  temporadas:
+    name: Temporadas (${{ matrix.team }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { seed: 1, team: kc }
+          - { seed: 2, team: buf }
+          - { seed: 3, team: car }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - run: npm run sim -- --seeds ${{ matrix.seed }} --team ${{ matrix.team }} --seasons 4
+
+  telas:
+    name: ${{ matrix.nome }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nome: Telas na temporada, cmd: "npm run test:telas -- --fases pre,regular,reta,playoffs,ano2" }
+          - { nome: Telas na offseason, cmd: "npm run test:telas -- --fases off1,off2,draft,off4" }
+          - { nome: Uso ao acaso na temporada, cmd: "npm run test:macaco -- --fases pre,regular,reta,playoffs,ano2" }
+          - { nome: Uso ao acaso na offseason, cmd: "npm run test:macaco -- --fases off1,off2,draft,off4" }
+          - { nome: Dia de jogo e nova carreira, cmd: "npm run test:jogo && node e2e/smoke.cjs && npm run test:estreia && npm run test:conta" }
+          - { nome: Rodada ao vivo, cmd: "npm run test:rodada && npm run test:assistente" }
+          - { nome: Velocidade, cmd: "npm run test:velocidade -- --limite 700 --pesado 3000" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - name: Navegador
         run: |
           npm i --no-save playwright
           npx playwright install --with-deps chromium
-          npm run e2e
+      - run: npm run test:build
+      - run: npm run test:saves
+      - run: ${{ matrix.cmd }}
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: failure()
         with:
-          name: e2e-capturas
-          path: .e2e-dist/shots
+          name: capturas ${{ matrix.nome }}
+          path: |
+            .test/capturas
+            .e2e-dist/shots
           if-no-files-found: ignore
+          include-hidden-files: true

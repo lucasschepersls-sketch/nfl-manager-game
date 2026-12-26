@@ -85,11 +85,6 @@ export function teamChemistry(s: GameState, teamId: string): ChemInfo {
   return { score, media: Math.round(media * 10) / 10, qbLink, churn: t.teamChurn };
 }
 
-export const chemistryLabel = (score: number) =>
-  score >= 80 ? 'Conexão de elite' :
-    score >= 60 ? 'Vestiário entrosado' :
-      score >= 40 ? 'Química em formação' : 'Vestiário fragmentado';
-
 /* ---------- mutações ---------- */
 export function recalcChemistry(s: GameState, teamId: string): void {
   const t = s.teams.find(x => x.id === teamId);

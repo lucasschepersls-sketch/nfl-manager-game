@@ -4,11 +4,17 @@ import { teamById, crowdPressure, previewUserMatch, userMatchThisWeek } from '..
 import type { DecisionPoint, ModoPartida, PlayCall, PlaybookLance } from '../game/engine';
 import type { GameResult } from '../game/types';
 import { perguntaDe, type DecisaoFeita, type MeioTempo, type Tendencias } from '../game/decisoes';
-import { Campo, type Faixa, type Lance } from '../components/Campo';
+import { climaDoJogo, seloDoJogo } from '../game/especiais';
+import { jogoNoturno, mesDaRodada } from '../game/weather';
+import { ligarSom, pausarSom, tocar } from '../components/som';
+import { Campo, faixaDoLance, type Faixa, type Lance } from '../components/Campo';
+import { MapaDeLances } from '../components/MapaLances';
+import { PlacarRodada } from '../components/PlacarRodada';
+import { destaquesDoBox, trechosDaPartida, type Destaque, type Trecho } from '../game/momentos';
 import { DecisoesTemporada } from '../components/DecisoesTemporada';
 import { FOCOS, type FocoPlano } from '../game/gameplan';
 import { DEF_PLAYS, OFF_PLAYS, defPlay, offPlay, type DefPlay, type OffPlay } from '../game/playbook';
-import { Panel, TeamCrest, PosBadge } from '../components/ui';
+import { Panel, TeamCrest, PosBadge, TimeSigla } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import { HeatStrip } from '../components/charts';
 import type { GameState, LineTipo, LiveEvent, PlayerLine, Team } from '../game/types';
@@ -61,7 +67,7 @@ function derive(events: LiveEvent[], idx: number): FieldState {
         s = { ...s, quarter: e.quarter ?? s.quarter, clock: e.clock };
         break;
       default:
-        s = { ...s, clock: e.clock };
+        s = { ...s, clock: e.clock, ...(e.lances ? { posse: e.posse ?? s.posse, ball: e.ball ?? s.ball, down: 1, toGo: 10 } : {}) };
     }
   }
   return s;
@@ -69,7 +75,7 @@ function derive(events: LiveEvent[], idx: number): FieldState {
 
 const fmtClock = (clock: number, quarter: number) => {
   if (quarter >= 5) return 'OT';
-  const inQ = Math.max(0, 900 - (clock % 900));
+  const inQ = Math.max(0, Math.min(900, quarter * 900 - clock));   // lance que zera o quarto mostra 0:00
   const m = Math.floor(inQ / 60); const ss = Math.floor(inQ % 60);
   return `${m}:${String(ss).padStart(2, '0')}`;
 };
@@ -83,10 +89,40 @@ type Side2 = { casa: number; fora: number };
 export function ritmoDoLance(modo: ModoPartida, prox: LiveEvent | undefined, atual: LiveEvent | undefined, saldo: number): number {
   const grande = atual?.kind === 'turnover' || atual?.tipo === 'score' || atual?.tipo === 'big' || atual?.tipo === 'inj';
   const clock = (prox ?? atual)?.clock ?? 0, apertado = clock >= 3300 && Math.abs(saldo) <= 8;
-  if (prox && clock === 0 && prox.kind !== 'play') return 0.35;   // apresentação dos times
+  if (prox && clock === 0 && prox.kind !== 'play' && !prox.lances) return 0.35;   // apresentação dos times
   if (modo === 'completo') return grande ? 1.1 : 0.8;
   if (modo === 'criticos') return grande ? 1.1 : apertado ? 0.85 : 0.5;
   return grande ? 1.8 : apertado ? 1.3 : 1;
+}
+
+interface Momento { ini: number; fim: number; texto: string; clock: number; delta: number; quarto: number }
+/** Onde o trecho começa e termina na narração, para o replay. */
+function momentoDe(m: Trecho, live: LiveEvent[], ticks: Tick[]): Momento[] {
+  const l = ticks.flatMap((t, k) => t.ev >= m.abre && t.ev <= m.fim && t.n > 0 && live[t.ev].kind !== 'drive_end' ? [k + 1] : []);
+  return l.length ? [{ ini: Math.max(l[0], l[l.length - 1] - (m.gol ? 2 : 0)), fim: l[l.length - 1], texto: m.texto, clock: m.clock, delta: m.delta, quarto: m.quarto }] : [];
+}
+/** Os lances que mais mexeram na chance de vitória, na ordem do jogo. */
+export function melhoresMomentos(live: LiveEvent[], ticks: Tick[]): Momento[] {
+  return trechosDaPartida(live).sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta)).filter(m => Math.abs(m.delta) >= 2).flatMap(m => momentoDe(m, live, ticks)).slice(0, 8).sort((a, b) => a.ini - b.ini);
+}
+
+function MelhoresMomentos({ l, casa, fora, atual, onVer }: { l: Momento[]; casa: Team; fora: Team; atual?: number; onVer: (f: Momento[]) => void }) {
+  return (
+    <div className="p-4" data-momentos>
+      <div className="mb-2 flex flex-wrap items-center gap-3">
+        <button className="btn btn-sm btn-gold" onClick={() => onVer(l)}>Ver os {l.length} em sequência</button>
+        <span className="text-[12.5px] text-faint">Os lances que mais mudaram a chance de vitória.</span>
+      </div>
+      <ul>{l.map(m => { const t = m.delta > 0 ? casa : fora; return (
+        <li key={m.ini} className={`flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line2 py-2 ${atual === m.ini ? 'bg-panel2' : ''}`}>
+          <span className="w-[74px] shrink-0 text-[12px] tabular-nums text-faint">{m.quarto >= 5 ? 'OT' : `${m.quarto}ºQ ${fmtClock(m.clock, m.quarto)}`}</span>
+          <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={20} />
+          <b className="w-[74px] shrink-0 text-[12.5px] tabular-nums text-ink" title="Quanto subiu a chance de vitória">{t.sigla} +{Math.round(Math.abs(m.delta))}%</b>
+          <span className="min-w-[200px] flex-1 text-[13px] text-dim">{m.texto}</span>
+          <button className="btn btn-sm btn-ghost" onClick={() => onVer([m])} aria-label={`Ver o lance: ${m.texto}`}>Ver</button>
+        </li>); })}</ul>
+    </div>
+  );
 }
 
 export default function MatchScreen() {
@@ -110,6 +146,9 @@ export default function MatchScreen() {
     });
     return out;
   }, [live]);
+  // melhores momentos: trechos da partida para rever em sequência
+  const [rever, setRever] = useState<{ fila: Momento[]; i: number } | null>(null);
+  const [som, setSom] = useState(() => { try { return localStorage.getItem('tagm-som') === '1'; } catch { return false; } });
   const [posRaw, setPos] = useState(() => (!plan && st.watched ? 1e9 : 0));
   const pos = Math.min(posRaw, ticks.length);
   const last = pos > 0 ? ticks[pos - 1] : null;
@@ -124,7 +163,7 @@ export default function MatchScreen() {
     return Number.isInteger(v) && v >= 0 && v < SPEEDS.length ? v : 1;
   });
   const setSpeedIdx = (i: number) => { setSpeedIdxRaw(i); try { localStorage.setItem(chaveVel, String(i)); } catch { /* sem storage */ } };
-  const [tab, setTab] = useState<'narracao' | 'stats' | 'box' | 'playbook' | 'decisoes'>('narracao');
+  const [tab, setTab] = useState<'narracao' | 'momentos' | 'mapa' | 'stats' | 'box' | 'playbook' | 'decisoes'>('narracao');
   const feedRef = useRef<HTMLDivElement>(null);
   const atEnd = pos >= ticks.length;
   const done = atEnd && !pending;
@@ -154,29 +193,51 @@ export default function MatchScreen() {
   }, [last, live]);
   const faixa = useMemo((): Faixa | null => {
     if (!last || !live[last.ev]) return null;
-    const e = live[last.ev], l = cena?.lance, tx = e.texto.split('\n')[last.ln] ?? '', lado = l?.lado ?? e.offenseSide ?? e.posse ?? 'casa', outro = lado === 'casa' ? 'fora' : 'casa';
-    if (/^TOUCHDOWN/.test(tx)) return { t: 'Touchdown', lado, grande: true };
-    if (/SAFETY/.test(tx)) return { t: 'Safety', lado: outro, grande: true };
-    if (l?.t === 'fg') return l.ok ? { t: 'Field goal', lado, grande: true } : { t: 'Chute perdido', lado: outro };
-    if (l?.t === 'int') return { t: 'Interceptação', lado: outro, grande: true };
-    if (l?.t === 'fumble') return { t: 'Fumble', lado: outro, grande: true };
-    if (e.kind === 'turnover' && l) return { t: 'Parou na 4ª descida', lado: outro };
-    if (/revertida/.test(tx)) return { t: 'Marcação revertida', lado };
-    if (l?.t === 'sack') return { t: 'Sack', lado: outro };
-    if (l && (l.t === 'run' || l.t === 'pass') && l.ate - l.de >= 20) return { t: `${l.ate - l.de} jardas`, lado };
-    return null;
+    const e = live[last.ev], l = cena?.lance, tx = e.texto.split('\n')[last.ln] ?? '', lado = l?.lado ?? e.offenseSide ?? e.posse ?? 'casa';
+    return faixaDoLance(l, tx, lado, e.kind === 'turnover');
   }, [cena, last, live]);
 
-  const espera = speed.ms * ritmoDoLance(modo, ticks[pos] && live[ticks[pos].ev], last ? live[last.ev] : undefined, cur.pc - cur.pf);
+  const espera = (rever ? Math.max(1100, Math.min(speed.ms, 2200)) : speed.ms) * ritmoDoLance(rever ? 'assistir' : modo, ticks[pos] && live[ticks[pos].ev], last ? live[last.ev] : undefined, cur.pc - cur.pf);
   useEffect(() => {
     if (!ticks.length || atEnd) return;
+    const trecho = rever?.fila[rever.i];
+    if (rever && trecho && pos >= trecho.fim) {
+      const t = setTimeout(() => { const n = rever.fila[rever.i + 1]; if (n) { setRever({ ...rever, i: rever.i + 1 }); setPos(n.ini); } else { setRever(null); setPos(1e9); } }, espera + 500);
+      return () => clearTimeout(t);
+    }
     const t = setTimeout(() => setPos(p => {
       let n = Math.min(p, ticks.length) + 1;
       while (n < ticks.length && ticks[n].n === 0) n++; // placar e marcações entram junto com o lance
       return n;
     }), espera);
     return () => clearTimeout(t);
-  }, [pos, ticks, atEnd, espera]);
+  }, [pos, ticks, atEnd, espera, rever]);
+  const pararRever = () => { setRever(null); setPos(1e9); };
+  const campoRef = useRef<HTMLDivElement>(null);
+  const verMomentos = (fila: Momento[]) => { if (!fila.length) return; setRever({ fila, i: 0 }); setPos(fila[0].ini); campoRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+  const momentos = useMemo(() => done || rever ? melhoresMomentos(live, ticks) : [], [done, rever, live, ticks]);
+
+  const verDestaques = (l: Destaque[]) => verMomentos(l.flatMap(m => momentoDe(m, live, ticks)));
+  const verLance = (ev: number, ln: number) => { const k = ticks.findIndex(t => t.ev === ev && t.ln === ln) + 1; if (k > 0) verMomentos([{ ini: k, fim: k, texto: '', clock: 0, delta: 0, quarto: 0 }]); };
+
+  // som: só com o jogo correndo na tela
+  const correndoJogo = !atEnd && ticks.length > 0;
+  useEffect(() => {
+    if (!som || !correndoJogo) { pausarSom(); return; }
+    ligarSom();
+    const vis = () => document.hidden ? pausarSom() : ligarSom(), gesto = () => ligarSom();
+    document.addEventListener('visibilitychange', vis); document.addEventListener('pointerdown', gesto, { once: true });
+    return () => { document.removeEventListener('visibilitychange', vis); document.removeEventListener('pointerdown', gesto); pausarSom(); };
+  }, [som, correndoJogo]);
+  const chaveCena = `${idx}-${cena?.chave ?? ''}`;
+  useEffect(() => {
+    if (!som || atEnd) return;
+    const l = cena?.lance, d = Math.min(1500, espera * 0.88) / 1000;
+    if (l && ['kick', 'punt', 'fg', 'xp'].includes(l.t)) tocar('chute', d * 0.1);
+    else if (l && espera >= 300) tocar('apito', d * 0.72);
+    if (faixa && (faixa.grande || espera >= 300)) tocar(faixa.lado === 'casa' ? 'festa' : 'vaia', l ? d * 0.65 : 0);
+  }, [chaveCena]); // eslint-disable-line react-hooks/exhaustive-deps
+  const alternarSom = () => { const v = !som; setSom(v); if (v) ligarSom(); try { localStorage.setItem('tagm-som', v ? '1' : '0'); } catch { /* sem storage */ } };
   const proximoQuarto = () => {
     const i = ticks.findIndex((t, k) => k >= pos && (live[t.ev].kind === 'quarter' || live[t.ev].kind === 'end'));
     setPos(i < 0 ? ticks.length : i + 1);
@@ -259,6 +320,10 @@ export default function MatchScreen() {
   const userCasa = casa.id === g.userTeam;
   const finalUser = userCasa ? cur.pc : cur.pf;
   const finalOpp = userCasa ? cur.pf : cur.pc;
+  const partidaId = r?.matchId ?? liveMatch!.id;
+  const jogo = g.matches.find(m => m.id === partidaId), selo = jogo && seloDoJogo(jogo);
+  const fz = g.settings, tempo = r ? { nome: r.clima, icon: r.climaIcon } : climaDoJogo(jogo ?? { id: partidaId }, casa.sigla, mesDaRodada(fz.fase, fz.semana), fz.fase === 'PO' && fz.semana === 4);
+  const noite = jogoNoturno(partidaId, tempo.nome, jogo);
   const quartos = (() => {
     const q: Side2[] = []; let n = 0, pc = 0, pf = 0;
     for (const e of live.slice(0, idx)) {
@@ -280,7 +345,8 @@ export default function MatchScreen() {
       <div className="panel overflow-hidden">
         <div className="flex h-1.5" aria-hidden><div className="flex-1" style={{ background: casa.cor }} /><div className="flex-1" style={{ background: fora.cor }} /></div>
         <div className="grid grid-cols-2 items-center gap-3 px-3 py-4 sm:grid-cols-[1fr_auto_1fr] sm:px-5">
-          <div className="flex items-center gap-3">
+          <div className="relative flex items-center gap-3">
+            {cur.pc > 0 && !done && <span key={`bc${cur.pc}`} className="placar-brilho" style={{ background: `linear-gradient(90deg, ${casa.cor}, transparent)` }} />}
             <TeamCrest cor={casa.cor} cor2={casa.cor2} sigla={casa.sigla} conf={casa.conf} size={36} />
             <div className="leading-none">
               <div className="font-disp text-[20px] font-bold "><span className="hidden sm:inline">{casa.cidade}</span><span className="sm:hidden">{casa.sigla}</span>{bola('casa')}</div>
@@ -299,11 +365,12 @@ export default function MatchScreen() {
               <span className="ml-2 font-mono text-[16px] text-ink">{done ? '' : fmtClock(cur.clock, cur.quarter)}</span>
             </div>
             <div className="font-mono text-[11px] text-faint">
-              {r ? <>{r.clima} {r.climaIcon} · público {r.publico.toLocaleString('pt-BR')} ·{' '}</> : <>{plan?.modo === 'completo' ? 'Controle completo' : plan?.modo === 'criticos' ? 'Momentos críticos' : 'Ao vivo'} ·{' '}</>}
+              {selo && <span className="text-ice">{selo.dica} · </span>}{tempo.nome} {tempo.icon}{noite ? ' à noite' : ''} · {r ? <>público {r.publico.toLocaleString('pt-BR')} ·{' '}</> : <>{plan?.modo === 'completo' ? 'Controle completo' : plan?.modo === 'criticos' ? 'Momentos críticos' : 'Ao vivo'} ·{' '}</>}
               <span className={crowdPressure(casa) >= 80 ? 'text-blood' : ''}>pressão {crowdPressure(casa)}/100</span>
             </div>
           </div>
-          <div className="flex items-center justify-end gap-3">
+          <div className="relative flex items-center justify-end gap-3">
+            {cur.pf > 0 && !done && <span key={`bf${cur.pf}`} className="placar-brilho" style={{ background: `linear-gradient(270deg, ${fora.cor}, transparent)` }} />}
             <span key={`f${cur.pf}`} className="score-pop score-digit mr-2">{cur.pf}</span>
             <div className="text-right leading-none">
               <div className="font-disp text-[20px] font-bold "><span className="hidden sm:inline">{fora.cidade}</span><span className="sm:hidden">{fora.sigla}</span>{bola('fora')}</div>
@@ -324,32 +391,36 @@ export default function MatchScreen() {
           <div className="ml-auto flex gap-2">
             {!done && (
               <div className="flex flex-wrap gap-1">
+                <button className="btn btn-sm btn-ghost" aria-pressed={som} onClick={alternarSom} data-som>{som ? 'Som ligado' : 'Som desligado'}</button>
                 {SPEEDS.map((sp, i) => (
                   <button key={sp.label} className={`btn btn-sm ${speedIdx === i ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={speedIdx === i} onClick={() => setSpeedIdx(i)}>{sp.label}</button>
                 ))}
-                {!atEnd && <button className="btn btn-sm btn-ghost" onClick={proximoQuarto} title="Avança a narração até o fim do quarto (ou até a sua próxima decisão)">Próximo quarto ⏭</button>}
+                {rever && <><span className="self-center px-1 text-[12.5px] text-dim" data-rever>Momento {rever.i + 1} de {rever.fila.length}</span><button className="btn btn-sm btn-gold" onClick={pararRever}>Voltar ao resultado</button></>}
+                {!atEnd && !rever && <button className="btn btn-sm btn-ghost" onClick={proximoQuarto} title="Avança a narração até o fim do quarto (ou até a sua próxima decisão)">Próximo quarto ⏭</button>}
                 {pending && !atEnd && <button className="btn btn-sm btn-ghost" onClick={() => setPos(1e9)}>Ir à decisão »</button>}
-                <button className="btn btn-sm btn-gold" onClick={simularResto} title={pending ? 'O coordenador chama o resto das jogadas' : 'Mostra o placar final'}>Simular o resto »</button>
+                {!rever && <button className="btn btn-sm btn-gold" onClick={simularResto} title={pending ? 'O coordenador chama o resto das jogadas' : 'Mostra o placar final'}>Simular o resto »</button>}
               </div>
             )}
             {done && plan && <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'LIVE_COMMIT' })}>Encerrar e ver o pós-jogo »</button>}
             {done && !plan && live.length > 0 && <button className="btn btn-sm btn-ghost" onClick={() => setPos(0)}>Rever jogo</button>}
+            {done && !plan && r && g.digest?.momentos?.length && g.digest.placares.some(p => p.casa === r.casaId && p.fora === r.foraId && p.pc === r.placarCasa && p.pf === r.placarFora) && <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'SCREEN', screen: 'jornal' })}>Ver a rodada</button>}
             {done && !plan && <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'DISMISS_RESULT' })}>Voltar ao escritório »</button>}
           </div>
         </div>
       </div>
 
+      {plan && <PlacarRodada g={g} plan={plan} clock={cur.clock} meu={rever && r ? { pc: r.placarCasa, pf: r.placarFora } : { pc: cur.pc, pf: cur.pf }} fim={done || !!rever} avisar={!rever} />}
       {pending && atEnd && (pending.tipo === 'play' || pending.tipo === 'def'
         ? <PlaybookPanel point={pending} team={userCasa ? casa : fora} onPick={call => dispatch({ type: 'LIVE_CALL', call })} onAuto={simularResto}
           ultimo={[...live.slice(0, idx)].reverse().find(e => (e.kind === 'play' || e.kind === 'turnover') && e.texto)?.texto} />
         : <DecisionPanel point={pending} team={userCasa ? casa : fora}
           onPick={call => dispatch({ type: 'LIVE_CALL', call })} onAuto={() => dispatch({ type: 'LIVE_AUTO' })} />)}
-      <Campo st={noCampo} lance={cena?.lance ?? null} chave={`${idx}-${cena?.chave ?? ''}`} dur={Math.min(1500, espera * 0.88)} trilha={trilha} faixa={done ? null : faixa} casa={casa} fora={fora} narracao={done ? null : feed[feed.length - 1]?.t ?? null} />
+      <div ref={campoRef}><Campo fim={done ? (cur.pc > cur.pf ? 'casa' : cur.pf > cur.pc ? 'fora' : null) : undefined} neutro={!!jogo?.sede || (fz.fase === 'PO' && fz.semana === 4)} players={g.players} clima={tempo.nome} noite={noite} st={noCampo} lance={cena?.lance ?? null} chave={chaveCena} dur={Math.min(1500, espera * 0.88)} trilha={trilha} faixa={done ? null : faixa} casa={casa} fora={fora} narracao={done ? null : feed[feed.length - 1]?.t ?? null} /></div>
       {done && graficos}
 
       <div className="panel">
         <div className="flex overflow-x-auto border-b border-line">
-          {([['narracao', 'Narração'], ['stats', 'Estatísticas'], ['box', 'Box Score'], ...(r && !plan?.auto && (r.decisoes || r.lesoes.some(l => l.voltou)) ? [['decisoes', 'Suas decisões']] : []), ...(r?.playbook?.length ? [['playbook', 'Playbook']] : [])] as [typeof tab, string][]).map(([k, l]) => (
+          {([['narracao', 'Narração'], ...(momentos.length ? [['momentos', 'Melhores momentos']] : []), ['mapa', 'Mapa de lances'], ['stats', 'Estatísticas'], ['box', 'Box Score'], ...(r && !plan?.auto && (r.decisoes || r.lesoes.some(l => l.voltou)) ? [['decisoes', 'Suas decisões']] : []), ...(r?.playbook?.length ? [['playbook', 'Playbook']] : [])] as [typeof tab, string][]).map(([k, l]) => (
             <button key={k}
               className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-2.5 sm:px-5 font-disp text-[15px] font-bold transition-colors ${tab === k ? 'border-gold text-goldhi' : 'border-transparent text-dim hover:text-ink'}`}
               onClick={() => setTab(k)}>{l}</button>
@@ -365,14 +436,16 @@ export default function MatchScreen() {
             {pending && atEnd && <div className="font-semibold text-gold">⏸ Sua decisão: escolha a jogada acima.</div>}
           </div>
         )}
-        {tab !== 'narracao' && !r && (
+        {tab === 'momentos' && <MelhoresMomentos l={momentos} casa={casa} fora={fora} atual={rever?.fila[rever.i].ini} onVer={verMomentos} />}
+        {tab === 'mapa' && r && <MapaDeLances live={r.live} linhas={r.rich.lines} casa={casa} fora={fora} meu={g.userTeam} onVer={done || rever ? verLance : undefined} />}
+        {tab !== 'narracao' && tab !== 'momentos' && !r && (
           <p className="px-4 py-6 text-[13px] text-faint">As estatísticas completas aparecem ao fim da partida.</p>
         )}
         {tab === 'stats' && r && (
           <StatsView r={r} casa={casa} fora={fora} ls={liveStats} done={done} drives={live.slice(0, idx).filter(e => e.kind === 'drive_end' && e.driveData).map(e => ({ ...e.driveData!, teamId: e.posse ?? 'casa', clock: e.clock }))} />
         )}
         {tab === 'box' && r && (
-          <BoxScoreView r={r} casa={casa} fora={fora} done={done} />
+          <BoxScoreView r={r} casa={casa} fora={fora} done={done || !!rever} onVer={verDestaques} />
         )}
         {tab === 'decisoes' && r && <RelatorioDecisoes r={r} userCasa={userCasa} />}
         {tab === 'playbook' && r?.playbook && <RelatorioPlaybook lances={r.playbook} />}
@@ -499,7 +572,7 @@ function StatsView({ r, casa, fora, ls, done, drives }: {
         </span>
       </div>
       <table className="tbl">
-        <thead><tr><th>Equipe</th><th className="num">{casa.sigla}</th><th className="num">{fora.sigla}</th></tr></thead>
+        <thead><tr><th>Equipe</th><th className="num"><TimeSigla t={casa} /></th><th className="num"><TimeSigla t={fora} /></th></tr></thead>
         <tbody>
           <tr><td>Jardas totais</td><td className="num">{total.casa}</td><td className="num">{total.fora}</td></tr>
           <tr><td>Corrida</td><td className="num">{ls.rush.casa}</td><td className="num">{ls.rush.fora}</td></tr>
@@ -587,10 +660,11 @@ function StatRow({ label, casa, fora, winCasa, winFora, sub }: {
   );
 }
 
-function BoxScoreView({ r, casa, fora, done }: {
-  r: NonNullable<GameState['lastResult']>; casa: Team; fora: Team; done: boolean;
+function BoxScoreView({ r, casa, fora, done, onVer }: {
+  r: NonNullable<GameState['lastResult']>; casa: Team; fora: Team; done: boolean; onVer: (l: Destaque[]) => void;
 }) {
-  const { rich } = r;
+  const { rich } = r, destaques = useMemo(() => destaquesDoBox(r.live), [r.live]);
+  const rever = (l: Destaque[], nome: string) => l.length > 0 && <button className="btn btn-sm btn-ghost ml-2 !py-0" onClick={() => onVer(l)} aria-label={`Rever ${nome}`}>Rever {l.length} TD</button>;
   if (!done) {
     return (
       <div className="px-4 py-8 text-center font-mono text-[12.5px] text-faint">
@@ -616,6 +690,19 @@ function BoxScoreView({ r, casa, fora, done }: {
 
   return (
     <div className="max-h-[520px] space-y-5 overflow-y-auto px-1 py-3">
+      {destaques.length > 0 && <div className="px-3" data-destaques>
+        <div className="mb-1 font-disp text-[13px] font-bold text-goldhi">Pontos e turnovers</div>
+        <ul>{destaques.map(d => { const t = d.lado === 'casa' ? casa : fora; return (
+          <li key={d.abre} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-line2 py-1.5 text-[13px]">
+            <span className="w-[72px] shrink-0 text-[12px] tabular-nums text-faint">{d.quarto >= 5 ? 'OT' : `${d.quarto}ºQ ${fmtClock(d.clock, d.quarto)}`}</span>
+            <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={18} />
+            <b className={`w-[92px] shrink-0 text-[12.5px] ${d.tipo === 'Interceptação' || d.tipo === 'Fumble' ? 'text-blood' : 'text-ink'}`}>{d.tipo}</b>
+            <span className="min-w-[180px] flex-1 text-dim">{d.texto}</span>
+            <b className="tabular-nums text-ink">{d.placar[0]} a {d.placar[1]}</b>
+            <button className="btn btn-sm btn-ghost" onClick={() => onVer([d])} aria-label={`Rever: ${d.texto}`}>Rever</button>
+          </li>); })}</ul>
+      </div>}
+
       <div className="px-3 font-disp text-[13px] font-bold text-goldhi">Estatísticas individuais</div>
 
       <div className="grid gap-3 px-3 md:grid-cols-2">
@@ -628,6 +715,7 @@ function BoxScoreView({ r, casa, fora, done }: {
                 <span className="truncate text-ink">
                   <b>{l.nome}</b> {l.cmp}/{l.att}, {l.py} jd, {l.ptd} TD{(l.int ?? 0) ? `, ${l.int} INT` : ''}
                   <span className="ml-1.5 text-dim">· RTG <b className="text-goldhi">{l.rating}</b></span>
+                  {rever(destaques.filter(d => d.tipo === 'Touchdown' && d.qb === l.id), `os touchdowns de ${l.nome}`)}
                 </span>
               ) : <span className="text-faint">—</span>}
             </div>
@@ -643,6 +731,7 @@ function BoxScoreView({ r, casa, fora, done }: {
                 <span className="truncate text-ink">
                   <b>{l.nome}</b> {l.rAtt} att, {l.ry} jd{(l.rtd ?? 0) ? `, ${l.rtd} TD` : ''}
                   <span className="ml-1.5 text-dim">· longa <b className="text-goldhi">{l.longRush} jd</b></span>
+                  {rever(destaques.filter(d => d.tipo === 'Touchdown' && d.q === l.id && !d.qb), `os touchdowns de ${l.nome}`)}
                 </span>
               ) : <span className="text-faint">—</span>}
             </div>
@@ -658,6 +747,7 @@ function BoxScoreView({ r, casa, fora, done }: {
                 <span className="truncate text-ink">
                   <b>{l.nome}</b> {l.rec} rec, {l.recYds} jd{(l.recTD ?? 0) ? `, ${l.recTD} TD` : ''}
                   <span className="ml-1.5 text-dim">· longa <b className="text-goldhi">{l.longRec} jd</b></span>
+                  {rever(destaques.filter(d => d.tipo === 'Touchdown' && d.q === l.id && !!d.qb), `os touchdowns de ${l.nome}`)}
                 </span>
               ) : <span className="text-faint">—</span>}
             </div>
@@ -673,7 +763,7 @@ function BoxScoreView({ r, casa, fora, done }: {
           <tbody>{rich.lines.filter(l => (l.tackles ?? 0) + (l.sacks ?? 0) + (l.intDef ?? 0) + (l.passesDefended ?? 0) + (l.ff ?? 0) + (l.fumbleRec ?? 0) + (l.safeties ?? 0) > 0)
             .sort((a, b) => ((b.tackles ?? 0) + (b.sacks ?? 0) * 3 + (b.intDef ?? 0) * 3) - ((a.tackles ?? 0) + (a.sacks ?? 0) * 3 + (a.intDef ?? 0) * 3))
             .map(l => { const t = l.teamId === casa.id ? casa : fora; return <tr key={l.id}>
-              <td>{t.sigla}</td><td className="font-semibold text-ink"><PlayerLink p={l} /></td><td><PosBadge pos={l.pos} /></td>
+              <td><TimeSigla t={t} /></td><td className="font-semibold text-ink"><PlayerLink p={l} /></td><td><PosBadge pos={l.pos} /></td>
               <td className="num">{l.tackles ?? 0}</td><td className="num">{l.sacks ?? 0}</td><td className="num">{l.intDef ?? 0}</td><td className="num">{l.passesDefended ?? 0}</td><td className="num">{l.ff ?? 0}</td><td className="num">{l.fumbleRec ?? 0}</td><td className="num">{l.safeties ?? 0}</td>
             </tr>; })}</tbody>
         </table></div>
@@ -684,7 +774,7 @@ function BoxScoreView({ r, casa, fora, done }: {
         <div className="overflow-x-auto"><table className="tbl min-w-[640px]"><thead><tr><th>Equipe</th><th>Jogador</th><th>Pos.</th><th className="num">FG</th><th className="num">Punts</th><th className="num">Jd/Punt</th><th className="num">Ret. Kick</th><th className="num">Jd</th><th className="num">Ret. Punt</th><th className="num">Jd</th></tr></thead>
           <tbody>{rich.lines.filter(l => (l.fgT ?? 0) + (l.punts ?? 0) + (l.kickReturns ?? 0) + (l.puntReturns ?? 0) + (l.extraPointsAttempted ?? 0) > 0)
             .map(l => { const t = l.teamId === casa.id ? casa : fora; return <tr key={l.id}>
-              <td>{t.sigla}</td><td className="font-semibold text-ink"><PlayerLink p={l} /></td><td><PosBadge pos={l.pos} /></td>
+              <td><TimeSigla t={t} /></td><td className="font-semibold text-ink"><PlayerLink p={l} /></td><td><PosBadge pos={l.pos} /></td>
               <td className="num">{l.fgM ?? 0}/{l.fgT ?? 0}{(l.extraPointsAttempted ?? 0) > 0 ? ` · XP ${l.extraPointsMade ?? 0}/${l.extraPointsAttempted}` : ''}</td>
               <td className="num">{l.punts ?? 0}</td><td className="num">{l.punts ? Math.round((l.puntYds ?? 0) / l.punts) : '—'}</td>
               <td className="num">{l.kickReturns ?? 0}</td><td className="num">{l.kickReturnYds ?? 0}</td><td className="num">{l.puntReturns ?? 0}</td><td className="num">{l.puntReturnYds ?? 0}</td>

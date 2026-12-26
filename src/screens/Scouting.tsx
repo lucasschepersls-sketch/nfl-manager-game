@@ -1,4 +1,5 @@
-import { acertoRumor } from '../game/rumores';
+import { Dobra } from '../components/Dobra';
+import { SalaDeGuerra } from '../components/SalaDeGuerra';
 import { MAX_VISITAS, visitasRestantes } from '../game/visitas';
 import { fichaConhecida, pesoFicha } from '../game/ficha';
 import { TagEncaixe, TagFicha, TagPersonalidade } from '../components/Tracos';
@@ -7,9 +8,8 @@ import { nomeBate, usePersistentState } from '../state/persist';
 import { carenciasElenco } from '../game/valor';
 import { useGame } from '../state/store';
 import { playersOf, projectFirstRound, teamById, timesNaFrente, userPickNumbers, SCOUT_HIRE_COST, fmtM } from '../game/season';
-import { accuracyRange, boardOrdenado, eliteConfirmado, entrevistasRestantes, MAX_ENTREVISTAS, estimateAspect, GRADE_MEANING, needGradeFor, REGIOES, regiaoDe } from '../game/scouting';
-import { COLLEGES } from '../game/generate';
-import { Panel, PosBadge, GradeBadge, Bar, Icons, TeamCrest } from '../components/ui';
+import { accuracyRange, boardOrdenado, eliteConfirmado, estimateAspect, GRADE_MEANING, needGradeFor } from '../game/scouting';
+import { Panel, PosBadge, GradeBadge, Bar, Icons, TeamCrest, TimeSigla } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import { POS_DRAFT_BONUS, projectedPicks } from '../game/livedraft';
 import { ProjBadge } from '../components/ProjBadge';
@@ -24,17 +24,13 @@ const GRADES: GradeLetter[] = ['A+', 'A', 'A-', 'B+', 'B', 'B-', 'C+', 'C', 'C-'
 export function ScoutingScreen() {
   const { st, dispatch } = useGame();
   const g = st.game!;
-  const t = teamById(g, g.userTeam);
   const myRoster = useMemo(() => playersOf(g, g.userTeam), [g]);
 
   const [posF, setPosF] = usePersistentState<'ALL' | Pos>('scout.pos', 'ALL');
-  const [gradeF, setGradeF] = usePersistentState<'ALL' | GradeLetter>('scout.grade', 'ALL');
   const [needF, setNeedF] = usePersistentState('scout.need', false);
-  const [collegeF, setCollegeF] = usePersistentState<'ALL' | string>('scout.college', 'ALL');
   const [boardF, setBoardF] = usePersistentState('scout.board', false);
-  const [sleeperF, setSleeperF] = usePersistentState('scout.sleeper', false);
   const [busca, setBusca] = useState('');
-  const [ord, setOrd] = usePersistentState<'proj' | 'pot' | 'ovr' | 'need'>('scout.ord', 'proj');
+  const [ord, setOrd] = usePersistentState<'time' | 'proj' | 'pot' | 'ovr' | 'need'>('scout.ordem', 'time');
   const proj = useMemo(() => projectedPicks(g), [g.draftClass, g.draftState?.projecao]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // seu board: o mesmo cálculo do consenso, mas com as SUAS estimativas de scouting
@@ -59,33 +55,35 @@ export function ScoutingScreen() {
       return { p, ovr, pot, need };
     });
     if (posF !== 'ALL') list = list.filter(r => r.p.pos === posF);
-    if (gradeF !== 'ALL') list = list.filter(r => GRADE_RANK[r.ovr.grade] >= GRADE_RANK[gradeF]);
     if (needF) list = list.filter(r => GRADE_RANK[r.need] >= GRADE_RANK['B+']);
-    if (collegeF !== 'ALL') list = list.filter(r => r.p.scout?.college === collegeF);
     if (boardF) list = list.filter(r => r.p.scout?.onBoard);
     if (busca.trim()) list = list.filter(r => nomeBate(r.p.nome, busca));
-    if (sleeperF) list = list.filter(r => leitura(r.p.id, r.p.scout?.reports ?? 0) === 'sleeper');
+    // para o seu time: a sua avaliação do prospecto com um empurrão para as posições que faltam
+    const notaTime = (r: (typeof list)[number]) => (GRADE_RANK[r.need] - 1) * 1.4 - 9 * Math.log2(meuRank.get(r.p.id) ?? 999);
     return list.sort((a, b) =>
-      ord === 'proj' ? (proj.get(a.p.id) ?? 999) - (proj.get(b.p.id) ?? 999)
+      ord === 'time' ? notaTime(b) - notaTime(a)
+      : ord === 'proj' ? (proj.get(a.p.id) ?? 999) - (proj.get(b.p.id) ?? 999)
       : ord === 'pot' ? b.pot.center - a.pot.center
         : ord === 'ovr' ? b.ovr.center - a.ovr.center
           : GRADE_RANK[b.need] - GRADE_RANK[a.need]);
-  }, [g.draftClass, myRoster, posF, gradeF, needF, collegeF, boardF, sleeperF, ord, proj, meuRank, busca]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [g.draftClass, myRoster, posF, needF, boardF, ord, proj, meuRank, busca]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // só os 10 primeiros: desenhar todos de uma vez travava a abertura da tela
+  const [limite, setLimite] = useState(10);
   const visitas = visitasRestantes(g);
   const eliteCount = useMemo(
     () => g.draftClass.filter(p => eliteConfirmado(p)).length,
     [g.draftClass],
   );
   const budgetPct = g.scoutBudgetMax > 0 ? (g.scoutBudget / g.scoutBudgetMax) * 100 : 0;
-  const restam = entrevistasRestantes(g), temCombine = g.draftClass.some(p => p.scout?.combine);
+  const temCombine = g.draftClass.some(p => p.scout?.combine);
   const onBoardCount = g.draftClass.filter(p => p.scout?.onBoard).length;
 
   return (
     <div className="space-y-4">
       <div className="panel flex flex-wrap items-center gap-x-8 gap-y-3 px-5 py-4">
         <div>
-          <div className="font-disp text-[13px] font-semibold text-faint">Budget de Scouting</div>
+          <div className="font-disp text-[13px] font-semibold text-faint">Pontos de scouting</div>
           <div className="mt-0.5 flex items-baseline gap-2">
             <span className="font-disp text-[34px] font-extrabold leading-none text-goldhi">{g.scoutBudget}</span>
             <span className="font-mono text-[12px] text-dim">/ {g.scoutBudgetMax} pontos</span>
@@ -93,82 +91,47 @@ export function ScoutingScreen() {
         </div>
         <div className="min-w-[180px] flex-1">
           <Bar pct={budgetPct} color={budgetPct > 40 ? 'var(--color-gold)' : 'var(--color-blood)'} h={10} />
-          <div className="mt-1 font-mono text-[11.5px] text-faint">cada investigação custa 1 ponto · restaurado a cada offseason</div>
+          <div className="mt-1 font-mono text-[11.5px] text-faint">cada relatório custa 1 · renova na offseason</div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button className="btn btn-sm" onClick={() => dispatch({ type: 'HIRE_SCOUT' })}>
             {Icons.staff} Olheiro extra · {fmtM(SCOUT_HIRE_COST)}/ano
           </button>
-          <button className="btn btn-sm" disabled={!temCombine || !restam || !onBoardCount} data-entrevistar-board
-            title={!temCombine ? 'As entrevistas acontecem no combine, quando a free agency abre' : 'Entrevista os do seu board, na ordem, e revela a personalidade de cada um'}
-            onClick={() => dispatch({ type: 'ENTREVISTAR' })}>Entrevistar o board ({restam} de {MAX_ENTREVISTAS})</button>
-          <span className="tag border-gold/50 text-gold">{eliteCount} A+ confirmado(s)</span>
-          <span className="tag border-grass/50 text-grass">{onBoardCount} no board</span>
+          <span className="tag">{temCombine ? `${visitas} de ${MAX_VISITAS} visitas` : 'Visitas abrem depois do combine'}</span>
+          {eliteCount > 0 && <span className="tag border-gold/50 text-gold">{eliteCount} {eliteCount === 1 ? "craque confirmado" : "craques confirmados"}</span>}
         </div>
       </div>
 
-      <div className="panel flex flex-wrap items-center gap-2 px-5 py-3 text-[13px]">
-        <span className="font-disp font-semibold text-faint">Foco regional dos olheiros:</span>
-        {g.scoutRegiao
-          ? <span className="text-ink"><b>{g.scoutRegiao}</b> <span className="text-dim">· prospectos de {REGIOES[g.scoutRegiao].join(', ')} ganharam 1 relatório. Troca na próxima offseason.</span></span>
-          : <>
-              {Object.keys(REGIOES).map(r => (
-                <button key={r} className="btn btn-sm" title={REGIOES[r].join(', ')} onClick={() => dispatch({ type: 'SCOUT_REGIAO', regiao: r })}>
-                  {r} ({g.draftClass.filter(p => regiaoDe(p.scout?.college) === r).length})
-                </button>
-              ))}
-              <span className="text-[12px] text-faint">Escolha uma por ciclo: os prospectos de lá ganham o 1º relatório grátis.</span>
-            </>}
-      </div>
+      {g.scoutRegiao && <p className="px-1 text-[12.5px] text-dim">Seus olheiros cuidam do resto: neste ciclo cobrem {g.scoutRegiao === 'Oeste' ? 'o Oeste' : `a região ${g.scoutRegiao}`} (relatório grátis, marcado com <span className="text-grass">●</span>), vão ao Senior Bowl, entrevistam no combine e checam os rumores.</p>}
+
+      <p className="px-1 text-[12.5px] text-dim">Toque no nome para pôr no board ou receber no CT.</p>
 
       <div className="flex flex-wrap items-center gap-2">
         <input type="search" aria-label="Buscar prospecto por nome" className="min-w-[150px] flex-1 border border-line bg-panel px-2 py-1.5 font-mono text-[11px] text-ink placeholder:text-faint focus:border-gold focus:outline-none sm:flex-none" placeholder="Buscar por nome..." value={busca} onChange={e => setBusca(e.target.value)} />
-        <button className={`btn btn-sm ${posF === 'ALL' ? 'btn-gold' : ''}`} onClick={() => setPosF('ALL')}>Todas pos</button>
-        {(['QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'CB', 'S', 'K', 'P'] as Pos[]).map(p => (
-          <button key={p} className={`btn btn-sm ${posF === p ? 'btn-gold' : ''}`} onClick={() => setPosF(p)}>{p}</button>
-        ))}
-        <span className="mx-1 h-5 w-px bg-line" />
-        <select
-          className="btn btn-sm bg-panel"
-          value={gradeF}
-          onChange={e => setGradeF(e.target.value as 'ALL' | GradeLetter)}
-        >
-          <option value="ALL">Nota mín: qualquer</option>
-          {GRADES.map(gr => <option key={gr} value={gr}>Nota mín: {gr}</option>)}
-        </select>
-        <select
-          className="btn btn-sm bg-panel"
-          value={collegeF}
-          onChange={e => setCollegeF(e.target.value)}
-        >
-          <option value="ALL">College: todos</option>
-          {COLLEGES.map(c => <option key={c} value={c}>{c}</option>)}
-        </select>
+        <select className="sel" aria-label="Posição do prospecto" value={posF} onChange={e => setPosF(e.target.value as 'ALL' | Pos)}><option value="ALL">Todas as posições</option>
+          {(['QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'CB', 'S', 'K', 'P'] as Pos[]).map(p => <option key={p} value={p}>{p}</option>)}</select>
+        <label className="flex items-center gap-1.5 text-[12.5px] text-dim">Ordem <select className="sel" aria-label="Ordem dos prospectos" value={ord} onChange={e => setOrd(e.target.value as typeof ord)}>
+          {([['time', 'Melhores para o seu time'], ['proj', 'Projeção'], ['pot', 'Potencial'], ['ovr', 'Nota atual'], ['need', 'Necessidade']] as const).map(([o, l]) => <option key={o} value={o}>{l}</option>)}</select></label>
         <button className={`btn btn-sm ${needF ? 'btn-gold' : ''}`} onClick={() => setNeedF(v => !v)}>Só carências</button>
-        <button className={`btn btn-sm ${boardF ? 'btn-gold' : ''}`} onClick={() => setBoardF(v => !v)}>Só no board</button>
-        <button className={`btn btn-sm ${sleeperF ? 'btn-gold' : ''}`} onClick={() => setSleeperF(v => !v)} title="Prospectos que o seu scouting vê bem acima do consenso">Só sleepers</button>
-        {(posF !== 'ALL' || gradeF !== 'ALL' || needF || collegeF !== 'ALL' || boardF || sleeperF || busca) &&
-          <button className="btn btn-sm btn-ghost" onClick={() => { setPosF('ALL'); setGradeF('ALL'); setNeedF(false); setCollegeF('ALL'); setBoardF(false); setSleeperF(false); setBusca(''); }}>Limpar</button>}
-        <span className="mx-1 h-5 w-px bg-line" />
-        {([['proj', 'Projeção'], ['pot', 'Potencial'], ['ovr', 'Overall'], ['need', 'Necessidade']] as const).map(([o, l]) => (
-          <button key={o} className={`btn btn-sm ${ord === o ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setOrd(o)}>{l}</button>
-        ))}
+        {(onBoardCount > 0 || boardF) && <button className={`btn btn-sm ${boardF ? 'btn-gold' : ''}`} onClick={() => setBoardF(v => !v)}>Só no board</button>}
+        {(posF !== 'ALL' || needF || boardF || busca) &&
+          <button className="btn btn-sm btn-ghost" onClick={() => { setPosF('ALL'); setNeedF(false); setBoardF(false); setBusca(''); }}>Limpar</button>}
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
-        <Panel title={`Prospectos — ${rows.length} de ${g.draftClass.length}`} pad={false}>
-          <div className="max-h-[600px] overflow-auto">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_280px] xl:items-start">
+        <Panel title={ord === 'time' ? 'Os melhores para o seu time' : 'Prospectos'} right={<span className="text-[12px] text-faint">{Math.min(limite, rows.length)} de {rows.length}</span>} pad={false}>
+          <div className="overflow-x-auto">
             <table className="tbl">
               <thead>
                 <tr>
-                  <th className="num" title="Escolha geral projetada pelo consenso, com peso de posição tirado dos drafts reais">Proj.</th><th className="num" title="Posição no SEU board, pelas suas estimativas de scouting">Seu</th><th>POS</th><th>Jogador</th><th>College</th>
-                  <th className="num">Overall</th><th className="num">Potencial</th>
-                  <th className="num">Need</th><th className="num" title="Velocidade e, embaixo, o tempo nas 40 jardas no combine">Speed</th>
-                  <th className="num">Reports</th><th />
+                  <th className="num" title="Escolha geral projetada pelo consenso, com peso de posição tirado dos drafts reais">Proj.</th><th className="num" title="Posição no SEU board, pelas suas estimativas de scouting">Seu</th><th>POS</th><th>Jogador</th><th>Faculdade</th>
+                  <th className="num">Nota</th><th className="num">Potencial</th>
+                  <th className="num" title="Quanto a posição faz falta ao seu time">Falta</th><th className="num" title="Velocidade e, embaixo, o tempo nas 40 jardas no combine">Veloc.</th>
+                  <th className="num">Relatórios</th>
                 </tr>
               </thead>
               <tbody>
-                {rows.map(({ p, ovr, pot, need }) => {
+                {rows.slice(0, limite).map(({ p, ovr, pot, need }) => {
                   const sc = p.scout!;
                   const isElite = eliteConfirmado(p);
                   const maxed = sc.reports >= sc.maxReports;
@@ -187,15 +150,11 @@ export function ScoutingScreen() {
                       <td><PosBadge pos={p.pos} /></td>
                       <td>
                         <PlayerLink p={p} face />
-                        {isElite && <span className="tag ml-2 border-goldhi/70 text-goldhi" title="Franchise player (A+)">★ A+</span>}
+                        {isElite && <span className="tag ml-2 border-goldhi/70 text-goldhi" title="Relatórios completos e nota 85 ou mais">★ Craque</span>}
                         {sc.onBoard && <span className="ml-1.5 text-grass" title="No board">📌</span>}
                       </td>
-                      <td className="text-dim">{sc.college}{sc.regional && <span className="ml-1 text-grass" title="Região de foco dos olheiros">●</span>}
-                        {sc.entrevista ? <div className="flex flex-wrap gap-1"><TagPersonalidade p={p} sempre /><TagFicha p={p} /><TagEncaixe p={p} /></div>
-                          : sc.combine && <button className="block text-[12px] text-gold hover:underline disabled:text-faint disabled:no-underline" disabled={!restam}
-                            title={restam ? `Revela a personalidade. Restam ${restam} entrevistas.` : 'Sem entrevistas neste ciclo'}
-                            onClick={() => dispatch({ type: 'ENTREVISTAR', playerId: p.id })}>Entrevistar</button>}
-                        {sc.combine && !sc.visita && visitas > 0 && <button className="block text-[12px] text-gold hover:underline" title={`Mede o encaixe no esquema e no vestiário. Restam ${visitas} visitas.`} onClick={() => dispatch({ type: 'VISITA', playerId: p.id })}>Chamar para visita</button>}</td>
+                      <td className="text-dim">{sc.college}{sc.regional && <span className="ml-1 text-grass" title="Região de foco dos olheiros">●</span>}{sc.senior && <span className="tag ml-1.5 whitespace-nowrap border-ice/50 text-ice" title="Treinou na semana do Senior Bowl">Senior Bowl</span>}
+                        {sc.entrevista && <div className="flex flex-wrap gap-1"><TagPersonalidade p={p} sempre /><TagFicha p={p} /><TagEncaixe p={p} /></div>}</td>
                       <td className="num" title={ovr.exact ? `OVR exato: ${ovr.center}` : `Estimativa ±${accuracyRange(sc.reports)}`}>
                         <GradeBadge grade={ovr.grade} exact={ovr.exact} title={`${GRADE_MEANING[ovr.grade]}`} />
                         <span className="ml-1.5 font-mono text-[11.5px] text-faint">{ovr.label}</span>
@@ -222,70 +181,53 @@ export function ScoutingScreen() {
                             {maxed ? 'Completo' : 'Investigar'}
                           </button>
                       </td>
-                      <td>
-                        <div className="flex justify-end gap-1.5">
-                          <button
-                            className={`btn btn-sm ${sc.onBoard ? 'btn-gold' : 'btn-ghost'}`}
-                            title={sc.onBoard ? 'Remover do board' : 'Adicionar ao board'}
-                            onClick={() => dispatch({ type: 'TOGGLE_BOARD', playerId: p.id })}
-                          >
-                            {sc.onBoard ? 'No board' : 'Board'}
-                          </button>
-                        </div>
-                      </td>
                     </tr>
                   );
                 })}
                 {!rows.length && (
-                  <tr><td colSpan={11} className="py-8 text-center font-mono text-[12.5px] text-faint">Nenhum prospecto corresponde aos filtros.</td></tr>
+                  <tr><td colSpan={10} className="py-8 text-center font-mono text-[12.5px] text-faint">Nenhum prospecto corresponde aos filtros.</td></tr>
                 )}
               </tbody>
             </table>
+            {rows.length > limite && <button className="btn btn-sm btn-ghost m-2" onClick={() => setLimite(limite + 30)}>Mostrar mais {Math.min(30, rows.length - limite)} de {rows.length - limite}</button>}
           </div>
         </Panel>
 
         <div className="space-y-4">
           <BoardPanel />
-          <Rumores />
-          <MockDraftPanel />
-          <Panel title="Escala de notas" pad={false}>
-            <div className="px-3.5 py-2.5">
+          <Dobra id="scout-plano" titulo="Plano por rodada" resumo="Posição e alvo de cada escolha" solto><SalaDeGuerra /></Dobra>
+          {!!g.rumores?.length && <Dobra id="scout-rumores" titulo="Rumores do draft" resumo={`${g.rumores.length} vazados`} solto><Rumores /></Dobra>}
+          <Dobra id="scout-mock" titulo="Mock draft" resumo="Projeção da 1ª rodada" solto><MockDraftPanel /></Dobra>
+          <Dobra id="scout-ajuda" titulo="Como ler o scouting" resumo="Investigar, visitar e a escala de notas">
+            <ul className="space-y-2 px-4 py-3 text-[12.5px] leading-relaxed text-dim">
+              <li><b className="text-ink">Investigar</b> custa 1 ponto e estreita a nota: ±15, ±10, ±5 e então exata. Depois do combine, também revela personalidade e histórico.</li>
+              <li><b className="text-ink">Receber no CT</b> (no cartão do prospecto, até {MAX_VISITAS} por ciclo, depois do combine) mede o encaixe no esquema e no vestiário. Bom encaixe chega com mais moral e evolui até 15% mais rápido.</li>
+              <li><b className="text-ink">Board</b> é a sua lista, montada pelo cartão de cada prospecto. Se o relógio zerar na sua escolha, o scout segue essa ordem.</li>
+            </ul>
+            <div className="px-4 pb-3">
               {GRADES.map(gr => (
                 <div key={gr} className="flex items-center justify-between border-b border-line2 py-[5px] last:border-0">
                   <GradeBadge grade={gr} />
-                  <span className="font-mono text-[11px] text-dim">{GRADE_MEANING[gr]}</span>
+                  <span className="text-[12px] text-dim">{GRADE_MEANING[gr]}</span>
                 </div>
               ))}
             </div>
-          </Panel>
-          <Panel title="Como funciona">
-            <ul className="space-y-2 font-mono text-[11.5px] leading-relaxed text-dim">
-              <li><span className="text-goldhi">◆</span> Sem relatório, a nota é uma faixa larga (±15). Investigar reduz a incerteza: ±10, ±5 e então <span className="text-ink">exata</span>.</li>
-              <li><span className="text-goldhi">◆</span> O <span className="text-ink">combine</span> acontece quando a Free Agency abre: 40 jardas, supino, salto e 3-cone revelam o físico de cada prospecto.</li>
-              <li><span className="text-goldhi">◆</span> Um prospecto com <span className="text-ink">3 relatórios</span> tem 10% de chance de surpreender no dia do draft (±5 de rating).</li>
-              <li><span className="text-goldhi">◆</span> <span className="text-goldhi">★ A+</span> aparece quando os 3 relatórios confirmam um craque (nota 90 ou mais). São poucos por classe.</li>
-              <li><span className="text-goldhi">◆</span> A <span className="text-ink">visita ao CT</span> (até {MAX_VISITAS} por ciclo) mede o encaixe no esquema dos seus coordenadores e no vestiário. Bom encaixe chega com mais moral e evolui até 15% mais rápido nas 2 primeiras temporadas.</li>
-              <li><span className="text-goldhi">◆</span> No <span className="text-ink">dia de visitas</span>, cada rival recebe 5 prospectos e tende a escolhê-los. No seu board, em vermelho, quem escolhe antes de você.</li>
-              <li><span className="text-goldhi">◆</span> A <span className="text-ink">entrevista</span> ou os 3 relatórios revelam lesões na faculdade e problemas fora de campo. Os outros times já sabem: quem tem histórico cai na projeção.</li>
-              <li><span className="text-goldhi">◆</span> <span className="text-grass">Need</span> reflete a carência do seu elenco naquela posição.</li>
-              <li><span className="text-goldhi">◆</span> O budget volta cheio a cada offseason; olheiros extras dão +2.</li>
-            </ul>
-          </Panel>
+          </Dobra>
         </div>
       </div>
     </div>
   );
 }
 
-/** Interesses vazados pelos rivais, para os seus olheiros apurarem. */
+/** Interesses vazados pelos rivais, com a opinião dos seus olheiros. */
 function Rumores() {
-  const { st, dispatch } = useGame();
+  const { st } = useGame();
   const g = st.game!, l = g.rumores ?? [];
   const proj = useMemo(() => projectedPicks(g), [g.draftClass, g.draftState?.projecao]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!l.length) return null;
   return (
     <Panel title="Rumores do draft" pad={false}>
-      <p className="px-4 pt-3 text-[12px] text-faint">Interesses que vazaram dos rivais. Metade costuma ser cortina de fumaça. Apurar custa 1 ponto de scouting.</p>
+      <p className="px-4 pt-3 text-[12px] text-faint">Interesses que vazaram dos rivais. Metade costuma ser cortina de fumaça; seus olheiros dizem no que acreditam.</p>
       <ul className="divide-y divide-line2 px-4 pb-2" data-rumores>{l.map(r => {
         const t = teamById(g, r.teamId), p = g.draftClass.find(x => x.id === r.pid), escolhido = p ? undefined : g.players.find(x => x.id === r.pid)?.draft?.teamId;
         return (
@@ -295,7 +237,7 @@ function Rumores() {
             <div className="mt-1 flex flex-wrap items-center gap-2 text-[12px]">
               {!p ? <span className="text-dim">{escolhido ? escolhido === r.teamId ? 'Era verdade: foi a escolha deles.' : `Foi escolhido pelo ${teamById(g, escolhido).sigla}.` : 'Saiu do draft.'}</span>
                 : r.parecer ? <span className={r.parecer.real ? 'text-blood' : 'text-grass'}>{r.parecer.real ? 'Parece verdade' : 'Parece blefe'} ({r.parecer.confianca}% de confiança)</span>
-                : <button className="btn btn-sm btn-ghost" disabled={g.scoutBudget < 1} title={g.scoutBudget < 1 ? 'Sem pontos de scouting' : undefined} onClick={() => dispatch({ type: 'APURAR', playerId: r.pid })}>Apurar ({acertoRumor(g, r.pid)}% de acerto)</button>}
+                : <span className="text-faint">Os olheiros ainda não têm opinião.</span>}
             </div>
           </li>);
       })}</ul>
@@ -359,7 +301,7 @@ export function BoardPanel() {
   const proj = useMemo(() => projectedPicks(g), [g.draftClass, g.draftState?.projecao]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Panel title="Seu board" pad={false} right={<span className="text-[11px] text-faint">{lista.length} alvos</span>}>
-      {!lista.length ? <p className="px-3.5 py-3 text-[12.5px] text-faint">Marque prospectos com “Board” para montar sua ordem. Se o relógio zerar na sua escolha, o scout segue essa ordem.</p> : (
+      {!lista.length ? <p className="px-3.5 py-3 text-[12.5px] text-faint">Toque no nome de um prospecto e em “Pôr no board” para montar sua ordem. Se o relógio zerar na sua escolha, o scout segue essa ordem.</p> : (
         <ol className="max-h-[320px] overflow-y-auto px-2 py-1.5">
           {lista.map((p, i) => (
             <li key={p.id} className="border-b border-line2 py-1 text-[12.5px] last:border-0">
@@ -407,7 +349,7 @@ function MockDraftPanel() {
             <li key={m.pick} className={`flex items-center gap-2 border-b border-line2 py-1.5 text-[12.5px] last:border-0 ${meu ? 'font-semibold text-goldhi' : ''}`}>
               <span className="w-5 text-right font-mono text-faint">{m.pick}</span>
               <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={18} />
-              <span className="w-9 text-faint">{t.sigla}</span>
+              <span className="w-14 text-faint"><TimeSigla t={t} size={16} /></span>
               <PosBadge pos={m.player.pos} />
               <PlayerLink p={m.player} className="min-w-0 flex-1 truncate" />
               <GradeBadge grade={ovr.grade} exact={ovr.exact} />

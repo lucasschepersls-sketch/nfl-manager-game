@@ -15,7 +15,7 @@ export type Screen =
   | 'home' | 'elenco' | 'depth' | 'planejamento' | 'taticas' | 'calendario' | 'classificacao' | 'previsoes'
   | 'mercado' | 'draft' | 'financas' | 'dm' | 'partida' | 'scouting'
   | 'offseason' | 'staff' | 'negociacoes' | 'trades' | 'calendario-liga'
-  | 'mercado-trocas' | 'graficos' | 'stats-teams' | 'stats-off' | 'stats-def' | 'stats-st' | 'probowl' | 'premios' | 'hall-of-fame' | 'recordes' | 'conquistas' | 'jornal' | 'history' | 'rivalidades' | 'elencos-liga' | 'comparador' | 'power-rankings' | 'storylines' | 'inbox' | 'jobs' | 'midia' | 'retrospectiva';
+  | 'mercado-trocas' | 'drafts-carreira' | 'graficos' | 'stats-teams' | 'stats-off' | 'stats-def' | 'stats-st' | 'probowl' | 'premios' | 'hall-of-fame' | 'recordes' | 'conquistas' | 'jornal' | 'history' | 'rivalidades' | 'elencos-liga' | 'comparador' | 'power-rankings' | 'storylines' | 'inbox' | 'jobs' | 'midia' | 'retrospectiva' | 'trocas-carreira' | 'linha-tempo';
 
 export type StatsTab = 'teams' | 'off' | 'def' | 'st';
 
@@ -59,8 +59,9 @@ export interface ProspectInfo {
   entrevista?: boolean;
   /** times da IA que receberam o prospecto no CT deles */
   visitasIA?: string[];
+  /** treinou no Senior Bowl */
+  senior?: boolean;
   /** você vazou interesse e os rivais acreditaram */
-  vazado?: boolean;
   /** visita ao CT: encaixe medido */
   visita?: import('./visitas').Encaixe;
 }
@@ -106,6 +107,8 @@ export interface PlayerContract {
 
 export interface Player {
   id: string;
+  /** titular só enquanto este companheiro (id) está machucado */
+  cobre?: string;
   teamId: string | null;
   nome: string;
   pos: Pos;
@@ -161,6 +164,7 @@ export interface Player {
   /** número da camisa (elencos reais) */
   numero?: number;
   scout?: ProspectInfo;
+  suspenso?: import('./suspensao').Suspensao;
   /** problema de antes da NFL, descoberto no combine */
   ficha?: import('./ficha').Ficha;
   /** encaixe (0–100) no time que o draftou */
@@ -177,6 +181,16 @@ export interface Player {
   udfa?: number;
   testaMercado?: number;  // temporada em que desistiu de renovar e foi testar o mercado
   semExtensao?: number;   // temporada em que encerrou as conversas de extensão // dispensado e em waivers
+  /** temporada em que você anunciou este jogador no bloco de trocas */
+  anunciado?: number;
+  /** pediu para ser trocado */
+  /** avisou que para no fim da temporada */
+  despedida?: import('./despedida').Despedida;
+  /** ano em que aceitou adiar a aposentadoria */
+  maisUmAno?: number;
+  pedidoTroca?: import('./pedidoTroca').PedidoTroca;
+  /** última proposta sua que a pessoa recusou neste ano e fase */
+  recusou?: { quando: string; oferta: ContractOffer };
   origem?: string;
   rfa?: boolean;   // Restricted FA: time de origem tem direito de match
   /** Tender de RFA aplicado nesta offseason: 1 = 1ª rodada, 2 = 2ª rodada, 0 = básico. */
@@ -223,6 +237,8 @@ export interface Team {
   moral: number;
   estadio: number;
   estadioNome: string;
+  /** acordo do nome do estádio */
+  naming?: import('./nomeEstadio').Naming;
   centroTreino: number;
   hostilidade: number;
   histCampanha: number[];
@@ -276,8 +292,14 @@ export interface PlayLine { t: string; tipo: LineTipo; }
 
 /** Um snap para desenhar no campo; jardas contadas do gol de quem ataca. ln = linha da narração em que ele aparece. */
 export interface LanceCampo {
-  ln: number; t: 'run' | 'pass' | 'inc' | 'sack' | 'pen' | 'punt' | 'fg' | 'int' | 'fumble';
+  ln: number; t: 'run' | 'pass' | 'inc' | 'sack' | 'pen' | 'punt' | 'fg' | 'int' | 'fumble' | 'kick' | 'xp' | 'dois';
   de: number; ate: number; d: number; tg: number; ok?: boolean;
+  /** quem corre, recebe ou chuta; quem passa; o defensor do lance */
+  q?: string; qb?: string; df?: string;
+  /** onde a bola ficou depois do replay, quando ele mudou a marcação */
+  fim?: number;
+  /** o que ficou no box quando o desenho mostra outra coisa (falta, safety ou turnover anulado) */
+  jogada?: { t: 'run' | 'pass' | 'inc'; jd: number };
 }
 export interface LiveEvent {
   lances?: LanceCampo[];
@@ -449,6 +471,14 @@ export interface Match {
   receitaCasa?: number;
   receitaBilheteria?: number;
   receitaTV?: number;
+  /** jogo fora dos EUA, em campo neutro */
+  sede?: import('./sedes').SedeId;
+  /** semana de Ação de Graças */
+  feriado?: import('./sedes').Feriado;
+  /** horário nobre: abertura, quinta, domingo ou segunda à noite */
+  nobre?: import('./nobre').Nobre;
+  /** o horário deste jogo foi trocado durante a temporada */
+  flex?: boolean;
 }
 
 /* ---------- liga ---------- */
@@ -485,7 +515,8 @@ export type MessagePriority = 'urgent' | 'normal' | 'low';
 export interface MessageAction {
   id: string;
   label: string;
-  kind: 'goto' | 'apply_job' | 'dismiss' | 'press_response' | 'press_pick' | 'job_interview' | 'conversar' | 'assedio' | 'conflito' | 'treinador';
+  kind: 'goto' | 'apply_job' | 'dismiss' | 'press_response' | 'press_pick' | 'job_interview' | 'conversar' | 'assedio' | 'conflito' | 'treinador' | 'pedido_troca' | 'dono' | 'despedida' | 'retorno' | 'camp';
+  resposta?: import('./dono').RespostaDono;
   /** conflito: de que lado você fica */
   lado?: import('./conflitos').LadoConflito;
   /** conversar: jogador e opção */
@@ -699,6 +730,8 @@ export interface DraftState {
   /** Escolhas compensatórias no fim das rodadas 3–7: rodada → times, em ordem. */
   comp?: Record<number, string[]>;
   /** Negociações da escolha atual na sala de guerra (chave = rodada.escolha). */
+  /** quem subiu na ordem já sabe quem vai pegar */
+  alvoLigacao?: { teamId: string; playerId: string };
   negoc?: { key: string; m: Record<string, 'mais' | 'desligou'> };
 }
 
@@ -710,17 +743,20 @@ export interface PickOwner {
   owner: string;          // quem detém a escolha agora
   from: string | null;    // franquia original (quando veio de troca)
   consumed?: boolean;     // já foi usada no draft (não pode ser re-trocada)
+  prometida?: boolean;    // reservada por uma cláusula condicional até o fim da temporada
   conditional?: ConditionalPick;
 }
 
 export type TradeAssetKind = 'player' | 'pick';
-export type ConditionalPickCondition = 'player_makes_pro_bowl' | 'team_makes_playoffs';
+export type ConditionalPickCondition = 'player_plays_games' | 'player_makes_pro_bowl' | 'team_makes_playoffs';
 export interface ConditionalPick {
   baseRound: number;
   condition: ConditionalPickCondition;
   upgradedRound: number;
   conditionPlayerId?: string;
   resolvedRound?: number;
+  /** quem entregou a escolha, onde está a melhor, e a meta de partidas */
+  pagador?: string; upSlot?: number; meta?: number; jogosBase?: number;
 }
 export interface TradeAsset {
   kind: TradeAssetKind;
@@ -744,14 +780,24 @@ export interface TradeLogItem {
   semana: number;
   fase: Phase;
   a: string; b: string;
+  /** terceiro time, nas trocas de três */
+  c?: string; cGives?: string;
   aGives: string;         // descrição legível
   bGives: string;
   aceita: boolean;
+  /** só nas suas trocas fechadas: o que mudou de mãos, para o balanço do ano */
+  itens?: { deu: import('./balanco').ItemTroca[]; recebeu: import('./balanco').ItemTroca[] };
+  /** produção em campo somada a cada fim de temporada */
+  prod?: { deu: number; recebeu: number; anos: number };
+  /** placar final, depois de quatro temporadas */
+  fim?: { vd: number; vr: number };
 }
 
 export type OffPhase = 1 | 2 | 3 | 4;
 
 export interface GameState {
+  /** jogadas da temporada por jogador e somas por time */
+  mapaAno?: import('./mapaAno').MapaAno;
   /** base de free agents reais ampliada já aplicada */
   faReal2?: boolean;
   /** o técnico garantiu vitória sobre este time na coletiva */
@@ -779,14 +825,30 @@ export interface GameState {
   /** promessas já encerradas: cumpridas e quebradas */
   palavra?: import('./palavra').PromessaFechada[];
   mentorias?: import('./mentores').Mentoria[];
+  /** você já mexeu nas mentorias: a comissão deixa essa escolha com você */
+  mentoriasMinhas?: boolean;
+  /** ano em que as despedidas já foram anunciadas */
+  despedidas?: number;
+  /** quarterbacks que pararam há pouco e podem voltar */
+  recemAposentados?: import('./retorno').RecemAposentado[];
+  /** lesão que já gerou o aviso de volta da aposentadoria, e o ano em que um rival trouxe alguém */
+  retornoAviso?: string;
+  retornoIA?: number;
+  /** treino conjunto da pré-temporada e o time do documentário Hard Knocks (o do ano e os anteriores) */
+  conjunto?: import('./conjunto').Conjunto;
+  hardKnocks?: import('./hardknocks').HardKnocks;
+  hardKnocksAnos?: [number, string][];
+  /** titulares que descansam na semana: os seus e os dos rivais */
+  poupar?: import('./poupar').Poupados;
+  poupadosIA?: import('./poupar').Poupados;
+  seniorBowl?: { ano: number; mvp: string; grupo?: import('./seniorBowl').GrupoSenior };
+  homemDoAno?: import('./homemDoAno').HomemDoAno;
+  /** contratos ruins de outros times que você assumiu no ano em troca de escolha */
+  alivios?: { ano: number; n: number };
   /** quem já foi mentor no seu time: pode virar treinador ao se aposentar */
   jaMentor?: string[];
   treinadores?: import('./treinadores').TreinadorPosicao[];
   visitasDraft?: number;
-  /** discurso do capitão: o último e quantos nesta temporada */
-  discurso?: import('./discurso').Discurso;
-  /** interesses vazados neste ciclo e quanto a liga acredita em você (0 a 100) */
-  blefes?: string[];
   /** suas decisões em campo por temporada (as últimas 6) */
   decisoesAnos?: import('./decisoes').DecisoesAno[];
   /** interesses que os rivais deixaram vazar neste ciclo */
@@ -857,8 +919,14 @@ export interface GameState {
   offerSheets?: OfferSheet[];
   /** Ofertas de troca da IA para o usuário no deadline. */
   ofertasTroca?: import('./aitrades').OfertaTroca[];
+  diaPrazo?: import('./diaPrazo').DiaPrazo;
+  /** em quem viraram as escolhas que você negociou: ano-rodada-slot */
+  destinoEscolhas?: Record<string, import('./balanco').DestinoEscolha>;
   /** Depth chart cobre lesões e vagas sozinho antes de cada jogo (padrão: ligado). */
   depthAuto?: boolean;
+  dificuldade?: import('./dificuldade').Dificuldade;
+  /** Tarefas da semana que a comissão faz por você. */
+  assistente?: import('./assistente').Assistente;
   /** Retornos do IR usados na temporada (a NFL permite 8). */
   irRetornos?: number;
   /** Saídas e chegadas de free agents nesta offseason (base das compensatórias). */
@@ -869,6 +937,24 @@ export interface GameState {
   pickOwners: PickOwner[][];   // [round-1][slot] → posse atual das escolhas
   pickOwnersFuturo?: PickOwner[][]; // escolhas do draft do ano seguinte
   tradeLog: TradeLogItem[];
+  /** GMs que assumiram durante a carreira; sem registro, vale o real */
+  gms?: Record<string, import('./donos').GM & { desde: number; /** entrevista de chegada */ procura?: Pos[]; vende?: string }>;
+  /** quem comprou um time durante a carreira */
+  donos?: Record<string, import('./donos').Dono & { persona: import('./donos').PersonaDono; desde: number }>;
+  /** franquia à venda nesta temporada */
+  aVenda?: { teamId: string; ano: number };
+  disputa?: import('./disputa').Disputa;
+  disputasFeitas?: string[];
+  planoDraft?: import('./planoDraft').PlanoDraft;
+  marcos?: import('./linhaTempo').Marco[];
+  gmsLivres?: import('./donos').GM[];
+  promessaDono?: import('./promessaDono').PromessaDono;
+  /** GMs irritados com você por jogadores perdidos em leilão */
+  rivaisGM?: Record<string, import('./rivalidade').RivalidadeGM>;
+  /** elenco no fim da temporada, para o resumo da offseason */
+  fotoElenco?: import('./resumoOff').FotoElenco;
+  memoriaGM?: Record<string, import('./gms').MemoriaGM>;
+  dono?: import('./dono').HumorDono;
   teamSeasonStats: TeamSeasonStats[];  // acumuladas a cada partida (Fase: Estatísticas)
   powerRankings: PowerRankingSnapshot[];
   probowl: ProBowlState;
@@ -898,6 +984,25 @@ export interface GameState {
   contrapropostas?: import('./agente').Contraproposta[]; // contrapropostas dos agentes
   camp?: import('./camp').Camp;        // disputas de posição do training camp
   waiverPedidos?: string[];             // seus pedidos nos waivers
+  /** resposta do outro time a uma troca recusada; vale só na semana */
+  /** propostas de contrato que você fez, da mais nova para a mais antiga */
+  negociacoes?: import('./negociacoes').Negociacao[];
+  /** jogadores seus anunciados para troca e as ofertas que chegaram */
+  blocoTrocas?: string[];
+  ofertasBloco?: import('./bloco').OfertaBloco[];
+  /** quem o jornal diz estar disponível para troca */
+  rumoresTroca?: import('./mercadoRumores').RumorTroca[];
+  /** notas das suas trocas na última temporada encerrada */
+  /** suas classes de draft, com a nota do dia e a revista */
+  classesDraft?: import('./notaDraft').ClasseDraft[];
+  notasAno?: import('./fimDeAno').BalancoAno[];
+  /** o que a comissão fez antes do último jogo */
+  relatorioComissao?: import('./assistente').RelatorioComissao;
+  balancoTrocas?: import('./balanco').BalancoTrocas & { ano: number };
+  /** semente das respostas firmes nas negociações de contrato */
+  sorteContrato?: number;
+  contraTroca?: { quando: string; to: string; give: TradeAsset[]; get: TradeAsset[]; pede: TradeAsset[] };
+  recusasTroca?: { quando: string; to: string; quer: string; chance: number }[];
   faLeilao?: import('./fabid').LeilaoFA; // propostas concorrentes por estrelas da free agency
   curvas?: import('./curvas').CurvaTemporada[]; // pontos por jogo das temporadas passadas do seu time
   scoutRegiao?: string;               // região de foco dos olheiros (uma por ciclo de draft)

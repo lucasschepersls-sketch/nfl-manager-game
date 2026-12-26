@@ -22,11 +22,11 @@ export interface ForecastReport {
   byTeam: Map<string, TeamForecast>;
 }
 
-const logistic = (ratingDiff: number) => 1 / (1 + Math.exp(-ratingDiff / 8.5));
+export const logistic = (ratingDiff: number) => 1 / (1 + Math.exp(-ratingDiff / 8.5));
 const pct = (n: number, total: number) => Math.round((n / total) * 100);
 
 /** Stable pseudo-random stream: the forecast does not jump on every React render. */
-function makeRandom(seed: number) {
+export function makeRandom(seed: number) {
   let value = seed >>> 0 || 0x6d2b79f5;
   return () => {
     value ^= value << 13; value ^= value >>> 17; value ^= value << 5;
@@ -34,7 +34,7 @@ function makeRandom(seed: number) {
   };
 }
 
-function teamPowers(g: GameState): Map<string, number> {
+export function teamPowers(g: GameState): Map<string, number> {
   const powers = new Map<string, number>();
   for (const team of g.teams) {
     const current = teamStrength(g, team.id);

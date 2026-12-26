@@ -92,6 +92,9 @@ export function evoluirComissao(s: GameState, campanha: Map<string, { winPct: nu
       cai = (m.experiencia > 24 ? 0.1 : 0.02) + (saldo <= -8 ? 0.4 : saldo <= -4 ? 0.18 : 0);
       motivo = saldo >= 4 ? `: a ${coord === 'of' ? 'ofensiva' : 'defesa'} foi a ${ano[2]}ª com o ${tal[coord].get(m.teamId)}º elenco` : saldo <= -4 ? `: a ${coord === 'of' ? 'ofensiva' : 'defesa'} foi só a ${ano[2]}ª com o ${tal[coord].get(m.teamId)}º elenco` : '';
     }
+    // nas pontas a tendência é voltar ao meio: quem está em ★ aprende, ★★★★★ é difícil de manter
+    if (m.nivel === 1) sobe += 0.15;
+    if (m.nivel === 5) cai += 0.08;
     const antes = m.nivel;
     if (m.nivel < 5 && rng.chance(Math.max(0, sobe))) m.nivel++;
     else if (m.nivel > 1 && rng.chance(cai)) m.nivel--;
@@ -103,13 +106,16 @@ export function evoluirComissao(s: GameState, campanha: Map<string, { winPct: nu
 
 /** Times da IA ajustam o estilo dos coordenadores ao elenco (alguns são teimosos e mantêm o seu). */
 export function aiAjustarEstilos(s: GameState) {
-  for (const t of s.teams) {
-    if (t.id === s.userTeam) continue;
-    const staff = s.staff.filter(x => x.teamId === t.id);
+  for (const t of s.teams) if (t.id !== s.userTeam) ajustarEstilosDoTime(s, t.id, true);
+}
+/** O estilo de cada coordenador que mais combina com o elenco. */
+export function ajustarEstilosDoTime(s: GameState, teamId: string, teimosia = false, soVagos = false) {
+  {
+    const t = { id: teamId }, staff = s.staff.filter(x => x.teamId === t.id);
     const ps = s.players.filter(p => p.teamId === t.id);
     for (const [role, k, ops] of [['Coordenador Ofensivo', 'oc', Object.keys(OC_STYLES)], ['Coordenador Defensivo', 'dc', Object.keys(DC_STYLES)]] as const) {
       const c = staff.find(x => x.funcao === role);
-      if (!c || hash(c.id + 'teimoso') % 4 === 0) continue;
+      if (!c || (soVagos && c.estilo) || (teimosia && hash(c.id + 'teimoso') % 4 === 0)) continue;
       const best = (ops as CoordStyle[]).map(e => ({ e, v: encaixeEstilo(ps, staff, { [k]: e })[k] })).sort((a, b) => b.v - a.v)[0];
       c.estilo = best.v >= 0.25 ? best.e : 'equilibrado';
     }

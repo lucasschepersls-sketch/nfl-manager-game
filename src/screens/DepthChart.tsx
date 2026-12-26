@@ -6,6 +6,7 @@ import { playersOf, teamById } from '../game/season';
 import { DEF_FORMS, OFF_FORMS, startersFor } from '../game/data';
 import { Panel, PosBadge, Ovr } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
+import { Dobra } from '../components/Dobra';
 import { UnitRadar } from '../components/UnitRadar';
 import type { DefForm, GameState, OffForm, Player, Pos } from '../game/types';
 
@@ -181,7 +182,7 @@ function Depth({ posList, roster, slots, cols = 'sm:grid-cols-2 xl:grid-cols-3' 
                   title="Arraste sobre outro jogador da posição para trocar"
                   className={`flex cursor-grab items-center gap-2 rounded text-[12.5px] active:cursor-grabbing ${i < vagas ? 'font-semibold text-ink' : 'text-dim'}`}>
                   <span className="w-4 text-right font-mono text-faint">{i + 1}</span>
-                  <span className={`min-w-0 flex-1 truncate ${p.lesao ? 'text-blood' : ''}`}><PlayerLink p={p} />{p.lesao ? ` (${p.lesao} sem.)` : ''}{p.holdout ? ' · holdout' : ''}</span>
+                  <span className={`min-w-0 flex-1 truncate ${p.lesao ? 'text-blood' : ''}`}><PlayerLink p={p} />{p.lesao ? ` (${p.lesao} sem.)` : ''}{p.holdout ? ' · holdout' : ''}{p.suspenso && !p.suspenso.recurso ? ' · suspenso' : ''}</span>
                   <span className="hidden font-mono text-[11px] text-faint sm:inline">{p.idade}a</span>
                   <Ovr v={p.ovr} />
                   {p.status !== 'TIT' && !p.lesao
@@ -199,18 +200,11 @@ function Depth({ posList, roster, slots, cols = 'sm:grid-cols-2 xl:grid-cols-3' 
   );
 }
 
-function Picker<K extends string>({ forms, value, onPick }: { forms: Record<K, { label: string; desc: string }>; value: K; onPick: (k: K) => void }) {
+function Formacao<K extends string>({ rot, forms, value, onPick }: { rot: string; forms: Record<K, { label: string; desc: string }>; value: K; onPick: (k: K) => void }) {
   return (
-    <div className="grid gap-2 sm:grid-cols-3">
-      {(Object.keys(forms) as K[]).map(k => (
-        <button key={k} aria-pressed={value === k} disabled={value === k}
-          className={`btn flex-col items-start text-left ${value === k ? 'btn-gold' : 'btn-ghost'}`}
-          onClick={() => onPick(k)}>
-          <b className="text-[14px]">{forms[k].label}</b>
-          <span className="text-[11.5px] font-normal opacity-85">{forms[k].desc}</span>
-        </button>
-      ))}
-    </div>
+    <select className="sel max-w-full" aria-label={rot} title={forms[value].desc} value={value} onChange={e => onPick(e.target.value as K)}>
+      {(Object.keys(forms) as K[]).map(k => <option key={k} value={k}>{forms[k].label}: {forms[k].desc}</option>)}
+    </select>
   );
 }
 
@@ -236,12 +230,15 @@ export function DepthChartScreen() {
   const candidatosPS = roster.filter(podeIrAoPS).sort((a, b) => a.ovr - b.ovr).slice(0, 25);
   const ativos = roster.length - ps.length;
 
+  const banco = (l: Pos[]) => { const n = roster.filter(p => l.includes(p.pos) && p.status === 'RES').length; return `${n} no banco. Abra para ver a ordem por posição e arrastar`; };
+  const assedios = (g.psAssedio ?? []).flatMap(a => { const p = ps.find(x => x.id === a.playerId); return p ? [`${teamById(g, a.teamId).sigla} quer ${p.nome}`] : []; });
+  const resumoPS = assedios.length ? <span className="text-blood">{assedios.join(', ')}</span> : `${ps.length} de ${PS_MAX} no practice squad, ${prot.length} protegidos`;
   const pick = (lado: 'of' | 'df') => (k: string, pos: Pos, i: number) => setSel(s => s?.k === k && s.lado === lado ? null : { k, pos, i, lado });
 
   const Unidade = ({ rot, v, r }: { rot: string; v: number; r: number }) => (
-    <div className="rounded-md border border-line2 bg-panel2 px-3 py-2">
+    <div className="min-w-0 rounded-md border border-line2 bg-panel2 px-3 py-2">
       <div className="text-[12px] text-faint">{rot}</div>
-      <div className="flex items-baseline gap-2"><span className="font-disp text-[22px] font-bold leading-none text-ink">{v.toFixed(1)}</span>
+      <div className="flex flex-wrap items-baseline gap-x-2"><span className="font-disp text-[22px] font-bold leading-none text-ink">{v.toFixed(1)}</span>
         <span className={`text-[12px] ${r <= 8 ? 'text-grass' : r >= 25 ? 'text-blood' : 'text-dim'}`}>{r}º na liga</span></div>
     </div>
   );
@@ -250,26 +247,22 @@ export function DepthChartScreen() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-[640px] text-[13px] text-dim">
-          Clique num jogador do campo para trocá-lo, ou arraste um reserva sobre o titular. A formação define quantos titulares cada posição leva; trocar a formação remonta o depth chart com os melhores saudáveis.
+          Clique num jogador do campo para trocá-lo. Mudar a formação escala os melhores saudáveis para ela.
         </p>
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex cursor-pointer items-center gap-2 text-[13px] text-dim" title="Antes de cada jogo, titular lesionado ou em holdout sai e a vaga recebe o melhor reserva saudável. As suas escolhas ficam.">
             <input type="checkbox" checked={g.depthAuto !== false} onChange={() => dispatch({ type: 'DEPTH_AUTO_TOGGLE' })} />
             Cobrir lesões e vagas sozinho
           </label>
-          <button className="btn btn-gold" onClick={() => dispatch({ type: 'AUTO_DEPTH' })}>Montar com os melhores</button>
+          <button className="btn btn-gold" onClick={() => dispatch({ type: 'AUTO_DEPTH' })}>Escalar os melhores</button>
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Unidade rot="Ataque (titulares)" v={ranks.meu.ataque} r={ranks.ataque} />
-        <Unidade rot="Defesa (titulares)" v={ranks.meu.defesa} r={ranks.defesa} />
-        <Unidade rot="Special teams" v={ranks.meu.st} r={ranks.st} />
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
+        <Unidade rot="Ataque" v={ranks.meu.ataque} r={ranks.ataque} />
+        <Unidade rot="Defesa" v={ranks.meu.defesa} r={ranks.defesa} />
+        <Unidade rot="Especiais" v={ranks.meu.st} r={ranks.st} />
       </div>
-
-      <Panel title="Unidades contra a média da liga">
-        <UnitRadar g={g} teamId={t.id} />
-      </Panel>
 
       {avisos.length > 0 && (
         <Panel title={`Ajustes sugeridos (${avisos.length})`} pad={false}>
@@ -284,19 +277,17 @@ export function DepthChartScreen() {
         </Panel>
       )}
 
-      <Panel title="Ataque">
-        <Picker forms={OFF_FORMS} value={ataque} onPick={k => dispatch({ type: 'FORMATION', ataque: k })} />
-        <div className="mt-4"><Field spots={OFF_SPOTS[ataque]} label={`Formação ofensiva ${OFF_FORMS[ataque].label}`} roster={roster} ataque sel={sel?.lado === 'of' ? sel.k : null} onSel={pick('of')} /></div>
+      <Panel title="Ataque" right={<Formacao rot="Formação do ataque" forms={OFF_FORMS} value={ataque} onPick={k => dispatch({ type: 'FORMATION', ataque: k })} />}>
+        <div><Field spots={OFF_SPOTS[ataque]} label={`Formação ofensiva ${OFF_FORMS[ataque].label}`} roster={roster} ataque sel={sel?.lado === 'of' ? sel.k : null} onSel={pick('of')} /></div>
         {sel?.lado === 'of' && <Troca roster={roster} pos={sel.pos} i={sel.i} fechar={() => setSel(null)} />}
-        <Depth posList={OFF_POS} roster={roster} slots={slots} />
+        <Dobra id="depth-of" painel={false} titulo="Reservas do ataque" resumo={banco(OFF_POS)}><Depth posList={OFF_POS} roster={roster} slots={slots} /></Dobra>
       </Panel>
-      <Panel title="Defesa">
-        <Picker forms={DEF_FORMS} value={defesa} onPick={k => dispatch({ type: 'FORMATION', defesa: k })} />
-        <div className="mt-4"><Field spots={DEF_SPOTS[defesa]} label={`Formação defensiva ${DEF_FORMS[defesa].label}`} roster={roster} ataque={false} sel={sel?.lado === 'df' ? sel.k : null} onSel={pick('df')} /></div>
+      <Panel title="Defesa" right={<Formacao rot="Formação da defesa" forms={DEF_FORMS} value={defesa} onPick={k => dispatch({ type: 'FORMATION', defesa: k })} />}>
+        <div><Field spots={DEF_SPOTS[defesa]} label={`Formação defensiva ${DEF_FORMS[defesa].label}`} roster={roster} ataque={false} sel={sel?.lado === 'df' ? sel.k : null} onSel={pick('df')} /></div>
         {sel?.lado === 'df' && <Troca roster={roster} pos={sel.pos} i={sel.i} fechar={() => setSel(null)} />}
-        <Depth posList={DEF_POS} roster={roster} slots={slots} />
+        <Dobra id="depth-df" painel={false} titulo="Reservas da defesa" resumo={banco(DEF_POS)}><Depth posList={DEF_POS} roster={roster} slots={slots} /></Dobra>
       </Panel>
-      <div className="grid gap-4 lg:grid-cols-[1fr_1.3fr]">
+      <Dobra id="depth-ps" titulo="Kicker, punter e practice squad" resumo={resumoPS} solto><div className="grid gap-4 lg:grid-cols-[1fr_1.3fr]">
         <Panel title="Special teams" className="[&>div>div]:mt-0">
           <Depth posList={ST_POS} roster={roster} slots={slots} cols="sm:grid-cols-2" />
         </Panel>
@@ -327,7 +318,8 @@ export function DepthChartScreen() {
             </div>
           )}
         </Panel>
-      </div>
+      </div></Dobra>
+      <Dobra id="depth-radar" titulo="Unidades contra a média da liga" resumo={`Ataque ${ranks.ataque}º, defesa ${ranks.defesa}º`}><div className="p-4"><UnitRadar g={g} teamId={t.id} /></div></Dobra>
     </div>
   );
 }

@@ -1,3 +1,7 @@
+import { linhaStats } from '../game/premios';
+import { jaFalou } from '../game/locker';
+import { Dobra } from '../components/Dobra';
+import { LinkSiglas } from '../components/Ajuda';
 import { bonusEncaixe } from '../game/visitas';
 import { candidatosFisio, emFisio, motivoFisio, noPlano, RISCO_FISIO, TREINO_FISIO, vagasFisio } from '../game/fisio';
 import { bonusTreinador } from '../game/treinadores';
@@ -11,7 +15,7 @@ import { DC_STYLES, OC_STYLES, encaixeEstilo, rotuloEncaixe, styleOf, type Coord
 import { usePersistentState } from '../state/persist';
 import { IR_MIN_SEMANAS, IR_RETORNOS, RECAIDA_SEMANAS, podeIr, podeVoltarIr } from '../game/injuries';
 import { useGame } from '../state/store';
-import { teamById, playersOf, staffOf, capUsed, capHitOf, standings, fmtM } from '../game/season';
+import { teamById, playersOf, staffOf, capUsed, capHitOf, seasonExpenses, standings, fmtM } from '../game/season';
 import { cotacaoDespejo } from '../game/aitrades';
 import { capitaes, capitaesPorUnidade, MAX_CAPITAES, MORAL_CAPITAO_AJUDA, MORAL_CAPITAO_ATRAPALHA, podeSerCapitao, sugestaoCapitaes } from '../game/capitaes';
 import { cabeNaUnidade, forcaCapitao, UNIDADE_INFO, UNIDADES } from '../game/unidades';
@@ -23,7 +27,7 @@ import { ATTR_KEYS, ATTR_FULL, UNIT_OF, POS_LABEL } from '../game/data';
 import { Panel, PosBadge, Ovr, Bar, AttrCell } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import { FranchiseMomentPanel } from './Club';
-import { cutImpact } from '../game/offseason';
+import { DinheiroPainel, EstruturaPainel } from './League';
 import { deadCapIfCut } from '../game/contracts';
 import { canPlayThrough, riskOf } from '../game/locker';
 import type { AttrKey, Focus, Player, PlaybookStyle, Pos, Unit } from '../game/types';
@@ -31,32 +35,8 @@ import type { AttrKey, Focus, Player, PlaybookStyle, Pos, Unit } from '../game/t
 type SortKey = 'pos' | 'nome' | 'idade' | 'ovr' | 'salario' | 'contrato' | AttrKey;
 
 
-/** Nota editável: clique para corrigir a avaliação de um jogador (Enter salva, Esc cancela). */
-function OvrEdit({ p, pot }: { p: Player; pot?: number }) {
-  const { dispatch } = useGame();
-  const [editing, setEditing] = useState(false);
-  const [v, setV] = useState(String(p.ovr));
-  if (!editing) return (
-    <button type="button" className="cursor-pointer rounded-[2px] px-1 hover:bg-raise" title={`Editar a nota de ${p.nome}`}
-      onClick={e => { e.stopPropagation(); setV(String(p.ovr)); setEditing(true); }}>
-      <Ovr v={p.ovr} pot={pot} />
-    </button>
-  );
-  const commit = () => {
-    const n = Number(v);
-    if (Number.isFinite(n) && n !== p.ovr) dispatch({ type: 'EDIT_OVR', playerId: p.id, ovr: n });
-    setEditing(false);
-  };
-  return (
-    <input autoFocus type="number" min={30} max={99} value={v} aria-label={`Nota de ${p.nome}`}
-      className="w-[54px] rounded-[2px] border border-gold bg-panel px-1 py-0.5 text-right text-[13px] font-bold text-ink"
-      onClick={e => e.stopPropagation()} onChange={e => setV(e.target.value)} onBlur={commit}
-      onKeyDown={e => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') setEditing(false); }} />
-  );
-}
-
 export function RosterScreen() {
-  const { st, dispatch } = useGame();
+  const { st } = useGame();
   const g = st.game!;
   const t = teamById(g, g.userTeam);
   const [filter, setFilter] = usePersistentState<'ALL' | Unit | 'PS'>('roster.unit', 'ALL');
@@ -64,7 +44,8 @@ export function RosterScreen() {
   const [playerStatus, setPlayerStatus] = usePersistentState<'ALL' | 'TIT' | 'RES' | 'PS' | 'INJURED'>('roster.status', 'ALL');
   const [search, setSearch] = useState('');
   const [sort, setSort] = usePersistentState<{ k: SortKey; dir: 1 | -1 }>('roster.sort', { k: 'ovr', dir: -1 });
-  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [atributos, setAtributos] = usePersistentState('roster.attrs', false);
+  const [banco, setBanco] = usePersistentState('roster.banco', false);
 
   const roster = useMemo(() => {
     let ps = playersOf(g, t.id);
@@ -88,11 +69,15 @@ export function RosterScreen() {
     });
   }, [g, t.id, filter, position, playerStatus, search, sort]);
 
+  // sem filtro, a lista abre com os 14 primeiros titulares e quem está fora por lesão ou punição
+  const semFiltro = filter === 'ALL' && position === 'ALL' && playerStatus === 'ALL' && !search.trim();
+  const visiveis = semFiltro && !banco ? roster.filter(p => p.status === 'TIT' || p.lesao > 0 || p.suspenso).filter((p, i) => i < 14 || p.lesao > 0 || p.suspenso) : roster;
   const fullRoster = playersOf(g, t.id);
   const ativos = fullRoster.filter(p => (p.status !== 'PS' && p.status !== 'IR'));
   const titularAtaque = ativos.filter(p => p.status === 'TIT' && ['QB', 'RB', 'WR', 'TE', 'OL'].includes(p.pos)).length;
   const titularDefesa = ativos.filter(p => p.status === 'TIT' && ['DL', 'LB', 'CB', 'S'].includes(p.pos)).length;
   const psCount = playersOf(g, t.id).filter(p => p.status === 'PS');
+  const tristes = ativos.filter(p => p.moral < 50).length;
   const folha = capUsed(g, t.id);
   const capPct = (folha / g.settings.cap) * 100;
 
@@ -108,21 +93,11 @@ export function RosterScreen() {
   return (
     <div className="space-y-4">
       <div className="space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
-          {([['ALL', 'Todos'], ['OF', 'Ataque'], ['DF', 'Defesa'], ['ST', 'Especiais'], ['PS', 'Practice Squad']] as const).map(([k, l]) => (
-            <button key={k} className={`btn btn-sm ${filter === k ? 'btn-gold' : ''}`} onClick={() => setFilter(k)}>{l}</button>
-          ))}
-          <span className="ml-auto font-mono text-[12px] text-dim">
-            Ativos <b className={ativos.length > 53 ? 'text-blood' : 'text-ink'}>{ativos.length}</b>/53 ·
-            Titulares <b className={titularAtaque > 11 || titularDefesa > 11 ? 'text-blood' : 'text-ink'}>AT {titularAtaque}/11 · DEF {titularDefesa}/11</b> ·
-            PS <b className="text-ink">{psCount.length}</b>/10
-          </span>
-        </div>
         <div className="flex flex-wrap items-center gap-2 border border-line2 bg-panel2 px-2.5 py-2">
           <input aria-label="Buscar jogador por nome" className="min-w-[190px] flex-1 border border-line bg-panel px-2 py-1.5 font-mono text-[11px] text-ink placeholder:text-faint focus:border-gold focus:outline-none" placeholder="Buscar jogador..." value={search} onChange={e => setSearch(e.target.value)} />
           <label className="flex items-center gap-1.5 font-mono text-[11.5px] text-faint">Posição
-            <select aria-label="Filtrar plantel por posição" className="sel" value={position} onChange={e => setPosition(e.target.value as Pos | 'ALL')}>
-              <option value="ALL">Todas</option>
+            <select aria-label="Filtrar plantel por posição" className="sel" value={position !== 'ALL' ? position : filter === 'PS' ? 'ALL' : filter} onChange={e => { const v = e.target.value; if (v === 'OF' || v === 'DF' || v === 'ST') { setFilter(v); setPosition('ALL'); } else { setFilter('ALL'); setPosition(v as Pos | 'ALL'); } }}>
+              <option value="ALL">Todas</option><option value="OF">Ataque</option><option value="DF">Defesa</option><option value="ST">Especiais</option>
               {(['QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'CB', 'S', 'K', 'P'] as Pos[]).map(pos => <option key={pos} value={pos}>{pos}</option>)}
             </select>
           </label>
@@ -132,11 +107,11 @@ export function RosterScreen() {
             </select>
           </label>
           {(search || position !== 'ALL' || playerStatus !== 'ALL' || filter !== 'ALL') && <button className="btn btn-sm btn-ghost" onClick={() => { setSearch(''); setPosition('ALL'); setPlayerStatus('ALL'); setFilter('ALL'); }}>Limpar</button>}
-          <span className="ml-auto whitespace-nowrap font-mono text-[11.5px] text-dim">Exibindo <b className="text-ink">{roster.length}</b> de {fullRoster.length}</span>
+          <span className="ml-auto"><button className="btn btn-sm btn-ghost mr-2" aria-pressed={atributos} onClick={() => setAtributos(!atributos)}>{atributos ? 'Esconder atributos' : 'Ver atributos'}</button><LinkSiglas grupo="Elenco" /></span><span className="whitespace-nowrap font-mono text-[11.5px] text-dim">Exibindo <b className="text-ink">{visiveis.length}</b> de {fullRoster.length}</span>
         </div>
       </div>
 
-      <PainelCapitaes />
+      <Dobra id="capitaes" titulo="Capitães" resumo={capitaes(g).map(p => p.nome).join(', ') || 'O grupo escolhe na primeira semana, se você não escolher'}><PainelCapitaes /></Dobra>
       <Panel
         title={`Elenco — ${t.cidade} ${t.nome}`}
         pad={false}
@@ -152,25 +127,25 @@ export function RosterScreen() {
             ⚠ ACIMA DO TETO SALARIAL em {fmtM(folha - g.settings.cap)} — o clube não pode contratar até regularizar.
           </div>
         )}
+        <p className="flex flex-wrap justify-between gap-x-4 border-b border-line2 px-3.5 py-2 text-[12.5px] text-dim"><span>Clique no nome para mudar a situação, renovar, trocar ou cortar.</span>
+          <span><b className={ativos.length > 53 ? 'text-blood' : 'text-ink'}>{ativos.length}</b>/53 ativos · titulares <b className={titularAtaque > 11 || titularDefesa > 11 ? 'text-blood' : 'text-ink'}>{titularAtaque}/11 ataque, {titularDefesa}/11 defesa</b> · PS <b className="text-ink">{psCount.length}</b>/10</span></p>
         <div className="overflow-x-auto">
-          <table className="tbl">
+          <table className="tbl" data-elenco>
             <thead>
               <tr>
                 {th('pos', 'POS', false, 'Posição')}
                 {th('nome', 'Jogador', false, 'Nome')}
                 {th('idade', 'Idade', true, 'Idade — jovens evoluem com tempo de jogo, veteranos declinam')}
                 {th('ovr', 'OVR', true, 'Overall — média ponderada dos atributos (85+ elite, 75+ titular)')}
-                <th key="clutch" className="num" title="Clutch — resposta em quarto período e jogo de até uma posse">CLT</th>
-                {ATTR_KEYS.map(a => th(a.k as AttrKey, a.s, true, ATTR_FULL[a.k]))}
+                {atributos && <><th className="num" title="Clutch — resposta em quarto período e jogo de até uma posse">CLT</th>
+                {ATTR_KEYS.map(a => <Fragment key={a.k}>{th(a.k as AttrKey, a.s, true, ATTR_FULL[a.k])}</Fragment>)}</>}
                 {th('salario', 'Salário', true, 'Salário-base anual (cap hit inclui bônus amortizado)')}
                 {th('contrato', 'Contr.', true, 'Anos restantes de contrato — 1 ano = pode renovar ou usar tag')}
-                <th>Sit.</th>
-                <th>Status</th>
-                <th />
+                <th>Situação</th>
               </tr>
             </thead>
             <tbody>
-              {roster.map(p => (
+              {visiveis.map(p => (
                 <tr key={p.id} className={p.lesao > 0 ? 'opacity-60' : ''}>
                   <td><PosBadge pos={p.pos} /></td>
                   <td className="max-w-[190px] truncate">
@@ -179,49 +154,18 @@ export function RosterScreen() {
                     {p.tag && <span className="tag ml-2 border-ice/60 text-ice" title="Franchise tag">TAG</span>}
                   </td>
                   <td className="num">{p.idade}</td>
-                  <td className="num"><OvrEdit p={p} pot={p.rookie ? p.pot : undefined} /></td>
-                  <td className={`num font-bold ${p.clutchRating >= 80 ? 'text-grass' : p.clutchRating <= 40 ? 'text-blood' : 'text-goldhi'}`}>{p.clutchRating}</td>
-                  {ATTR_KEYS.map(a => <td key={a.k} className="num"><AttrCell v={p.attrs[a.k]} /></td>)}
+                  <td className="num"><Ovr v={p.ovr} pot={p.rookie ? p.pot : undefined} /></td>
+                  {atributos && <><td className={`num font-bold ${p.clutchRating >= 80 ? 'text-grass' : p.clutchRating <= 40 ? 'text-blood' : 'text-goldhi'}`}>{p.clutchRating}</td>
+                  {ATTR_KEYS.map(a => <td key={a.k} className="num"><AttrCell v={p.attrs[a.k]} /></td>)}</>}
                   <td className="num text-goldhi">{fmtM(p.salario)}</td>
                   <td className="num">{p.contrato}a{p.contrato === 1 ? ' ⚠' : ''}</td>
                   <td>
                     {p.lesao > 0
                       ? <span className="tag border-blood/60 text-blood">DM {p.lesao}sem</span>
+                      : p.suspenso ? <span className="tag whitespace-nowrap border-blood/60 text-blood" title={p.suspenso.recurso ? 'Recorreu: joga até a decisão' : 'Fora por punição da liga'}>{p.suspenso.recurso ? 'Recurso' : `Susp. ${p.suspenso.jogos}`}</span>
                       : p.status === 'TIT' ? <span className="tag border-grass/60 text-grass">TIT</span>
                         : p.status === 'RES' ? <span className="tag border-line text-dim">RES</span>
                           : <span className="tag border-ice/50 text-ice">PS</span>}
-                  </td>
-                  <td>
-                    <div className="flex gap-1">
-                      {(['TIT', 'RES', 'PS'] as const).map(s2 => (
-                        <button key={s2} aria-pressed={p.status === s2}
-                          className={`btn btn-sm ${p.status === s2 ? (s2 === 'TIT' ? 'btn-gold' : '') : 'btn-ghost'}`}
-                          disabled={p.status === s2 || (s2 === 'TIT' && (
-                            (['QB', 'RB', 'WR', 'TE', 'OL'].includes(p.pos) && titularAtaque >= 11)
-                            || (['DL', 'LB', 'CB', 'S'].includes(p.pos) && titularDefesa >= 11)
-                            || ((p.pos === 'K' || p.pos === 'P') && ativos.some(x => x.pos === p.pos && x.status === 'TIT'))
-                          ))}
-                          title={s2 === 'TIT' && p.status !== 'TIT' && (titularAtaque >= 11 || titularDefesa >= 11) ? 'Limite de 11 titulares atingido nessa unidade' : undefined}
-                          onClick={() => dispatch({ type: 'SET_STATUS', playerId: p.id, status: s2 })}>
-                          {s2}
-                        </button>
-                      ))}
-                      {p.contrato === 1 && !p.tag && (p.status !== 'PS' && p.status !== 'IR') && (
-                        <button className="btn btn-sm btn-ghost text-ice" title="Aplicar franchise tag"
-                          onClick={() => dispatch({ type: 'TAG', playerId: p.id })}>TAG</button>
-                      )}
-                    </div>
-                  </td>
-                  <td>
-                    {confirmId === p.id ? (
-                      <div className="flex flex-wrap items-center gap-1">
-                        {(() => { const ci = cutImpact(g, p); return <span className={`w-full max-w-[260px] text-[11.5px] leading-snug ${ci.estrela ? 'font-semibold text-blood' : 'text-dim'}`}>{ci.estrela ? '⚠ Estrela do elenco. ' : ''}{ci.texto}</span>; })()}
-                        <button className="btn btn-sm btn-danger" onClick={() => { dispatch({ type: 'RELEASE', playerId: p.id }); setConfirmId(null); }}>Confirmar</button>
-                        <button className="btn btn-sm btn-ghost" onClick={() => setConfirmId(null)}>Não</button>
-                      </div>
-                    ) : (
-                      <button className="btn btn-sm btn-ghost hover:text-blood" onClick={() => setConfirmId(p.id)} aria-label={`Cortar ${p.nome}`}>Cortar</button>
-                    )}
                   </td>
                 </tr>
               ))}
@@ -229,8 +173,9 @@ export function RosterScreen() {
             </tbody>
           </table>
         </div>
+        {semFiltro && (banco || visiveis.length < roster.length) && <div className="border-t border-line2 px-3.5 py-2"><button className="btn btn-sm btn-ghost" aria-expanded={banco} onClick={() => setBanco(!banco)}>{banco ? 'Mostrar menos' : `Ver o elenco todo (${roster.length})`}</button></div>}
       </Panel>
-      <TermometroVestiario />
+      <Dobra id="vestiario" titulo="Termômetro do vestiário" resumo={tristes ? `${tristes} ${tristes === 1 ? 'jogador' : 'jogadores'} com moral abaixo de 50` : 'Ninguém com moral baixa'} solto><TermometroVestiario /></Dobra>
     </div>
   );
 }
@@ -291,7 +236,7 @@ function TermometroVestiario() {
   const g = st.game!;
   const [todos, setTodos] = useState(false);
   const [aberto, setAberto] = useState<string | null>(null);
-  const linhas = useMemo(() => termometro(g), [g]);
+  const linhas = useMemo(() => termometro(g), [g]), semAcao = g.settings.fase !== 'OFF' && jaFalou(g);
   const vis = todos ? linhas : linhas.slice(0, 10);
   const cor = (m: number) => m < 50 ? 'text-blood' : m < 65 ? 'text-goldhi' : 'text-grass';
   return (
@@ -313,14 +258,14 @@ function TermometroVestiario() {
                   promessa: {promessa.tipo === 'snaps' ? `titular até sem. ${promessa.prazo}` : 'renovação'}</span>}
                 {(() => { const esp = esperaConversa(g, p.id); return esp
                   ? <span className="text-[11px] text-faint" title="Conversas seguidas perdem efeito">conversa em {esp} sem.</span>
-                  : <button className="btn btn-sm btn-ghost" aria-expanded={aberto === p.id} onClick={() => setAberto(aberto === p.id ? null : p.id)}>Conversar</button>; })()}
+                  : <button className="btn btn-sm btn-ghost" disabled={semAcao && g.pedidoConversa?.pid !== p.id} title={semAcao ? 'Você já usou a ação de vestiário desta semana' : 'Usa a ação de vestiário da semana'} aria-expanded={aberto === p.id} onClick={() => setAberto(aberto === p.id ? null : p.id)}>Conversar</button>; })()}
               </td>
             </tr>
             {aberto === p.id && <tr><td colSpan={6} className="bg-panel2">
               <div className="flex flex-wrap gap-2 py-1">
                 {opcoesConversa(g, p).map(o => (
                   <button key={o.id} disabled={!o.ok} className="btn btn-sm btn-ghost flex-col items-start text-left" title={o.ok ? o.desc : 'Não cabe agora'}
-                    onClick={() => { dispatch({ type: 'CONVERSAR', playerId: p.id, opcao: o.id }); setAberto(null); }}>
+                    onClick={() => { dispatch({ type: 'CONVERSAR', playerId: p.id, opcao: o.id, iniciativa: g.pedidoConversa?.pid !== p.id }); setAberto(null); }}>
                     <span className="font-semibold">{o.label}</span><span className="text-[11px] font-normal text-faint">{o.desc}</span>
                   </button>))}
               </div>
@@ -328,7 +273,7 @@ function TermometroVestiario() {
           </Fragment>))}</tbody>
         </table>
       </div>
-      <p className="px-4 py-2 text-[11.5px] text-faint">Ordenado por risco: moral baixa ou em queda primeiro. Cada jogador tende a um ponto próprio, que depende da campanha, da química, do papel dele, do contrato e da personalidade. A moral mexe com o rendimento, os impasses de contrato e as respostas à imprensa.</p>
+      <p className="px-4 py-2 text-[11.5px] text-faint">Ordenado por risco: moral baixa ou em queda primeiro. Cada jogador tende a um ponto próprio, que depende da campanha, do entrosamento, do papel dele, do contrato e da personalidade. A moral mexe com o rendimento, os impasses de contrato e as respostas à imprensa.</p>
       <Palavra />
     </Panel>
   );
@@ -354,7 +299,6 @@ function Palavra() {
 
 const ROSTER_POSITIONS: Pos[] = ['QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'CB', 'S', 'K', 'P'];
 
-/** Visão de planejamento de contratos, necessidade por posição e impacto no cap. */
 /** Linha do tempo do cap: teto projetado, contratos, dead cap e espaço de cada temporada, num só lugar. */
 function CapTimeline() {
   const { st } = useGame();
@@ -547,15 +491,16 @@ function AnaliseElenco() {
             <tr key={c.pos}>
               <td><PosBadge pos={c.pos} /></td>
               <td className="w-32"><span className="block h-[6px] w-24 overflow-hidden rounded-full bg-line2"><span className="block h-full bg-blood" style={{ width: `${Math.min(100, c.nota * 10)}%`, opacity: i < 3 ? 1 : 0.55 }} /></span></td>
-              <td className="text-[12.5px] text-dim">{c.motivos.join('; ')}</td>
+              <td className="text-[12.5px] text-dim" style={{ whiteSpace: 'normal' }}>{c.motivos.join('; ')}</td>
             </tr>))}</tbody></table>)}
       <p className="mt-2 text-[11.5px] text-faint">Soma de: titulares abaixo da média da liga, titulares na idade de queda, contratos acabando, falta de jovens com potencial e de reserva. As mesmas carências aparecem no draft e no plano de draft do Scouting.</p>
     </Panel>
   );
 }
 
-export function PlanningScreen() {
-  const { st, dispatch } = useGame();
+/** Contrato de cada jogador ativo, com o custo de cortar. */
+function ContratosPainel() {
+  const { st } = useGame();
   const g = st.game!;
   const team = teamById(g, g.userTeam);
   const roster = playersOf(g, team.id).filter(p => (p.status !== 'PS' && p.status !== 'IR'));
@@ -573,21 +518,7 @@ export function PlanningScreen() {
     return { pos, count: group.length, ending, core };
   });
 
-  return <div className="space-y-4">
-    <div className="panel flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-      <div><div className="font-disp text-[26px] font-extrabold ">Planejamento do elenco</div>
-        <p className="font-body text-[13px] text-dim">Veja quando os contratos acabam e prepare prioridades para Free Agency e Draft.</p></div>
-      <div className="flex gap-2"><button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'SCREEN', screen: 'elenco' })}>Ver elenco</button>
-        <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'SCREEN', screen: g.settings.fase === 'OFF' ? 'offseason' : 'mercado' })}>{g.settings.fase === 'OFF' ? 'Abrir plano da offseason »' : 'Planejar próxima offseason »'}</button></div>
-    </div>
-
-    <FranchiseMomentPanel g={g} teamId={g.userTeam} />
-
-    <CapTimeline />
-
-    <AnaliseElenco />
-
-
+  return (
     <Panel title={`Contratos e projeção · ${rows.length} jogadores`} pad={false} right={<div className="flex items-center gap-2"><select aria-label="Ordenar contratos" className="sel" value={sort} onChange={e => setSort(e.target.value as typeof sort)}><option value="cap">Maior cap hit</option><option value="expiring">Contrato mais curto</option><option value="position">Posição</option></select></div>}>
       <div className="flex flex-wrap gap-1.5 border-b border-line2 px-3 py-2.5" role="group" aria-label="Contratos por posição">
         <button className={`btn btn-sm ${position === 'ALL' ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setPosition('ALL')}>Todas · {roster.length}</button>
@@ -608,6 +539,31 @@ export function PlanningScreen() {
       </tbody></table></div>
       <div className="border-t border-line2 px-3 py-2 font-body text-[11px] text-faint">O custo de corte soma o bônus de assinatura ainda não amortizado, que é acelerado no cap, e os salários garantidos restantes em cada ano. Cortes atualizam o dead cap da equipe e reduzem o espaço disponível. Nos botões de posição: quantos vencem neste ano e onde não há titular 75+ com contrato além dele (sem núcleo).</div>
     </Panel>
+  );
+}
+
+/** A situação do teto em uma tela; o detalhe fica recolhido. */
+export function PlanningScreen() {
+  const { st } = useGame();
+  const g = st.game!, t = teamById(g, g.userTeam);
+  const ativos = playersOf(g, t.id).filter(p => p.status !== 'PS' && p.status !== 'IR');
+  const folha = capUsed(g, t.id), livre = g.settings.cap - folha, vencem = ativos.filter(p => p.contrato <= 1).length;
+  const receita = g.matches.filter(m => m.casa === t.id && m.jogada).reduce((x, m) => x + (m.receitaCasa ?? 0), 0), despesa = seasonExpenses(g, t).total;
+  const caro = [...ativos].sort((a, b) => capHitOf(b) - capHitOf(a))[0];
+  const num = (rot: string, v: string, nota: string, cor = 'text-ink') => (
+    <div className="border-line2 px-4 py-3 [&:not(:first-child)]:border-l"><div className="text-[12px] text-faint">{rot}</div><div className={`font-disp text-[24px] font-extrabold leading-tight ${cor}`}>{v}</div><div className="text-[12px] text-dim">{nota}</div></div>);
+  return <div className="space-y-4">
+    <div className="panel grid grid-cols-2 lg:grid-cols-4" data-resumo-cap>
+      {num(livre < 0 ? 'Acima do teto' : 'Espaço no teto', fmtM(Math.abs(livre)), `${fmtM(folha)} de ${fmtM(g.settings.cap)}`, livre < 0 ? 'text-blood' : 'text-grass')}
+      {num('Contratos que vencem', String(vencem), `de ${ativos.length} jogadores ativos`)}
+      {num('Maior peso no teto', caro ? fmtM(capHitOf(caro)) : '–', caro ? sobrenome(caro.nome) : '')}
+      {num('Caixa', fmtM(t.dinheiro), 'paga comissão e obras, não o teto')}
+    </div>
+    <CapTimeline />
+    <Dobra id="cap-contratos" titulo="Contratos jogador a jogador" resumo={livre < 0 ? 'Veja quanto cada corte libera' : 'Cap hit, vencimento e custo de cortar'} solto><ContratosPainel /></Dobra>
+    <Dobra id="cap-analise" titulo="Análise do elenco" resumo="Valor da folha, envelhecimento e carências" solto><div className="space-y-4"><AnaliseElenco /><FranchiseMomentPanel g={g} teamId={g.userTeam} /></div></Dobra>
+    <Dobra id="cap-dinheiro" titulo="Receitas e despesas" resumo={`Entrou ${fmtM(Math.round(receita * 10) / 10)}, saem ${fmtM(despesa)} no fim da temporada`} solto><DinheiroPainel /></Dobra>
+    <Dobra id="cap-estrutura" titulo="Estádio, CT e economia da liga" resumo={`Estádio nível ${t.estadio}, CT nível ${t.centroTreino}; teto cresce ${g.settings.tvGrowth.toFixed(1).replace('.', ',')}% em ${g.settings.temporada + 1}`} solto><EstruturaPainel /></Dobra>
   </div>;
 }
 
@@ -639,6 +595,8 @@ function CentroTreino() {
   const resumo = resumoTreino(g);
   const recs = recomendacoesTreino(g);
   const lesoes = ts.lesoesTreino ?? [];
+  const [todosJovens, setTodosJovens] = useState(false);
+  const naLista = todosJovens ? jovens.slice(0, 12) : jovens.filter((x, i) => i < 4 || ts.playersTraining.includes(x.p.id));
   return (
     <Panel title="Centro de treinamento" right={<span className="text-[12px] text-faint">CT nível {t.centroTreino} · {jovens.length} jovens em evolução</span>}>
       <div className="mb-1.5 text-[12px] text-dim">Foco da semana</div>
@@ -649,7 +607,7 @@ function CentroTreino() {
             <button key={f} className={`btn flex-col items-start ${ts.focus === f ? 'btn-gold' : 'btn-ghost'}`} style={{ textTransform: 'none', letterSpacing: 0 }}
               onClick={() => dispatch({ type: 'FOCUS', focus: f })}>
               <b className="text-[13.5px]">{FOCUS_INFO[f].label}</b>
-              <span className="text-[11px] opacity-80">{FOCUS_INFO[f].desc} · serve {enc}% aos seus jovens</span>
+              <span className="text-[11px] opacity-80">{FOCUS_INFO[f].desc} · encaixe {enc}%</span>
             </button>
           );
         })}
@@ -663,9 +621,9 @@ function CentroTreino() {
       <p className="mt-1.5 text-[12px] text-faint">{INTENSIDADE_INFO[ts.intensity].desc} Evolução ×{INTENSIDADE_INFO[ts.intensity].ganho}, risco de lesão no treino {Math.round(INTENSIDADE_INFO[ts.intensity].lesao * 100)}% por semana.</p>
 
       <div className="mt-4 mb-1 flex items-baseline justify-between"><span className="text-[12px] text-dim">Programa individual ({ts.playersTraining.length}/{MAX_INDIVIDUAL})</span><span className="text-[11px] text-faint">rende 60% a mais · pontos de atributo por semana</span></div>
-      <div className="max-h-[220px] overflow-y-auto">
+      <div className="overflow-x-auto">
         <table className="tbl"><tbody>
-          {jovens.slice(0, 12).map(({ p, ganho }) => {
+          {naLista.map(({ p, ganho }) => {
             const no = ts.playersTraining.includes(p.id);
             return <tr key={p.id}>
               <td><PosBadge pos={p.pos} /></td><td><PlayerLink p={p} /> <span className="text-[11px] text-faint">{p.idade} anos</span>
@@ -683,20 +641,21 @@ function CentroTreino() {
           })}
           {!jovens.length && <tr><td className="py-3 text-faint">Nenhum jogador de até 26 anos abaixo do potencial.</td></tr>}
         </tbody></table>
+        {jovens.length > 4 && <button className="btn btn-sm btn-ghost mt-2" aria-expanded={todosJovens} onClick={() => setTodosJovens(!todosJovens)}>{todosJovens ? 'Mostrar menos' : 'Ver mais jovens'}</button>}
       </div>
 
       <PainelMentores />
       {recs.length > 0 && <ul className="mt-3 space-y-1 border-l-2 border-gold pl-3 text-[12.5px]">{recs.map(r => <li key={r}>{r}</li>)}</ul>}
 
-      <div className="mt-4 mb-1 text-[12px] text-dim">O que o treino rendeu nesta temporada</div>
+      <Dobra id="treino-rendeu" titulo="O que o treino rendeu" painel={false} resumo={resumo.length ? `${resumo.length} jogadores evoluíram${resumo[0].ovr > 0 ? `, com destaque para ${resumo[0].nome} (+${resumo[0].ovr})` : ''}` : 'Ainda nada nesta temporada'}>
       {!resumo.length ? <p className="text-[12.5px] text-faint">Ainda nada. O resumo da semana, na Visão Geral, mostra quem sobe de nota.</p> : (
-        <table className="tbl"><tbody>
+        <div className="overflow-x-auto"><table className="tbl"><tbody>
           {resumo.slice(0, 8).map(r => <tr key={r.playerId}>
             <td><PosBadge pos={r.pos} /></td><td>{r.nome}{r.individual && <span className="ml-1 text-[10.5px] text-gold">individual</span>}</td>
             <td className="text-[11.5px] text-dim">{textoAttrs(r.attrs)}</td>
             <td className="num font-semibold text-grass">{r.ovr > 0 ? `+${r.ovr} OVR` : ''}</td>
           </tr>)}
-        </tbody></table>)}
+        </tbody></table></div>)}
       {lesoes.length > 0 && <p className="mt-2 text-[12px] text-blood">Lesões no treino: {lesoes.map(l => `${l.nome} (${l.semanas} sem.)`).join(', ')}.</p>}
       {(ts.balancos?.length ?? 0) > 0 && <div className="mt-4">
         <div className="mb-1 text-[12px] text-dim">Balanços do preparador</div>
@@ -706,6 +665,7 @@ function CentroTreino() {
             <p className="mt-1 whitespace-pre-line text-dim">{b.texto}</p>
           </details>))}
       </div>}
+      </Dobra>
     </Panel>
   );
 }
@@ -716,11 +676,11 @@ function PainelMentores() {
   const atuais = mentorias(g), pares = paresPossiveis(g);
   return (
     <div className="mt-4" data-mentores>
-      <div className="mb-1 flex items-baseline justify-between"><span className="text-[12px] text-dim">Mentores ({atuais.length}/{MAX_MENTORIAS})</span><span className="text-[11px] text-faint">+20% de evolução; +40% com líder ou capitão</span></div>
+      <div className="mb-1 flex items-baseline justify-between"><span className="text-[12px] text-dim">Mentores ({atuais.length}/{MAX_MENTORIAS})</span><span className="text-[11px] text-faint">+20% de evolução; +40% com líder ou capitão; se o jovem subir 3 pontos, ganha +1 de potencial</span></div>
       {atuais.map(x => (
         <div key={x.pupilo.id} className="flex items-center justify-between gap-2 border-b border-line2 py-1.5 text-[13px]">
           <div className="min-w-0"><PosBadge pos={x.pupilo.pos} /> <PlayerLink p={x.mentor} /> <span className="text-dim">orienta</span> <PlayerLink p={x.pupilo} />
-            <div className={`text-[12px] ${x.ativa ? 'text-grass' : 'text-blood'}`}>{x.ativa ? `Evolução +${Math.round(x.bonus * 100)}%` : x.pupilo.pot <= x.pupilo.ovr ? 'Sem efeito: o jovem já chegou ao potencial' : `Sem efeito: o mentor precisa de moral ${MORAL_MENTOR}+ e estar treinando`}</div></div>
+            <div className={`text-[12px] ${x.ativa ? 'text-grass' : 'text-blood'}`}>{x.ativa ? `Evolução +${Math.round(x.bonus * 100)}%${x.m.ovr0 != null ? ` · nota ${x.m.ovr0} → ${x.pupilo.ovr} desde ${x.m.desde}` : ''}${x.m.extra ? ` · ${x.m.extra.toFixed(1).replace('.', ',')} pontos de atributo graças ao mentor` : ''}` : x.pupilo.pot <= x.pupilo.ovr ? 'Sem efeito: o jovem já chegou ao potencial' : `Sem efeito: o mentor precisa de moral ${MORAL_MENTOR}+ e estar treinando`}</div></div>
           <button className="btn btn-sm btn-ghost shrink-0" onClick={() => dispatch({ type: 'MENTORIA', mentor: x.mentor.id, pupilo: x.pupilo.id, criar: false })}>Encerrar</button>
         </div>))}
       {atuais.length < MAX_MENTORIAS && (pares.length ? (
@@ -748,7 +708,7 @@ export function TacticsScreen() {
               <span className={cor >= 50 ? 'text-goldhi' : 'text-dim'}>Corrida {cor}%</span>
               <span className={cor < 50 ? 'text-goldhi' : 'text-dim'}>Passe {100 - cor}%</span>
             </div>
-            <input type="range" min={5} max={95} value={cor} className="w-full"
+            <input type="range" min={5} max={95} value={cor} aria-label="Corrida ou passe" className="w-full"
               onChange={e => setCor(+e.target.value)}
               onPointerUp={() => dispatch({ type: 'TACTICS', corrida: cor, agressividade: agg })} />
           </label>
@@ -757,7 +717,7 @@ export function TacticsScreen() {
               <span className="text-dim">Agressividade</span>
               <span className={agg >= 60 ? 'text-blood' : 'text-ink'}>{agg >= 70 ? 'ALL IN' : agg >= 45 ? 'calculada' : 'conservadora'}</span>
             </div>
-            <input type="range" min={0} max={100} value={agg} className="w-full"
+            <input type="range" min={0} max={100} value={agg} aria-label="Agressividade" className="w-full"
               onChange={e => setAgg(+e.target.value)}
               onPointerUp={() => dispatch({ type: 'TACTICS', corrida: cor, agressividade: agg })} />
             <div className="mt-1 font-mono text-[11px] text-faint">
@@ -780,14 +740,10 @@ export function TacticsScreen() {
           </div>
         </Panel>
 
-        <CentroTreino />
-      </div>
-
-      <div className="space-y-5">
         <CoordinatorsPanel />
 
-        <Panel title="Guia de posições" pad={false}>
-          <div className="max-h-[380px] overflow-y-auto">
+        <Dobra id="guia-posicoes" titulo="Guia de posições" resumo="O que quer dizer QB, WR, CB…">
+          <div>
             {Object.entries(POS_LABEL).map(([pos, label]) => (
               <div key={pos} className="flex items-center gap-3 border-b border-line2 px-3.5 py-2">
                 <PosBadge pos={pos as never} />
@@ -798,8 +754,10 @@ export function TacticsScreen() {
               </div>
             ))}
           </div>
-        </Panel>
+        </Dobra>
       </div>
+
+      <div className="space-y-5"><CentroTreino /></div>
     </div>
   );
 }
@@ -925,6 +883,7 @@ export function LeagueRostersScreen() {
   const [teamId, setTeamId] = useState(g.userTeam);
   const [position, setPosition] = useState<'ALL' | Player['pos']>('ALL');
   const [sort, setSort] = usePersistentState<LeagueRosterSort>('league.sort', 'rating');
+  const [banco, setBanco] = useState(false);
   const team = teamById(g, teamId);
   const roster = useMemo(() => {
     const players = playersOf(g, teamId).filter(player => position === 'ALL' || player.pos === position);
@@ -934,11 +893,13 @@ export function LeagueRostersScreen() {
       return b.ovr - a.ovr || a.idade - b.idade;
     });
   }, [g, teamId, position, sort]);
-  const stats = (player: Player) => `${player.stats.jogos}J · ${player.stats.py + player.stats.ry + player.stats.recYds} jardas · ${player.stats.ptd + player.stats.rtd + player.stats.recTD} TD`;
+  // sem filtro de posição, abre só com quem joga
+  const vis = banco || position !== 'ALL' ? roster : roster.filter(p => p.status === 'TIT');
+  const stats = (p: Player) => !p.stats.jogos ? 'Não jogou' : p.pos === 'OL' ? `${p.stats.jogos} jogo${p.stats.jogos > 1 ? 's' : ''}` : `${p.stats.jogos}J: ${linhaStats(p)}`;
 
   return (
     <div className="space-y-5">
-      <Panel title="Elencos da Liga" right={<span className="font-mono text-[12px] text-dim">{roster.length} jogadores</span>}>
+      <Panel title={`${team.cidade} ${team.nome}`} right={<span className="text-[12px] text-dim">{team.conf} · {roster.length} jogadores</span>}>
         <div className="grid gap-3 md:grid-cols-[1fr_180px_auto] md:items-end">
           <label className="block font-mono text-[11px] text-faint">
             Franquia
@@ -954,28 +915,25 @@ export function LeagueRostersScreen() {
             </select>
           </label>
           <div className="flex gap-1.5">
-            {([['rating', 'Rating'], ['idade', 'Idade'], ['contrato', 'Contrato']] as const).map(([key, label]) => (
+            {([['rating', 'Nota'], ['idade', 'Idade'], ['contrato', 'Contrato']] as const).map(([key, label]) => (
               <button key={key} className={`btn btn-sm ${sort === key ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setSort(key)}>{label}</button>
             ))}
           </div>
         </div>
-      </Panel>
-
-      <Panel title={`${team.cidade} ${team.nome}`} pad={false} right={<span className="font-mono text-[12px] text-dim">{team.conf} · Divisão {team.div + 1}</span>}>
-        <div className="overflow-x-auto">
+        <div className="mt-4 overflow-x-auto">
           <table className="tbl">
-            <thead><tr><th>POS</th><th>Jogador</th><th className="num">Idade</th><th className="num">OVR</th><th>Contrato</th><th>Stats da temporada</th><th>Status</th></tr></thead>
-            <tbody>{roster.map(player => <tr key={player.id} className={player.lesao > 0 ? 'opacity-65' : undefined}>
+            <thead><tr><th>POS</th><th>Jogador</th><th className="num">Idade</th><th className="num">OVR</th><th>Contrato</th><th>Na temporada</th></tr></thead>
+            <tbody>{vis.map(player => <tr key={player.id} className={player.lesao > 0 ? 'opacity-65' : undefined}>
               <td><PosBadge pos={player.pos} /></td>
-              <td><b><PlayerLink p={player} /></b><TagCapitao p={player} />{player.status === 'TIT' && <span className="tag ml-2 border-grass/60 text-grass">TIT</span>}</td>
+              <td><b><PlayerLink p={player} /></b><TagCapitao p={player} />{banco && player.status === 'TIT' && <span className="tag ml-2 border-grass/60 text-grass">TIT</span>}{player.lesao > 0 && <span className="ml-2 text-[11.5px] text-blood">fora {player.lesao} sem.</span>}</td>
               <td className="num">{player.idade}</td>
-              <td className="num"><OvrEdit p={player} /></td>
+              <td className="num"><Ovr v={player.ovr} /></td>
               <td><span className="font-mono text-ink">{player.contrato} ano{player.contrato === 1 ? '' : 's'}</span><span className="ml-2 font-mono text-[11px] text-goldhi">{fmtM(player.salario)}</span></td>
               <td className="font-mono text-[11.5px] text-dim">{stats(player)}</td>
-              <td>{player.lesao > 0 ? <span className="tag border-blood/60 text-blood">Lesionado · {player.lesao} sem.</span> : <span className="tag border-grass/60 text-grass">Saudável</span>}</td>
             </tr>)}</tbody>
           </table>
         </div>
+        {position === 'ALL' && <button className="btn btn-sm btn-ghost mt-3" aria-expanded={banco} onClick={() => setBanco(!banco)}>{banco ? 'Mostrar só os titulares' : `Ver os ${roster.length - vis.length} reservas`}</button>}
       </Panel>
     </div>
   );

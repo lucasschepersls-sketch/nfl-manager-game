@@ -1,5 +1,5 @@
 /** Clima de cada partida pelo estádio do mandante e pela época do ano (como na NFL). */
-import type { Phase } from './types';
+import type { Match, Phase } from './types';
 
 export interface ClimaDef { nome: string; icon: string; pass: number; run: number; fg: number }
 
@@ -10,6 +10,7 @@ export const CLIMA: Record<string, ClimaDef> = {
   nublado: { nome: 'Nublado', icon: '☁', pass: -2.5, run: 0, fg: -1 },
   chuva: { nome: 'Chuva', icon: '🌧', pass: -6, run: -2, fg: -3 },
   vento: { nome: 'Vento forte', icon: '🌬', pass: -6, run: 0, fg: -8 },
+  altitude: { nome: 'Sol e altitude', icon: '⛰', pass: -1.5, run: -1.5, fg: 2 },
   frio: { nome: 'Frio intenso', icon: '🥶', pass: -3, run: -1, fg: -4 },
   neve: { nome: 'Neve', icon: '❄', pass: -9, run: -4, fg: -6 },
 };
@@ -35,6 +36,10 @@ const hash = (t: string) => {
   for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); }
   return ((h >>> 0) % 100000) / 100000;
 };
+
+/** Um em cada quatro jogos a céu aberto é à noite, e o Super Bowl fica sob o teto. Só muda o visual. */
+export const jogoNoturno = (matchId: string, clima: string, m?: Pick<Match, 'fase' | 'nobre' | 'feriado'>) => clima !== CLIMA.coberto.nome
+  && (m?.fase === 'REG' ? !!m.nobre || m.feriado === 'noite' || m.feriado === 'vespera' : hash(`noite:${matchId}`) < 0.25);
 
 /** Determinístico por partida: a mesma previsão aparece antes do jogo e vale na partida. */
 export function climaDaPartida(siglaCasa: string, mes: number, matchId: string, neutro = false): ClimaDef {
