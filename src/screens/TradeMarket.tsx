@@ -30,7 +30,7 @@ export function TradeMarketScreen() {
   const g = st.game!;
   const [filtro, setFiltro] = useState<'todos' | 'rebuild' | 'all_in'>('todos');
   const [alvo, setAlvo] = useState<{ teamId: string; playerId: string; dar?: TradeAsset[]; receber?: TradeAsset[]; n: number }>();
-  const [aba, setAba] = useState<'propor' | 'postura' | 'teto' | 'tags' | 'trocas'>(() => pegarAba() === 'teto' ? 'teto' : 'propor');
+  const [aba, setAba] = useState<'propor' | 'postura' | 'teto' | 'trocas'>(() => pegarAba() === 'teto' ? 'teto' : 'propor');
   useEffect(() => { const f = () => { if (pegarAba() === 'teto') setAba('teto'); }; window.addEventListener('tagm-aba', f); return () => window.removeEventListener('tagm-aba', f); }, []);
   // veio do cartão do jogador ("Trocar" ou "Propor troca")
   useEffect(() => {
@@ -58,18 +58,16 @@ export function TradeMarketScreen() {
 
   return (
     <div className="space-y-4">
-      <div className="panel flex flex-wrap items-center justify-between gap-3 border-l-2 border-l-gold px-4 py-3">
-        <div>
+      <div className="panel flex flex-wrap items-baseline gap-x-3 border-l-2 border-l-gold px-4 py-2.5">
           <div className="font-disp text-[18px] font-bold text-goldhi">
             {g.settings.fase !== 'REG' ? 'Mercado de trocas' : aberto ? `Trade deadline: semana ${TRADE_DEADLINE_WEEK} (${sem === TRADE_DEADLINE_WEEK ? 'é nesta' : `faltam ${TRADE_DEADLINE_WEEK - sem}`})` : 'Trade deadline encerrado'}
           </div>
           <p className="text-[13px] text-dim">Os rivais veem o seu time: <b className="text-ink">{MODO_TXT[meuModo].toLowerCase()}</b>.</p>
-        </div>
       </div>
 
       <DiaDoPrazo g={g} />
       {ofertas.length > 0 && (
-        <Panel title={`Ofertas para você (${ofertas.length})`} pad={false}>
+        <Panel title={`Ofertas para você (${ofertas.length})`} pad={false} right={<button className="btn btn-sm btn-ghost" onClick={() => ofertas.forEach(o => dispatch({ type: 'RESPOND_TRADE', id: o.id, aceitar: false }))}>{ofertas.length > 1 ? 'Recusar todas' : 'Recusar'}</button>}>
           {ofertas.map(o => {
             const t = teamById(g, o.teamId);
             const p = g.players.find(x => x.id === o.playerId);
@@ -82,10 +80,7 @@ export function TradeMarketScreen() {
                 <span className="text-dim">{o.tipo === 'vender' ? `e paga com uma ${o.round}ª rodada` : `por uma ${o.round}ª rodada sua · ${fmtM(p.salario)}`}</span>
                 {o.holdout && <span className="tag whitespace-nowrap border-blood/60 text-blood" title="Uma rodada a menos pelo impasse; o novo time estende o contrato e encerra o holdout">HOLDOUT · −1 rodada</span>}
                 {o.ultimoAno && <span className="tag whitespace-nowrap border-gold/60 text-gold" title="Contrato acaba nesta temporada e não foi renovado: o comprador leva só o resto do ano">ÚLTIMO ANO · aluguel</span>}
-                <span className="ml-auto flex gap-1.5">
-                  <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'RESPOND_TRADE', id: o.id, aceitar: true })}>Aceitar</button>
-                  <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'RESPOND_TRADE', id: o.id, aceitar: false })}>Recusar</button>
-                </span>
+                <button className="btn btn-sm btn-gold ml-auto" onClick={() => dispatch({ type: 'RESPOND_TRADE', id: o.id, aceitar: true })}>Aceitar</button>
               </div>
             );
           })}
@@ -97,16 +92,14 @@ export function TradeMarketScreen() {
           ['propor', 'Propor troca'],
           ['postura', 'Quem vende e compra'],
           ['teto', 'Teto dos times'],
-          ...(aberto && tags.length ? [['tags', 'Prováveis tags']] : []),
           ['trocas', 'Histórico'],
         ] as [typeof aba, string][]).map(([k, label]) => (
           <button key={k} role="tab" aria-selected={aba === k} className={`btn btn-sm ${aba === k ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setAba(k)}>{label}</button>
         ))}
       </div>
 
-      {aba === 'tags' && aberto && tags.length > 0 && (
-        <Panel title={`Prováveis franchise tags da IA (${tags.length})`} pad={false}
-          right={<span className="text-[12px] text-faint">estrelas em último ano · ~60% ficam presas pela tag e nem chegam à free agency</span>}>
+      {aba === 'postura' && aberto && tags.length > 0 && (
+        <Dobra id="trocas-tags" titulo="Prováveis franchise tags" resumo={`${tags.length} estrelas em último ano; cerca de 60% nem chegam à free agency`} painel>
           <div className="overflow-x-auto">
             <table className="tbl">
               <thead><tr><th>Time</th><th>POS</th><th>Jogador</th><th className="num">OVR</th><th className="num">Idade</th><th className="num">Salário</th><th className="num">Valor da tag</th><th /></tr></thead>
@@ -123,7 +116,7 @@ export function TradeMarketScreen() {
             </table>
           </div>
           <p className="px-4 py-1.5 text-[11.5px] text-faint">Trocando antes do deadline, o jogador chega no último ano: você pode estender (começa na próxima temporada) ou usar a sua própria tag.</p>
-        </Panel>
+        </Dobra>
       )}
 
       {aba === 'propor' && <><DisputaMercado g={g} onResponder={cobrir => dispatch({ type: 'DISPUTA', cobrir })} /><Contraproposta g={g} onResponder={aceitar => dispatch({ type: 'TRADE_CONTRA', aceitar })} /><PedidosTroca g={g} /><BlocoTrocas g={g} onPropor={montar} onTirar={playerId => dispatch({ type: 'BLOCO', playerId })} onResponder={(id, aceitar) => dispatch({ type: 'BLOCO_RESP', id, aceitar })} /><AlvosTroca g={g} onPropor={montar} onTripla={troca => dispatch({ type: 'TRADE_TRIPLA', troca })} /><OferecerJogador g={g} onPropor={montar} onBloco={playerId => dispatch({ type: 'BLOCO', playerId })} /></>}

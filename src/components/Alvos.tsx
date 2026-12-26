@@ -64,13 +64,14 @@ type Montada = { teamId: string; dar: TradeAsset[]; receber: TradeAsset[] };
 export function AlvosTroca({ g, onPropor, onTripla }: { g: GameState; onPropor: (x: Montada) => void; onTripla: (t: Tripla) => void }) {
   const prazo = escolhasFechadas(g), [sel, setSel] = useState<Moeda | 'tres' | null>(null), modo = sel === 'escolhas' && prazo ? 'jogadores' : sel ?? (prazo ? 'jogadores' : 'escolhas'), moeda: Moeda = modo === 'tres' ? 'jogadores' : modo;
   const { grupos, motivo } = useMemo(() => modo === 'tres' ? { grupos: [], motivo: '' } : alvosTroca(g, moeda), [g, modo, moeda]), tres = useMemo(() => modo === 'tres' ? alvosTriplos(g) : null, [g, modo]);
-  const sub = <span className="inline-flex flex-wrap items-center gap-1.5">{(['escolhas', 'jogadores', 'tres'] as const).filter(m => !prazo || m !== 'escolhas').map(m => <button key={m} className={`btn btn-sm ${m === modo ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={m === modo} onClick={() => setSel(m)}>{m === 'escolhas' ? 'Por escolhas' : m === 'jogadores' ? 'Por meus reservas' : 'Com três times'}</button>)}</span>;
-  if (tres) return <Lista curta={2} nome="troca" titulo="Alvos de troca para as carências" vazio={tres.motivo} sub={sub} grupos={tres.grupos.map(x => ({ pos: x.pos, motivo: x.motivo, itens: x.alvos.map(a => { const de = g.teams.find(y => y.id === a.dono)!, ter = g.teams.find(y => y.id === a.terceiro)!; return (
+  const sub = <label className="inline-flex items-center gap-1.5">pagar com <select className="sel" aria-label="Pagar com" value={modo} onChange={e => setSel(e.target.value as typeof modo)}>
+    {!prazo && <option value="escolhas">escolhas do draft</option>}<option value="jogadores">meus reservas</option><option value="tres">troca de três times</option></select></label>;
+  if (tres) return <Lista curta={1} nome="troca" titulo="Alvos de troca para as carências" vazio={tres.motivo} sub={sub} grupos={tres.grupos.map(x => ({ pos: x.pos, motivo: x.motivo, itens: x.alvos.map(a => { const de = g.teams.find(y => y.id === a.dono)!, ter = g.teams.find(y => y.id === a.terceiro)!; return (
     <Cartao key={a.p.id} p={a.p} nota={<><TeamCrest {...de} size={18} /><Ovr v={a.p.ovr} /></>} linha={<>{a.p.idade} anos, {fmtM(a.p.salario)}<br />você manda {a.m.nome} ({a.m.pos}, {a.m.ovr}) a {ter.sigla}<br />{ter.sigla} manda {a.paga.map(y => nomeAsset(g, y)).join(' e ')} a {de.sigla}</>}>
       <button className="btn btn-sm btn-gold" onClick={() => onTripla({ meu: a.meu, terceiro: a.terceiro, paga: a.paga, dono: a.dono, alvo: a.alvo })} aria-label={`Propor troca de três times por ${a.p.nome}`}>Propor</button>
       <span className="text-center text-[11px] text-faint" title="Chance de os dois times aceitarem">{a.chance}%</span>
     </Cartao>); }) }))} />;
-  return <Lista curta={2} nome="troca" titulo="Alvos de troca para as carências" vazio={motivo}
+  return <Lista curta={1} nome="troca" titulo="Alvos de troca para as carências" vazio={motivo}
     sub={sub}
     grupos={grupos.map(x => ({ pos: x.pos, motivo: x.motivo, itens: x.alvos.map(a => { const t = g.teams.find(y => y.id === a.teamId)!; return (
     <Cartao key={a.p.id} p={a.p} nota={<><TeamCrest {...t} size={18} /><Ovr v={a.p.ovr} /></>} linha={<>{a.p.idade} anos, {fmtM(a.p.salario)}{a.vende && <span className="text-grass"> ({t.sigla} está vendendo)</span>}{rivalDeDivisao(g, t.id) && <span className="text-blood"> (rival: cobra mais)</span>}<br />por {a.preco}</>}>

@@ -54,18 +54,21 @@ export function alvosTroca(s: GameState, moeda: Moeda = escolhasFechadas(s) ? 'j
   const grupos = prioridades(s).map(c => {
     const meus = playersOf(s, s.userTeam).filter(p => p.pos === c.pos).sort((a, b) => b.ovr - a.ovr), piso = Math.max(68, (meus[TITULARES_POS[c.pos] - 1]?.ovr ?? 0) + 2);
     const cand = s.players.filter(p => p.pos === c.pos && p.teamId && p.teamId !== s.userTeam && p.ovr >= piso && negociavel(p)).sort((a, b) => b.ovr - a.ovr).slice(0, 45);
-    const alvos: (AlvoTroca & { v: number })[] = [];
-    for (const p of cand) {
-      const get: TradeAsset[] = [{ kind: 'player', playerId: p.id }], quer = assetValueFor(s, p.teamId!, get[0]); let vistas = 0;
+    const alvos: (AlvoTroca & { v: number })[] = [], vende = (p: Player) => modo.get(p.teamId!) === 'rebuild';
+    // ganho no campo contra o preço; quem está vendendo passa na frente
+    const conta = (p: Player, v: number) => (p.ovr - piso) * 6 - v * 0.7 + (vende(p) ? 8 : 0) - Math.max(0, p.idade - 29) * 3, nota = (x: typeof alvos[number]) => conta(x.p, x.v);
+    // do mais promissor ao menos: quando nem o preço mínimo do próximo alcança os que já temos, a busca para
+    const fila = cand.map(p => { const quer = assetValueFor(s, p.teamId!, { kind: 'player', playerId: p.id }); return { p, quer, teto: conta(p, quer * 0.9) }; }).sort((a, b) => b.teto - a.teto);
+    for (const { p, quer, teto } of fila) {
+      if (alvos.length >= n && teto <= alvos.map(nota).sort((a, b) => b - a)[n - 1]) break;
+      const get: TradeAsset[] = [{ kind: 'player', playerId: p.id }]; let vistas = 0;
       // as primeiras ofertas perto do preço; o cap ou o elenco pode barrar uma e aceitar a seguinte
       for (const o of ofertasPara(p.teamId!)) {
         if (o.v < quer * 0.9) continue; if (o.v > quer * 1.6 + 6 || ++vistas > 8) break;
         const prop = { from: s.userTeam, to: p.teamId!, give: o.l, get }, chance = chanceFirme(s, prop); if (chance < 60 || !validateProposal(s, prop).ok) continue;
-        alvos.push({ p, teamId: p.teamId!, dar: o.l, preco: o.l.map(a => nomeAsset(s, a)).join(' e '), chance, vende: modo.get(p.teamId!) === 'rebuild', v: o.v }); break;
+        alvos.push({ p, teamId: p.teamId!, dar: o.l, preco: o.l.map(a => nomeAsset(s, a)).join(' e '), chance, vende: vende(p), v: o.v }); break;
       }
     }
-    // ganho no campo contra o preço; quem está vendendo passa na frente
-    const nota = (x: typeof alvos[number]) => (x.p.ovr - piso) * 6 - x.v * 0.7 + (x.vende ? 8 : 0) - Math.max(0, x.p.idade - 29) * 3;
     return { ...c, alvos: alvos.sort((x, y) => nota(y) - nota(x)).slice(0, n) };
   }).filter(g => g.alvos.length);
   return { motivo: grupos.length ? '' : moeda === 'escolhas' ? 'Nenhuma troca por escolhas do draft cobre suas carências dentro do cap agora.' : 'Nenhuma troca dos seus reservas cobre suas carências agora.', grupos };

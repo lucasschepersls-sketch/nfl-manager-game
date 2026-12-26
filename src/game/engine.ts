@@ -52,6 +52,8 @@ interface Unit {
   rbs: Player[]; wrs: Player[]; te: Player | null; tes: Player[]; ol: Player[];
   k: Player | null; p: Player | null;
   dl: Player[]; lb: Player[]; cb: Player[]; s: Player[];
+  /** reservas da rotação: entram em parte dos snaps e dividem tackles, sacks e interceptações */
+  banco: Record<'dl' | 'lb' | 'cb' | 's', Player[]>;
   passOff: number; runOff: number; passProt: number;
   runDef: number; passRush: number; coverage: number;
   gaps: string[];
@@ -71,7 +73,10 @@ const shortName = (nome: string) => {
 /** Quanto a casa vale: calibrado para o mandante vencer perto de 55% dos jogos, como na NFL. */
 const MANDO = 0.25;
 /** Quem costuma aparecer em cada jogada de defesa. */
-const SACK = { dl: 1, lb: 0.28, ed: 1.05, cb: 0.05, s: 0.08 }, TACKLE_CORRIDA = { dl: 0.75, lb: 1.1, ed: 0.7, cb: 0.25, s: 0.95 }, TACKLE_PASSE = { dl: 0.1, lb: 1.1, ed: 0.35, cb: 0.95, s: 1 };
+const SACK = { dl: 1, lb: 0.28, ed: 1.05, cb: 0.05, s: 0.08 }, TACKLE_CORRIDA = { dl: 0.85, lb: 0.93, ed: 0.66, cb: 0.42, s: 0.7 }, TACKLE_PASSE = { dl: 0.17, lb: 0.93, ed: 0.36, cb: 0.88, s: 0.76 };
+const INTERCEPTA = { dl: 0, lb: 0.1, ed: 0.02, cb: 0.19, s: 0.15 }, DESVIA = { dl: 0.03, lb: 0.09, ed: 0.05, cb: 0.2, s: 0.13 };
+/** quanto cada reserva aparece em relação a um titular (na NFL a linha roda mais) */
+const ROTACAO = { dl: 0.5, lb: 0.5, cb: 0.42, s: 0.44 };
 const FATIA = { WR: [27, 21, 13, 5, 3], TE: [18, 5], RB: [11, 5] };
 const ORD = ['1ª', '2ª', '3ª', '4ª'];
 
@@ -88,6 +93,9 @@ function buildUnit(side: Side): Unit {
   const rbs = all('RB'); const wrs = all('WR'); const tes = all('TE');
   const ol = slots('OL'); const k = slots('K')[0] ?? null; const p = slots('P')[0] ?? null;
   const dl = slots('DL'); const lb = slots('LB'); const cb = slots('CB'); const s = slots('S');
+
+  const resto = (pos: Pos, n: number) => { const i = SL[pos] ?? 1; return pickPos(pos).slice(i, i + n); };
+  const banco = { dl: resto('DL', 4), lb: resto('LB', 3), cb: resto('CB', 2), s: resto('S', 2) };
 
   const gaps: string[] = [];
   if (!qbs.length) gaps.push('SEM QB DISPONÍVEL');
@@ -107,7 +115,7 @@ function buildUnit(side: Side): Unit {
   const db = (ps: Player[]) => ps.map(x => x.attrs.tackle * 0.45 + x.attrs.velocidade * 0.3 + x.attrs.recepcao * 0.25);
 
   return {
-    team: side.team, qb, qbBackup, qbs, rbs, wrs, te, tes, ol, k, p, dl, lb, cb, s,
+    team: side.team, qb, qbBackup, qbs, rbs, wrs, te, tes, ol, k, p, dl, lb, cb, s, banco,
     passOff: qb ? qb.attrs.passe * 0.5 + wrRec * 0.22 + teRec * 0.1 + olBlo * 0.18 : 25,
     runOff: rbCor * 0.55 + olBlo * 0.35 + (qb ? qb.attrs.corrida * 0.1 : 0),
     passProt: olBlo * 0.62 + (te ? avg(tes, 'bloqueio', SL.TE ?? 1) * 0.18 : 10) + rbBlo * 0.2,
@@ -1094,7 +1102,7 @@ export class NFLMatchEngine {
     if (t.tactics.playbook === 'west_coast') runProb -= 0.06;
     if (toGo <= 2) runProb += 0.18;
     if (toGo >= 9) runProb -= 0.09;
-    if (ball >= 75) runProb += ball >= 90 ? -0.01 : 0.06;
+    if (ball >= 75) runProb += (ball >= 90 ? -0.02 : 0.04) - clamp(((off.qb?.attrs.passe ?? 75) - 78) * 0.007, -0.08, 0.14);   // perto do gol, QB bom lança mais
     if (!off.qb) runProb = 0.8;
     const myScore = off === this.uc ? this.scoreC : this.scoreF;
     const opScore = off === this.uc ? this.scoreF : this.scoreC;
@@ -1181,7 +1189,7 @@ export class NFLMatchEngine {
     const [a, b, c] = rbs;
     if (!b) return a;
     const corridas = this.line(a).rAtt ?? 0;
-    const parte = clamp(0.515 + (a.ovr - b.ovr) * 0.008 + (a.ovr - 80) * 0.007, 0.4, 0.78) - (gol ? 0.04 : 0) - Math.max(0, corridas - 19) * 0.09;
+    const parte = clamp(0.515 + (a.ovr - b.ovr) * 0.008 + (a.ovr - 80) * 0.007, 0.4, 0.78) + (gol ? 0.05 : 0) - Math.max(0, corridas - 19) * 0.09;
     return this.rng.chance(Math.max(0.15, parte)) ? a : c && this.rng.chance(0.2) ? c : b;
   }
 
@@ -1191,7 +1199,7 @@ export class NFLMatchEngine {
     const fresh = off.rbs.filter(p => p.lesao === 0);
     const sneak = this.chamada?.off === 'qb_sneak' && !!off.qb;
     // perto do gol o ataque divide a bola: o QB guarda parte das corridas (mais se for rápido) e o segundo RB entra mais
-    const gol = res.ball >= 90, qbCorre = !this.chamada && off.qb?.lesao === 0 && this.rng.chance(clamp((gol ? 0.17 : 0.06) + (off.qb.attrs.velocidade - 65) * 0.004, 0.02, 0.32));
+    const gol = res.ball >= 90, qbCorre = !this.chamada && off.qb?.lesao === 0 && this.rng.chance(clamp((gol ? 0.13 : 0.06) + (off.qb.attrs.velocidade - 65) * 0.004, 0.02, 0.32));
     const rb0 = this.escolheRB(fresh, gol) ?? off.qb;
     const rb = sneak || qbCorre ? off.qb : rb0;
     if (!rb) { res.yds = 0; res.secs = 25; return; }
@@ -1208,10 +1216,8 @@ export class NFLMatchEngine {
     if (sneak) yds = this.rng.weighted([0, 1, 2, 3, 5], [Math.max(4, 16 - qn * 10), 34, 28 + qn * 6, 14, 5]);
     yds = Math.min(yds, 100 - res.ball);   // o ganho acaba na linha do gol
 
-    const tackler = this.defensor(def, TACKLE_CORRIDA, 60);
+    const tackler = this.defensor(def, TACKLE_CORRIDA, 40);
     res.safetyPlayer = tackler ?? undefined;
-    if (tackler && yds < 8) this.addStat(tackler.id, 'tackles', 1);
-
     const fumP = clamp(0.009 + (qn < 0 ? 0.006 : 0) + nerv * 0.004, 0.004, 0.035) * this.injFactor;
     if (this.rng.chance(fumP)) {
       const rec = this.rng.pick([...def.lb, ...def.dl, ...def.s]); res.df = rec?.id;
@@ -1231,7 +1237,7 @@ export class NFLMatchEngine {
       if (tackler) {
         const tackleLine = this.line(tackler);
         tackleLine.tackles = (tackleLine.tackles ?? 0) + 1;
-        if (yds >= 8) this.addStat(tackler.id, 'tackles', 1);
+        this.addStat(tackler.id, 'tackles', 1);
       }
       res.desfaz = { lance: 'fumble', f: () => {
         if (tackler) { const l = this.line(tackler); l.ff = (l.ff ?? 1) - 1; this.addStat(tackler.id, 'ff', -1); }
@@ -1245,16 +1251,16 @@ export class NFLMatchEngine {
       return;
     }
 
-    if (yds >= 12) this.log(`${dn}, ${spot} — ${shortName(rb.nome)} rompe o tackle de ${tackler ? shortName(tackler.nome) : 'um defensor'} e DISPARA ${yds} jardas!`, 'big');
-    else if (yds <= 0) this.log(`${dn}, ${spot} — ${shortName(rb.nome)} é parado no backfield (${yds} jd). A defesa do ${def.team.sigla} segura.`, 'ok');
-    else this.log(`${dn}, ${spot} — ${shortName(rb.nome)} corre pelo meio e ganha ${yds} ${yds === 1 ? 'jarda' : 'jardas'}.`, 'ok');
+    const solta = yds < 100 - res.ball && this.credita(def, tackler, TACKLE_CORRIDA, 0.0034) ? ' A bola escapa, mas o ataque recupera.' : '';
+    if (yds >= 12) this.log(`${dn}, ${spot} — ${shortName(rb.nome)} rompe o tackle de ${tackler ? shortName(tackler.nome) : 'um defensor'} e DISPARA ${yds} jardas!${solta}`, 'big');
+    else if (yds <= 0) this.log(`${dn}, ${spot} — ${shortName(rb.nome)} é parado no backfield (${yds} jd). A defesa do ${def.team.sigla} segura.${solta}`, 'ok');
+    else this.log(`${dn}, ${spot} — ${shortName(rb.nome)} corre pelo meio e ganha ${yds} ${yds === 1 ? 'jarda' : 'jardas'}.${solta}`, 'ok');
     this.addStat(rb.id, 'ry', yds);   // perda de jardas também conta, como na NFL
     this.addStat(rb.id, 'car', 1);
     const rl = this.line(rb);
     rl.rAtt = (rl.rAtt ?? 0) + 1;
     rl.ry = (rl.ry ?? 0) + yds;
     rl.longRush = Math.max(rl.longRush ?? 0, yds);
-    if (tackler && yds < 8) { const tl = this.line(tackler); tl.tackles = (tl.tackles ?? 0) + 1; }
     if (yds >= 25) this.considerBest(yds, `Corrida de ${yds} jardas de ${shortName(rb.nome)}`, off.team.id, false);
     res.rushY += yds;
     res.yds = yds;
@@ -1266,8 +1272,18 @@ export class NFLMatchEngine {
   /** Sorteia o defensor da jogada: a posição pesa, e o craque aparece mais do que o companheiro mediano. */
   private defensor(def: Unit, peso: Record<'dl' | 'lb' | 'ed' | 'cb' | 's', number>, escala: number): Player | undefined {
     const l: Player[] = [], w: number[] = [];
-    for (const k of ['dl', 'lb', 'cb', 's'] as const) for (const p of def[k]) { const v = peso[k === 'lb' && ehPressao(p) ? 'ed' : k]; if (v) { l.push(p); w.push(v * Math.exp((p.ovr - 75) / escala)); } }
+    for (const k of ['dl', 'lb', 'cb', 's'] as const) for (const banco of [false, true]) { let internos = 0; for (const p of banco ? def.banco[k] : def[k]) { if (banco && (p.lesao > 0 || def[k].includes(p))) continue; const terceiro = !banco && k === 'lb' && !ehPressao(p) && ++internos > 2 ? 0.5 : 1; const v = terceiro * peso[k === 'lb' && ehPressao(p) ? 'ed' : k] * (banco ? ROTACAO[k] : 1); if (v) { l.push(p); w.push(v * Math.exp((p.ovr - 75) / escala)); } } }
     return l.length ? this.rng.weighted(l, w) : undefined;
+  }
+
+  /** Tackle na estatística, com ajuda de um companheiro em parte dos lances. Devolve se a bola escapou e o ataque recuperou. */
+  private credita(def: Unit, t: Player | undefined, peso: typeof SACK, soltaP: number): boolean {
+    if (!t) return false;
+    const um = (p: Player, k: 'tackles' | 'ff') => { this.addStat(p.id, k, 1); const l = this.line(p); l[k] = (l[k] ?? 0) + 1; };
+    um(t, 'tackles');
+    if (this.rng.chance(0.24)) { const a = this.defensor(def, peso, 60); if (a && a !== t) um(a, 'tackles'); }
+    if (!this.rng.chance(soltaP)) return false;
+    um(t, 'ff'); return true;
   }
 
   private playPass(off: Unit, def: Unit, dn: string, spot: string, res: ScrimRes, nerv: number) {
@@ -1284,7 +1300,7 @@ export class NFLMatchEngine {
     // passe curto: mais certo e ganho menor; bomba: arrisca mais por jardas grandes
     const callAdj = this.forced === 'short' ? 0.09 : this.forced === 'deep' ? -0.17 : 0;
     const complP = clamp(0.663 + qn * 0.08 - pressure * 0.04 + this.clima.pass * 0.004 - nerv * 0.06 + (clutch - 1) * 0.15 + comebackBoost + callAdj + cm * 0.09, 0.3, 0.85);
-    let sackP = clamp(0.075 + pressure * 0.025 - qn * 0.008 - qb.attrs.velocidade * 0.0003, 0.02, 0.15);
+    let sackP = clamp(0.082 + pressure * 0.025 - qn * 0.008 - qb.attrs.velocidade * 0.0003, 0.02, 0.15);
     if (this.chamada) {
       if (this.chamada.def === 'blitz') sackP += this.chamada.off === 'pa_boot' ? 0.08 : 0.05;
       if (this.chamada.def === 'prevent') sackP = Math.max(0.01, sackP - 0.03);
@@ -1293,11 +1309,12 @@ export class NFLMatchEngine {
     const intP = clamp(0.0216 + pressure * 0.002 - qn * 0.004 + nerv * 0.007
       + (script === 'aggressive' ? 0.003 : script === 'conservative' ? -0.006 : 0)
       + (this.forced === 'deep' ? 0.02 : this.forced === 'short' ? -0.005 : 0) - cm * 0.006, 0.004, 0.14);
-    const rusher = this.defensor(def, SACK, 28);
+    const rusher = this.defensor(def, SACK, 21);
 
     if (this.rng.chance(sackP)) {
       const loss = -(5 + this.rng.int(0, 5));
-      this.log(`${dn}, ${spot} — ${rusher ? shortName(rusher.nome) : 'a defesa'} derruba ${shortName(qb.nome)} atrás da linha! SACK de ${-loss} jardas.`, 'turn');
+      const solta = !!rusher && this.rng.chance(0.085) ? ' A bola escapa, mas o ataque recupera.' : '';
+      this.log(`${dn}, ${spot} — ${rusher ? shortName(rusher.nome) : 'a defesa'} derruba ${shortName(qb.nome)} atrás da linha! SACK de ${-loss} jardas.${solta}`, 'turn');
       if (rusher) {
         this.addStat(rusher.id, 'sacks', 1);
         this.addStat(rusher.id, 'tackles', 1);
@@ -1305,6 +1322,7 @@ export class NFLMatchEngine {
         rl.sacks = (rl.sacks ?? 0) + 1;
         rl.tackles = (rl.tackles ?? 0) + 1;
         rl.sackYds = (rl.sackYds ?? 0) + (-loss);
+        if (solta) { this.addStat(rusher.id, 'ff', 1); rl.ff = (rl.ff ?? 0) + 1; }
         res.safetyPlayer = rusher;
       }
       res.yds = loss; res.passY += loss; res.secs = 33; res.df = rusher?.id;
@@ -1317,7 +1335,7 @@ export class NFLMatchEngine {
     this.addStat(qb.id, 'att', 1);
     if (this.rng.chance(intP)) {
       // como na NFL, cerca de 1 em cada 6 fica com um linebacker
-      const zona = this.rng.next(), lbs = def.lb.filter(p => !ehPressao(p)), db = zona < 0.54 ? this.rng.pick(def.cb) : zona < 0.84 || !lbs.length ? this.rng.pick(def.s) : this.rng.pick(lbs); res.df = db?.id;
+      const db = this.defensor(def, INTERCEPTA, 24); res.df = db?.id;
       this.log(`${dn}, ${spot} — ${shortName(qb.nome)} força o passe e ${db ? shortName(db.nome) : 'o defensor'} INTERCEPTA! Bola do ${def.team.sigla}.`, 'turn');
       if (nerv > 0.25) {
         const inexperiente = qb.jogosCarreira < 10;
@@ -1343,7 +1361,7 @@ export class NFLMatchEngine {
     }
     if (!this.rng.chance(complP)) {
       const alvo = this.receiver(off); res.q = alvo.id;
-      const defender = this.rng.chance(0.4) ? this.rng.pick([...def.cb, ...def.s, ...def.lb.filter(p => !ehPressao(p))]) : null;
+      const defender = this.rng.chance(0.37) ? this.defensor(def, DESVIA, 60) : null;
       if (defender) {
         this.addStat(defender.id, 'passesDefended', 1);
         const line = this.line(defender);
@@ -1355,12 +1373,7 @@ export class NFLMatchEngine {
     }
 
     const alvo = this.receiver(off); res.q = alvo.id;
-    const tackler = this.defensor(def, TACKLE_PASSE, 60);
-    if (tackler) {
-      this.addStat(tackler.id, 'tackles', 1);
-      const tackleLine = this.line(tackler);
-      tackleLine.tackles = (tackleLine.tackles ?? 0) + 1;
-    }
+    const tackler = this.defensor(def, TACKLE_PASSE, 40);
     const weights = [21, 28, 26, 16 + qn * 4, 8 + qn * 4, 4 + qn * 3, 1.8 + qn * 1.8, 0.9 + qn * 0.9];
     if (script === 'aggressive') {
       weights[5] += 8; weights[6] += 5; weights[7] += 3;
@@ -1395,8 +1408,9 @@ export class NFLMatchEngine {
     if (yds >= 25) this.considerBest(yds, `Passe de ${yds} jardas de ${shortName(qb.nome)} para ${shortName(alvo.nome)}`, off.team.id, false);
     res.passY += yds;
     res.gain = { p: alvo, tipo: 'pass', yds, qb };
-    if (yds >= 20) this.log(`${dn}, ${spot} — BOMBA! ${shortName(qb.nome)} conecta passe de ${yds} jardas para ${shortName(alvo.nome)}!`, 'big');
-    else this.log(`${dn}, ${spot} — ${shortName(qb.nome)} completa passe de ${yds} ${yds === 1 ? 'jarda' : 'jardas'} para ${shortName(alvo.nome)}.`, 'ok');
+    const solta = yds < 100 - res.ball && this.credita(def, tackler, TACKLE_PASSE, 0.0034) ? ' A bola escapa, mas o ataque recupera.' : '';
+    if (yds >= 20) this.log(`${dn}, ${spot} — BOMBA! ${shortName(qb.nome)} conecta passe de ${yds} jardas para ${shortName(alvo.nome)}!${solta}`, 'big');
+    else this.log(`${dn}, ${spot} — ${shortName(qb.nome)} completa passe de ${yds} ${yds === 1 ? 'jarda' : 'jardas'} para ${shortName(alvo.nome)}.${solta}`, 'ok');
     res.yds = yds;
     res.secs = this.rng.chance(0.25) ? 20 : 30 + this.rng.int(0, 4);
     this.maybeInjury(off, def, 0.004);
@@ -1495,7 +1509,7 @@ export class NFLMatchEngine {
 
   private fieldGoal(off: Unit, dist: number): boolean {
     const k = off.k!;
-    const prob = clamp(0.96 - (dist - 20) * 0.009 + this.clima.fg * 0.012 + (k.attrs.chute - 70) * 0.003 + (off.especial ?? 0) * 0.025, 0.2, 0.98);
+    const prob = clamp(1 - (dist - 20) * 0.0085 + this.clima.fg * 0.012 + (k.attrs.chute - 70) * 0.003 + (off.especial ?? 0) * 0.025, 0.2, 0.98);
     this.addStat(k.id, 'fgT', 1);
     const kl = this.line(k);
     kl.fgT = (kl.fgT ?? 0) + 1;
@@ -1528,11 +1542,11 @@ export class NFLMatchEngine {
 
   private punt(off: Unit, def: Unit, ball: number): number {
     const p = off.p!;
-    const yds = 36 + Math.round(p.attrs.chute * 0.16 + (off.especial ?? 0) * 2) + this.rng.int(0, 12);
+    const yds = 28 + Math.round(p.attrs.chute * 0.16 + (off.especial ?? 0) * 2) + this.rng.int(0, 12);
     const landingSpot = ball + yds;
     const touchback = landingSpot >= 100;
     const returner = [...def.wrs, ...def.rbs].filter(player => player.lesao === 0)[0];
-    const returnYds = touchback || !returner ? 0 : this.rng.int(0, 15);
+    const returnYds = touchback || !returner || !this.rng.chance(0.55) ? 0 : this.rng.int(3, 16);
     const nextStart = touchback ? 20 : clamp(100 - landingSpot + returnYds, 1, 99);
     const pl = this.line(p);
     pl.punts = (pl.punts ?? 0) + 1;
