@@ -100,6 +100,10 @@ async function prazo(pg, nome) {
   await c.getByRole('button', { name: 'Tirar a condição' }).click(); rel.ok(await c.getAttribute('data-condicional') === 'livre', 'dá para tirar a condição', nome);
   for (let i = 0; i < 3; i++) { await hora.click(); await pg.waitForTimeout(200); } rel.ok(await d.getAttribute('data-dia-prazo') === 'fim' && await hora.count() === 0 && await pg.locator('button').filter({ hasText: /R5 #/ }).count() === 0, 'às 16h o mercado de escolhas fecha', nome); await conferir(pg, rel, `${nome} fim`);
 }
+/** A troca aceita pode passar do limite: tira quem o aviso pede, um por vez. */
+async function tirarSobra(pg, nome) {
+  const d = pg.locator('[data-excesso]'); for (let i = 0; i < 6 && await d.count(); i++) { const n = +await d.getAttribute('data-excesso'); await d.locator('li button').first().click(); await pg.waitForTimeout(250); rel.ok((await d.count() ? +await d.getAttribute('data-excesso') : 0) === n - 1, 'cada saída conta no aviso de elenco cheio', nome); }
+}
 async function trocas(pg, nome) {
   await menu(pg, 'Contratos', /^Trocas/i); const a = pg.locator('[data-alvos=troca]'); await a.waitFor(); pg.onde = `${nome} alvos`; await conferir(pg, rel, pg.onde);
   await a.getByRole('button', { name: /^Montar troca/ }).first().click(); await pg.waitForTimeout(500); const b = pg.getByRole('button', { name: /propor|enviar/i }).last(); rel.ok(await b.isEnabled(), 'a troca sugerida abre pronta para propor', nome); pg.onde = `${nome} troca`; await conferir(pg, rel, pg.onde);
@@ -115,8 +119,8 @@ async function trocas(pg, nome) {
   const col = t => pg.locator('.panel', { hasText: t }).last().locator('button'); let c = 0;
   for (let i = 0; i < 6 && !c; i++) { await paga.selectOption('escolhas'); const mais = a.getByRole('button', { name: 'Ver mais alvos' }); if (await mais.count()) await mais.click(); await a.getByRole('button', { name: /^Montar troca/ }).nth(i).click(); await pg.waitForTimeout(250);
     const marcadas = col('Você oferece').filter({ hasText: 'pts' }).filter({ hasText: 'R' }); for (const x of await marcadas.all()) if (/0px 0px 0px 1px/.test(await x.evaluate(e => getComputedStyle(e).boxShadow))) { await x.click(); break; }
-    if (!await b.isVisible() || !await b.isEnabled() || !/Propor troca/.test(await b.innerText())) continue; await b.click(); await pg.waitForTimeout(300); c = await pg.locator('[data-contra]').count(); }
-  if (c) { pg.onde = `${nome} contraproposta`; await conferir(pg, rel, pg.onde); await pg.locator('[data-contra]').getByRole('button', { name: 'Fechar assim' }).click(); await pg.waitForTimeout(300); rel.ok(await pg.locator('[data-contra]').count() === 0, 'fechar a contraproposta encerra a conversa', nome); }
+    if (!await b.isVisible() || !await b.isEnabled() || !/Propor troca/.test(await b.innerText())) continue; await b.click(); await pg.waitForTimeout(300); await tirarSobra(pg, nome); c = await pg.locator('[data-contra]').count(); }
+  if (c) { pg.onde = `${nome} contraproposta`; await conferir(pg, rel, pg.onde); await pg.locator('[data-contra]').getByRole('button', { name: 'Fechar assim' }).click(); await pg.waitForTimeout(300); await tirarSobra(pg, nome); rel.ok(await pg.locator('[data-contra]').count() === 0, 'fechar a contraproposta encerra a conversa', nome); }
 }
 /** Contrato recusado: a mesma oferta fica travada e só uma melhor reabre a conversa. */
 async function contratos(pg, nome) {
@@ -157,11 +161,23 @@ async function mapas(pg, nome) {
   await pg.locator('.player-card').getByRole('button', { name: 'Comparar' }).click(); await pg.waitForTimeout(300); await pg.keyboard.type('Josh Allen'); await pg.waitForTimeout(400); await pg.keyboard.press('Enter');
   const m = pg.locator('[data-mapas]'); await m.waitFor(); rel.ok(await m.locator('svg').count() === 2, 'comparar mostra os dois mapas', nome); pg.onde = `${nome} comparação`; await conferir(pg, rel, pg.onde);
 }
+/** Troca que passa do limite do elenco: fecha, mas segura o jogo até sair gente. */
+async function excesso(pg, nome) {
+  await menu(pg, 'Contratos', /^Trocas/i); const pn = pg.locator('.panel', { hasText: 'Ofertas para você' }), d = pg.locator('[data-excesso]'); await pn.getByRole('button', { name: 'Aceitar' }).first().click(); await d.waitFor(); pg.onde = `${nome} aviso`;
+  rel.ok(await d.getAttribute('data-excesso') === '1' && await d.locator('li').count() > 0, 'a troca acima do limite pede para tirar 1', nome); await conferir(pg, rel, pg.onde); await foto(pg, d, `${nome} excesso`);
+  const topo = await pg.locator('header').first().innerText(); await pg.keyboard.press('Escape'); await pg.evaluate(() => document.activeElement?.blur()); await pg.keyboard.press('Space'); await pg.waitForTimeout(400);
+  rel.ok(await d.count() === 1 && await pg.locator('[data-campo]').count() === 0 && await pg.locator('header').first().innerText() === topo, 'nada anda com o elenco acima do limite', nome);
+  await d.locator('li button').first().click(); await pg.waitForTimeout(400); rel.ok(await d.count() === 0, 'tirar quem sobra libera o jogo', nome); await conferir(pg, rel, `${nome} depois`);
+  await menu(pg, 'Elenco'); rel.ok(/53\/53 ativos/.test(await pg.locator('main').innerText()), 'o elenco volta a 53', nome);
+}
 (async () => {
   const server = await serve(port), browser = await chromium.launch();
-  const fila = ['assistir', 'criticos', 'completo'].flatMap(modo => [[modo, 'computador', PC], [modo, 'celular', CEL]]).concat([['assistir', 'playoffs', PC, 'playoffs'], ['criticos', 'pré-temporada', PC, 'pre'], ['gestão', 'computador', PC, 'regular', gestao], ['gestão', 'celular', CEL, 'regular', gestao], ['elenco', 'computador', PC, 'off2', elenco], ['elenco', 'celular', CEL, 'off2', elenco], ['mapas', 'computador', PC, 'regular', mapas], ['mapas', 'celular', CEL, 'regular', mapas], ['contratos', 'computador', PC, 'regular', contratos], ['contratos', 'celular', CEL, 'regular', contratos], ...[['prazo', 'prazo', prazo], ['trocas', 'regular', trocas], ['draft', 'draft', draft], ['reta', 'reta', reta]].flatMap(([n, f, q]) => [[n, 'computador', PC, f, q], [n, 'celular', CEL, f, q]])]);
+  const fila = ['assistir', 'criticos', 'completo'].flatMap(modo => [[modo, 'computador', PC], [modo, 'celular', CEL]]).concat([['assistir', 'playoffs', PC, 'playoffs'], ['criticos', 'pré-temporada', PC, 'pre'], ['gestão', 'computador', PC, 'regular', gestao], ['gestão', 'celular', CEL, 'regular', gestao], ['elenco', 'computador', PC, 'off2', elenco], ['elenco', 'celular', CEL, 'off2', elenco], ['excesso', 'computador', PC, 'excesso', excesso], ['excesso', 'celular', CEL, 'excesso', excesso], ['mapas', 'computador', PC, 'regular', mapas], ['mapas', 'celular', CEL, 'regular', mapas], ['contratos', 'computador', PC, 'regular', contratos], ['contratos', 'celular', CEL, 'regular', contratos], ...[['prazo', 'prazo', prazo], ['trocas', 'regular', trocas], ['draft', 'draft', draft], ['reta', 'reta', reta]].flatMap(([n, f, q]) => [[n, 'computador', PC, f, q], [n, 'celular', CEL, f, q]])]);
   // mundo da semana 9: o da semana 8 com o calendário um passo à frente
   { const dir = path.join(ROOT, '.test', `saves-${seed}`), J = JSON.parse(fs.readFileSync(path.join(dir, 'regular.json'), 'utf8')); J.game.settings.semana = 9; J.game.coachFired = false; fs.writeFileSync(path.join(dir, 'prazo.json'), JSON.stringify(J)); }
+  // elenco cheio com uma oferta que traz mais um jogador
+  { const dir = path.join(ROOT, '.test', `saves-${seed}`), J = JSON.parse(fs.readFileSync(path.join(dir, 'regular.json'), 'utf8')), g = J.game, p = g.players.find(x => x.teamId && x.teamId !== g.userTeam && x.status === 'RES' && !x.lesao && !x.tag);
+    g.settings.cap = 400; g.ofertasTroca = [{ id: 'teste', teamId: p.teamId, playerId: p.id, tipo: 'comprar', round: 6, semana: g.settings.semana }]; fs.writeFileSync(path.join(dir, 'excesso.json'), JSON.stringify(J)); }
   try {
     await Promise.all([0, 1, 2].map(async () => { for (let c; (c = fila.shift());) { const [modo, onde, vp, fase = 'regular', faz = joga] = c, nome = `${modo} ${onde}`;
       const pg = await abrir(browser, `http://localhost:${port}/`, rel, { nome, vp, modo: faz === joga ? modo : 'assistir', save: path.join(ROOT, '.test', `saves-${seed}`, `${fase}.json`) });

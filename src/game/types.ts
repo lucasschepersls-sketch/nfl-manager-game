@@ -798,6 +798,8 @@ export interface TradeLogItem {
 export type OffPhase = 1 | 2 | 3 | 4;
 
 export interface GameState {
+  /** uma troca deixou o elenco ativo acima do limite: é preciso tirar gente antes de seguir */
+  excessoTroca?: boolean;
   /** jogadas da temporada por jogador e somas por time */
   mapaAno?: import('./mapaAno').MapaAno;
   /** base de free agents reais ampliada já aplicada */

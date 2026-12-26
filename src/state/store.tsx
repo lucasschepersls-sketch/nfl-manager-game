@@ -21,6 +21,7 @@ import type { ModoPartida } from '../game/engine';
 import { fazerPacto, responderImprensa, type RespostaImprensa } from '../game/holdout';
 import type { AttrKey, ContractOffer, Focus, GameState, JobInterviewResponse, Player, Pos, PressResponse, PStatus, Screen, TradeAsset } from '../game/types';
 import { zeroStats } from '../game/types';
+import { marcarExcesso, travada } from '../game/excesso';
 import { newGame, buildWorldFor, buildRivalries } from '../game/generate';
 import type { PlayCall } from '../game/engine';
 import { cancelPlayThrough, jaFalou, lockerTalk, usarAcao, playThroughPain, type LockerTalk } from '../game/locker';
@@ -1141,8 +1142,10 @@ function assumirTarefa(st: StoreState, a: Action, antes: GameState | null): Stor
 }
 
 function reducer(st: StoreState, a: Action): StoreState {
+  if (travada(st.game, a)) return a.type === 'DRAFT_STEP' || a.type === 'DRAFT_TIMEOUT' ? st : { ...st, search: null, toast: 'Antes de seguir, tire do elenco quem passou do limite.' };
   try {
     let next = assumirTarefa(reducerCore(st, a), a, st.game);
+    const conferido = marcarExcesso(st.game, next.game, a.type); if (conferido !== next.game) next = { ...next, game: conferido };
     if (next.game && next.game !== st.game && a.type !== 'LOAD_SAVE' && a.type !== 'NEW_GAME') {
       const liveWin = a.type === 'LIVE_COMMIT';
       const novas = checkAchievements(next.game, { liveWin });

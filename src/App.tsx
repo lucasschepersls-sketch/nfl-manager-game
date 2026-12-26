@@ -23,6 +23,7 @@ import StartScreen from './screens/Start';
 import { ClubHomeScreen } from './screens/Club';
 import { isInformativa } from './game/messaging';
 import { PlayerCard } from './components/PlayerCard';
+import { ExcessoElenco } from './components/ExcessoElenco';
 import { SearchPalette } from './components/Search';
 import { Ajuda, abrirAjuda, Dica } from './components/Ajuda';
 import { BotaoPendencias } from './components/Pendencias';
@@ -540,6 +541,7 @@ function Shell() {
       <ErrorBoundary><PlayerCard /></ErrorBoundary>
       <SearchPalette nav={NAV} />
       <Shortcuts order={TAB_ORDER} />
+      <ErrorBoundary><ExcessoElenco /></ErrorBoundary>
       <UndoBar />
       <Ajuda />
       <Toast />

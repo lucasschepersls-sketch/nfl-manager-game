@@ -420,7 +420,6 @@ export function responderOferta(s: GameState, id: string, aceitar: boolean): { o
   if (!p || !cell) return { ok: false, msg: 'A troca não é mais possível.' };
   if (o.tipo === 'comprar') {
     if (p.teamId !== o.teamId) return { ok: false, msg: 'A troca não é mais possível.' };
-    if (ativos(s, s.userTeam).length >= 53) return { ok: false, msg: 'Elenco cheio (53): dispense alguém antes.' };
     if (capUsed(s, s.userTeam) + capHitOf(p) > s.settings.cap) return { ok: false, msg: `Sem espaço no teto para ${fmtM(p.salario)}.` };
   } else {
     if (p.teamId !== s.userTeam) return { ok: false, msg: 'A troca não é mais possível.' };

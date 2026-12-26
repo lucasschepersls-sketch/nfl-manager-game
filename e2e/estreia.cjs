@@ -65,7 +65,9 @@ async function estreia(pg, nome, cel) {
   await pg.locator('#dobra-preparar').waitFor(); rel.ok(/2027/.test(await pg.locator('header').first().innerText()) || cel, 'a segunda temporada começa', nome); await passo('ano 2');
   // no segundo ano há folhas apertadas: assume um contrato quando couber
   await pg.keyboard.press('g'); await pg.keyboard.press('t'); await pg.waitForTimeout(500); await pg.getByRole('tab', { name: 'Teto dos times' }).click(); await pg.locator('[data-teto-times]').waitFor(); await passo('teto no ano 2');
-  const assume = pg.locator('[data-alivio]').getByRole('button', { name: 'Assumir' }).first(); if (await assume.count()) { await assume.click(); await pg.waitForTimeout(400); rel.ok(/1\/3 neste ano/.test(await pg.locator('[data-teto-times]').innerText()), 'assumir um contrato conta no limite do ano', nome); }
+  const assume = pg.locator('[data-alivio]').getByRole('button', { name: 'Assumir' }).first(); if (await assume.count()) { await assume.click(); await pg.waitForTimeout(400); rel.ok(/1\/3 neste ano/.test(await pg.locator('[data-teto-times]').innerText()), 'assumir um contrato conta no limite do ano', nome);
+    // com 53 no elenco, quem chega obriga a tirar alguém antes de seguir
+    const cheio = pg.locator('[data-excesso]'); if (await cheio.count()) { await passo('elenco acima do limite'); await cheio.locator('li button').first().click(); await pg.waitForTimeout(400); rel.ok(await cheio.count() === 0, 'tirar um jogador libera o jogo', nome); } }
   await pg.keyboard.press('g'); await pg.keyboard.press('h'); await pg.locator('#dobra-preparar').waitFor(); await af.click(); await lista.waitFor(); await passo('a fazer no ano 2'); await pg.keyboard.press('Escape');
 
   await pg.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))); if (cel) await b('Abrir menu de navegação').click(); await pg.locator(cel ? '.mobile-nav-overlay' : 'aside').first().getByRole('button', { name: /^Carreira/ }).click(); await pg.locator('main button', { hasText: /^Sua história/ }).first().click(); await pg.locator('[data-nesta-pagina] button', { hasText: 'Seus drafts' }).click();
