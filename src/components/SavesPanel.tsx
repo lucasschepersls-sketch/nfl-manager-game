@@ -21,17 +21,21 @@ export function SavesPanel() {
   useEffect(() => { refresh(); }, []);
   /** Lê a carreira; se a versão mais nova está na conta, baixa antes. */
   const ler = async (m: Carreira) => {
-    if (m.naConta) { setAbrindo(m.id); const ok = await trazer(m.id); setAbrindo(null); if (!ok) return null; }
-    return readSlot(m.id);
+    const baixa = async () => { setAbrindo(m.id); const r = await trazer(m.id); setAbrindo(null); return r; };
+    let r = m.naConta ? await baixa() : 'ok', g = r === 'ok' ? await readSlot(m.id) : null;
+    // o navegador perdeu a cópia daqui: vale a da conta
+    if (!g && !m.naConta && nuvem.ligada) { r = await baixa(); if (r === 'ok') g = await readSlot(m.id); }
+    if (!g) setErro(r === 'fora' ? 'Não deu para baixar esta carreira da sua conta. Confira a internet e tente de novo.' : r === 'sumiu' ? 'Esta carreira não está mais na sua conta: foi excluída em outro aparelho.' : 'O navegador não conseguiu ler esta carreira. Recarregue a página e tente de novo.');
+    return g;
   };
 
   const open = async (m: Carreira) => {
     setErro(null);
     const g = await ler(m);
     if (g) dispatch({ type: 'LOAD_SAVE', game: g, slotId: m.id });
-    else setErro('Não foi possível abrir esta carreira. Tente de novo em instantes.');
   };
   const doExport = async (m: Carreira) => {
+    setErro(null);
     const g = await ler(m);
     if (g) exportSave(g, `tagm-${m.teamId}-${m.temporada}`);
   };

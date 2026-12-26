@@ -65,8 +65,9 @@ async function enviarUm(col: Col, id: string) {
   // outro aparelho gravou esta carreira depois da nossa última cópia: guarda a versão dele à parte antes de seguir
   if (la && la.v > (conhecidas()[id] ?? 0) && la.v !== slot.meta.updatedAt) {
     const outra = await baixar(col, id, la), novo = newSlotId();
-    if (!(await putSlot({ ...outra, meta: { ...outra.meta, id: novo, rotulo: 'Versão de outro aparelho' } }))) throw new Error('sem espaço');
-    fila.add(novo);
+    // sem lugar no navegador, a versão dele vai para a conta antes de a nossa entrar no lugar
+    if (await putSlot({ ...outra, meta: { ...outra.meta, id: novo, rotulo: 'Versão de outro aparelho' } })) fila.add(novo);
+    else await enviarUm(col, novo);
   }
   const t = await comprimir(slot), lado: 0 | 1 = la?.lado === 0 ? 1 : 0, v = slot.meta.updatedAt, n = Math.ceil(t.length / PARTE);
   for (let i = 0; i < n; i++) await doc.collection('partes').doc(`${lado}-${i}`).set({ v, t: t.slice(i * PARTE, (i + 1) * PARTE) });
@@ -129,18 +130,21 @@ export async function sincronizar(): Promise<Carreira[]> {
   } catch { muda({ erro: 'fora' }); return listSlots(); }
 }
 
-/** Traz para o navegador a versão que está na conta. */
-export async function trazer(id: string): Promise<boolean> {
+/** Traz para o navegador a versão que está na conta, com até três tentativas. Se o navegador não guardar, ela abre da memória. */
+export async function trazer(id: string): Promise<'ok' | 'sumiu' | 'fora'> {
   const col = await colecao();
-  if (!col) return false;
-  try {
-    const s = await col.doc(id).get(), r = s.data() as unknown as Resumo | undefined;
-    if (!r || r.apagada) return false;
-    const slot = await baixar(col, id, r);
-    if (!(await putSlot(slot))) return false;
-    conhecer(id, r.v);
-    return true;
-  } catch { return false; }
+  if (!col) return 'fora';
+  for (let i = 0; i < 3; i++) {
+    if (i) await new Promise(r => setTimeout(r, 700 * i));
+    try {
+      const s = await col.doc(id).get(), r = s.data() as unknown as Resumo | undefined;
+      if (!r || r.apagada) return 'sumiu';
+      await putSlot(await baixar(col, id, r));
+      conhecer(id, r.v);
+      return 'ok';
+    } catch { /* tenta de novo */ }
+  }
+  return 'fora';
 }
 
 /** Apaga do navegador e da conta. */

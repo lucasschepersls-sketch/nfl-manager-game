@@ -1099,7 +1099,7 @@ function reducerCore(st: StoreState, a: Action): StoreState {
     }
     case 'SAVE_STATUS':
       if ((st.saveOk ?? true) === a.ok) return st;
-      return { ...st, saveOk: a.ok, toast: a.ok ? 'Save automático voltou a funcionar.' : 'O navegador recusou o save automático (sem espaço). Seu progresso desde então não está salvo.' };
+      return { ...st, saveOk: a.ok, toast: a.ok ? 'Save automático voltou a funcionar.' : 'O navegador recusou o save automático (sem espaço). Sem a cópia na conta, exporte a carreira para não perder.' };
     case 'OPEN_CARD':
       return { ...st, cardId: a.playerId, cardLista: a.lista, compareId: null, search: null };
     case 'ABRIR_COM':
@@ -1198,7 +1198,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     if (!st.game || !st.slotId) return;
     const game = st.game, slot = st.slotId;
     const t = setTimeout(() => {
-      writeSlot(slot, game).then(ok => { dispatch({ type: 'SAVE_STATUS', ok }); if (ok) marcarMudou(slot); });
+      writeSlot(slot, game).then(ok => { dispatch({ type: 'SAVE_STATUS', ok }); marcarMudou(slot); });
     }, 500);
     return () => clearTimeout(t);
   }, [st.game, st.slotId]);
@@ -1210,7 +1210,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     prevGame.current = st.game;
     if (!st.game || !st.slotId || !prev) return;
     if (!prev.draftState && st.game.draftState && prev.settings.temporada === st.game.settings.temporada)
-      { const id = `${st.slotId}-draft`; writeSlot(id, prev, 'Backup antes do draft').then(ok => { if (ok) marcarMudou(id); }); }
+      { const id = `${st.slotId}-draft`; writeSlot(id, prev, 'Backup antes do draft').then(() => marcarMudou(id)); }
   }, [st.game, st.slotId]);
 
   // auto-dismiss toast
