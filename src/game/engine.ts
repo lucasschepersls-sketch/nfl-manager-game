@@ -3,6 +3,7 @@
  * Lógica: DOWNS & YARDS, drive a drive, com eventos ao vivo.
  * ============================================================ */
 
+import { ehPressao } from './papel';
 import { emFisio, RISCO_FISIO } from './fisio';
 import { magoados } from './magoas';
 import type {
@@ -70,7 +71,7 @@ const shortName = (nome: string) => {
 /** Quanto a casa vale: calibrado para o mandante vencer perto de 55% dos jogos, como na NFL. */
 const MANDO = 0.25;
 /** Quem costuma aparecer em cada jogada de defesa. */
-const SACK = { dl: 1, lb: 0.75, cb: 0, s: 0 }, TACKLE_CORRIDA = { dl: 0.75, lb: 1.25, cb: 0, s: 1 }, TACKLE_PASSE = { dl: 0, lb: 1.2, cb: 0.9, s: 1.05 };
+const SACK = { dl: 1, lb: 0.28, ed: 1.05, cb: 0.05, s: 0.08 }, TACKLE_CORRIDA = { dl: 0.75, lb: 1.1, ed: 0.7, cb: 0.25, s: 0.95 }, TACKLE_PASSE = { dl: 0.1, lb: 1.1, ed: 0.35, cb: 0.95, s: 1 };
 const FATIA = { WR: [27, 21, 13, 5, 3], TE: [18, 5], RB: [11, 5] };
 const ORD = ['1ª', '2ª', '3ª', '4ª'];
 
@@ -1263,9 +1264,9 @@ export class NFLMatchEngine {
   }
 
   /** Sorteia o defensor da jogada: a posição pesa, e o craque aparece mais do que o companheiro mediano. */
-  private defensor(def: Unit, peso: Record<'dl' | 'lb' | 'cb' | 's', number>, escala: number): Player | undefined {
+  private defensor(def: Unit, peso: Record<'dl' | 'lb' | 'ed' | 'cb' | 's', number>, escala: number): Player | undefined {
     const l: Player[] = [], w: number[] = [];
-    for (const k of ['dl', 'lb', 'cb', 's'] as const) if (peso[k]) for (const p of def[k]) { l.push(p); w.push(peso[k] * Math.exp((p.ovr - 75) / escala)); }
+    for (const k of ['dl', 'lb', 'cb', 's'] as const) for (const p of def[k]) { const v = peso[k === 'lb' && ehPressao(p) ? 'ed' : k]; if (v) { l.push(p); w.push(v * Math.exp((p.ovr - 75) / escala)); } }
     return l.length ? this.rng.weighted(l, w) : undefined;
   }
 
@@ -1292,7 +1293,7 @@ export class NFLMatchEngine {
     const intP = clamp(0.0216 + pressure * 0.002 - qn * 0.004 + nerv * 0.007
       + (script === 'aggressive' ? 0.003 : script === 'conservative' ? -0.006 : 0)
       + (this.forced === 'deep' ? 0.02 : this.forced === 'short' ? -0.005 : 0) - cm * 0.006, 0.004, 0.14);
-    const rusher = this.defensor(def, SACK, 22);
+    const rusher = this.defensor(def, SACK, 28);
 
     if (this.rng.chance(sackP)) {
       const loss = -(5 + this.rng.int(0, 5));
@@ -1316,7 +1317,7 @@ export class NFLMatchEngine {
     this.addStat(qb.id, 'att', 1);
     if (this.rng.chance(intP)) {
       // como na NFL, cerca de 1 em cada 6 fica com um linebacker
-      const zona = this.rng.next(), db = zona < 0.54 ? this.rng.pick(def.cb) : zona < 0.84 || !def.lb.length ? this.rng.pick(def.s) : this.rng.pick(def.lb); res.df = db?.id;
+      const zona = this.rng.next(), lbs = def.lb.filter(p => !ehPressao(p)), db = zona < 0.54 ? this.rng.pick(def.cb) : zona < 0.84 || !lbs.length ? this.rng.pick(def.s) : this.rng.pick(lbs); res.df = db?.id;
       this.log(`${dn}, ${spot} — ${shortName(qb.nome)} força o passe e ${db ? shortName(db.nome) : 'o defensor'} INTERCEPTA! Bola do ${def.team.sigla}.`, 'turn');
       if (nerv > 0.25) {
         const inexperiente = qb.jogosCarreira < 10;
@@ -1342,7 +1343,7 @@ export class NFLMatchEngine {
     }
     if (!this.rng.chance(complP)) {
       const alvo = this.receiver(off); res.q = alvo.id;
-      const defender = this.rng.chance(0.4) ? this.rng.pick([...def.cb, ...def.s, ...def.lb]) : null;
+      const defender = this.rng.chance(0.4) ? this.rng.pick([...def.cb, ...def.s, ...def.lb.filter(p => !ehPressao(p))]) : null;
       if (defender) {
         this.addStat(defender.id, 'passesDefended', 1);
         const line = this.line(defender);

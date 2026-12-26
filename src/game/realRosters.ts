@@ -4,6 +4,7 @@
  * do OverTheCap). As notas são estimadas a partir desses dados.
  * ============================================================ */
 
+import { papelReal } from './papel';
 import type { Attrs, Player, PlayerContract, PlayerStats, Pos } from './types';
 import type { PatchId } from './premios';
 import { zeroStats } from './types';
@@ -103,6 +104,7 @@ function toPlayer(r: Row, teamId: string | null, rng: Rng): Player {
     anosNoTime: teamId ? rng.int(0, Math.min(exp, 6)) : 0,
     stats: zeroStats(), careerStats,
     ...(hist ? { hist } : {}),
+    ...(r[1] === 'LB' && papelReal(hist) !== undefined ? { pressao: papelReal(hist) } : {}),
     ...(patches.length ? { patches } : {}),
     ...(r[6] ? { numero: r[6] } : {}),
   };

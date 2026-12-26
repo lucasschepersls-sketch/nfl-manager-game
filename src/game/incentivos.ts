@@ -2,6 +2,7 @@
  *  não contam no cap ao assinar; se o jogador bater a meta, o time paga em dinheiro
  *  e o valor entra no cap da temporada seguinte. */
 import type { GameState, IncentivoTipo, Player, Pos } from './types';
+import { ehPressao } from './papel';
 import { notify } from './messaging';
 import { pushNews } from './season';
 
@@ -19,10 +20,14 @@ const META: Partial<Record<Pos, { campo: 'py' | 'ry' | 'recYds' | 'sacks' | 'int
   K: { campo: 'fgM', alvo: 28, txt: '28 field goals' },
 };
 
-export function textoIncentivo(pos: Pos, tipo: IncentivoTipo): string {
+type Quem = Pick<Player, 'pos' | 'id' | 'pressao'>;
+/** o LB de pressão é cobrado como a linha defensiva */
+const metaDe = (p: Quem) => META[ehPressao(p) ? 'DL' : p.pos];
+
+export function textoIncentivo(p: Quem, tipo: IncentivoTipo): string {
   if (tipo === 'probowl') return 'ser escolhido para o Pro Bowl';
   if (tipo === 'jogos') return 'jogar 15+ partidas';
-  return META[pos]?.txt ?? 'jogar 15+ partidas';
+  return metaDe(p)?.txt ?? 'jogar 15+ partidas';
 }
 
 export const tiposIncentivo = (pos: Pos): IncentivoTipo[] => META[pos] ? ['meta', 'probowl', 'jogos'] : ['probowl', 'jogos'];
@@ -42,9 +47,9 @@ export function valorPercebido(p: Player, inc?: { tipo: IncentivoTipo; valor: nu
 }
 
 export function bateu(s: GameState, p: Player, tipo: IncentivoTipo): boolean {
-  if (tipo === 'jogos' || (tipo === 'meta' && !META[p.pos])) return p.stats.jogos >= 15;
+  if (tipo === 'jogos' || (tipo === 'meta' && !metaDe(p))) return p.stats.jogos >= 15;
   if (tipo === 'probowl') return s.probowl.votes.some(v => v.playerId === p.id && (v.isStarter || v.isReserve));
-  const m = META[p.pos]!;
+  const m = metaDe(p)!;
   return (p.stats[m.campo] ?? 0) >= m.alvo;
 }
 
@@ -60,8 +65,8 @@ export function resolverIncentivos(s: GameState) {
       t.dinheiro = Math.round((t.dinheiro - inc.valor) * 10) / 10;
       t.deadCapProx = Math.round(((t.deadCapProx ?? 0) + inc.valor) * 10) / 10;
     }
-    if (p.teamId === s.userTeam) meus.push(`${p.nome}: ${textoIncentivo(p.pos, inc.tipo)} — ${ok ? `bateu, recebe $${inc.valor.toFixed(1)}M (conta no cap do ano que vem)` : 'não bateu, nada a pagar'}`);
-    else if (ok && inc.valor >= 3) pushNews(s, 'CONTRATOS', `${p.nome} bate incentivo (${textoIncentivo(p.pos, inc.tipo)}) e embolsa $${inc.valor.toFixed(1)}M extras.`);
+    if (p.teamId === s.userTeam) meus.push(`${p.nome}: ${textoIncentivo(p, inc.tipo)} — ${ok ? `bateu, recebe $${inc.valor.toFixed(1)}M (conta no cap do ano que vem)` : 'não bateu, nada a pagar'}`);
+    else if (ok && inc.valor >= 3) pushNews(s, 'CONTRATOS', `${p.nome} bate incentivo (${textoIncentivo(p, inc.tipo)}) e embolsa $${inc.valor.toFixed(1)}M extras.`);
   }
   for (const p of [...s.players, ...s.faPool]) if (p.incentivo && --p.incentivo.anos <= 0) p.incentivo = undefined;
   if (meus.length) notify(s, { category: 'front_office', sender: 'Departamento de cap', senderIcon: '💼', priority: 'normal', subject: 'Incentivos da temporada', body: meus.join('\n'), availableActions: [{ id: 'goto_fin', label: 'Ver finanças', kind: 'goto', screen: 'financas' }] });
@@ -75,7 +80,7 @@ export function andamento(s: GameState, p: Player, tipo: IncentivoTipo): { atual
     const ok = bateu(s, p, tipo);
     return { atual: ok ? 1 : 0, alvo: 1, proj: ok ? 1 : 0, status: ok ? 'batido' : 'votação' };
   }
-  const m = tipo === 'meta' ? META[p.pos] : undefined;
+  const m = tipo === 'meta' ? metaDe(p) : undefined;
   const atual = m ? (p.stats[m.campo] ?? 0) : p.stats.jogos;
   const alvo = m ? m.alvo : 15;
   const proj = ritmo(atual);

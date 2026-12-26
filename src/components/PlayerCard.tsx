@@ -1,3 +1,4 @@
+import { nomePapel } from '../game/papel';
 import { ListaNegociacoes } from './Negociacoes';
 import { negociacoesCom } from '../game/negociacoes';
 import { MapaTemporada, MapasLadoALado } from './MapaTemporada';
@@ -129,7 +130,7 @@ export function PlayerCard() {
           <div className="min-w-0 flex-1">
             <h2 id="pc-name" className="font-hand break-words text-[20px] sm:truncate sm:text-[26px] leading-tight text-ink">{p.nome}</h2>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-dim">
-              <PosBadge pos={p.pos} /> <span className="hidden sm:inline">{POS_LABEL[p.pos]}</span>
+              <PosBadge pos={p.pos} /> <span className={p.pos === 'LB' ? '' : 'hidden sm:inline'}>{nomePapel(p) ?? POS_LABEL[p.pos]}</span>
               <span>{p.idade} anos</span>
               <span>{team ? `${team.cidade} ${team.nome}` : prospecto ? `Prospecto${p.scout?.college ? `, ${p.scout.college}` : ''}` : 'Free agent'}</span>
               {p.teamId && <span className="tag">{STATUS_LABEL[p.status]}</span>}
@@ -413,7 +414,7 @@ function CarreiraContratual({ p }: { p: Player }) {
           </div>
         )}
         <ul className="space-y-0.5 font-mono text-[11.5px]">
-          {p.incentivo && <li><span className="text-faint">Incentivo</span> ${p.incentivo.valor.toFixed(1)}M por {textoIncentivo(p.pos, p.incentivo.tipo)}</li>}
+          {p.incentivo && <li><span className="text-faint">Incentivo</span> ${p.incentivo.valor.toFixed(1)}M por {textoIncentivo(p, p.incentivo.tipo)}</li>}
           {p.tagAnos?.length ? <li><span className="text-faint">Franchise tag</span> {p.tagAnos.join(', ')}</li> : null}
           {p.pacto && <li><span className="text-faint">Pacto</span> sem impasse até {p.pacto}</li>}
         </ul>

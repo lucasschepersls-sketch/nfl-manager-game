@@ -107,6 +107,8 @@ export interface PlayerContract {
 
 export interface Player {
   id: string;
+  /** LB que caça o QB; quem não tem o campo segue o papel de papel.ts */
+  pressao?: boolean;
   /** titular só enquanto este companheiro (id) está machucado */
   cobre?: string;
   teamId: string | null;

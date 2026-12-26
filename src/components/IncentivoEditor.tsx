@@ -20,7 +20,7 @@ export function IncentivoEditor({ p, base, valor, onChange }: {
         <div className="mt-1 flex flex-wrap gap-1">
           {tipos.map(t => (
             <button key={t} type="button" className={`btn btn-sm ${t === tipo ? 'btn-gold' : 'btn-ghost'}`} onClick={() => onChange({ tipo: t, valor: v })}>
-              {textoIncentivo(p.pos, t)}
+              {textoIncentivo(p, t)}
             </button>
           ))}
         </div>

@@ -41,6 +41,7 @@ import { refazerMeta } from '../game/ownership';
 import { colocarNoIr, voltarDoIr } from '../game/injuries';
 import { alternarFoco, type FocoPlano } from '../game/gameplan';
 import { DEF_FORMS, OFF_FORMS, TEAMS_DEF } from '../game/data';
+import { papelReal } from '../game/papel';
 import { newSlotId, protegerSaves, writeSlot } from './saves';
 import { marcarMudou } from './nuvem';
 import { runCombine } from '../game/combine';
@@ -80,6 +81,8 @@ export function normalizeSave(s: GameState | null): GameState | null {
   try {
     if (!s || !s.teams || !s.players || !s.settings) return null;
     if (!Array.isArray(s.news)) s.news = [];
+    // carreiras de antes dos papéis de LB: quem já jogou na NFL ganha o papel dos números reais
+    for (const p of [...s.players, ...(s.faPool ?? [])]) if (p.pos === 'LB' && p.pressao === undefined) { const r = papelReal(p.hist); if (r !== undefined) p.pressao = r; }
     if (!Array.isArray(s.hallOfFame)) s.hallOfFame = [];
     if (!Array.isArray(s.seasonStorylines)) s.seasonStorylines = [];
     if (!Array.isArray(s.opponentScouting)) s.opponentScouting = [];

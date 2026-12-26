@@ -25,12 +25,12 @@ export function AssistentePainel() {
     <>
       {g.assistente === undefined && g.settings.fase !== 'OFF' && (
         <div className="flex flex-wrap items-center gap-3 border border-gold/40 bg-gold/5 px-4 py-2.5 text-[13px]" data-convite-assistente>
-          <span className="min-w-[220px] flex-1"><b>Novo: a comissão pode cuidar da semana por você.</b> <span className="text-dim">Titulares, treino, plano de jogo, vestiário e capitães. Você retoma qualquer uma quando quiser.</span></span>
+          <span className="min-w-[220px] flex-1"><b>A comissão pode cuidar da semana por você.</b> <span className="text-dim">Você retoma quando quiser.</span></span>
           <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'ASSISTENTE', ligar: true })}>Deixar com a comissão</button>
           <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'ASSISTENTE', ligar: false })}>Eu cuido</button>
         </div>
       )}
-      <Dobra id="assistente" titulo="Comissão e dificuldade" resumo={resumo}>
+      {(g.assistente !== undefined || g.settings.fase === 'OFF') && <Dobra id="assistente" titulo="Comissão e dificuldade" resumo={resumo}>
         <div className="grid gap-5 px-4 py-3.5 lg:grid-cols-[1.6fr_1fr]">
           <div>
             <p className="mb-2 text-[13px] text-dim">Marque o que a comissão faz antes de cada jogo. Se você mexer numa dessas tarefas, ela volta para você.</p>
@@ -48,7 +48,7 @@ export function AssistentePainel() {
             <SeletorDificuldade valor={dificuldadeDe(g)} mudar={nivel => dispatch({ type: 'DIFICULDADE', nivel })} />
           </div>
         </div>
-      </Dobra>
+      </Dobra>}
     </>
   );
 }

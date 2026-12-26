@@ -125,9 +125,9 @@ export function AvisosDoClube() {
   const [todos, setTodos] = useState(false);
   const l = useMemo(() => g.messages.filter(m => isInformativa(m) && !soNaMidia(m)).sort((a, b) => b.createdAt - a.createdAt), [g.messages]);
   return (
-    <Panel title="Avisos do clube" pad={false} right={l.length > 6 ? <button className="btn btn-sm btn-ghost" onClick={() => setTodos(!todos)}>{todos ? 'Só os recentes' : `Todos (${l.length})`}</button> : undefined}>
+    <Panel title="Avisos do clube" pad={false} right={l.length > 3 ? <button className="btn btn-sm btn-ghost" onClick={() => setTodos(!todos)}>{todos ? 'Só os recentes' : `Todos (${l.length})`}</button> : undefined}>
       {!l.length && <p className="p-4 text-[13px] text-faint">Nenhum aviso ainda.</p>}
-      <div data-avisos>{l.slice(0, todos ? undefined : 6).map(m => (
+      <div data-avisos>{l.slice(0, todos ? undefined : 3).map(m => (
         <details key={m.id} className="border-b border-line2 px-4 py-2 last:border-b-0">
           <summary className="cursor-pointer text-[13px]"><b className="text-ink">{m.subject}</b> <span className="text-[11.5px] text-faint">{m.sender}, {m.season === g.settings.temporada ? '' : `${m.season}, `}sem. {m.week}</span></summary>
           <CorpoMensagem m={m} />

@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { usePersistentState } from '../state/persist';
 import { podeIrAoPS, protegidos, PS_PROTEGE_MAX } from '../game/practicesquad';
 import { PS_MAX } from '../game/data';
 import { useGame } from '../state/store';
@@ -93,9 +94,11 @@ function alertas(roster: Player[], slots: Partial<Record<Pos, number>>): Alerta[
 function Field({ spots, label, roster, ataque, sel, onSel }: {
   spots: Spot[]; label: string; roster: Player[]; ataque: boolean; sel: string | null; onSel: (k: string, pos: Pos, i: number) => void;
 }) {
-  const solta = useDrop(roster);
+  const solta = useDrop(roster), rola = useRef<HTMLDivElement>(null);
+  // no celular o campo é mais largo que a tela: começa no meio, onde estão o QB e a linha
+  useEffect(() => { const e = rola.current; if (e) e.scrollLeft = (e.scrollWidth - e.clientWidth) / 2; }, [label]);
   return (
-    <div className="overflow-x-auto">
+    <div ref={rola} className="overflow-x-auto">
       <div className="depth-field relative min-w-[620px]" style={{ height: 290 }} aria-label={label}>
         <div className="absolute inset-x-0 border-t-2 border-dashed border-gold/50" style={{ top: ataque ? '11%' : '89%' }} />
         {spots.map(([pos, i, x, y]) => {
@@ -187,9 +190,7 @@ function Depth({ posList, roster, slots, cols = 'sm:grid-cols-2 xl:grid-cols-3' 
                   <Ovr v={p.ovr} />
                   {p.status !== 'TIT' && !p.lesao
                     ? <button className="btn btn-ghost !px-2 !py-0.5 text-[11px]" onClick={() => promote(p)} aria-label={`Promover ${p.nome} a titular`}>Subir</button>
-                    : p.status === 'TIT' && lista.length > vagas
-                      ? <button className="btn btn-ghost !px-2 !py-0.5 text-[11px]" onClick={() => dispatch({ type: 'SET_STATUS', playerId: p.id, status: 'RES' })} aria-label={`Mandar ${p.nome} para o banco`}>Banco</button>
-                      : <span className="w-[46px]" />}
+                    : <span className="w-[46px]" />}
                 </li>
               ))}
             </ol>
@@ -216,6 +217,7 @@ export function DepthChartScreen() {
   const ataque = t.tactics.ataque ?? '11';
   const defesa = t.tactics.defesa ?? '43';
   const slots = startersFor(t.tactics);
+  const [lado, setLado] = usePersistentState<'of' | 'df' | 'st'>('depth.lado', 'of');
   const [sel, setSel] = useState<{ k: string; pos: Pos; i: number; lado: 'of' | 'df' } | null>(null);
 
   const avisos = useMemo(() => alertas(roster, slots), [roster, slots]);
@@ -230,24 +232,25 @@ export function DepthChartScreen() {
   const candidatosPS = roster.filter(podeIrAoPS).sort((a, b) => a.ovr - b.ovr).slice(0, 25);
   const ativos = roster.length - ps.length;
 
-  const banco = (l: Pos[]) => { const n = roster.filter(p => l.includes(p.pos) && p.status === 'RES').length; return `${n} no banco. Abra para ver a ordem por posição e arrastar`; };
+  const banco = (l: Pos[]) => `${roster.filter(p => l.includes(p.pos) && p.status === 'RES').length} no banco`;
   const assedios = (g.psAssedio ?? []).flatMap(a => { const p = ps.find(x => x.id === a.playerId); return p ? [`${teamById(g, a.teamId).sigla} quer ${p.nome}`] : []; });
-  const resumoPS = assedios.length ? <span className="text-blood">{assedios.join(', ')}</span> : `${ps.length} de ${PS_MAX} no practice squad, ${prot.length} protegidos`;
+  const resumoPS = <span className="text-blood">{assedios.join(', ')}</span>;
   const pick = (lado: 'of' | 'df') => (k: string, pos: Pos, i: number) => setSel(s => s?.k === k && s.lado === lado ? null : { k, pos, i, lado });
 
-  const Unidade = ({ rot, v, r }: { rot: string; v: number; r: number }) => (
-    <div className="min-w-0 rounded-md border border-line2 bg-panel2 px-3 py-2">
-      <div className="text-[12px] text-faint">{rot}</div>
+  const Unidade = ({ k, rot, v, r }: { k: typeof lado; rot: string; v: number; r: number }) => (
+    <button role="tab" aria-selected={lado === k} data-lado={k} onClick={() => { setLado(k); setSel(null); }}
+      className={`min-w-0 rounded-md border px-3 py-2 text-left ${lado === k ? 'border-gold bg-panel ring-1 ring-gold' : 'border-line2 bg-panel2 hover:border-gold'}`}>
+      <div className={`text-[12.5px] ${lado === k ? 'font-semibold text-gold' : 'text-dim'}`}>{rot}</div>
       <div className="flex flex-wrap items-baseline gap-x-2"><span className="font-disp text-[22px] font-bold leading-none text-ink">{v.toFixed(1)}</span>
         <span className={`text-[12px] ${r <= 8 ? 'text-grass' : r >= 25 ? 'text-blood' : 'text-dim'}`}>{r}º na liga</span></div>
-    </div>
+    </button>
   );
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-[640px] text-[13px] text-dim">
-          Clique num jogador do campo para trocá-lo. Mudar a formação escala os melhores saudáveis para ela.
+          Clique num jogador do campo para trocá-lo.
         </p>
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex cursor-pointer items-center gap-2 text-[13px] text-dim" title="Antes de cada jogo, titular lesionado ou em holdout sai e a vaga recebe o melhor reserva saudável. As suas escolhas ficam.">
@@ -258,15 +261,15 @@ export function DepthChartScreen() {
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-2 sm:gap-3">
-        <Unidade rot="Ataque" v={ranks.meu.ataque} r={ranks.ataque} />
-        <Unidade rot="Defesa" v={ranks.meu.defesa} r={ranks.defesa} />
-        <Unidade rot="Especiais" v={ranks.meu.st} r={ranks.st} />
+      <div className="grid grid-cols-3 gap-2 sm:gap-3" role="tablist" aria-label="Unidade">
+        <Unidade k="of" rot="Ataque" v={ranks.meu.ataque} r={ranks.ataque} />
+        <Unidade k="df" rot="Defesa" v={ranks.meu.defesa} r={ranks.defesa} />
+        <Unidade k="st" rot="Especiais" v={ranks.meu.st} r={ranks.st} />
       </div>
 
       {avisos.length > 0 && (
         <Panel title={`Ajustes sugeridos (${avisos.length})`} pad={false}>
-          {avisos.slice(0, 8).map((a, i) => (
+          {avisos.slice(0, 4).map((a, i) => (
             <div key={i} className="flex flex-wrap items-center gap-2 border-b border-line2 px-4 py-2 text-[13px] last:border-0">
               <span className="min-w-0 flex-1">{a.texto}</span>
               <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'SWAP_STARTER', outId: a.sai?.id ?? null, inId: a.entra.id })}>
@@ -277,21 +280,22 @@ export function DepthChartScreen() {
         </Panel>
       )}
 
-      <Panel title="Ataque" right={<Formacao rot="Formação do ataque" forms={OFF_FORMS} value={ataque} onPick={k => dispatch({ type: 'FORMATION', ataque: k })} />}>
+      {lado === 'of' && <Panel title="Ataque" right={<Formacao rot="Formação do ataque" forms={OFF_FORMS} value={ataque} onPick={k => dispatch({ type: 'FORMATION', ataque: k })} />}>
         <div><Field spots={OFF_SPOTS[ataque]} label={`Formação ofensiva ${OFF_FORMS[ataque].label}`} roster={roster} ataque sel={sel?.lado === 'of' ? sel.k : null} onSel={pick('of')} /></div>
         {sel?.lado === 'of' && <Troca roster={roster} pos={sel.pos} i={sel.i} fechar={() => setSel(null)} />}
         <Dobra id="depth-of" painel={false} titulo="Reservas do ataque" resumo={banco(OFF_POS)}><Depth posList={OFF_POS} roster={roster} slots={slots} /></Dobra>
-      </Panel>
-      <Panel title="Defesa" right={<Formacao rot="Formação da defesa" forms={DEF_FORMS} value={defesa} onPick={k => dispatch({ type: 'FORMATION', defesa: k })} />}>
+      </Panel>}
+      {lado === 'df' && <Panel title="Defesa" right={<Formacao rot="Formação da defesa" forms={DEF_FORMS} value={defesa} onPick={k => dispatch({ type: 'FORMATION', defesa: k })} />}>
         <div><Field spots={DEF_SPOTS[defesa]} label={`Formação defensiva ${DEF_FORMS[defesa].label}`} roster={roster} ataque={false} sel={sel?.lado === 'df' ? sel.k : null} onSel={pick('df')} /></div>
         {sel?.lado === 'df' && <Troca roster={roster} pos={sel.pos} i={sel.i} fechar={() => setSel(null)} />}
         <Dobra id="depth-df" painel={false} titulo="Reservas da defesa" resumo={banco(DEF_POS)}><Depth posList={DEF_POS} roster={roster} slots={slots} /></Dobra>
-      </Panel>
-      <Dobra id="depth-ps" titulo="Kicker, punter e practice squad" resumo={resumoPS} solto><div className="grid gap-4 lg:grid-cols-[1fr_1.3fr]">
+      </Panel>}
+      {lado !== 'st' && assedios.length > 0 && <p className="text-[13px] text-dim">Practice squad: {resumoPS}. <button className="text-gold hover:underline" onClick={() => setLado('st')}>Ver</button></p>}
+      {lado === 'st' && <div className="grid gap-4 lg:grid-cols-[1fr_1.3fr]">
         <Panel title="Special teams" className="[&>div>div]:mt-0">
-          <Depth posList={ST_POS} roster={roster} slots={slots} cols="sm:grid-cols-2" />
+          <Depth posList={ST_POS} roster={roster} slots={slots} cols="" />
         </Panel>
-        <Panel title={`Practice squad (${ps.length}/10)`} pad={false}
+        <Panel title={`Practice squad (${ps.length}/${PS_MAX})`} pad={false}
           right={<span className="text-[12px] text-faint">Elenco ativo {ativos}/53 · protegidos {prot.length}/{PS_PROTEGE_MAX}</span>}>
           {ps.length === 0 ? <p className="px-4 py-4 text-[13px] text-faint">Ninguém no practice squad.</p> : ps.map(p => {
             const assedio = (g.psAssedio ?? []).find(a => a.playerId === p.id);
@@ -300,11 +304,11 @@ export function DepthChartScreen() {
               <div key={p.id} className={`flex flex-wrap items-center gap-2 border-b border-line2 px-4 py-1.5 text-[12.5px] last:border-0 ${assedio ? 'bg-blood/5' : ''}`}>
                 <PosBadge pos={p.pos} /><span className="min-w-0 flex-1 truncate"><PlayerLink p={p} />{assedio && <span className="ml-1 text-[11px] text-blood">· {teamById(g, assedio.teamId).sigla} quer levá-lo</span>}</span>
                 <span className="font-mono text-[11px] text-faint">{p.idade}a · pot {p.pot}</span><Ovr v={p.ovr} />
-                <button className={`btn !px-2 !py-0.5 text-[11px] ${protegido ? 'btn-gold' : 'btn-ghost'}`} title="Protegido não pode ser contratado por outro time nesta semana"
-                  onClick={() => dispatch({ type: 'PS_PROTEGER', playerId: p.id })}>{protegido ? 'Protegido' : 'Proteger'}</button>
-                <button className="btn btn-ghost !px-2 !py-0.5 text-[11px]" disabled={ativos >= 53}
+                {!assedio && <button className={`btn !px-2 !py-0.5 text-[11px] ${protegido ? 'btn-gold' : 'btn-ghost'}`} title="Protegido não pode ser contratado por outro time nesta semana"
+                  onClick={() => dispatch({ type: 'PS_PROTEGER', playerId: p.id })}>{protegido ? 'Protegido' : 'Proteger'}</button>}
+                {assedio && <button className="btn btn-ghost !px-2 !py-0.5 text-[11px]" disabled={ativos >= 53}
                   title={ativos >= 53 ? 'Elenco ativo cheio (53)' : 'Sobe para o elenco ativo'}
-                  onClick={() => dispatch({ type: 'SET_STATUS', playerId: p.id, status: 'RES' })}>Ativar</button>
+                  onClick={() => dispatch({ type: 'SET_STATUS', playerId: p.id, status: 'RES' })}>Ativar</button>}
               </div>
             );
           })}
@@ -318,7 +322,7 @@ export function DepthChartScreen() {
             </div>
           )}
         </Panel>
-      </div></Dobra>
+      </div>}
       <Dobra id="depth-radar" titulo="Unidades contra a média da liga" resumo={`Ataque ${ranks.ataque}º, defesa ${ranks.defesa}º`}><div className="p-4"><UnitRadar g={g} teamId={t.id} /></div></Dobra>
     </div>
   );

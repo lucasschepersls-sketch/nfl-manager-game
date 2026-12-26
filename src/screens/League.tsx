@@ -533,7 +533,7 @@ export function DinheiroPainel() {
               <tbody>{linhas.map(({ p, a }) => (
                 <tr key={p.id}>
                   <td><PlayerLink p={p} /></td>
-                  <td className="text-dim">{textoIncentivo(p.pos, p.incentivo!.tipo)}</td>
+                  <td className="text-dim">{textoIncentivo(p, p.incentivo!.tipo)}</td>
                   <td className="num">{p.incentivo!.tipo === 'probowl' ? '—' : <>{a.atual.toLocaleString('pt-BR')} <span className="text-faint">/ {a.alvo.toLocaleString('pt-BR')} · ritmo {a.proj.toLocaleString('pt-BR')}</span></>}</td>
                   <td className="num text-goldhi">{fmtM(p.incentivo!.valor)}</td>
                   <td className={cor[a.status]}>{a.status}</td>

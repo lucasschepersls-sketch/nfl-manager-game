@@ -81,7 +81,7 @@ export function ClubHomeScreen() {
   const urgentes = mensagensPendentes.filter(m => m.priority === 'urgent').length;
 
   const goalTone = ownerGoal?.status === 'achieved' ? 'var(--color-grass)' : ownerGoal?.status === 'missed' ? 'var(--color-blood)' : 'var(--color-gold)';
-  const news = g.news.filter(n => !newsOnlyMine || n.teamIds?.includes(g.userTeam)).slice(0, 4);
+  const news = g.news.filter(n => !newsOnlyMine || n.teamIds?.includes(g.userTeam)).slice(0, 3);
 
   return (
     <div className="space-y-4">
@@ -199,7 +199,7 @@ export function ClubHomeScreen() {
         <Dobra id="camp" titulo="Disputas de posição no training camp" resumo={g.camp.encerrado ? 'Encerradas' : `${g.camp.disputas.length} em aberto; a melhor pré-temporada fica com a vaga`}><CampPainel g={g} /></Dobra>
       )}
       {fase === 'REG' && weeksPlayed(g) >= 3 && (
-        <Dobra id="corridas" titulo="Prêmios e marcos" resumo="Quem lidera a corrida a MVP e que marcas seus jogadores estão perto de bater">
+        <Dobra id="corridas" titulo="Prêmios e marcos" resumo="Corrida a MVP e marcas perto de cair">
           <div className="grid gap-4 p-3 lg:grid-cols-2"><CorridaMvp g={g} /><MarcosDoElenco g={g} /></div>
         </Dobra>
       )}
@@ -214,13 +214,20 @@ export function ClubHomeScreen() {
         {news.map(n => (
           <article key={n.id} className="flex gap-3 border-b border-line2 px-4 py-2.5 last:border-b-0">
             <span className={`tag mt-[2px] h-fit shrink-0 ${n.priority === 'high' ? 'border-blood/50 text-blood' : 'border-gold/40 text-gold'}`}>{n.rotulo}</span>
-            <p className="min-w-0 flex-1 text-[13px] leading-relaxed text-ink">{n.texto}</p>
+            <Noticia texto={n.texto} />
             <span className="shrink-0 text-[11.5px] text-faint">{n.week ? `S${n.week}` : 'Off'}</span>
           </article>
         ))}
       </Panel>
     </div>
   );
+}
+
+/** Só a primeira frase; o resto abre no clique. */
+function Noticia({ texto }: { texto: string }) {
+  const [abre, setAbre] = useState(false), i = texto.search(/[.!?] (?=[A-ZÀ-Ú])/), curta = i > 20 ? texto.slice(0, i + 1) : texto;
+  if (curta === texto) return <p className="min-w-0 flex-1 text-[13px] leading-relaxed text-ink">{texto}</p>;
+  return <button className="min-w-0 flex-1 text-left text-[13px] leading-relaxed text-ink hover:text-gold" aria-expanded={abre} onClick={() => setAbre(!abre)}>{abre ? texto : curta}{!abre && <span className="text-faint" aria-hidden> …</span>}</button>;
 }
 
 function HomePlayoffBracket({ g }: { g: GameState }) {
@@ -567,8 +574,8 @@ function DetalheSemana({ g, rs, antiga }: { g: GameState; rs: NonNullable<GameSt
     <div className="grid gap-x-6 gap-y-3 px-5 py-3 sm:grid-cols-2 lg:grid-cols-4" data-resumo-semana>
       <Bloco titulo="Moral" tela="elenco">
         <div>Média do elenco {rs.moral.para} <span className={cor(d)}>({d === 0 ? 'igual' : sinal(d)})</span></div>
-        {rs.moral.subiu && <div className="text-dim">{rs.moral.subiu.nome} <span className="text-grass">{sinal(rs.moral.subiu.d)}</span></div>}
-        {rs.moral.caiu && <div className="text-dim">{rs.moral.caiu.nome} <span className="text-blood">{sinal(rs.moral.caiu.d)}</span></div>}
+        {rs.moral.subiu && rs.moral.subiu.d >= 5 && <div className="text-dim">{rs.moral.subiu.nome} <span className="text-grass">{sinal(rs.moral.subiu.d)}</span></div>}
+        {rs.moral.caiu && rs.moral.caiu.d <= -5 && <div className="text-dim">{rs.moral.caiu.nome} <span className="text-blood">{sinal(rs.moral.caiu.d)}</span></div>}
         {rs.capitaes && <div className="text-dim">{rs.capitaes}</div>}
       </Bloco>
       <Bloco titulo="Lesões" tela="dm">
@@ -587,7 +594,6 @@ function DetalheSemana({ g, rs, antiga }: { g: GameState; rs: NonNullable<GameSt
       <Bloco titulo="Diretoria e prazos" tela="inbox">
         {rs.diretoria && <div>Avaliação {rs.diretoria.nota}/100{rs.diretoria.d !== 0 && <span className={cor(rs.diretoria.d)}> ({sinal(rs.diretoria.d)})</span>}</div>}
         {prazos.map(x => <button key={x.txt} className="block text-left text-gold hover:underline" onClick={go('elenco')}>{x.txt}</button>)}
-        {!antiga && prazos.length === 0 && <div className="text-dim">Nenhuma promessa perto de vencer.</div>}
       </Bloco>
     </div>
   );

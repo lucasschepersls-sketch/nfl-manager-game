@@ -12,6 +12,7 @@ export function ReplayRodada({ g, momentos }: { g: GameState; momentos: MomentoR
   const time = (id: string) => g.teams.find(t => t.id === id)!;
   /** qual momento, se já saiu o snap e se segue para o próximo */
   const [ver, setVer] = useState<{ i: number; snap: boolean; seguir: boolean } | null>(null);
+  const [todos, setTodos] = useState(false), n = todos ? momentos.length : 3;
   const campo = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!ver) return;
@@ -36,7 +37,7 @@ export function ReplayRodada({ g, momentos }: { g: GameState; momentos: MomentoR
           lance={ver.snap ? m.lance : null} chave={ver.snap ? `${m.matchId}-${m.clock}` : 'antes'} dur={1500} trilha={[]} faixa={ver.snap ? faixaDoLance(m.lance, m.texto, m.lance.lado, !!m.virou) : null} narracao={ver.snap ? m.texto : 'Prontos para o snap…'} />
       </div>}
       <button className="btn btn-sm btn-gold" onClick={() => abre(0, true)}>Ver os {momentos.length} em sequência</button>
-      <ol className="mt-3">{momentos.map((x, i) => { const c = time(x.casa), f = time(x.fora), quem = x.delta > 0 ? c : f; return (
+      <ol className="mt-3">{momentos.slice(0, n).map((x, i) => { const c = time(x.casa), f = time(x.fora), quem = x.delta > 0 ? c : f; return (
         <li key={i} className={`border-t border-line2 py-2.5 ${ver?.i === i ? 'bg-panel2' : ''}`}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
             {lado(c, x.pc > x.pf)}<b className="tabular-nums text-ink">{x.pc} a {x.pf}</b>{lado(f, x.pf > x.pc)}
@@ -46,6 +47,7 @@ export function ReplayRodada({ g, momentos }: { g: GameState; momentos: MomentoR
           </div>
           <p className="mt-1 text-[13.5px] text-ink">{x.texto}</p>
         </li>); })}</ol>
+      {momentos.length > 3 && <button className="border-t border-line2 pt-2 text-left text-[12.5px] text-gold hover:underline" aria-expanded={todos} onClick={() => setTodos(!todos)}>{todos ? 'Mostrar só os 3 maiores' : `Mostrar mais ${momentos.length - 3}`}</button>}
     </div>
   );
 }
