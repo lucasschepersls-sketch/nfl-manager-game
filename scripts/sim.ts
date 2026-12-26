@@ -110,6 +110,8 @@ function rodar(seed: number) {
     }
     // passe: na NFL, de 6 a 13 QBs passam de 4.000 jardas por ano e uns 15 jogam 16 partidas ou mais
     const qb4k = g.players.filter(p => p.stats.py >= 4000).length, qb16 = g.players.filter(p => p.pos === 'QB' && p.stats.att >= 250 && p.stats.jogos >= 16).length;
+    const rb1k = g.players.filter(p => p.stats.ry >= 1000).length;   // na NFL, de 7 a 17
+    if (rb1k > 24) bad(`${ano}: ${rb1k} jogadores com 1.000+ jardas corridas`);
     if (qb4k > 16) bad(`${ano}: ${qb4k} QBs com 4.000+ jardas`);
     if (qb16 < 5 || qb16 > 25) bad(`${ano}: ${qb16} QBs com 16+ jogos`);
     // nenhum RB carrega o ataque sozinho: recordes reais são 416 corridas e 2.105 jardas

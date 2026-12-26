@@ -50,7 +50,7 @@ export function MarketScreen() {
   const [position, setPosition] = usePersistentState<Pos | 'ALL'>('market.pos', 'ALL');
   const [soCarencias, setSoCarencias] = usePersistentState<boolean>('market.carencias', false);
   const [todos, setTodos] = usePersistentState<boolean>('market.todos', false);
-  const [limite, setLimite] = useState(10);
+  const [limite, setLimite] = useState(8);
   const [comparando, setComparando] = useState(false);
   const [busca, setBusca] = useState('');
   const faltam = useMemo(() => new Set(carencias(g).map(c => c.pos)), [g]);
@@ -82,7 +82,7 @@ export function MarketScreen() {
   };
   // lista de "e se": fica só na tela, separada por time e temporada
   const [sim, setSim] = usePersistentState<ItemSim[]>(`market.sim.${g.userTeam}.${g.settings.temporada}`, []);
-  const simular = (p: Player, oferta?: ContractOffer) => setSim(l => l.some(i => i.id === p.id) && !oferta ? l.filter(i => i.id !== p.id) : [...l.filter(i => i.id !== p.id), { id: p.id, offer: oferta ?? ofertaPadrao(p) }]);
+  const simular = (p: Player, oferta: ContractOffer) => setSim(l => [...l.filter(i => i.id !== p.id), { id: p.id, offer: oferta }]);
 
   const mesa = useRef<HTMLDivElement>(null);
   // no celular a oferta fica embaixo da lista: leva a tela até ela
@@ -130,7 +130,7 @@ export function MarketScreen() {
       <LeilaoPainel abrir={id => { const p = g.faPool.find(x => x.id === id); if (p) openOffer(p); }} />
       {cmp.length > 0 && <Comparador ids={cmp} limpar={() => setCmp([])} remover={togCmp} ofertar={id => { const p = g.faPool.find(x => x.id === id); if (p) openOffer(p); }} space={space} emTemporada={emTemporada} />}
       <QuadroPosicoes g={g} sel={position} onSel={setPosition} />
-      {marketOpen && <AlvosSugeridos g={g} sel={position} onOferta={id => { proporA(id); irMesa(); }} simulados={sim} onSimular={emTemporada ? undefined : p => simular(p)} />}
+      {marketOpen && <AlvosSugeridos g={g} sel={position} onOferta={id => { proporA(id); irMesa(); }} />}
       {marketOpen && !emTemporada && <SimuladorCap g={g} lista={sim} onTirar={id => setSim(l => l.filter(i => i.id !== id))} onLimpar={() => setSim([])} onOferta={i => { proporA(i.id, i.offer); irMesa(); }} />}
       <div ref={mesa} className={`grid scroll-mt-20 gap-4 ${sel ? 'lg:grid-cols-[1fr_340px]' : ''}`}>
         <Panel title={<span className="whitespace-nowrap">Agentes livres</span>} pad={false}
@@ -149,7 +149,7 @@ export function MarketScreen() {
           }>
           <div className="max-h-[600px] overflow-y-auto">
             <table className="tbl">
-              <thead><tr>{comparando && <th title="Comparar (até 3)">⚖</th>}<th>POS</th><th>Jogador</th><th className="num">Idade</th><th className="num">OVR</th><th className="num">Pede por ano</th><th /></tr></thead>
+              <thead><tr>{comparando && <th title="Comparar (até 3)">⚖</th>}<th>POS</th><th>Jogador</th><th className="num max-sm:!hidden">Idade</th><th className="num">OVR</th><th className="num">Pede<span className="max-sm:hidden"> por ano</span></th><th /></tr></thead>
               <tbody>
                 {pool.slice(0, limite).map(p => {
                   const leilao = leilaoAtual(g);
@@ -159,7 +159,7 @@ export function MarketScreen() {
                       {comparando && <td><input type="checkbox" aria-label={`Comparar ${p.nome}`} checked={cmp.includes(p.id)} onChange={() => togCmp(p.id)} /></td>}
                       <td><PosBadge pos={p.pos} /></td>
                       <td><PlayerLink p={p} face /></td>
-                      <td className="num">{p.idade}</td>
+                      <td className="num max-sm:!hidden">{p.idade}</td>
                       <td className="num"><Ovr v={p.ovr} /></td>
                       <td className="num text-goldhi">{fmtM(playerExpectations(p, g.settings.inflacao, emTemporada).aav)}</td>
                       <td>

@@ -1175,12 +1175,12 @@ export class NFLMatchEngine {
     this.lances[lado].push({ down, tipo: r.tipo, yds: r.turnover ? 0 : r.yds, ...(r.gain ? { quem: r.gain.p.nome } : {}), ...(this.chamada?.off ? { jogada: this.chamada.off } : {}) });
   }
 
-  /** Divide as corridas: o titular leva mais quanto melhor for que o reserva, e descansa depois de umas 20 no jogo. */
+  /** Divide as corridas: o titular leva mais quanto melhor for (e quanto melhor que o reserva); sem um titular claro, a bola é repartida. Ele descansa depois de umas 20 no jogo. */
   private escolheRB(rbs: Player[], gol: boolean): Player | undefined {
     const [a, b, c] = rbs;
     if (!b) return a;
     const corridas = this.line(a).rAtt ?? 0;
-    const parte = clamp(0.55 + (a.ovr - b.ovr) * 0.009, 0.5, 0.8) - (gol ? 0.04 : 0) - Math.max(0, corridas - 19) * 0.09;
+    const parte = clamp(0.515 + (a.ovr - b.ovr) * 0.008 + (a.ovr - 80) * 0.007, 0.4, 0.78) - (gol ? 0.04 : 0) - Math.max(0, corridas - 19) * 0.09;
     return this.rng.chance(Math.max(0.15, parte)) ? a : c && this.rng.chance(0.2) ? c : b;
   }
 

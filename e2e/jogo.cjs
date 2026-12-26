@@ -64,7 +64,7 @@ async function gestao(pg, nome) {
   for (const d of ['Contratos jogador a jogador', 'Análise do elenco', 'Receitas e despesas', 'Estádio, CT']) { await pg.locator('main button', { hasText: d }).first().click(); await pg.waitForTimeout(250); } pg.onde = `${nome} cap aberto`; await conferir(pg, rel, pg.onde);
   await vai('e'); const linhas = pg.locator('[data-elenco] tbody tr'); await linhas.first().waitFor(); rel.ok(await pg.locator('main button').count() < 160, 'o elenco não enche a tela de botões', nome);
   await pg.getByRole('button', { name: 'Ver atributos' }).click(); await pg.getByRole('button', { name: 'Esconder atributos' }).click();
-  const abre = pg.getByRole('button', { name: /^Ver os \d+ reservas/ }); if (await abre.count()) { rel.ok(await linhas.count() < 45, 'o elenco abre só com quem joga', nome); await abre.click(); }
+  const abre = pg.getByRole('button', { name: /^Ver o elenco todo/ }); if (await abre.count()) { rel.ok(await linhas.count() < 35, 'o elenco abre só com quem joga', nome); await abre.click(); }
   const alvo = linhas.filter({ hasText: /\bRES\b/ }).last().locator('button').first(), quem = (await alvo.innerText()).trim(), n = await linhas.count(); await alvo.click();
   const cartao = pg.locator('[data-situacao]'); await cartao.waitFor(); rel.ok(await cartao.getByRole('button', { name: 'Reserva', exact: true }).getAttribute('aria-pressed') === 'true', 'o cartão mostra a situação', nome);
   await cartao.getByRole('button', { name: /^Cortar/ }).click(); rel.ok(/dead cap/.test(await cartao.innerText()), 'o corte mostra o custo antes', nome); pg.onde = `${nome} corte`; await conferir(pg, rel, pg.onde);
@@ -82,7 +82,7 @@ async function elenco(pg, nome) {
   for (let i = 0; i < n; i++) { const b = pos.nth(i), p = await b.getAttribute('data-pos'), tem = +(await b.locator('b').nth(1).innerText()); await b.click(); const l = await quadro.locator('[data-quem] tbody tr').count(); pg.onde = `${nome} ${p}`; rel.ok(l >= tem, 'tocar na posição mostra quem você tem', `${nome} ${p}: ${l} de ${tem}`); if (i < 4) await conferir(pg, rel, pg.onde); await b.click(); }
   const prop = alvos.getByRole('button', { name: /^Fazer proposta a/ }).first(), quem = (await prop.getAttribute('aria-label')).replace('Fazer proposta a ', ''); await prop.click(); await pg.waitForTimeout(400);
   rel.ok((await pg.locator('main').innerText()).split(quem).length > 3, 'a proposta abre para o alvo escolhido', `${nome}: ${quem}`); pg.onde = `${nome} proposta`; await conferir(pg, rel, pg.onde);
-  for (let i = 0; i < 2; i++) await alvos.getByRole('button', { name: /^Simular/ }).nth(i).click();
+  for (let i = 0; i < 2; i++) { await alvos.getByRole('button', { name: /^Fazer proposta a/ }).nth(i).click(); await pg.waitForTimeout(300); await pg.getByRole('button', { name: 'Pôr na simulação do cap' }).click(); }
   const sim = pg.locator('[data-sim-cap]'); await sim.waitFor(); rel.ok(await sim.locator('li').count() === 2, 'a simulação do cap soma os escolhidos', nome); pg.onde = `${nome} simulação`; await conferir(pg, rel, pg.onde);
   await sim.getByRole('button', { name: /^Tirar/ }).first().click(); rel.ok(await sim.locator('li').count() === 1, 'dá para tirar da simulação', nome);
 }

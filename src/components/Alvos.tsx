@@ -16,7 +16,7 @@ import { GradeBadge, Ovr, PosBadge, TeamCrest } from './ui';
 
 interface Grupo { pos: Pos; motivo: string; itens: ReactNode[] }
 /** Uma linha por posição, com até três cartões. Começa com três posições para não alongar a tela. */
-function Lista({ nome, titulo, sub, grupos, vazio, curta }: { /** começa com dois nomes por posição */ curta?: boolean; nome: string; titulo: string; sub: ReactNode; grupos: Grupo[]; vazio?: string }) {
+function Lista({ nome, titulo, sub, grupos, vazio, curta }: { /** quantos nomes por posição antes de abrir a lista toda */ curta?: number; nome: string; titulo: string; sub: ReactNode; grupos: Grupo[]; vazio?: string }) {
   const [tudo, setTudo] = useState(false), ver = tudo ? grupos : grupos.slice(0, 3);
   return (
     <div className="panel px-3 py-3" data-alvos={nome}>
@@ -24,10 +24,10 @@ function Lista({ nome, titulo, sub, grupos, vazio, curta }: { /** começa com do
       <ul>{ver.map(x => (
         <li key={x.pos} className="flex flex-wrap items-center gap-2 border-t border-line2 py-2">
           <span className="flex w-full shrink-0 items-center gap-1.5 text-[12px] text-blood sm:w-[132px]"><PosBadge pos={x.pos} /><span className="leading-tight">{x.motivo}</span></span>
-          {x.itens.length ? (curta && !tudo ? x.itens.slice(0, 2) : x.itens) : <span className="text-[12.5px] text-faint">Ninguém desta posição cabe no cap agora.</span>}
+          {x.itens.length ? (curta && !tudo ? x.itens.slice(0, curta) : x.itens) : <span className="text-[12.5px] text-faint">Ninguém desta posição cabe no cap agora.</span>}
         </li>))}</ul>
       {!grupos.length && vazio && <p className="text-[12.5px] text-dim">{vazio}</p>}
-      {(grupos.length > 3 || (curta && grupos.some(x => x.itens.length > 2))) && <button className="btn btn-sm btn-ghost" aria-expanded={tudo} onClick={() => setTudo(!tudo)}>{tudo ? 'Mostrar menos' : curta ? 'Ver mais alvos' : `Ver as ${grupos.length} posições`}</button>}
+      {(grupos.length > 3 || (!!curta && grupos.some(x => x.itens.length > curta))) && <button className="btn btn-sm btn-ghost" aria-expanded={tudo} onClick={() => setTudo(!tudo)}>{tudo ? 'Mostrar menos' : curta ? 'Ver mais alvos' : `Ver as ${grupos.length} posições`}</button>}
     </div>
   );
 }
@@ -39,14 +39,13 @@ const Cartao = ({ nota, p, linha, children }: { nota: ReactNode; p: Player; linh
 );
 
 /** Os melhores free agents para cada carência que cabem no seu cap. */
-export function AlvosSugeridos({ g, sel, onOferta, simulados, onSimular }: { g: GameState; sel: Pos | 'ALL'; onOferta: (id: string) => void; simulados: ItemSim[]; /** só na offseason */ onSimular?: (p: Player) => void }) {
+export function AlvosSugeridos({ g, sel, onOferta }: { g: GameState; sel: Pos | 'ALL'; onOferta: (id: string) => void }) {
   const { livre, grupos } = useMemo(() => alvosFA(g), [g]), ver = grupos.filter(x => sel === 'ALL' || x.pos === sel);
   if (!ver.length) return null;
-  return <Lista curta nome="fa" titulo="Alvos para as carências" sub={`cabem nos ${fmtM(Math.max(0, livre))} livres no cap`} grupos={ver.map(x => ({ pos: x.pos, motivo: x.faltam === 1 ? 'falta 1' : `faltam ${x.faltam}`, itens: x.alvos.map(a => { const na = simulados.some(i => i.id === a.p.id); return (
+  return <Lista curta={1} nome="fa" titulo="Alvos para as carências" sub={`cabem nos ${fmtM(Math.max(0, livre))} livres no cap`} grupos={ver.map(x => ({ pos: x.pos, motivo: x.faltam === 1 ? 'falta 1' : `faltam ${x.faltam}`, itens: x.alvos.map(a => (
     <Cartao key={a.p.id} p={a.p} nota={<Ovr v={a.p.ovr} />} linha={`${a.p.idade} anos, pede ${fmtM(a.aav)} × ${a.anos}`}>
       <button className="btn btn-sm btn-ghost" onClick={() => onOferta(a.p.id)} aria-label={`Fazer proposta a ${a.p.nome}`}>Proposta</button>
-      {onSimular && <button className={`btn btn-sm ${na ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={na} onClick={() => onSimular(a.p)} aria-label={`Simular ${a.p.nome} no cap`}>Simular</button>}
-    </Cartao>); }) }))} />;
+    </Cartao>)) }))} />;
 }
 
 /** Quem deve sobrar na sua próxima escolha, por carência. */
@@ -66,12 +65,12 @@ export function AlvosTroca({ g, onPropor, onTripla }: { g: GameState; onPropor: 
   const prazo = escolhasFechadas(g), [sel, setSel] = useState<Moeda | 'tres' | null>(null), modo = sel === 'escolhas' && prazo ? 'jogadores' : sel ?? (prazo ? 'jogadores' : 'escolhas'), moeda: Moeda = modo === 'tres' ? 'jogadores' : modo;
   const { grupos, motivo } = useMemo(() => modo === 'tres' ? { grupos: [], motivo: '' } : alvosTroca(g, moeda), [g, modo, moeda]), tres = useMemo(() => modo === 'tres' ? alvosTriplos(g) : null, [g, modo]);
   const sub = <span className="inline-flex flex-wrap items-center gap-1.5">{(['escolhas', 'jogadores', 'tres'] as const).filter(m => !prazo || m !== 'escolhas').map(m => <button key={m} className={`btn btn-sm ${m === modo ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={m === modo} onClick={() => setSel(m)}>{m === 'escolhas' ? 'Por escolhas' : m === 'jogadores' ? 'Por meus reservas' : 'Com três times'}</button>)}</span>;
-  if (tres) return <Lista curta nome="troca" titulo="Alvos de troca para as carências" vazio={tres.motivo} sub={sub} grupos={tres.grupos.map(x => ({ pos: x.pos, motivo: x.motivo, itens: x.alvos.map(a => { const de = g.teams.find(y => y.id === a.dono)!, ter = g.teams.find(y => y.id === a.terceiro)!; return (
+  if (tres) return <Lista curta={2} nome="troca" titulo="Alvos de troca para as carências" vazio={tres.motivo} sub={sub} grupos={tres.grupos.map(x => ({ pos: x.pos, motivo: x.motivo, itens: x.alvos.map(a => { const de = g.teams.find(y => y.id === a.dono)!, ter = g.teams.find(y => y.id === a.terceiro)!; return (
     <Cartao key={a.p.id} p={a.p} nota={<><TeamCrest {...de} size={18} /><Ovr v={a.p.ovr} /></>} linha={<>{a.p.idade} anos, {fmtM(a.p.salario)}<br />você manda {a.m.nome} ({a.m.pos}, {a.m.ovr}) a {ter.sigla}<br />{ter.sigla} manda {a.paga.map(y => nomeAsset(g, y)).join(' e ')} a {de.sigla}</>}>
       <button className="btn btn-sm btn-gold" onClick={() => onTripla({ meu: a.meu, terceiro: a.terceiro, paga: a.paga, dono: a.dono, alvo: a.alvo })} aria-label={`Propor troca de três times por ${a.p.nome}`}>Propor</button>
       <span className="text-center text-[11px] text-faint" title="Chance de os dois times aceitarem">{a.chance}%</span>
     </Cartao>); }) }))} />;
-  return <Lista curta nome="troca" titulo="Alvos de troca para as carências" vazio={motivo}
+  return <Lista curta={2} nome="troca" titulo="Alvos de troca para as carências" vazio={motivo}
     sub={sub}
     grupos={grupos.map(x => ({ pos: x.pos, motivo: x.motivo, itens: x.alvos.map(a => { const t = g.teams.find(y => y.id === a.teamId)!; return (
     <Cartao key={a.p.id} p={a.p} nota={<><TeamCrest {...t} size={18} /><Ovr v={a.p.ovr} /></>} linha={<>{a.p.idade} anos, {fmtM(a.p.salario)}{a.vende && <span className="text-grass"> ({t.sigla} está vendendo)</span>}{rivalDeDivisao(g, t.id) && <span className="text-blood"> (rival: cobra mais)</span>}<br />por {a.preco}</>}>

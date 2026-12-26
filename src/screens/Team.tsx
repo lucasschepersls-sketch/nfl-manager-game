@@ -69,9 +69,9 @@ export function RosterScreen() {
     });
   }, [g, t.id, filter, position, playerStatus, search, sort]);
 
-  // sem filtro, a lista abre só com quem joga e quem está fora por lesão ou punição
+  // sem filtro, a lista abre com os 14 primeiros titulares e quem está fora por lesão ou punição
   const semFiltro = filter === 'ALL' && position === 'ALL' && playerStatus === 'ALL' && !search.trim();
-  const visiveis = semFiltro && !banco ? roster.filter(p => p.status === 'TIT' || p.lesao > 0 || p.suspenso) : roster;
+  const visiveis = semFiltro && !banco ? roster.filter(p => p.status === 'TIT' || p.lesao > 0 || p.suspenso).filter((p, i) => i < 14 || p.lesao > 0 || p.suspenso) : roster;
   const fullRoster = playersOf(g, t.id);
   const ativos = fullRoster.filter(p => (p.status !== 'PS' && p.status !== 'IR'));
   const titularAtaque = ativos.filter(p => p.status === 'TIT' && ['QB', 'RB', 'WR', 'TE', 'OL'].includes(p.pos)).length;
@@ -93,21 +93,11 @@ export function RosterScreen() {
   return (
     <div className="space-y-4">
       <div className="space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
-          {([['ALL', 'Todos'], ['OF', 'Ataque'], ['DF', 'Defesa'], ['ST', 'Especiais'], ['PS', 'Practice Squad']] as const).map(([k, l]) => (
-            <button key={k} className={`btn btn-sm ${filter === k ? 'btn-gold' : ''}`} onClick={() => setFilter(k)}>{l}</button>
-          ))}
-          <span className="ml-auto font-mono text-[12px] text-dim">
-            Ativos <b className={ativos.length > 53 ? 'text-blood' : 'text-ink'}>{ativos.length}</b>/53 ·
-            Titulares <b className={titularAtaque > 11 || titularDefesa > 11 ? 'text-blood' : 'text-ink'}>AT {titularAtaque}/11 · DEF {titularDefesa}/11</b> ·
-            PS <b className="text-ink">{psCount.length}</b>/10
-          </span>
-        </div>
         <div className="flex flex-wrap items-center gap-2 border border-line2 bg-panel2 px-2.5 py-2">
           <input aria-label="Buscar jogador por nome" className="min-w-[190px] flex-1 border border-line bg-panel px-2 py-1.5 font-mono text-[11px] text-ink placeholder:text-faint focus:border-gold focus:outline-none" placeholder="Buscar jogador..." value={search} onChange={e => setSearch(e.target.value)} />
           <label className="flex items-center gap-1.5 font-mono text-[11.5px] text-faint">Posição
-            <select aria-label="Filtrar plantel por posição" className="sel" value={position} onChange={e => setPosition(e.target.value as Pos | 'ALL')}>
-              <option value="ALL">Todas</option>
+            <select aria-label="Filtrar plantel por posição" className="sel" value={position !== 'ALL' ? position : filter === 'PS' ? 'ALL' : filter} onChange={e => { const v = e.target.value; if (v === 'OF' || v === 'DF' || v === 'ST') { setFilter(v); setPosition('ALL'); } else { setFilter('ALL'); setPosition(v as Pos | 'ALL'); } }}>
+              <option value="ALL">Todas</option><option value="OF">Ataque</option><option value="DF">Defesa</option><option value="ST">Especiais</option>
               {(['QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'CB', 'S', 'K', 'P'] as Pos[]).map(pos => <option key={pos} value={pos}>{pos}</option>)}
             </select>
           </label>
@@ -137,7 +127,8 @@ export function RosterScreen() {
             ⚠ ACIMA DO TETO SALARIAL em {fmtM(folha - g.settings.cap)} — o clube não pode contratar até regularizar.
           </div>
         )}
-        <p className="border-b border-line2 px-3.5 py-2 text-[12.5px] text-dim">Clique no nome para mudar a situação, renovar, trocar ou cortar.</p>
+        <p className="flex flex-wrap justify-between gap-x-4 border-b border-line2 px-3.5 py-2 text-[12.5px] text-dim"><span>Clique no nome para mudar a situação, renovar, trocar ou cortar.</span>
+          <span><b className={ativos.length > 53 ? 'text-blood' : 'text-ink'}>{ativos.length}</b>/53 ativos · titulares <b className={titularAtaque > 11 || titularDefesa > 11 ? 'text-blood' : 'text-ink'}>{titularAtaque}/11 ataque, {titularDefesa}/11 defesa</b> · PS <b className="text-ink">{psCount.length}</b>/10</span></p>
         <div className="overflow-x-auto">
           <table className="tbl" data-elenco>
             <thead>
@@ -182,7 +173,7 @@ export function RosterScreen() {
             </tbody>
           </table>
         </div>
-        {semFiltro && (banco || visiveis.length < roster.length) && <div className="border-t border-line2 px-3.5 py-2"><button className="btn btn-sm btn-ghost" aria-expanded={banco} onClick={() => setBanco(!banco)}>{banco ? 'Mostrar só quem joga' : `Ver os ${roster.length - visiveis.length} reservas`}</button></div>}
+        {semFiltro && (banco || visiveis.length < roster.length) && <div className="border-t border-line2 px-3.5 py-2"><button className="btn btn-sm btn-ghost" aria-expanded={banco} onClick={() => setBanco(!banco)}>{banco ? 'Mostrar menos' : `Ver o elenco todo (${roster.length})`}</button></div>}
       </Panel>
       <Dobra id="vestiario" titulo="Termômetro do vestiário" resumo={tristes ? `${tristes} ${tristes === 1 ? 'jogador' : 'jogadores'} com moral abaixo de 50` : 'Ninguém com moral baixa'} solto><TermometroVestiario /></Dobra>
     </div>
