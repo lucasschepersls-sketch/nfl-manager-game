@@ -92,11 +92,11 @@ const pontosPremioDef = (p: Player): number => (pontosDefesa(p.stats) - p.stats.
 /** Quantos líderes de cada posição formam a régua do prêmio de Ofensivo do Ano e do Retorno do Ano. */
 const ELITE: Partial<Record<Pos, number>> = { QB: 8, RB: 8, WR: 12, TE: 6, DL: 12, LB: 10, CB: 8, S: 8 };
 /** Ajustes finos: RB e WR dividem o Ofensivo do Ano, com QB atrás; no Retorno, QB leva perto de metade, como na NFL. */
-const PESO_OPOY: Partial<Record<Pos, number>> = { QB: 1.01, RB: 1.04, WR: 0.99, TE: 0.92 };
+const PESO_OPOY: Partial<Record<Pos, number>> = { QB: 0.98, RB: 1.04, WR: 0.99, TE: 0.92 };
 const PESO_RETORNO: Partial<Record<Pos, number>> = { QB: 1.04, RB: 1.1, WR: 1.1, LB: 0.94, CB: 0.92, S: 0.88 };
 
 /** Calouros do ano: poucos candidatos, então o peso por posição segue quem costuma vencer (QB, RB e WR dividem; pass rusher leva boa parte da defesa). */
-const PESO_CALOURO: Partial<Record<Pos, number>> = { QB: 0.84, RB: 0.85, WR: 1.2, TE: 1.2, DL: 1.2, LB: 0.86, CB: 1.1, S: 1.02 };
+const PESO_CALOURO: Partial<Record<Pos, number>> = { QB: 0.84, RB: 0.85, WR: 1.14, TE: 1.2, DL: 1.2, LB: 0.77, CB: 1.17, S: 1.05 };
 const notaCalouro = (p: Player): number => (ATAQUE.includes(p.pos) ? pontosAtaque(p.stats) : pontosDefesa(p.stats) - p.stats.tackles * 0.2) * (PESO_CALOURO[p.pos] ?? 1);
 
 export function linhaStats(p: Player): string {

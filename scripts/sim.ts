@@ -108,6 +108,10 @@ function rodar(seed: number) {
         capSem1.push(`${ano}: cap ${g.settings.cap.toFixed(0)} livre mediana ${livres[15].toFixed(1)} méd ${(livres.reduce((a, b) => a + b, 0) / livres.length).toFixed(1)} máx ${livres[livres.length - 1].toFixed(1)}`);
       }
     }
+    // passe: na NFL, de 6 a 13 QBs passam de 4.000 jardas por ano e uns 15 jogam 16 partidas ou mais
+    const qb4k = g.players.filter(p => p.stats.py >= 4000).length, qb16 = g.players.filter(p => p.pos === 'QB' && p.stats.att >= 250 && p.stats.jogos >= 16).length;
+    if (qb4k > 16) bad(`${ano}: ${qb4k} QBs com 4.000+ jardas`);
+    if (qb16 < 5 || qb16 > 25) bad(`${ano}: ${qb16} QBs com 16+ jogos`);
     // nenhum RB carrega o ataque sozinho: recordes reais são 416 corridas e 2.105 jardas
     for (const p of g.players) if (p.pos === 'RB' && (p.stats.car > 500 || p.stats.ry > 2500)) bad(`${ano}: ${p.nome} com ${p.stats.car} corridas e ${p.stats.ry} jardas`);
     if (g.coachFired) { recs.push(`${ano}: usuário demitido`); }

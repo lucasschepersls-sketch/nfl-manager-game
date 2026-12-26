@@ -1282,15 +1282,15 @@ export class NFLMatchEngine {
     const comebackBoost = script === 'aggressive' ? 0.06 : 0;
     // passe curto: mais certo e ganho menor; bomba: arrisca mais por jardas grandes
     const callAdj = this.forced === 'short' ? 0.09 : this.forced === 'deep' ? -0.17 : 0;
-    const complP = clamp(0.645 + qn * 0.08 - pressure * 0.04 + this.clima.pass * 0.004 - nerv * 0.06 + (clutch - 1) * 0.15 + comebackBoost + callAdj + cm * 0.09, 0.3, 0.85);
+    const complP = clamp(0.663 + qn * 0.08 - pressure * 0.04 + this.clima.pass * 0.004 - nerv * 0.06 + (clutch - 1) * 0.15 + comebackBoost + callAdj + cm * 0.09, 0.3, 0.85);
     let sackP = clamp(0.075 + pressure * 0.025 - qn * 0.008 - qb.attrs.velocidade * 0.0003, 0.02, 0.15);
     if (this.chamada) {
       if (this.chamada.def === 'blitz') sackP += this.chamada.off === 'pa_boot' ? 0.08 : 0.05;
       if (this.chamada.def === 'prevent') sackP = Math.max(0.01, sackP - 0.03);
       if (this.chamada.off === 'hb_screen') sackP *= 0.3;
     }
-    const intP = clamp(0.0207 + pressure * 0.0045 - qn * 0.005 + nerv * 0.007
-      + (script === 'aggressive' ? 0.004 : script === 'conservative' ? -0.006 : 0)
+    const intP = clamp(0.0216 + pressure * 0.002 - qn * 0.004 + nerv * 0.007
+      + (script === 'aggressive' ? 0.003 : script === 'conservative' ? -0.006 : 0)
       + (this.forced === 'deep' ? 0.02 : this.forced === 'short' ? -0.005 : 0) - cm * 0.006, 0.004, 0.14);
     const rusher = this.defensor(def, SACK, 22);
 
@@ -1308,7 +1308,7 @@ export class NFLMatchEngine {
       }
       res.yds = loss; res.passY += loss; res.secs = 33; res.df = rusher?.id;
       this.adjustMomentum(def === this.uc ? 'casa' : 'fora', 10, 'sack');
-      this.maybeInjury(off, def, 0.02);
+      this.maybeInjury(off, def, 0.02, true);
       return;
     }
     // Sack não conta como tentativa de passe (como na NFL).
@@ -1360,7 +1360,7 @@ export class NFLMatchEngine {
       const tackleLine = this.line(tackler);
       tackleLine.tackles = (tackleLine.tackles ?? 0) + 1;
     }
-    const weights = [16, 26, 26, 17 + qn * 4, 9 + qn * 4, 4.5 + qn * 3, 2 + qn * 2, 1 + qn];
+    const weights = [21, 28, 26, 16 + qn * 4, 8 + qn * 4, 4 + qn * 3, 1.8 + qn * 1.8, 0.9 + qn * 0.9];
     if (script === 'aggressive') {
       weights[5] += 8; weights[6] += 5; weights[7] += 3;
     }
@@ -1557,8 +1557,10 @@ export class NFLMatchEngine {
       if (pl) pl.snaps = (pl.snaps ?? 0) + 1;
     }
   }
-  private maybeInjury(off: Unit, def: Unit, baseP = 0.0045) {
-    const offense = this.rng.chance(0.72);
+  private maybeInjury(off: Unit, def: Unit, baseP = 0.0045, sack = false) {
+    // no sack quem apanha é o QB: uns 15 titulares por ano jogam 16 partidas ou mais, como na NFL (no Fácil, o seu fica fora desta conta)
+    const noQB = sack && !!off.qb && !(off === this.uc ? this.casa : this.fora).ajuda && this.rng.chance(0.38);
+    const offense = noQB || this.rng.chance(0.72);
     let pool: Player[];
     if (offense) {
       pool = [...(off.qb ? [off.qb] : []), ...off.rbs.slice(0, 2), ...off.wrs.slice(0, 3), ...(off.te ? [off.te] : []), ...off.ol.slice(0, 5)];
@@ -1566,11 +1568,11 @@ export class NFLMatchEngine {
       pool = [...def.dl, ...def.lb, ...def.cb, ...def.s];
     }
     if (!pool.length) return;
-    const p = this.rng.pick(pool);
+    const p = noQB ? off.qb! : this.rng.pick(pool);
     if (p.lesao > 0 || this.voltaram.some(x => x.p === p)) return;
     const u = offense ? off : def, sg = u.team.sigla;
     const fadiga = 1 + Math.min(0.9, (this.snaps.get(p.id) ?? 0) / 45);
-    const prob = clamp(baseP * INJ_POS_MULT[p.pos] * fadiga * this.injFactor * (p.recaida ? 1.6 : 1) * (p.ficha === 'lesao' ? 1.35 : 1) * (emFisio(p) ? RISCO_FISIO : 1), 0.001, 0.09);
+    const prob = clamp(baseP * (noQB ? 1.8 : INJ_POS_MULT[p.pos]) * fadiga * this.injFactor * (p.recaida ? 1.6 : 1) * (p.ficha === 'lesao' ? 1.35 : 1) * (emFisio(p) ? RISCO_FISIO : 1), 0.001, 0.09);
     if (!this.rng.chance(prob)) return;
     const inj = this.rng.pick(INJ_TYPES);
     const semanas = this.rng.int(inj.min, inj.max);

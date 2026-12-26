@@ -104,6 +104,8 @@ export function ScoutingScreen() {
 
       {g.scoutRegiao && <p className="px-1 text-[12.5px] text-dim">Seus olheiros cuidam do resto: neste ciclo cobrem {g.scoutRegiao === 'Oeste' ? 'o Oeste' : `a região ${g.scoutRegiao}`} (relatório grátis, marcado com <span className="text-grass">●</span>), vão ao Senior Bowl, entrevistam no combine e checam os rumores.</p>}
 
+      <p className="px-1 text-[12.5px] text-dim">Toque no nome para pôr no board ou receber no CT.</p>
+
       <div className="flex flex-wrap items-center gap-2">
         <input type="search" aria-label="Buscar prospecto por nome" className="min-w-[150px] flex-1 border border-line bg-panel px-2 py-1.5 font-mono text-[11px] text-ink placeholder:text-faint focus:border-gold focus:outline-none sm:flex-none" placeholder="Buscar por nome..." value={busca} onChange={e => setBusca(e.target.value)} />
         <select className="sel" aria-label="Posição do prospecto" value={posF} onChange={e => setPosF(e.target.value as 'ALL' | Pos)}><option value="ALL">Todas as posições</option>
@@ -125,7 +127,7 @@ export function ScoutingScreen() {
                   <th className="num" title="Escolha geral projetada pelo consenso, com peso de posição tirado dos drafts reais">Proj.</th><th className="num" title="Posição no SEU board, pelas suas estimativas de scouting">Seu</th><th>POS</th><th>Jogador</th><th>Faculdade</th>
                   <th className="num">Nota</th><th className="num">Potencial</th>
                   <th className="num" title="Quanto a posição faz falta ao seu time">Falta</th><th className="num" title="Velocidade e, embaixo, o tempo nas 40 jardas no combine">Veloc.</th>
-                  <th className="num">Relatórios</th><th />
+                  <th className="num">Relatórios</th>
                 </tr>
               </thead>
               <tbody>
@@ -152,8 +154,7 @@ export function ScoutingScreen() {
                         {sc.onBoard && <span className="ml-1.5 text-grass" title="No board">📌</span>}
                       </td>
                       <td className="text-dim">{sc.college}{sc.regional && <span className="ml-1 text-grass" title="Região de foco dos olheiros">●</span>}{sc.senior && <span className="tag ml-1.5 whitespace-nowrap border-ice/50 text-ice" title="Treinou na semana do Senior Bowl">Senior Bowl</span>}
-                        {sc.entrevista && <div className="flex flex-wrap gap-1"><TagPersonalidade p={p} sempre /><TagFicha p={p} /><TagEncaixe p={p} /></div>}
-                        {sc.combine && !sc.visita && visitas > 0 && <button className="block text-[12px] text-gold hover:underline" title={`Mede o encaixe no esquema e no vestiário. Restam ${visitas} visitas.`} onClick={() => dispatch({ type: 'VISITA', playerId: p.id })}>Chamar para visita</button>}</td>
+                        {sc.entrevista && <div className="flex flex-wrap gap-1"><TagPersonalidade p={p} sempre /><TagFicha p={p} /><TagEncaixe p={p} /></div>}</td>
                       <td className="num" title={ovr.exact ? `OVR exato: ${ovr.center}` : `Estimativa ±${accuracyRange(sc.reports)}`}>
                         <GradeBadge grade={ovr.grade} exact={ovr.exact} title={`${GRADE_MEANING[ovr.grade]}`} />
                         <span className="ml-1.5 font-mono text-[11.5px] text-faint">{ovr.label}</span>
@@ -180,22 +181,11 @@ export function ScoutingScreen() {
                             {maxed ? 'Completo' : 'Investigar'}
                           </button>
                       </td>
-                      <td>
-                        <div className="flex justify-end gap-1.5">
-                          <button
-                            className={`btn btn-sm ${sc.onBoard ? 'btn-gold' : 'btn-ghost'}`}
-                            title={sc.onBoard ? 'Remover do board' : 'Adicionar ao board'}
-                            onClick={() => dispatch({ type: 'TOGGLE_BOARD', playerId: p.id })}
-                          >
-                            {sc.onBoard ? 'No board' : 'Board'}
-                          </button>
-                        </div>
-                      </td>
                     </tr>
                   );
                 })}
                 {!rows.length && (
-                  <tr><td colSpan={11} className="py-8 text-center font-mono text-[12.5px] text-faint">Nenhum prospecto corresponde aos filtros.</td></tr>
+                  <tr><td colSpan={10} className="py-8 text-center font-mono text-[12.5px] text-faint">Nenhum prospecto corresponde aos filtros.</td></tr>
                 )}
               </tbody>
             </table>
@@ -211,8 +201,8 @@ export function ScoutingScreen() {
           <Dobra id="scout-ajuda" titulo="Como ler o scouting" resumo="Investigar, visitar e a escala de notas">
             <ul className="space-y-2 px-4 py-3 text-[12.5px] leading-relaxed text-dim">
               <li><b className="text-ink">Investigar</b> custa 1 ponto e estreita a nota: ±15, ±10, ±5 e então exata. Depois do combine, também revela personalidade e histórico.</li>
-              <li><b className="text-ink">Visitar</b> (até {MAX_VISITAS} por ciclo, depois do combine) mede o encaixe no esquema e no vestiário. Bom encaixe chega com mais moral e evolui até 15% mais rápido.</li>
-              <li><b className="text-ink">Board</b> é a sua lista. Se o relógio zerar na sua escolha, o scout segue essa ordem.</li>
+              <li><b className="text-ink">Receber no CT</b> (no cartão do prospecto, até {MAX_VISITAS} por ciclo, depois do combine) mede o encaixe no esquema e no vestiário. Bom encaixe chega com mais moral e evolui até 15% mais rápido.</li>
+              <li><b className="text-ink">Board</b> é a sua lista, montada pelo cartão de cada prospecto. Se o relógio zerar na sua escolha, o scout segue essa ordem.</li>
             </ul>
             <div className="px-4 pb-3">
               {GRADES.map(gr => (
@@ -311,7 +301,7 @@ export function BoardPanel() {
   const proj = useMemo(() => projectedPicks(g), [g.draftClass, g.draftState?.projecao]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Panel title="Seu board" pad={false} right={<span className="text-[11px] text-faint">{lista.length} alvos</span>}>
-      {!lista.length ? <p className="px-3.5 py-3 text-[12.5px] text-faint">Marque prospectos com “Board” para montar sua ordem. Se o relógio zerar na sua escolha, o scout segue essa ordem.</p> : (
+      {!lista.length ? <p className="px-3.5 py-3 text-[12.5px] text-faint">Toque no nome de um prospecto e em “Pôr no board” para montar sua ordem. Se o relógio zerar na sua escolha, o scout segue essa ordem.</p> : (
         <ol className="max-h-[320px] overflow-y-auto px-2 py-1.5">
           {lista.map((p, i) => (
             <li key={p.id} className="border-b border-line2 py-1 text-[12.5px] last:border-0">

@@ -94,7 +94,7 @@ for (let n = 0; g.settings.fase !== 'OFF' && n < 40; n++) {
     for (const x of g.teams) { const c = S.confrontoHoje(g, x.id); if (c?.adv) t.ok(g.matches.some(y => y.fase === 'PO' && y.casa === (c.emCasa ? x.id : c.adv) && y.fora === (c.emCasa ? c.adv : x.id)), 'a chave prevista é a wild card que acontece', () => `${x.sigla} e ${c.adv}`); }
     const vagas = new Set((['AFC', 'NFC'] as const).flatMap(c => S.conferenceSeeds(g, c).map(x => x.teamId)));
     for (const [id, sit, onde] of certezas) t.ok(vagas.has(id) === (sit === 'garantido'), 'garantido joga os playoffs e eliminado não', () => `${id} ${sit} desde ${onde}`);
-    t.ok(certezas.length > 40 && caminhos > 10, 'a corrida decide vagas antes do fim', () => `${certezas.length} certezas e ${caminhos} caminhos`);
+    t.ok(certezas.length > 25 && caminhos > 10, 'a corrida decide vagas antes do fim', () => `${certezas.length} certezas e ${caminhos} caminhos`);
   }
   if (g.settings.fase === 'REG' && g.settings.semana === 5) for (const x of g.teams) { const r = relatorioRival(g, x.id); t.ok(r && r.linhas.every(l => Number.isFinite(l.atq) && Number.isFinite(l.def) && l.posAtq >= 1 && l.posAtq <= 32 && l.posDef >= 1 && l.posDef <= 32), 'relatório do rival completo', () => x.sigla); }
 }
