@@ -129,7 +129,7 @@ function notaAllPro(p: Player): number {
 
 /* ---------- cálculo ---------- */
 
-const notaMvp = (st: Player['stats'], wp: number, pos: Pos) => pontosAtaque(st) * (0.55 + wp) * (pos === 'QB' ? 1.12 : 0.95);
+const notaMvp = (st: Player['stats'], wp: number, pos: Pos) => pontosAtaque(st) * (0.55 + wp) * (pos === 'QB' ? 1.12 : pos === 'RB' ? 0.95 : 0.82);   // WR e TE nunca foram MVP na NFL: a temporada histórica deles rende o OPOY
 
 export type CorridaId = 'mvp' | 'dpoy' | 'oroy' | 'droy';
 /** Corrida a um prêmio: ranking completo com a mesma fórmula da votação final. */
@@ -162,7 +162,8 @@ export function calcularPremios(s: GameState, minJogos = 10): PremiosTemporada {
   const bruto = (p: Player) => ATAQUE.includes(p.pos) ? pontosAtaque(p.stats) : brutoDef(p);
   const nivel = new Map((Object.keys(ELITE) as Pos[]).map(k => { const l = ativos.filter(p => p.pos === k).map(bruto).sort((a, b) => b - a).slice(0, ELITE[k]!); return [k, l.length ? l.reduce((a, v) => a + v, 0) / l.length : 0]; }));
   const relativo = (p: Player, peso: Partial<Record<Pos, number>>) => { const n = nivel.get(p.pos) ?? 0; return n > 0 ? bruto(p) / n * 100 * (peso[p.pos] ?? 1) : 0; };
-  const opoy = top(atq, p => relativo(p, PESO_OPOY));
+  // o MVP fica fora do OPOY: na NFL de hoje os votos se dividem e o prêmio vai para outro jogador
+  const opoy = top(atq.filter(p => p.id !== mvp[0]?.playerId), p => relativo(p, PESO_OPOY));
   const dpoy = top(def, p => pontosPremioDef(p) * (0.85 + winPct(p) * 0.3));
   const oroy = top(atq.filter(p => p.rookie), notaCalouro);
   const droy = top(def.filter(p => p.rookie), notaCalouro);
@@ -335,11 +336,19 @@ export function registrarPremios(s: GameState) {
   s.premios.push(pr);
 }
 
+/** Prêmios calculados antes da regra (save nos playoffs): se o MVP também estava com o OPOY, ele passa ao finalista seguinte. */
+function separarOpoy(pr: PremiosTemporada) {
+  const mvp = pr.premios.find(x => x.id === 'mvp')?.vencedor?.playerId, o = pr.premios.find(x => x.id === 'opoy');
+  if (!mvp || !o) return;
+  o.finalistas = o.finalistas.filter(f => f.playerId !== mvp); o.vencedor = o.finalistas[0] ?? null;
+}
+
 /** Semana do Super Bowl: NFL Honors. Entrega os patches e avisa. */
 export function anunciarPremios(s: GameState) {
   const pr = s.premios?.find(x => x.temporada === s.settings.temporada);
   if (!pr || pr.anunciado) return;
   pr.anunciado = true;
+  separarOpoy(pr);
   const ano = s.settings.temporada;
   for (const x of pr.premios) {
     if (!x.vencedor) continue;

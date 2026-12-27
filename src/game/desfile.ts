@@ -4,7 +4,8 @@ import { publishNews } from './messaging';
 import { playersOf, teamById } from './season';
 import { clamp } from './rng';
 
-const campeao = (s: GameState, ano: number) => s.campeoes.find(c => c.temporada === ano)?.teamId;
+/** Campeão daquele ano, ou nada enquanto o Super Bowl do ano não foi jogado. */
+export const campeao = (s: GameState, ano: number) => s.campeoes.find(c => c.temporada === ano)?.teamId;
 /** Público do desfile: cidades mais apaixonadas enchem mais, e o primeiro título em anos atrai mais gente. */
 export function publicoDesfile(s: GameState, ano: number): number {
   const id = campeao(s, ano); if (!id) return 0;

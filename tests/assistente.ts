@@ -50,7 +50,7 @@ import { abrirCamp } from '../src/game/camp';
 import { responderConjunto, semanaDeConjunto } from '../src/game/conjunto';
 import { cumprirSuspensoes, responderSuspensao, semanaDeSuspensoes, suspender, suspenso } from '../src/game/suspensao';
 import { anoDoNome, escolherNome, fecharNome } from '../src/game/nomeEstadio';
-import { desfile, publicoDesfile, visitaCasaBranca } from '../src/game/desfile';
+import { campeao, desfile, publicoDesfile, visitaCasaBranca } from '../src/game/desfile';
 import { alternarPoupar, candidatos, escalaveis, podePoupar, rivaisPoupam, rivalPoupa } from '../src/game/poupar';
 import { emJogo, situacaoPlayoffs } from '../src/game/corrida';
 import { abrirIndicacao, candidatosSociais, responderIndicacao } from '../src/game/homemDoAno';
@@ -308,6 +308,14 @@ t.ok(new Set(GLOSSARIO.map(x => x.k)).size === GLOSSARIO.length && GLOSSARIO.eve
   for (const [k, st] of Object.entries(base)) for (const p of pos(k)) Object.assign(p.stats, { jogos: 17, ...st });
   const wr = pos('WR')[0], cb = pos('CB')[0]; Object.assign(wr.stats, { rec: 140, recYds: 1900, recTD: 16 }); Object.assign(cb.stats, { intDef: 10, passesDefended: 25 });
   for (const p of [cb, pos('QB')[0]]) { p.rookie = false; p.hist = [[g.settings.temporada - 1, 'kc', p.ovr, 5] as never]; }
+  {
+    // o MVP nunca leva também o Ofensivo do Ano, nem num save com os prêmios já calculados pela regra antiga
+    const h = copia(g), qb = h.players.find(p => p.teamId === 'kc' && p.pos === 'QB' && p.ovr >= 76)!; Object.assign(qb.stats, { jogos: 17, py: 5600, ptd: 55, int: 4 });
+    const c = calcularPremios(h), de = (id: string) => c.premios.find(x => x.id === id)!; t.ok(de('mvp').vencedor?.playerId === qb.id && !de('opoy').finalistas.some(f => f.playerId === qb.id) && !!de('opoy').vencedor, 'MVP e Ofensivo do Ano são jogadores diferentes');
+    const novoOpoy = de('opoy').vencedor!.playerId; de('opoy').finalistas.unshift(de('mvp').vencedor!); de('opoy').vencedor = de('mvp').vencedor; h.premios = [c]; anunciarPremios(h);
+    t.ok(de('opoy').vencedor?.playerId === novoOpoy && !h.players.find(p => p.id === qb.id)!.patches?.some(x => x.id === 'opoy'), 'save antigo: o OPOY passa ao finalista seguinte');
+    h.campeoes = [{ temporada: h.settings.temporada - 1, teamId: 'buf' }]; t.ok(!campeao(h, h.settings.temporada), 'o campeão do ano passado não aparece na chave deste ano');
+  }
   const pr = calcularPremios(g).premios, quem = (id: string) => pr.find(x => x.id === id)!.vencedor?.playerId; t.ok(quem('opoy') === wr.id, 'a temporada histórica de um WR vence o Ofensivo do Ano'); t.ok(quem('cpoy') === cb.id, 'um CB pode ser o Retorno do Ano', () => String(quem('cpoy')));
 }
 {

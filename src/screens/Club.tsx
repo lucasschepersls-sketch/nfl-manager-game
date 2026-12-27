@@ -1,3 +1,4 @@
+import { campeao } from '../game/desfile';
 import { ofertasAtivas } from '../game/aitrades';
 import { ofertasBlocoAtivas } from '../game/bloco';
 import { aindaDisputa, candidatos, estaPoupando, podePoupar, rivalPoupa } from '../game/poupar';
@@ -684,8 +685,8 @@ function MatchupRow({ team, score, win, played, isChamp }: { team: Team; score: 
 }
 
 function PlayoffTracker({ g, className }: { g: GameState; className?: string }) {
-  const champ = g.campeoes[g.campeoes.length - 1];
-  const champTeam = champ ? teamById(g, champ.teamId) : null;
+  const champId = campeao(g, g.settings.temporada);   // só o deste ano: o do ano passado não entra na chave
+  const champTeam = champId ? teamById(g, champId) : null;
   return (
     <Panel title="Eliminado — acompanhe a reta final" className={className}>
       <p className="mb-3 font-mono text-[12px] text-dim">
