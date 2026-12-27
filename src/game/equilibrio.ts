@@ -1,7 +1,7 @@
 /** Ponto de equilíbrio da moral: para onde cada jogador tende, dada a situação dele e do time. */
 import type { GameState, Player } from './types';
 import { clamp } from './rng';
-import { baseMarketValue } from './contracts';
+import { baseMarketValue, mercadoDe } from './contracts';
 import { personalidade, reacao, temperamento } from './personalidade';
 
 export interface ContextoMoral { campanha: number; quimica: number; lideres: number }
@@ -29,7 +29,7 @@ export function equilibrioMoral(s: GameState, p: Player, c: ContextoMoral = cont
   const t = personalidade(p);
   if (t === 'lider') e += 5;
   if (t === 'mercenario' && p.ovr >= 70) {
-    const mv = baseMarketValue(p.ovr, p.pos, p.idade, s.settings.inflacao);
+    const mv = baseMarketValue(p.ovr, mercadoDe(p), p.idade, s.settings.inflacao);
     const r = mv > 0 ? p.salario / mv : 1;
     e += r < 0.8 ? -8 : r >= 1 ? 4 : 0;
   }

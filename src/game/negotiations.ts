@@ -8,11 +8,11 @@
 import { ajusteSalario } from './personalidade';
 import { valorPercebido } from './incentivos';
 import type { ContractOffer, Player, Pos, Staff } from './types';
-import { custoSaida, limiteSalario, salaryCurve } from './contracts';
+import { custoSaida, limiteSalario, mercadoDe, salaryCurve, type Mercado } from './contracts';
 import { Rng, clamp } from './rng';
 
 /* ---------- valor de mercado ---------- */
-export function marketValue(ovr: number, idade: number, inflacao = 1, pos?: Pos): number {
+export function marketValue(ovr: number, idade: number, inflacao = 1, pos?: Mercado): number {
   return Math.max(0.6, Math.round(salaryCurve(ovr, pos, idade) * inflacao * 10) / 10);
 }
 
@@ -26,7 +26,7 @@ export interface Expectations { anos: number; aav: number; }
 
 export function playerExpectations(p: Player, inflacao = 1, emTemporada = false): Expectations {
   const estrela = p.ovr >= 85 ? 1.15 : p.ovr >= 78 ? 1.05 : 1;
-  const valor = marketValue(p.ovr, p.idade, inflacao, p.pos) * estrela;
+  const valor = marketValue(p.ovr, p.idade, inflacao, mercadoDe(p)) * estrela;
   // com a temporada rolando, quem ficou sem time aceita contrato curto e mais barato
   if (emTemporada) return { anos: p.idade <= 27 && p.ovr >= 75 ? 2 : 1, aav: Math.max(0.9, Math.round(valor * 0.6 * 10) / 10) };
   const anos = p.idade < 25 ? 4 : p.idade <= 30 ? 3 : p.idade <= 33 ? 2 : 1;

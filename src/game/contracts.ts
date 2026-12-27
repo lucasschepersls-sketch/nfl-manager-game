@@ -1,4 +1,5 @@
 import { bonusPremio } from './premios';
+import { ehPressao } from './papel';
 /* ============================================================
  * 💼 SISTEMA DE CONTRATOS — lógica pura (sem dependência de UI)
  *  - Estruturas: Frontloaded / Balanced / Backloaded
@@ -45,24 +46,27 @@ export const preferredStructure = (idade: number): ContractStructure =>
   idade >= 30 ? 'FRONT' : idade <= 26 ? 'BACK' : 'BALANCED';
 
 /* ---------- valor de mercado (curva compartilhada) ---------- */
-const POS_MULT: Partial<Record<Pos, number>> = {
-  QB: 1.35, OL: 1.06, TE: 0.6, CB: 1, DL: 1.15, S: 0.8, LB: 0.84, RB: 0.75,
+/** Mercado do jogador: o LB que caça o QB ganha como a linha defensiva; o interno, bem menos. */
+export type Mercado = Pos | 'ED';
+export const mercadoDe = (p: Pick<Player, 'pos' | 'id' | 'pressao'>): Mercado => ehPressao(p) ? 'ED' : p.pos;
+const POS_MULT: Partial<Record<Mercado, number>> = {
+  QB: 1.35, OL: 1.06, TE: 0.6, CB: 1, DL: 1.15, S: 0.8, LB: 0.74, ED: 1, RB: 0.75,
   // especialistas ganham uma fração: o melhor K da NFL recebe ~$6M
   K: 0.16, P: 0.13,
 };
 export const POS_SALARY_MULT = POS_MULT;
 /** Teto de salário por posição (antes da inflação, cap base $220M), pelo topo dos contratos reais:
- *  QB ~24% do cap, DL ~17%, WR ~14%, OL, CB e LB ~11%, S ~9%, RB e TE ~7%, K/P ~3%. */
-const TETO_POS: Record<Pos, number> = { QB: 60, DL: 40, WR: 32, OL: 24, CB: 25, LB: 28, S: 20, RB: 17, TE: 16, K: 6, P: 5 };
+ *  QB ~24% do cap, DL ~17%, WR ~14%, OL e CB ~11%, LB interno e S ~9%, RB e TE ~7%, K/P ~3%. */
+const TETO_POS: Record<Mercado, number> = { QB: 60, DL: 40, WR: 32, OL: 24, CB: 25, LB: 19, ED: 36, S: 20, RB: 17, TE: 16, K: 6, P: 5 };
 /** Curva de salário compartilhada: cresce rápido acima de 75 e satura perto do teto da posição. */
-export function salaryCurve(ovr: number, pos: Pos | undefined, idade: number): number {
+export function salaryCurve(ovr: number, pos: Mercado | undefined, idade: number): number {
   const bruto = (0.62 + Math.pow(Math.max(0, ovr - 50) / 40, 4.4) * 38) * (pos ? POS_MULT[pos] ?? 1 : 1);
   const teto = pos ? TETO_POS[pos] : 34;
   const suave = teto * (1 - Math.exp(-bruto / teto));   // ~igual ao bruto lá embaixo, encosta no teto lá em cima
   const ageMult = idade <= 25 ? 1.1 : idade >= 31 ? 0.88 : 1;
   return suave * ageMult;
 }
-export function baseMarketValue(ovr: number, pos: Pos, idade: number, inflacao = 1): number {
+export function baseMarketValue(ovr: number, pos: Mercado, idade: number, inflacao = 1): number {
   return Math.max(0.6, Math.round(salaryCurve(ovr, pos, idade) * inflacao * 10) / 10);
 }
 
@@ -204,7 +208,7 @@ export function calcExpectations(p: Player, inflacao = 1): Expectations {
   // idade <25: espera 4-5 anos · 25-30: 3-5 · 30+: 1-3
   const anos = p.idade < 25 ? 4 : p.idade <= 27 ? 4 : p.idade <= 30 ? 3 : p.idade <= 32 ? 2 : 1;
   // prêmio recente (MVP, All-Pro...) sobe o pedido do agente
-  const aav = Math.round(baseMarketValue(p.ovr, p.pos, p.idade, inflacao) * (bonusPremio(p)?.mult ?? 1) * 10) / 10;
+  const aav = Math.round(baseMarketValue(p.ovr, mercadoDe(p), p.idade, inflacao) * (bonusPremio(p)?.mult ?? 1) * 10) / 10;
   const structure = preferredStructure(p.idade);
   return { anos, aav, structure, total: Math.round(aav * anos * 10) / 10 };
 }
@@ -267,7 +271,7 @@ const comPacto = (p: Player, temporada?: number) => p.pacto != null && (temporad
 export function shouldHoldout(p: Player, inflacao: number, temporada?: number): boolean {
   if (comPacto(p, temporada) || p.contrato !== 1 || p.tag || p.holdout || p.holdin || novato(p, temporada)) return false;
   if (p.ovr < 78) return false; // só jogadores relevantes pressionam
-  const mv = baseMarketValue(p.ovr, p.pos, p.idade, inflacao);
+  const mv = baseMarketValue(p.ovr, mercadoDe(p), p.idade, inflacao);
   const ratio = mv > 0 ? p.salario / mv : 1;
   // salário bem abaixo do mercado (20%+) → happiness-baseline < 40%
   return ratio < 0.8;
@@ -305,7 +309,7 @@ export function comporExtensao(atual: PlayerContract, novo: PlayerContract): Pla
 export function shouldHoldin(p: Player, inflacao: number, temporada?: number): boolean {
   if (comPacto(p, temporada) || p.contrato !== 1 || p.tag || p.holdout || p.holdin || novato(p, temporada)) return false;
   if (p.ovr < 74) return false;
-  const mv = baseMarketValue(p.ovr, p.pos, p.idade, inflacao);
+  const mv = baseMarketValue(p.ovr, mercadoDe(p), p.idade, inflacao);
   return mv > 0 && p.salario / mv < 0.88;
 }
 
@@ -313,7 +317,7 @@ export function shouldHoldin(p: Player, inflacao: number, temporada?: number): b
  *  Devolve o quanto o salário está abaixo do mercado (0..1), ou null se não há risco. */
 export function riscoHoldout(p: Player, inflacao: number, temporada?: number): { gap: number; mercado: number } | null {
   if (comPacto(p, temporada == null ? undefined : temporada + 1) || p.contrato !== 2 || p.tag || p.holdout || p.ovr < 77 || novato(p, temporada === undefined ? undefined : temporada + 1)) return null;
-  const mv = baseMarketValue(p.ovr, p.pos, p.idade, inflacao * 1.04);
+  const mv = baseMarketValue(p.ovr, mercadoDe(p), p.idade, inflacao * 1.04);
   const ratio = mv > 0 ? p.salario / mv : 1;
   return ratio < 0.8 ? { gap: 1 - ratio, mercado: mv } : null;
 }

@@ -132,8 +132,7 @@ export function userDraftPick(s: GameState, playerId: string, live = false): { o
   if (pickOwnerAt(s, d.round, d.pick) !== s.userTeam) return { ok: false, msg: 'Não é a sua escolha.' };
   const p = s.draftClass.find(x => x.id === playerId);
   if (!p) return { ok: false, msg: 'Prospecto indisponível.' };
-  const ativos = playersOf(s, s.userTeam).filter(x => (x.status !== 'PS' && x.status !== 'IR')).length;
-  if (ativos >= 53) return { ok: false, msg: 'Elenco cheio (53). Dispense alguém antes de draftar.' };
+  // elenco cheio não trava a escolha: os 53 só são cobrados na fase 4, depois do draft
   const capBefore = s.settings.cap - capUsed(s, s.userTeam);
   const rng = new Rng(newSeed());
   const round = d.round;

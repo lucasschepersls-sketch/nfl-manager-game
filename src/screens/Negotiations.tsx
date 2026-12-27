@@ -168,11 +168,11 @@ export function NegotiationsScreen() {
       <div className="grid gap-5 lg:grid-cols-[320px_1fr]">
         <Panel title={`Negociáveis (${visibleRows.length})`} pad={false}
           right={<div className="flex items-center gap-2">
-            <label className="font-mono text-[11px] text-faint">Posição <select className="sel ml-1" value={position} onChange={e => setPosition(e.target.value as Pos | 'ALL')}>
+            {(todosNeg || position !== 'ALL') && <label className="font-mono text-[11px] text-faint">Posição <select className="sel ml-1" value={position} onChange={e => setPosition(e.target.value as Pos | 'ALL')}>
               <option value="ALL">Todas</option>
               {(['QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'CB', 'S', 'K', 'P'] as Pos[]).map(pos => <option key={pos} value={pos}>{pos}</option>)}
-            </select></label>
-            <span className="font-mono text-[11px] text-faint">inflação ×{infl.toFixed(2).replace('.', ',')}</span>
+            </select></label>}
+            <span className="font-mono text-[11px] text-faint" title="Quanto os salários da liga subiram desde o começo da carreira">inflação ×{infl.toFixed(2).replace('.', ',')}</span>
           </div>}>
           <div className="max-h-[640px] overflow-y-auto">
             {visibleRows.length === 0 && (

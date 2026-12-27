@@ -2,6 +2,7 @@
  * Rodada ao vivo e mapa do ano: o que a tela mostra durante a sua partida é o que fica registrado,
  * e as jogadas guardadas fecham com as estatísticas da temporada. Uso: npm run test:rodada -- --seed 1
  */
+import { sobraDaTroca } from '../src/game/excesso';
 import { folgaDoDono, humorDe, REACAO_RESPOSTA, responderDono, semanaDoDono } from '../src/game/dono';
 import { atenderGM, atualizarMemoria, dancaDosGMs, entrevistasAtivas, textoMemoria, trocarGM } from '../src/game/gms';
 import { acceptTradeDown, acceptTradeUp, chancePedirMais, onClock, overallPick, pickOwnerAt, projectedPicks, tradeDownOffers, tradeUpOffers } from '../src/game/livedraft';
@@ -337,6 +338,13 @@ for (const [f, x] of mundos(seed)) {
     t.ok(Math.abs(c.sobra - (y.settings.cap - S.capUsed(y, y.userTeam))) < 0.3, 'a sobra simulada é a que ficaria no elenco', () => `${c.sobra} e ${y.settings.cap - S.capUsed(y, y.userTeam)}`);
   }
   if (f === 'draft') {
+    // elenco cheio não trava o draft nem segura o jogo; o corte vem na fase 4
+    const y: GameState = structuredClone(x), at = () => S.playersOf(y, y.userTeam).filter(p => p.status !== 'PS' && p.status !== 'IR').length;
+    while (at() < 53) { const p = y.faPool.shift()!; p.teamId = y.userTeam; p.status = 'RES'; y.players.push(p); }
+    let feitas = 0; for (let k = 0; k < 300 && !y.draftState!.done; k++) { S.autoDraftUntilUser(y); if (y.draftState!.done) break; const r = S.userDraftPick(y, y.draftClass[0].id, true); t.ok(r.ok, 'dá para draftar com o elenco cheio', () => r.msg); if (!r.ok) break; feitas++; }
+    t.ok(feitas > 0 && at() === 53 + feitas, 'os novatos entram acima de 53', () => `${at()} com ${feitas} escolhas`);
+    t.ok(sobraDaTroca({ ...x, excessoTroca: true, players: y.players }) === 0 && sobraDaTroca({ ...y, excessoTroca: true }) === feitas, 'troca não segura o jogo durante o draft');
+    S.advanceOffPhase(y); t.ok(y.offPhase === 4 && !S.validateRoster(y).ok, 'a fase 4 cobra os 53'); S.autoFixRoster(y); t.ok(at() === 53, 'a comissão volta a 53 depois do draft', () => String(at()));
     const a = alvosDraft(x)!; t.ok(a && a.grupos.length > 0 && a.grupos.every(y => y.alvos.length && y.alvos.every(z => z.p.pos === y.pos && x.draftClass.includes(z.p))), 'há alvos no draft por carência', () => f);
   }
 }

@@ -21,7 +21,7 @@ import {
 import { aceitaCondicional, metasPossiveis, pickLivre, slotParaSubir, textoMeta } from '../game/condicional';
 import { SALARIO_CARO, tetoDe } from '../game/tetoRivais';
 import { textoMemoria } from '../game/gms';
-import { sobraria } from '../game/excesso';
+import { emDraft, sobraria } from '../game/excesso';
 import { cobraDoGM, gmDe, PERFIL_GM, procuraDoGM } from '../game/donos';
 import { Rng, newSeed } from '../game/rng';
 import { Panel, PosBadge, Ovr, Bar, TeamCrest, TimeSigla } from '../components/ui';
@@ -291,7 +291,7 @@ export function TradesScreen({ alvo }: { alvo?: { teamId: string; playerId: stri
             >
               Propor troca a {them.sigla} »
             </button>
-            {sobraria(val.rosterDepois) > 0 && val.rosterDepois > myPlayers.length && <p className="text-[12.5px] text-dim" data-aviso-excesso>Se aceitarem, seu elenco fica com {val.rosterDepois} ativos: você terá que tirar {sobraria(val.rosterDepois)} antes de seguir.</p>}
+            {sobraria(val.rosterDepois) > 0 && val.rosterDepois > myPlayers.length && <p className="text-[12.5px] text-dim" data-aviso-excesso>Se aceitarem, seu elenco fica com {val.rosterDepois} ativos: {emDraft(g) ? 'depois do draft, você' : 'você'} terá que tirar {sobraria(val.rosterDepois)}{emDraft(g) ? '' : ' antes de seguir'}.</p>}
           </div>
         ) : (
           <p className="font-mono text-[12.5px] text-faint">Monte a troca selecionando itens dos dois lados para ver a avaliação.</p>

@@ -41,11 +41,10 @@ export function MontarOferta({ p, offer, onChange, pedido, chance, maxBase, maxA
       </label>
       <details className="mt-3 border-t border-line2 pt-2" data-ajustes>
         <summary className="cursor-pointer text-[12.5px] text-dim">Ajustes finos{finos.length ? `: ${finos.join(', ')}` : ' (opcional)'}</summary>
-        <div className="mt-2 text-[12.5px] text-dim">Quando pagar</div>
-        <div className="mt-1 flex flex-wrap gap-1.5" role="group" aria-label="Quando pagar">
-          {(['FRONT', 'BALANCED', 'BACK'] as ContractStructure[]).map(s => (
-            <button key={s} type="button" aria-pressed={offer.structure === s} title={STRUCT_DESC[s]} className={`btn btn-sm ${offer.structure === s ? 'btn-gold' : 'btn-ghost'}`} onClick={() => muda({ structure: s })}>{STRUCT_LABEL[s]}</button>))}
-        </div>
+        <label className="mt-2 flex items-center justify-between gap-2 text-[12.5px] text-dim">Quando pagar
+          <select className="sel" value={offer.structure} onChange={e => muda({ structure: e.target.value as ContractStructure })}>
+            {(['FRONT', 'BALANCED', 'BACK'] as ContractStructure[]).map(s => <option key={s} value={s}>{STRUCT_LABEL[s]}</option>)}
+          </select></label>
         <p className="mt-1 text-[11px] text-faint">{STRUCT_DESC[offer.structure]}</p>
         <IncentivoEditor p={p} base={offer.base} valor={offer.incentivo} onChange={incentivo => muda({ incentivo })} />
         <SaidaEditor offer={offer} onChange={saidaApos => muda({ saidaApos })} />

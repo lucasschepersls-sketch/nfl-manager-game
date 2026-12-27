@@ -1,6 +1,7 @@
 /** Quantos jogadores você tem em cada posição e onde falta gente: acompanha as assinaturas e as escolhas do draft. */
 import { useMemo } from 'react';
 import type { GameState, Pos } from '../game/types';
+import { ROSTER_MAX } from '../game/data';
 import { quadroPosicoes } from '../game/offseason';
 import { fmtM, playersOf } from '../game/season';
 import { PlayerLink } from './PlayerCard';
@@ -13,7 +14,7 @@ export function QuadroPosicoes({ g, sel, onSel }: { g: GameState; sel: Pos | 'AL
       <div className="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px]">
         <b className="text-ink">Seu elenco por posição</b>
         <span className={faltam.length ? 'text-blood' : 'text-grass'}>{faltam.length ? `Falta: ${faltam.map(x => `${x.alvo - x.tem} ${x.pos}`).join(', ')}` : 'Nenhuma posição abaixo do ideal'}</span>
-        <span className="ml-auto text-[12px] text-faint">{total} jogadores ativos</span>
+        <span className="ml-auto text-[12px] text-faint" data-ativos>{total} jogadores ativos{total > ROSTER_MAX && g.settings.fase === 'OFF' ? `, ${total - ROSTER_MAX} acima do limite: você corta depois do draft` : ''}</span>
       </div>
       <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6 xl:grid-cols-11">
         {q.map(x => { const falta = x.alvo - x.tem, on = sel === x.pos; return (

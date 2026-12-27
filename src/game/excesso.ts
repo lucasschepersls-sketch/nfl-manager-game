@@ -8,8 +8,10 @@ import { TITULARES_POS } from './valor';
 import type { GameState, Player } from './types';
 
 const ativosDe = (s: GameState) => s.players.filter(p => p.teamId === s.userTeam && p.status !== 'PS' && p.status !== 'IR');
+/** Com o draft rolando ninguém precisa sair: os 53 são cobrados na fase 4. */
+export const emDraft = (s: GameState) => s.settings.fase === 'OFF' && !!s.draftState && !s.draftState.done;
 /** Quantos precisam sair agora por causa de uma troca (0 = pode seguir). */
-export const sobraDaTroca = (s: GameState): number => s.excessoTroca ? Math.max(0, ativosDe(s).length - ROSTER_MAX) : 0;
+export const sobraDaTroca = (s: GameState): number => s.excessoTroca && !emDraft(s) ? Math.max(0, ativosDe(s).length - ROSTER_MAX) : 0;
 /** Quantos sobrariam no elenco ativo se a troca fosse fechada. */
 export const sobraria = (ativosDepois: number): number => Math.max(0, ativosDepois - ROSTER_MAX);
 
@@ -23,7 +25,7 @@ export function marcarExcesso(antes: GameState | null, depois: GameState | null,
   if (!depois || depois === antes) return depois;
   const n = ativosDe(depois).length;
   if (depois.excessoTroca) return n > ROSTER_MAX ? depois : { ...depois, excessoTroca: undefined };
-  return antes && TROCAS.has(tipo) && n > ROSTER_MAX && n > ativosDe(antes).length ? { ...depois, excessoTroca: true } : depois;
+  return antes && !emDraft(depois) && TROCAS.has(tipo) && n > ROSTER_MAX && n > ativosDe(antes).length ? { ...depois, excessoTroca: true } : depois;
 }
 
 export interface Dispensavel { p: Player; /** muda o cap livre em (negativo = custa) */ livra: number; saida: 'ir' | 'ps' | 'corte' }

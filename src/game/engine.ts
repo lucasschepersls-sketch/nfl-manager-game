@@ -75,8 +75,9 @@ const shortName = (nome: string) => {
 /** Peso de cada alvo do passe, do titular ao reserva. */
 /** Quanto a casa vale: calibrado para o mandante vencer perto de 55% dos jogos, como na NFL. */
 const MANDO = 0.25;
-/** Quem costuma aparecer em cada jogada de defesa. */
-const SACK = { dl: 1, lb: 0.28, ed: 1.05, cb: 0.05, s: 0.08 }, TACKLE_CORRIDA = { dl: 0.85, lb: 0.93, ed: 0.66, cb: 0.42, s: 0.7 }, TACKLE_PASSE = { dl: 0.17, lb: 0.93, ed: 0.36, cb: 0.88, s: 0.76 };
+/** Quem costuma aparecer em cada jogada de defesa. `mike`: o melhor LB interno, que fica em campo em todos os snaps e lidera os tackles. */
+type Peso = Record<'dl' | 'lb' | 'ed' | 'cb' | 's', number> & { mike?: number };
+const SACK = { dl: 1, lb: 0.28, ed: 1.05, cb: 0.05, s: 0.08 }, TACKLE_CORRIDA = { dl: 0.83, lb: 0.9, ed: 0.62, cb: 0.38, s: 0.66, mike: 1.02 }, TACKLE_PASSE = { dl: 0.17, lb: 0.9, ed: 0.34, cb: 0.82, s: 0.72, mike: 1.02 };
 const INTERCEPTA = { dl: 0, lb: 0.1, ed: 0.02, cb: 0.19, s: 0.15 }, DESVIA = { dl: 0.03, lb: 0.09, ed: 0.05, cb: 0.2, s: 0.13 };
 /** quanto cada reserva aparece em relação a um titular (na NFL a linha roda mais) */
 const ROTACAO = { dl: 0.5, lb: 0.5, cb: 0.42, s: 0.44 };
@@ -1273,14 +1274,14 @@ export class NFLMatchEngine {
   }
 
   /** Sorteia o defensor da jogada: a posição pesa, e o craque aparece mais do que o companheiro mediano. */
-  private defensor(def: Unit, peso: Record<'dl' | 'lb' | 'ed' | 'cb' | 's', number>, escala: number): Player | undefined {
+  private defensor(def: Unit, peso: Peso, escala: number): Player | undefined {
     const l: Player[] = [], w: number[] = [];
-    for (const k of ['dl', 'lb', 'cb', 's'] as const) for (const banco of [false, true]) { let internos = 0; for (const p of banco ? def.banco[k] : def[k]) { if (banco && (p.lesao > 0 || def[k].includes(p))) continue; const terceiro = !banco && k === 'lb' && !ehPressao(p) && ++internos > 2 ? 0.5 : 1; const v = terceiro * peso[k === 'lb' && ehPressao(p) ? 'ed' : k] * (banco ? ROTACAO[k] : 1); if (v) { l.push(p); w.push(v * Math.exp((p.ovr - 75) / escala)); } } }
+    for (const k of ['dl', 'lb', 'cb', 's'] as const) for (const banco of [false, true]) { let internos = 0; const mike = !banco && k === 'lb' && peso.mike ? def.lb.filter(x => !ehPressao(x)).sort((a, b) => b.ovr - a.ovr)[0] : null; for (const p of banco ? def.banco[k] : def[k]) { if (banco && (p.lesao > 0 || def[k].includes(p))) continue; const terceiro = !banco && k === 'lb' && !ehPressao(p) && ++internos > 2 ? 0.5 : 1; const v = terceiro * (p === mike ? peso.mike! : peso[k === 'lb' && ehPressao(p) ? 'ed' : k]) * (banco ? ROTACAO[k] : 1); if (v) { l.push(p); w.push(v * Math.exp((p.ovr - 75) / escala)); } } }
     return l.length ? this.rng.weighted(l, w) : undefined;
   }
 
   /** Tackle na estatística, com ajuda de um companheiro em parte dos lances. Devolve se a bola escapou e o ataque recuperou. */
-  private credita(def: Unit, t: Player | undefined, peso: typeof SACK, soltaP: number): boolean {
+  private credita(def: Unit, t: Player | undefined, peso: Peso, soltaP: number): boolean {
     if (!t) return false;
     const um = (p: Player, k: 'tackles' | 'ff') => { this.addStat(p.id, k, 1); const l = this.line(p); l[k] = (l[k] ?? 0) + 1; };
     um(t, 'tackles');
@@ -1312,7 +1313,7 @@ export class NFLMatchEngine {
     const intP = clamp(0.0216 + pressure * 0.002 - qn * 0.004 + nerv * 0.007
       + (script === 'aggressive' ? 0.003 : script === 'conservative' ? -0.006 : 0)
       + (this.forced === 'deep' ? 0.02 : this.forced === 'short' ? -0.005 : 0) - cm * 0.006, 0.004, 0.14);
-    const rusher = this.defensor(def, SACK, 21);
+    const rusher = this.defensor(def, SACK, 18.5);
 
     if (this.rng.chance(sackP)) {
       const loss = -(5 + this.rng.int(0, 5));
@@ -1338,7 +1339,7 @@ export class NFLMatchEngine {
     this.addStat(qb.id, 'att', 1);
     if (this.rng.chance(intP)) {
       // como na NFL, cerca de 1 em cada 6 fica com um linebacker
-      const db = this.defensor(def, INTERCEPTA, 24); res.df = db?.id;
+      const db = this.defensor(def, INTERCEPTA, 19); res.df = db?.id;
       this.log(`${dn}, ${spot} — ${shortName(qb.nome)} força o passe e ${db ? shortName(db.nome) : 'o defensor'} INTERCEPTA! Bola do ${def.team.sigla}.`, 'turn');
       if (nerv > 0.25) {
         const inexperiente = qb.jogosCarreira < 10;

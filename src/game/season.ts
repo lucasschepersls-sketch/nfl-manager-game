@@ -99,6 +99,7 @@ import { junhoSplit,
   calcExpectations, franchiseTagValue, happinessVerdict,
   makeContract, makeTagContract, negotiationHappiness, comporExtensao, extensaoAdiada, shouldHoldout, shouldHoldin, deadCapIfCut, migrateLegacyContract,
   STRUCT_LABEL, salaryCurve, restructureContract, restructureSaving,
+  mercadoDe,
 } from './contracts';
 import { playerExpectations, playerHappiness, staffExpectations, staffHappiness } from './negotiations';
 import { activeOwnerGoal, finalizeOwnerGoals, rollOwnerGoalsForNextSeason, updateOwnerGoalProgress } from './ownership';
@@ -1982,7 +1983,7 @@ export function newSeason(prev: GameState, buildWorld: (s: GameState, rng: Rng, 
 
 /* ================= renovações / free agency do usuário ================= */
 export function marketValue(p: Player, inflacao = 1): number {
-  return Math.max(0.6, Math.round(salaryCurve(p.ovr, p.pos, p.idade) * inflacao * (bonusPremio(p)?.mult ?? 1) * 10) / 10);
+  return Math.max(0.6, Math.round(salaryCurve(p.ovr, mercadoDe(p), p.idade) * inflacao * (bonusPremio(p)?.mult ?? 1) * 10) / 10);
 }
 
 /** Focos de treinamento disponíveis no Centro de Treinamento. */
