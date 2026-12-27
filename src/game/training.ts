@@ -206,8 +206,6 @@ export function recomendacoesTreino(s: GameState): string[] {
   const lesionados = elenco.filter(p => p.lesao > 0).length;
   if (st.intensity === 'INTENSO' && lesionados >= 4) out.push(`${lesionados} jogadores lesionados: treino intenso aumenta o risco. Considere a intensidade normal ou leve.`);
   if (st.intensity === 'LEVE' && jovens.length >= 8 && lesionados <= 1) out.push(`Elenco saudável e ${jovens.length} jovens para desenvolver: a intensidade leve está segurando a evolução.`);
-  const vagas = MAX_INDIVIDUAL - st.playersTraining.length;
-  if (vagas > 0 && jovens.length) out.push(`${vagas} vaga(s) livre(s) no programa individual. Jovens com mais espaço até o potencial rendem mais.`);
   const vets = elenco.filter(p => p.idade >= 29 && p.status === 'TIT').length;
   if (st.intensity === 'INTENSO' && vets >= 8) out.push(`${vets} titulares com 29 anos ou mais sentem o treino intenso (moral cai aos poucos).`);
   return out;

@@ -23,7 +23,7 @@ import { esperaConversa, opcoesConversa, termometro } from '../game/termometro';
 import { VestiarioChip } from '../components/VestiarioChip';
 import { carenciasElenco, contratosRuins, gastoPorPosicao, idadeTitulares, titularesEnvelhecendo } from '../game/valor';
 import { attrsDaPosicao, encaixeFoco, ganhoSemanal, INTENSIDADE_INFO, MAX_INDIVIDUAL, recomendacoesTreino, resumoTreino, textoAttrs } from '../game/training';
-import { ATTR_KEYS, ATTR_FULL, UNIT_OF, POS_LABEL } from '../game/data';
+import { ATTR_KEYS, ATTR_FULL, UNIT_OF } from '../game/data';
 import { Panel, PosBadge, Ovr, Bar, AttrCell } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import { FranchiseMomentPanel } from './Club';
@@ -596,29 +596,23 @@ function CentroTreino() {
   const recs = recomendacoesTreino(g);
   const lesoes = ts.lesoesTreino ?? [];
   const [todosJovens, setTodosJovens] = useState(false);
+  const encaixe = (f: Focus) => jovens.length ? Math.round(jovens.reduce((a, x) => a + encaixeFoco(x.p.pos, f), 0) / jovens.length * 100) : 0;
+  const melhorFoco = (Object.keys(FOCUS_INFO) as Focus[]).reduce((a, f) => encaixe(f) > encaixe(a) ? f : a);
   const naLista = todosJovens ? jovens.slice(0, 12) : jovens.filter((x, i) => i < 3 || ts.playersTraining.includes(x.p.id));
   return (
     <Panel title="Centro de treinamento" right={<span className="text-[12px] text-faint">CT nível {t.centroTreino} · {jovens.length} jovens em evolução</span>}>
-      <div className="mb-1.5 text-[12px] text-dim">Foco da semana</div>
-      <div className="grid grid-cols-2 gap-2">
-        {(Object.keys(FOCUS_INFO) as Focus[]).map(f => {
-          const enc = jovens.length ? Math.round(jovens.reduce((a, x) => a + encaixeFoco(x.p.pos, f), 0) / jovens.length * 100) : 0;
-          return (
-            <button key={f} className={`btn flex-col items-start ${ts.focus === f ? 'btn-gold' : 'btn-ghost'}`} style={{ textTransform: 'none', letterSpacing: 0 }}
-              onClick={() => dispatch({ type: 'FOCUS', focus: f })}>
-              <b className="text-[13.5px]">{FOCUS_INFO[f].label}</b>
-              <span className="text-[11px] opacity-80">{FOCUS_INFO[f].desc} · encaixe {enc}%</span>
-            </button>
-          );
-        })}
-      </div>
+      <label className="flex items-center justify-between gap-3 text-[13px] text-dim">Foco da semana
+        <select className="sel" value={ts.focus} onChange={e => dispatch({ type: 'FOCUS', focus: e.target.value as Focus })}>
+          {(Object.keys(FOCUS_INFO) as Focus[]).map(f => <option key={f} value={f}>{FOCUS_INFO[f].label} ({encaixe(f)}% dos jovens)</option>)}
+        </select></label>
+      <p className="mt-1.5 text-[12px] text-faint">Treina {FOCUS_INFO[ts.focus].desc}.{melhorFoco !== ts.focus && encaixe(melhorFoco) > encaixe(ts.focus) + 5 ? ` ${FOCUS_INFO[melhorFoco].label} serviria a mais jovens.` : ''}</p>
       <label className="mt-4 flex items-center justify-between gap-3 text-[13px] text-dim">Intensidade
         <select className="sel" value={ts.intensity} onChange={e => dispatch({ type: 'TRAINING_INTENSITY', intensity: e.target.value as typeof ts.intensity })}>
           {(['LEVE', 'NORMAL', 'INTENSO'] as const).map(i => <option key={i} value={i}>{INTENSIDADE_INFO[i].label}</option>)}
         </select></label>
       <p className="mt-1.5 text-[12px] text-faint">{INTENSIDADE_INFO[ts.intensity].desc} Evolução ×{INTENSIDADE_INFO[ts.intensity].ganho}, risco de lesão no treino {Math.round(INTENSIDADE_INFO[ts.intensity].lesao * 100)}% por semana.</p>
 
-      <div className="mt-4 mb-1 flex items-baseline justify-between"><span className="text-[12px] text-dim">Programa individual ({ts.playersTraining.length}/{MAX_INDIVIDUAL})</span><span className="text-[11px] text-faint">rende 60% a mais · pontos de atributo por semana</span></div>
+      <div className="mt-4 mb-1 flex items-baseline justify-between"><span className="text-[12px] text-dim">Programa individual ({ts.playersTraining.length}/{MAX_INDIVIDUAL})</span><span className="text-[11px] text-faint">rende 60% a mais</span></div>
       <div className="overflow-x-auto">
         <table className="tbl"><tbody>
           {naLista.map(({ p, ganho }) => {
@@ -674,7 +668,7 @@ function PainelMentores() {
   const atuais = mentorias(g), pares = paresPossiveis(g);
   return (
     <div className="mt-4" data-mentores>
-      <div className="mb-1 flex items-baseline justify-between"><span className="text-[12px] text-dim">Mentores ({atuais.length}/{MAX_MENTORIAS})</span><span className="text-[11px] text-faint">+20% de evolução; +40% com líder ou capitão; se o jovem subir 3 pontos, ganha +1 de potencial</span></div>
+      <div className="mb-1 flex items-baseline justify-between"><span className="text-[12px] text-dim">Mentores ({atuais.length}/{MAX_MENTORIAS})</span><span className="text-[11px] text-faint" title="+40% com líder ou capitão; se o jovem subir 3 pontos, ganha +1 de potencial">o jovem evolui 20% a mais</span></div>
       {atuais.map(x => (
         <div key={x.pupilo.id} className="flex items-center justify-between gap-2 border-b border-line2 py-1.5 text-[13px]">
           <div className="min-w-0"><PosBadge pos={x.pupilo.pos} /> <PlayerLink p={x.mentor} /> <span className="text-dim">orienta</span> <PlayerLink p={x.pupilo} />
@@ -722,30 +716,14 @@ export function TacticsScreen() {
               Com {agg}, o técnico arrisca até 4ª e {agg >= 70 ? 4 : agg >= 45 ? 2 : 1}.
             </div>
           </label>
-        </Panel>
-
-        <Panel title="Playbook da franquia">
-          <select className="sel w-full" aria-label="Playbook" value={t.tactics.playbook} onChange={e => dispatch({ type: 'PLAYBOOK', playbook: e.target.value as PlaybookStyle })}>
+          <label className="mt-5 flex items-center justify-between gap-3 text-[13px] text-dim">Playbook
+          <select className="sel" aria-label="Playbook" value={t.tactics.playbook} onChange={e => dispatch({ type: 'PLAYBOOK', playbook: e.target.value as PlaybookStyle })}>
             {(Object.keys(PLAYBOOK_INFO) as PlaybookStyle[]).map(k => <option key={k} value={k}>{PLAYBOOK_INFO[k].label}</option>)}
-          </select>
+          </select></label>
           <p className="mt-1.5 text-[12px] text-faint">{PLAYBOOK_INFO[t.tactics.playbook].desc}</p>
         </Panel>
 
         <CoordinatorsPanel />
-
-        <Dobra id="guia-posicoes" titulo="Guia de posições" resumo="O que quer dizer QB, WR, CB…">
-          <div>
-            {Object.entries(POS_LABEL).map(([pos, label]) => (
-              <div key={pos} className="flex items-center gap-3 border-b border-line2 px-3.5 py-2">
-                <PosBadge pos={pos as never} />
-                <span className="font-mono text-[12.5px] text-dim">{label}</span>
-                <span className="ml-auto font-mono text-[11px] text-faint">
-                  {UNIT_OF[pos as keyof typeof UNIT_OF] === 'OF' ? 'ataque' : UNIT_OF[pos as keyof typeof UNIT_OF] === 'DF' ? 'defesa' : 'especiais'}
-                </span>
-              </div>
-            ))}
-          </div>
-        </Dobra>
       </div>
 
       <div className="space-y-5"><CentroTreino /></div>
@@ -957,7 +935,7 @@ function CoordinatorsPanel() {
                 {(() => { const meus = g.players.filter(p => p.teamId === g.userTeam); const ataque = role === 'Coordenador Ofensivo';
                   const melhor = (Object.keys(opts) as CoordStyle[]).map(k => ({ k, v: encaixeEstilo(meus, staff, ataque ? { oc: k } : { dc: k })[ataque ? 'oc' : 'dc'] })).sort((a, b) => b.v - a.v)[0];
                   return melhor.k !== cur && melhor.v >= 0.4 ? <> O elenco pede <b className="text-ink">{(opts as Record<string, { label?: string }>)[melhor.k]?.label ?? melhor.k}</b>.</> : null; })()}
-                {c && <> Nível {'★'.repeat(c.nivel)} · {c.experiencia} anos de experiência; evolui com bons resultados.</>}</p>
+</p>
             </div>
           );
         })}

@@ -260,14 +260,15 @@ export function patchesAgrupados(p: Pick<Player, 'patches' | 'eventos'>): [Patch
 }
 
 /** Prêmio recente (última temporada ou a anterior) valoriza o jogador no mercado. */
-export function bonusPremio(p: Pick<Player, 'patches' | 'hist'>): { mult: number; motivo: string } | null {
+export function bonusPremio(p: Pick<Player, 'patches' | 'hist'> & { pos?: Pos }): { mult: number; motivo: string } | null {
   if (!p.patches?.length) return null;
   const ref = p.hist?.[p.hist.length - 1]?.[0] ?? Math.max(...p.patches.map(x => x.ano));
   const recentes = p.patches.filter(x => x.ano >= ref - 1);
   const tabela: [PatchId, number, string][] = [['mvp', 1.12, 'MVP'], ['opoy', 1.08, 'Jogador Ofensivo do Ano'], ['dpoy', 1.08, 'Jogador Defensivo do Ano'], ['allpro1', 1.05, 'All-Pro 1º time'], ['allpro2', 1.02, 'All-Pro 2º time']];
   for (const [id, mult, motivo] of tabela) {
     const x = recentes.find(r => r.id === id);
-    if (x) return { mult, motivo: `${motivo} ${x.ano}` };
+    // o QB já está no topo do mercado e é quem mais ganha MVP: o prêmio pesa um quarto
+    if (x) return { mult: p.pos === 'QB' ? 1 + (mult - 1) / 4 : mult, motivo: `${motivo} ${x.ano}` };
   }
   return null;
 }

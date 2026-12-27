@@ -1307,7 +1307,7 @@ export class NFLMatchEngine {
     const comebackBoost = script === 'aggressive' ? 0.06 : 0;
     // passe curto: mais certo e ganho menor; bomba: arrisca mais por jardas grandes
     const callAdj = this.forced === 'short' ? 0.09 : this.forced === 'deep' ? -0.17 : 0;
-    const complP = clamp(0.663 + qn * 0.08 - pressure * 0.04 + this.clima.pass * 0.004 - nerv * 0.06 + (clutch - 1) * 0.15 + comebackBoost + callAdj + cm * 0.09, 0.3, 0.85);
+    const complP = clamp(0.663 + qn * 0.08 - pressure * 0.04 + this.clima.pass * 0.004 - nerv * 0.06 + (clutch - 1) * 0.15 + comebackBoost + callAdj + cm * 0.09 - (res.ball >= 85 ? 0.04 : 0), 0.3, 0.85);   // campo curto: menos espaço, mais field goals
     let sackP = clamp(0.082 + pressure * 0.025 - qn * 0.008 - qb.attrs.velocidade * 0.0003, 0.02, 0.15);
     if (this.chamada) {
       if (this.chamada.def === 'blitz') sackP += this.chamada.off === 'pa_boot' ? 0.08 : 0.05;

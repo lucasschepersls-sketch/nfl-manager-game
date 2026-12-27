@@ -172,7 +172,7 @@ export function NegotiationsScreen() {
               <option value="ALL">Todas</option>
               {(['QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'CB', 'S', 'K', 'P'] as Pos[]).map(pos => <option key={pos} value={pos}>{pos}</option>)}
             </select></label>}
-            <span className="font-mono text-[11px] text-faint" title="Quanto os salários da liga subiram desde o começo da carreira">inflação ×{infl.toFixed(2).replace('.', ',')}</span>
+            {infl >= 1.005 && <span className="font-mono text-[11px] text-faint" title="Quanto os salários da liga subiram desde o começo da carreira">inflação ×{infl.toFixed(2).replace('.', ',')}</span>}
           </div>}>
           <div className="max-h-[640px] overflow-y-auto">
             {visibleRows.length === 0 && (
@@ -191,7 +191,7 @@ export function NegotiationsScreen() {
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-mono text-[13px] font-semibold text-ink">{p.nome}</span>
                     <span className="block font-mono text-[11.5px] text-faint">
-                      {p.idade}a · OVR <Ovr v={p.ovr} /> · {fmtM(p.salario)}/ano
+                      {p.idade}a · OVR <Ovr v={p.ovr} /> · {fmtM(p.salario)}
                     </span>
                   </span>
                   <span className="flex shrink-0 flex-col items-end gap-1">
@@ -221,7 +221,7 @@ export function NegotiationsScreen() {
                     {sel.holdin && <span className="tag whitespace-nowrap border-gold/70 text-gold" title="Vai ao CT e joga, mas não treina até ter contrato novo">HOLD-IN{sel.holdoutSemanas ? ` · ${sel.holdoutSemanas} sem.` : ''}</span>}
                   </div>
                   <div className="mt-1 font-mono text-[12px] text-dim">
-                    {sel.idade} anos · OVR <Ovr v={sel.ovr} /> · moral {sel.moral} · {sel.jogosCarreira} jogos na carreira <TagPersonalidade p={sel} />
+                    {sel.idade} anos · OVR <Ovr v={sel.ovr} /> · moral {sel.moral} <TagPersonalidade p={sel} />
                   </div>
                 </div>
                 <div className="ml-auto text-right">
@@ -230,7 +230,7 @@ export function NegotiationsScreen() {
                     {exp.anos} ano{exp.anos > 1 ? 's' : ''}, {fmtM(exp.aav)}/ano
                   </div>
                   {(() => { const r = riscoHoldout(sel, infl, g.settings.temporada); return r ? <div className="mt-0.5 text-[11.5px] text-blood" data-risco>Ganha {Math.round(r.gap * 100)}% abaixo do mercado: pode se recusar a jogar no último ano</div> : null; })()}
-                  <div className="mt-0.5 font-mono text-[11px] text-dim">Quando pagar: {STRUCT_LABEL[exp.structure].toLowerCase()}</div>
+                  {exp.structure !== 'BALANCED' && <div className="mt-0.5 font-mono text-[11px] text-dim">Quando pagar: {STRUCT_LABEL[exp.structure].toLowerCase()}</div>}
                   {(() => { const b = bonusPremio(sel); return b ? <div className="mt-0.5 text-[11.5px] text-goldhi" title="Prêmios da última temporada ou da anterior valorizam o jogador no mercado">🏆 {b.motivo}: pedido +{Math.round((b.mult - 1) * 100)}%</div> : null; })()}
                 </div>
               </div>
