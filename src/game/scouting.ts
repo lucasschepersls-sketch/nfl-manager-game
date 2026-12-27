@@ -68,6 +68,11 @@ export function estimateAspect(p: Player, aspect: 'ovr' | 'pot'): Estimate {
   const center = clamp(real + err, 20, 99);
   const lo = clamp(center - range, 20, 99);
   const hi = clamp(center + range, 20, 99);
+  if (aspect === 'pot') {
+    // os dois erros são sorteados à parte, mas ninguém tem potencial abaixo do que já joga: a faixa do OVR é o piso
+    const o = estimateAspect(p, 'ovr'), c = Math.max(center, o.center), l = Math.max(lo, o.lo), h = Math.max(hi, o.hi);
+    return { lo: l, hi: h, exact: false, center: c, grade: ratingToGrade(c), label: `${l}-${h}` };
+  }
   return { lo, hi, exact: false, center, grade: ratingToGrade(center), label: `${lo}-${hi}` };
 }
 

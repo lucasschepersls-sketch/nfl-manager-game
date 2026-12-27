@@ -1063,6 +1063,7 @@ function endSeason(s: GameState, rng: Rng) {
       p.attrs[k] = clamp(Math.round(p.attrs[k] + d), 25, 95);
     }
     p.ovr = computeOvr(p.pos, p.attrs);
+    p.pot = Math.max(p.pot, p.ovr);   // passou do teto previsto: o teto era maior
     p.rookie = false;
     if (rng.chance(chanceNoFim(s, p, chanceDeParar(p, p.idade)))) {
       aposentados.push(p.nome);

@@ -149,7 +149,7 @@ export function runMinicamp(s: GameState, intensidade: Intensidade): { ok: boole
     const antes = p.ovr;
     const keys = rng.shuffle(Object.keys(p.attrs) as (keyof Player['attrs'])[]).slice(0, intensidade === 'intenso' ? 3 : 2);
     for (const k of keys) p.attrs[k] = clamp(p.attrs[k] + rng.int(intensidade === 'intenso' ? 1 : 0, 2), 25, 95);
-    p.ovr = computeOvr(p.pos, p.attrs);
+    p.ovr = computeOvr(p.pos, p.attrs); p.pot = Math.max(p.pot, p.ovr);
     if (p.ovr > antes) { evoluiram++; ganho += p.ovr - antes; }
     if (intensidade === 'intenso' && rng.chance(0.05)) {
       p.lesao = rng.int(1, 3); p.lesaoTipo = 'Estiramento'; p.lesaoTotal = p.lesao;

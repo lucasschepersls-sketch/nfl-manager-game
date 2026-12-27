@@ -84,6 +84,7 @@ export function normalizeSave(s: GameState | null): GameState | null {
     if (!s || !s.teams || !s.players || !s.settings) return null;
     if (!Array.isArray(s.news)) s.news = [];
     separarIds(s);
+    for (const p of [...s.players, ...(s.faPool ?? [])]) if (p.pot < p.ovr) p.pot = p.ovr;
     // carreiras de antes dos papéis de LB: quem já jogou na NFL ganha o papel dos números reais
     for (const p of [...s.players, ...(s.faPool ?? [])]) if (p.pos === 'LB' && p.pressao === undefined) { const r = papelReal(p.hist); if (r !== undefined) p.pressao = r; }
     if (!Array.isArray(s.hallOfFame)) s.hallOfFame = [];
