@@ -1,4 +1,3 @@
-import { campeao } from '../game/desfile';
 import { ofertasAtivas } from '../game/aitrades';
 import { ofertasBlocoAtivas } from '../game/bloco';
 import { aindaDisputa, candidatos, estaPoupando, podePoupar, rivalPoupa } from '../game/poupar';
@@ -79,7 +78,9 @@ export function ClubHomeScreen() {
   // usuário eliminado: está nos playoffs mas não tem nenhum jogo futuro no bracket
   const temJogoFuturo = g.bracket?.some(round => round.jogos.some(j =>
     !j.jogada && (j.casa === g.userTeam || j.fora === g.userTeam))) ?? false;
-  const eliminado = fase === 'PO' && !temJogoFuturo;
+  // o 1º da conferência não tem jogo no Wild Card, mas segue vivo
+  const folga = fase === 'PO' && semana === 1 && !temJogoFuturo && conferenceSeeds(g, t.conf).find(x => x.teamId === t.id)?.seed === 1;
+  const eliminado = fase === 'PO' && !temJogoFuturo && !folga;
   const mensagensPendentes = g.messages.filter(m => !m.isRead && !m.isArchived && !isInformativa(m));
   const urgentes = mensagensPendentes.filter(m => m.priority === 'urgent').length;
 
@@ -133,7 +134,7 @@ export function ClubHomeScreen() {
       <div className="grid gap-4 lg:grid-cols-3">
         {/* próximo jogo, com estudo do adversário e conversa de vestiário */}
         {eliminado ? (
-          <PlayoffTracker g={g} className="lg:col-span-2" />
+          <TemporadaAcabou jogou={!!g.bracket?.some(r => r.jogos.some(j => j.casa === t.id || j.fora === t.id))} className="lg:col-span-2 lg:self-start" />
         ) : fase === 'OFF' ? null : (
           <Panel title="Próximo jogo" className="lg:col-span-2">
             {opp && proximo ? (
@@ -185,7 +186,7 @@ export function ClubHomeScreen() {
               </>
             ) : (
               <p className="text-[13px] text-dim">
-                Sem adversário definido para esta semana.
+                {folga ? 'Você folga no Wild Card por ser o 1º da conferência. O adversário do Divisional sai desta rodada.' : 'Sem adversário definido para esta semana.'}
               </p>
             )}
           </Panel>
@@ -670,57 +671,16 @@ export function MiniStandings({ g }: { g: GameState }) {
   );
 }
 
-/* ============ Rastreador de playoffs (quando o usuário é eliminado) ============ */
-function MatchupRow({ team, score, win, played, isChamp }: { team: Team; score: number | null; win: boolean; played: boolean; isChamp: boolean }) {
+/** Time fora dos playoffs: a chave já está no topo, aqui só o que dá para adiantar. */
+function TemporadaAcabou({ jogou, className }: { jogou: boolean; className?: string }) {
+  const { dispatch } = useGame();
   return (
-    <div className={`flex items-center gap-2 px-2 py-1.5 ${win ? 'bg-[rgba(18,133,90,0.10)]' : ''} ${isChamp ? 'bg-[rgba(36,87,214,0.12)]' : ''}`}>
-      <TeamCrest cor={team.cor} cor2={team.cor2} sigla={team.sigla} conf={team.conf} size={20} />
-      <span className={`flex-1 truncate font-mono text-[12px] ${win ? 'font-bold text-grass' : played ? 'text-dim' : 'text-ink'}`}>
-        {team.sigla}
-      </span>
-      {isChamp && <span className="text-[13px]">🏆</span>}
-      {played && <span className={`font-disp text-[15px] font-bold ${win ? 'text-grass' : 'text-faint'}`}>{score}</span>}
-    </div>
-  );
-}
-
-function PlayoffTracker({ g, className }: { g: GameState; className?: string }) {
-  const champId = campeao(g, g.settings.temporada);   // só o deste ano: o do ano passado não entra na chave
-  const champTeam = champId ? teamById(g, champId) : null;
-  return (
-    <Panel title="Eliminado — acompanhe a reta final" className={className}>
-      <p className="mb-3 font-mono text-[12px] text-dim">
-        Sua campanha terminou, mas a disputa pelo anel continua. Simule as semanas para ver quem avança até o Super Bowl.
-      </p>
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        {g.bracket?.map(round => (
-          <div key={round.nome}>
-            <div className="mb-2 border-b border-line2 pb-1 font-disp text-[13px] font-bold text-goldhi">{round.nome}</div>
-            <div className="space-y-2.5">
-              {round.jogos.map((j, i) => {
-                const c = teamById(g, j.casa); const f = teamById(g, j.fora);
-                const winC = j.jogada && (j.pc ?? 0) > (j.pf ?? 0);
-                const winF = j.jogada && (j.pf ?? 0) > (j.pc ?? 0);
-                const champC = !!champTeam && champTeam.id === c.id && round.nome === 'Super Bowl';
-                const champF = !!champTeam && champTeam.id === f.id && round.nome === 'Super Bowl';
-                return (
-                  <div key={i} className="divide-y divide-line2 border border-line2 bg-panel2">
-                    <MatchupRow team={c} score={j.pc} win={winC} played={j.jogada} isChamp={champC} />
-                    <MatchupRow team={f} score={j.pf} win={winF} played={j.jogada} isChamp={champF} />
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        ))}
+    <Panel title="Sua temporada acabou" className={className}>
+      <p className="text-[13px] text-dim">{jogou ? 'O time caiu nos playoffs.' : 'O time ficou fora dos playoffs.'} Simule as rodadas até o Super Bowl; enquanto isso, dá para adiantar a offseason.</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'SCREEN', screen: 'negociacoes' })}>Renovar contratos</button>
+        <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'SCREEN', screen: 'scouting' })}>Ver a classe do draft</button>
       </div>
-      {champTeam && (
-        <div className="mt-4 border border-gold/50 bg-[rgba(36,87,214,0.08)] p-3 text-center">
-          <span className="font-disp text-[15px] font-bold text-goldhi">
-            🏆 {champTeam.cidade} {champTeam.nome} — campeão da temporada {g.settings.temporada}
-          </span>
-        </div>
-      )}
     </Panel>
   );
 }

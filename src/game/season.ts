@@ -651,7 +651,8 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
         if (roundsAfter > roundsBefore) {
           const nova = s.bracket[s.bracket.length - 1];
           const stillIn = nova.jogos.some(j => j.casa === s.userTeam || j.fora === s.userTeam);
-          if (!stillIn) {
+          // só para quem jogou esta rodada: fora dos playoffs, ou eliminado antes, não há sonho para acabar de novo
+          if (!stillIn && playedRound.jogos.some(j => j.casa === s.userTeam || j.fora === s.userTeam)) {
             const t = teamById(s, s.userTeam);
             pushNews(s, 'ELIMINAÇÃO', `Fim de sonho: ${t.cidade} ${t.nome} cai nos playoffs.`);
             out.eliminado = true;

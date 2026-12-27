@@ -351,4 +351,13 @@ for (const [f, x] of mundos(seed)) {
 const q = quadroPosicoes(g);
 t.ok(q.length === 11 && q.every(x => x.tem === S.playersOf(g, g.userTeam).filter(p => p.pos === x.pos && p.status !== 'PS' && p.status !== 'IR').length && x.alvo > 0), 'quadro de posições conta o elenco');
 t.ok(triplas > 3, 'há trocas de três times', () => String(triplas));
+for (const [f, x] of mundos(seed)) if (f === 'playoffs') {
+  // a notícia de eliminação sai uma vez para quem jogou e perdeu, e nunca para quem ficou fora ou folgou
+  const jogam = x.bracket![0].jogos.flatMap(j => [j.casa, j.fora]), fora = x.teams.find(y => !jogam.includes(y.id) && !S.conferenceSeeds(x, y.conf).some(z => z.teamId === y.id))!.id;
+  for (const [time, max] of [[fora, 0], [jogam[0], 1]] as const) {
+    let y: GameState = JSON.parse(JSON.stringify(x)); y.userTeam = time; let caiu = 0;
+    for (let i = 0; i < 6 && y.settings.fase === 'PO'; i++) { const r = S.advance(y); y = r.state; if (r.out.eliminado) caiu++; }
+    t.ok(caiu <= max, 'a eliminação só é anunciada para quem jogou, uma vez', () => `${time}: ${caiu}`);
+  }
+}
 t.fim(`npm run test:rodada -- --seed ${seed}`);
