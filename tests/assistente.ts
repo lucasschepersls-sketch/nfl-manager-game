@@ -45,6 +45,8 @@ import { pendencias } from '../src/game/pendencias';
 import { semanaAcaoDeGracas } from '../src/game/sedes';
 import { anunciarDespedidas, chanceDeParar, chanceNoFim, despedidasDoJogo, homenagear, responderDespedida, ultimoEmCasa, vaiParar } from '../src/game/despedida';
 import { curarLesoesVelhas, prazoLesao, soNoAnoQueVem, tickInjuries } from '../src/game/injuries';
+import { raizId, separarIds } from '../src/game/ids';
+import { estimateAspect } from '../src/game/scouting';
 import { abrirVaga } from '../src/game/aitrades';
 import { revisarNobre } from '../src/game/nobre';
 import { abrirCamp } from '../src/game/camp';
@@ -369,6 +371,15 @@ t.ok(new Set(GLOSSARIO.map(x => x.k)).size === GLOSSARIO.length && GLOSSARIO.eve
   const g = novo('buf'); g.settings.fase = 'REG'; const el = S.playersOf(g, 'buf'), avisa = (p: (typeof el)[number], sem: number) => { g.messages = []; p.lesao = sem; sendInjuryMessage(g, p, sem, 'Lesão no joelho'); p.lesao = 0; return isInformativa(g.messages[0]); };
   for (const p of el.filter(x => x.pos === 'WR')) { p.lesao = 0; p.status = 'RES'; p.ovr = 72; } const wr = el.find(x => x.pos === 'WR')!, qb = el.filter(x => x.pos === 'QB').sort((a, b) => b.ovr - a.ovr)[0]; wr.status = 'TIT'; wr.ovr = 80;
   t.ok(avisa(wr, 5) && !avisa(wr, 10) && !avisa(qb, 5), 'lesão com reserva à altura não pede nada');
+  // códigos: classes de anos diferentes nunca se repetem, mesmo com a página recarregada; saves antigos são separados
+  { const h = novo('kc'), y27 = buildDraftClass(new Rng(1), 2027); novo('kc'); const y28 = buildDraftClass(new Rng(2), 2028);
+    t.ok(new Set([...h.players, ...h.faPool, ...h.draftClass, ...y27, ...y28].map(p => p.id)).size === h.players.length + h.faPool.length + h.draftClass.length + y27.length + y28.length, 'cada jogador tem um código só dele');
+    const a = h.players[0], b = h.faPool[0], c = h.draftClass[0], d = h.draftClass[1]; a.hist = [[2025, 'kc', 80, 17, 0, 0, 0]]; c.id = a.id; d.id = b.id; c.nome = 'Novato Um'; d.nome = 'Novato Dois';
+    const nota = JSON.stringify(estimateAspect(c, 'pot')), ida = a.id, idb = b.id; h.boardOrdem = [c.id]; h.seniorBowl = { ano: 2026, mvp: d.id };
+    h.draftState = { round: 1, pick: 1, order: [], done: false, projecao: { [c.id]: 1, [d.id]: 2 }, log: [{ playerId: c.id, nome: c.nome }] } as unknown as typeof h.draftState; h.news.unshift({ id: 1, rotulo: 'X', texto: `${a.nome} treinou`, playerIds: [a.id] } as (typeof h.news)[number]);
+    t.ok(separarIds(h) === 2 && a.id === ida && b.id === idb && c.id !== ida && d.id !== idb && raizId(c.id) === ida, 'quem chegou antes fica com o código');
+    t.ok(h.boardOrdem[0] === c.id && h.seniorBowl.mvp === d.id && h.draftState!.projecao![c.id] === 1 && h.draftState!.projecao![ida] === undefined && h.draftState!.log![0].playerId === c.id && h.news[0].playerIds![0] === ida, 'as referências seguem o dono certo');
+    t.ok(JSON.stringify(estimateAspect(c, 'pot')) === nota && separarIds(h) === 0, 'a nota do scout não muda, e abrir de novo não mexe em nada'); }
   // lesão longa: sem clube também se recupera, ninguém leva para o ano seguinte, e a IA não assina machucado
   { const h = novo('kc'); h.settings.fase = 'REG'; h.settings.semana = 6; const a = S.playersOf(h, 'kc').filter(p => p.pos === 'WR'), f = h.faPool[0];
     for (const p of [...a, f]) { p.lesao = p.lesaoTotal = 24; p.lesaoTipo = 'joelho'; p.stats.jogos = 3; } a[0].status = 'IR'; a[0].irAte = 10;

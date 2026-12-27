@@ -7,6 +7,7 @@
  * - Apenas 3-5 craques (85+) por classe; A+ de verdade é raro
  * ============================================================ */
 
+import { raizId } from './ids';
 import type { Attrs, GameState, GradeLetter, OpponentScoutingReport, Player, Pos, Staff } from './types';
 import { Rng, clamp } from './rng';
 import { computeOvr, STARTER_SLOTS } from './data';
@@ -39,7 +40,8 @@ export function accuracyRange(reports: number): number {
 }
 
 /** Erro determinístico do scout por prospecto (não muda entre renders). */
-function scoutError(id: string, salt: number): number {
+function scoutError(codigo: string, salt: number): number {
+  const id = raizId(codigo);
   let h = 2166136261 ^ salt;
   for (let i = 0; i < id.length; i++) {
     h ^= id.charCodeAt(i);

@@ -4,6 +4,7 @@
  * cabeça ao centro, pescoço e ombros com a camisa do time.
  * Sempre o mesmo rosto para o mesmo jogador (semente = id).
  */
+import { raizId } from './ids';
 
 function seeded(seed: string) {
   let h = 2166136261;
@@ -46,7 +47,7 @@ export interface PortraitLook {
 }
 
 export function lookFor(seed: string): PortraitLook {
-  const r = seeded(seed);
+  const r = seeded(raizId(seed));
   const pickW = (w: number[]) => { let x = r() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < w.length; i++) { x -= w[i]; if (x < 0) return i; } return w.length - 1; };
   const pele = pickW(SKIN_W);
   const clara = pele <= 2;

@@ -113,7 +113,9 @@ export const COLLEGES = [
 /** Sem isto, em carreiras longas os RBs da liga melhoram e os LBs pioram um pouco a cada ano; QB, K e P repõem a geração que sai. */
 const AJUSTE_CLASSE: Partial<Record<Pos, number>> = { RB: -4, LB: 4, QB: 2, K: 2, P: 7 };
 
-export function buildDraftClass(rng: Rng): Player[] {
+/** O ano entra no código: a contagem recomeça quando a página recarrega, e sem ele a classe repetia códigos das anteriores. */
+export function buildDraftClass(rng: Rng, ano?: number): Player[] {
+  const prefixo = ano ? `d${ano}-` : 'd';
   // proporção média das classes reais (drafts de 2015 a 2024), com ~240 prospectos para 224 escolhas
   const dist: [Pos, number][] = [
     ['QB', 13], ['RB', 21], ['WR', 32], ['TE', 18], ['OL', 36],
@@ -127,7 +129,7 @@ export function buildDraftClass(rng: Rng): Player[] {
       if (pos === 'QB') attrs.passe = clamp(attrs.passe + rng.int(2, 8), 28, 95);
       const ovr = computeOvr(pos, attrs);
       out.push({
-        id: nid('d'), teamId: null, nome: genName(rng), pos,
+        id: nid(prefixo), teamId: null, nome: genName(rng), pos,
         idade: pos === 'K' || pos === 'P' ? rng.int(22, 23) : rng.int(21, 22),
         attrs, ovr,
         pot: Math.min(97, ovr + Math.round(4 + Math.pow(rng.next(), 2.6) * 22)),   // poucos com potencial de elite
@@ -171,7 +173,7 @@ export function buildWorldFor(s: GameState, rng: Rng, ranks: RankMap): { matches
   const schedTeams: SchedTeam[] = s.teams.map(t => ({ id: t.id, conf: t.conf, div: t.div }));
   return {
     matches: [...buildPreseason(rng), ...generateNFLSchedule(schedTeams, s.settings.temporada, ranks, rng, s.campeoes[s.campeoes.length - 1]?.teamId)],
-    draftClass: buildDraftClass(rng),
+    draftClass: buildDraftClass(rng, s.settings.temporada),
   };
 }
 

@@ -39,6 +39,7 @@ import { assistenteCompleto, LISTA_TAREFAS, prepararSemana, TAREFAS, type Tarefa
 import { DIFICULDADES, type Dificuldade } from '../game/dificuldade';
 import { resolverFase } from '../game/resolver';
 import { refazerMeta } from '../game/ownership';
+import { separarIds } from '../game/ids';
 import { colocarNoIr, curarLesoesVelhas, voltarDoIr } from '../game/injuries';
 import { alternarFoco, type FocoPlano } from '../game/gameplan';
 import { DEF_FORMS, OFF_FORMS, TEAMS_DEF } from '../game/data';
@@ -82,6 +83,7 @@ export function normalizeSave(s: GameState | null): GameState | null {
   try {
     if (!s || !s.teams || !s.players || !s.settings) return null;
     if (!Array.isArray(s.news)) s.news = [];
+    separarIds(s);
     // carreiras de antes dos papéis de LB: quem já jogou na NFL ganha o papel dos números reais
     for (const p of [...s.players, ...(s.faPool ?? [])]) if (p.pos === 'LB' && p.pressao === undefined) { const r = papelReal(p.hist); if (r !== undefined) p.pressao = r; }
     if (!Array.isArray(s.hallOfFame)) s.hallOfFame = [];

@@ -2,6 +2,7 @@
  * Personalidade: traço fixo de cada jogador, derivado do id (não ocupa o save e vale para saves antigos).
  * Muda o quanto a moral balança, as conversas, as redes e as negociações.
  */
+import { raizId } from './ids';
 import type { Player } from './types';
 
 export type Personalidade = 'lider' | 'explosivo' | 'reservado' | 'mercenario' | 'equilibrado';
@@ -15,7 +16,8 @@ export const PERSONALIDADE_INFO: Record<Personalidade, { label: string; desc: st
   equilibrado: { label: 'Equilibrado', desc: 'Sem traço marcante: reage como a média do elenco.' },
 };
 
-function hash(id: string, sal: number): number {
+function hash(codigo: string, sal: number): number {
+  const id = raizId(codigo);
   let h = 2166136261 ^ sal;
   for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
   h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13;
