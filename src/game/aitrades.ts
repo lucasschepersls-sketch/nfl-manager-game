@@ -5,7 +5,7 @@ import { notify, publishNews } from './messaging';
 import { computeStandings } from './tiebreakers';
 import { ALVO_POS } from './offseason';
 import type { Rng } from './rng';
-import { capHitOf, capUsed, enforceCapCompliance, fmtM, marketValue, playersOf, teamById } from './season';
+import { capHitOf, capUsed, enforceCapCompliance, fmtM, folgaPossivel, reestruturarEstrela, marketValue, playersOf, teamById } from './season';
 import { deadCapIfCut } from './contracts';
 import { contratosRuins } from './valor';
 import { aoDispensar } from './camp';
@@ -142,16 +142,19 @@ export function aiDeadlineDeals(s: GameState, rng: Rng, limite?: number): string
   const vendedores = ias.filter(t => modoDoTime(s, t.id, tab) === 'rebuild');
   const compradores = ias.filter(t => modoDoTime(s, t.id, tab) === 'all_in');
   // quanto mais perto do deadline, mais negócios
-  const max = limite ?? (sem === TRADE_DEADLINE_WEEK ? 3 : sem >= 8 ? 2 : 1);
+  const max = limite ?? (sem === TRADE_DEADLINE_WEEK ? 6 : sem >= 8 ? 3 : sem === 7 ? 2 : 1);
   const out: string[] = [];
-  for (const v of rng.shuffle([...vendedores])) {
+  // na semana do prazo um vendedor pode fechar dois negócios
+  const fila = rng.shuffle([...vendedores]);
+  for (const v of sem === TRADE_DEADLINE_WEEK ? [...fila, ...fila] : fila) {
     if (out.length >= max) break;
     // quem já era dado como disponível sai primeiro
     const falado = (p: Player) => s.rumoresTroca?.some(r => r.playerId === p.id && r.verdade) ? 1.4 : 1;
     const vets = vendaveis(s, v.id).sort((a, b) => b.ovr * PESO_DEADLINE[b.pos] * falado(b) - a.ovr * PESO_DEADLINE[a.pos] * falado(a));
     for (const p of vets.slice(0, 3)) {
-      const comprador = rng.shuffle([...compradores]).find(c =>
-        melhorNaPos(s, c.id, p.pos) <= p.ovr - 3 && capUsed(s, c.id) + capHitOf(p) + 1 <= s.settings.cap);
+      const querem = rng.shuffle([...compradores]).filter(c => melhorNaPos(s, c.id, p.pos) <= p.ovr - 3), falta = (c: { id: string }) => capUsed(s, c.id) + capHitOf(p) + 1 - s.settings.cap;
+      // sem espaço, o comprador adia o salário de uma estrela para fechar, como os times reais fazem no prazo
+      const comprador = querem.find(c => falta(c) <= 0) ?? querem.find(c => falta(c) <= folgaPossivel(s, c.id));
       if (!comprador) continue;
       const round = rodadaPorJogador(p);
       // o comprador paga com a escolha daquela rodada (ou a mais próxima abaixo)
@@ -160,6 +163,7 @@ export function aiDeadlineDeals(s: GameState, rng: Rng, limite?: number): string
       for (; rr <= 7 && !cell; rr++) cell = s.pickOwners[rr - 1]?.find(c => c.owner === comprador.id && pickLivre(c)) ?? null;
       if (!cell) continue;
       rr--;
+      if (falta(comprador) > 0) reestruturarEstrela(s, comprador.id, 0.04);
       cell.from ??= cell.owner; cell.owner = v.id;
       mover(s, p, comprador.id); abrirVaga(s, comprador.id, p);
       addChurn(s, comprador.id, 4);

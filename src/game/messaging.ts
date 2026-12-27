@@ -1,3 +1,4 @@
+import { tempoFora } from './injuries';
 import { vestiario } from './holdout';
 import { registrarRamo } from './treinadores';
 import { FOCUS_LABEL, INTENSIDADE_INFO, recomendacoesTreino, resumoTreino, textoAttrs, type ResultadoTreino } from './training';
@@ -944,8 +945,8 @@ export function sendInjuryMessage(s: GameState, p: GameState['players'][number],
   notify(s, {
     category: 'injury',
     sender: 'Departamento Médico',
-    subject: `Lesão: ${playerName} fora por ${weeks} semana(s)`,
-    body: `${playerName} (${pos}) sofreu ${tipo.toLowerCase()} e ficará afastado por aproximadamente ${weeks} semana(s). ` +
+    subject: `Lesão: ${playerName} fora por ${tempoFora(weeks)}`,
+    body: `${playerName} (${pos}) sofreu ${tipo.toLowerCase()} e fica fora por ${tempoFora(weeks)}. ` +
       (coberta ? `A comissão põe ${sub.nome} (${sub.ovr}) no lugar enquanto isso.` : `${sub?.status === 'RES' ? `O melhor reserva é ${sub.nome} (${sub.ovr}).` : 'Não há reserva saudável na posição.'} Vale olhar o mercado ou o practice squad.`),
     priority: weeks >= 4 && !coberta ? 'urgent' : 'normal',
     dataPayload: { playerName, pos, weeks, tipo },

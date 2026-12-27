@@ -1595,10 +1595,13 @@ export function validateRoster(s: GameState): RosterCheck {
 
 /** Abaixo disso o time teria que contratar de novo logo em seguida. */
 const MIN_APOS_CORTE = 46;
-/** Antes de cortar, a IA reestrutura uma estrela com 2 void years (como os times reais fazem). */
-function reestruturarEstrela(s: GameState, teamId: string, minimo = 0.06): Player | null {
-  const estrela = playersOf(s, teamId).filter(p => p.status !== 'PS' && p.status !== 'IR' && p.contract && !p.contract.restructured && capHitOf(p) >= s.settings.cap * minimo && p.idade <= 31)
+const estrelaParaAdiar = (s: GameState, teamId: string, minimo: number) => playersOf(s, teamId).filter(p => p.status !== 'PS' && p.status !== 'IR' && p.contract && !p.contract.restructured && capHitOf(p) >= s.settings.cap * minimo && p.idade <= 31)
     .sort((a, b) => capHitOf(b) - capHitOf(a))[0];
+/** Quanto o time da IA ganha de teto se adiar o salário da maior estrela. */
+export const folgaPossivel = (s: GameState, teamId: string, minimo = 0.04): number => { const e = estrelaParaAdiar(s, teamId, minimo); return e ? restructureSaving(e, 2) : 0; };
+/** Antes de cortar, a IA reestrutura uma estrela com 2 void years (como os times reais fazem). */
+export function reestruturarEstrela(s: GameState, teamId: string, minimo = 0.06): Player | null {
+  const estrela = estrelaParaAdiar(s, teamId, minimo);
   if (!estrela || restructureSaving(estrela, 2) < 1.5) return null;
   const r = restructureContract(estrela, 2); if (!r.ok) return null;
   addEvento(estrela, s.settings.temporada, `Contrato reestruturado (2 void years) · libera ${fmtM(r.saved ?? 0)}`);

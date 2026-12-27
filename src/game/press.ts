@@ -8,6 +8,7 @@
  * e o time despencou), a cobrança vem na coletiva seguinte.
  * Cada resposta tem um tom com efeito no vestiário, na reputação e, quando cita alguém, na moral dele.
  */
+import { tempoFora } from './injuries';
 import { situacaoPlayoffs } from './corrida';
 import { personalidade } from './personalidade';
 import { sobrenome } from './nome';
@@ -344,8 +345,8 @@ function contextQuestions(ctx: Ctx): PressQuestion[] {
 
   const lesionado = r.lesoes.filter(l => l.teamId === team.id).sort((a, b) => b.semanas - a.semanas)[0];
   if (lesionado && lesionado.semanas >= 2) add({ tema: `jog:les:${lesionado.playerId}`, playerId: lesionado.playerId,
-    q: variante(ctx, 'les', [`${lesionado.nome} deve ficar fora por ${lesionado.semanas} semanas (${lesionado.tipo.toLowerCase()}). Como o time se vira sem ele?`,
-      `Perder ${short(lesionado.nome)} por ${lesionado.semanas} semanas muda o plano para as próximas rodadas?`]), answers: [
+    q: variante(ctx, 'les', [`${lesionado.nome} deve ficar fora por ${tempoFora(lesionado.semanas)} (${lesionado.tipo.toLowerCase()}). Como o time se vira sem ele?`,
+      `Perder ${short(lesionado.nome)} por ${tempoFora(lesionado.semanas)} muda o plano para as próximas rodadas?`]), answers: [
     A('confident', 'O próximo da fila está pronto. É para isso que montamos um elenco.'),
     A('protect_player', `Primeiro a saúde dele. ${short(lesionado.nome)} volta quando estiver 100%.`),
     A('humble', 'Dói perder um jogador desse nível. Vamos precisar de todo mundo.')] });

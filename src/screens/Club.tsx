@@ -61,7 +61,7 @@ export function ClubHomeScreen() {
   const roster = playersOf(g, g.userTeam);
   const ativos = roster.filter(p => (p.status !== 'PS' && p.status !== 'IR'));
   const cap = capUsed(g, g.userTeam);
-  const forca = teamStrength(g, g.userTeam);
+  const forca = teamStrength(g, g.userTeam), minha = standings(g).find(r => r.teamId === g.userTeam);
   const lesionados = roster.filter(p => p.lesao > 0);
   const chk = validateRoster(g);
   const proximo = g.matches.find(m =>
@@ -92,7 +92,7 @@ export function ClubHomeScreen() {
         <div className="flex flex-wrap items-center gap-4 px-5 py-4">
           <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={56} />
           <div className="min-w-0">
-            <div className="font-hand text-[32px] leading-none">{t.cidade} {t.nome}</div>
+            <div className="flex flex-wrap items-baseline gap-x-3"><span className="font-hand text-[32px] leading-none">{t.cidade} {t.nome}</span>{minha && <b className="text-[22px] leading-none tabular-nums text-dim" data-campanha title={`Campanha de ${g.settings.temporada}: vitórias-derrotas${minha.e ? '-empates' : ''}`}>{fmtRecord(minha.v, minha.d, minha.e)}</b>}</div>
             <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-dim">
               <span>Força <b className="text-ink">{forca}</b></span>
               <span>Elenco <b className={ativos.length === 53 ? 'text-grass' : 'text-blood'}>{ativos.length}/53</b></span>
@@ -252,9 +252,9 @@ function HomePlayoffBracket({ g }: { g: GameState }) {
               const home = teamById(g, m.casa); const away = teamById(g, m.fora);
               const hw = m.jogada && (m.placarCasa ?? 0) > (m.placarFora ?? 0);
               const aw = m.jogada && (m.placarFora ?? 0) > (m.placarCasa ?? 0);
-              return <div key={m.id ?? `${round.week}-${index}`} className="mb-2 border-t border-line/70 pt-1.5 font-mono text-[11px]">
-                <div className={`flex justify-between ${hw ? 'font-bold text-grass' : m.jogada ? 'text-faint' : 'text-ink'}`}><span>{home.sigla}</span><span>{m.jogada ? m.placarCasa : '—'}</span></div>
-                <div className={`flex justify-between ${aw ? 'font-bold text-grass' : m.jogada ? 'text-faint' : 'text-ink'}`}><span>{away.sigla}</span><span>{m.jogada ? m.placarFora : '—'}</span></div>
+              return <div key={m.id ?? `${round.week}-${index}`} className="border-t border-line/70 py-1 text-[13px]">
+                <div className={`flex items-center justify-between gap-2 px-1 py-1 ${home.id === g.userTeam ? 'bg-gold/10' : ''} ${hw ? 'font-bold text-grass' : m.jogada ? 'text-faint' : 'text-ink'}`}><span className="flex min-w-0 items-center gap-2"><TeamCrest {...home} size={22} /><span className="truncate">{home.nome}</span></span><span>{m.jogada ? m.placarCasa : '—'}</span></div>
+                <div className={`flex items-center justify-between gap-2 px-1 py-1 ${away.id === g.userTeam ? 'bg-gold/10' : ''} ${aw ? 'font-bold text-grass' : m.jogada ? 'text-faint' : 'text-ink'}`}><span className="flex min-w-0 items-center gap-2"><TeamCrest {...away} size={22} /><span className="truncate">{away.nome}</span></span><span>{m.jogada ? m.placarFora : '—'}</span></div>
               </div>;
             })}
           </section>;

@@ -327,15 +327,17 @@ function PlayoffBracket({ g, sel, setSel, seedOf }: {
                     const winC = m.jogada && (m.placarCasa ?? 0) > (m.placarFora ?? 0);
                     const winF = m.jogada && (m.placarFora ?? 0) > (m.placarCasa ?? 0);
                     return (
-                      <div key={m.id} className="font-mono text-[11px]">
+                      <div key={m.id} className="space-y-1 border-t border-line/70 pt-1.5 text-[12.5px] first:border-t-0 first:pt-0">
                         <div className={`flex items-center gap-1.5 ${m.jogada && !winC ? 'text-faint' : 'text-dim'}`}>
                           <span className={`w-3 text-right ${seedOf.get(m.casa) ? '' : 'text-faint'}`}>{seedOf.get(m.casa) ?? '–'}</span>
-                          <span className={`truncate ${winC ? 'font-bold text-goldhi' : ''}`}>{c.sigla}</span>
+                          <TeamCrest {...c} size={20} />
+                          <span className={`truncate ${winC ? 'font-bold text-goldhi' : ''}`}>{c.nome}</span>
                           {m.jogada && <span className={`ml-auto ${winC ? 'font-bold text-goldhi' : 'text-faint'}`}>{m.placarCasa}</span>}
                         </div>
                         <div className={`flex items-center gap-1.5 ${m.jogada && !winF ? 'text-faint' : 'text-dim'}`}>
                           <span className={`w-3 text-right ${seedOf.get(m.fora) ? '' : 'text-faint'}`}>{seedOf.get(m.fora) ?? '–'}</span>
-                          <span className={`truncate ${winF ? 'font-bold text-goldhi' : ''}`}>{f.sigla}</span>
+                          <TeamCrest {...f} size={20} />
+                          <span className={`truncate ${winF ? 'font-bold text-goldhi' : ''}`}>{f.nome}</span>
                           {m.jogada && <span className={`ml-auto ${winF ? 'font-bold text-goldhi' : 'text-faint'}`}>{m.placarFora}</span>}
                         </div>
                       </div>

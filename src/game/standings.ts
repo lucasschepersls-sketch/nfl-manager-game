@@ -111,7 +111,8 @@ export function explicaChave(s: GameState, conf: Conf): { teamId: string; seed: 
 }
 const CRITERIO: Record<string, string> = { h2h: 'no confronto direto', div: 'nos jogos na divisão', common: 'nos jogos contra os mesmos adversários', conf: 'nos jogos na conferência', sov: 'no aproveitamento dos times que venceu', sos: 'no aproveitamento dos times que enfrentou', confPtsRank: 'no saldo de pontos na conferência', confPtsFor: 'em pontos marcados na conferência', confPtsAgainst: 'em pontos sofridos na conferência', leaguePtsRank: 'no saldo de pontos', ptsFor: 'em pontos marcados', ptsAgainst: 'em pontos sofridos', net: 'no saldo de pontos', oppNet: 'no saldo dos adversários' };
 /** "perde no confronto direto (0-1 contra 1-0)" */
-export const fraseDesempate = (d: NonNullable<TeamStanding['desempate']>) => d.key === 'coin' ? 'empate em tudo, decidido por sorteio' : `perde ${CRITERIO[d.key] ?? `em ${d.nota}`} (${d.meu} contra ${d.dele})`;
+export const fraseDesempate = (d: NonNullable<TeamStanding['desempate']>) => d.key === 'coin' ? 'empate em tudo, decidido por sorteio'
+  : d.outros?.length ? `empate de ${d.outros.length + 2} times, com ${d.outros.map(x => x.toUpperCase()).join(' e ')}: ${d.key === 'h2h' ? 'nos jogos entre eles' : 'contra os mesmos adversários'}, tem ${d.meu} e ${d.acima.toUpperCase()} tem ${d.dele}` : `perde ${CRITERIO[d.key] ?? `em ${d.nota}`} (${d.meu} contra ${d.dele})`;
 export function conferenceSeeds(s: GameState, conf: Conf): { teamId: string; seed: number }[] {
   return conferenceOrder(s, conf)
     .filter(t => t.playoffSeed != null)

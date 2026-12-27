@@ -211,6 +211,22 @@ for (const [f, x] of mundos(seed)) {
       const b = avaliarTrocas(y), p = y.players.find(q => q.id === alvo.id)!, ordem = 'ABCDF'; t.ok(b.lista.length === 1 && !!b.nota && !/undefined|NaN/.test(JSON.stringify(b)), 'a troca entra no balanço', () => JSON.stringify(b)); const antes = b.lista[0].saldo; p.ovr += 8; const c = avaliarTrocas(y).lista[0]; p.ovr -= 25; const e = avaliarTrocas(y).lista[0];
       t.ok(c.saldo < antes && e.saldo > antes && ordem.indexOf(c.nota) >= ordem.indexOf(e.nota), 'a nota segue o que aconteceu depois', () => `${c.nota} ${b.nota} ${e.nota}`); }
   }
+  if (f === 'pre') {
+    // desempates montados à mão: [vencedor, perdedor]; os adversários de fora só acertam as campanhas
+    const liga = (jogos: [string, string][]): GameState => ({ ...structuredClone(x), matches: jogos.map(([a, b], i) => ({ id: `d${i}`, semana: i + 1, fase: 'REG', tipo: 'REG', casa: a, fora: b, jogada: true, placarCasa: 20, placarFora: 10 })) as unknown as GameState['matches'] });
+    const sig = (l: { teamId: string }[]) => l.map(q => q.teamId);
+    // três da mesma divisão com 2-2: PIT perdeu para CIN e BAL, que não se enfrentaram
+    const tres = liga([['cin', 'pit'], ['bal', 'pit'], ['pit', 'nyg'], ['pit', 'dal'], ['cin', 'phi'], ['nyg', 'cin'], ['dal', 'cin'], ['bal', 'was'], ['phi', 'bal'], ['was', 'bal']]), norte = S.rankDivision(tres, 'AFC', x.teams.find(q => q.id === 'pit')!.div), pit = norte.find(q => q.teamId === 'pit')!;
+    t.ok(sig(norte).filter(q => q !== 'cle')[2] === 'pit' && /^0-[12]$/.test(pit.desempate?.meu ?? ''), 'empate triplo: quem perdeu para os outros fica atrás', () => JSON.stringify(norte.map(q => [q.teamId, q.desempate])));
+    const frases = norte.filter(q => q.desempate).map(q => S.fraseDesempate(q.desempate!)); t.ok(frases.every(q => !/\((\d)-(\d) contra (\d)-(\d)\)/.test(q) || !/confronto direto/.test(q) || (([, a, b, c, d]) => a === d && b === c)(q.match(/\((\d)-(\d) contra (\d)-(\d)\)/)!)), 'confronto direto entre dois times tem números espelhados', () => frases.join(' | '));
+    // wild card: três divisões, 2-1 cada. NYJ venceu só o HOU (não varreu), então decide a conferência
+    const wc = liga([['mia', 'nyg'], ['mia', 'dal'], ['mia', 'phi'], ['ind', 'nyg'], ['ind', 'dal'], ['ind', 'phi'], ['kc', 'nyg'], ['kc', 'dal'], ['kc', 'phi'], ['cin', 'nyg'], ['cin', 'dal'], ['cin', 'phi'],
+      ['nyj', 'hou'], ['nyj', 'was'], ['ten', 'nyj'], ['cle', 'nyj'], ['hou', 'ten'], ['hou', 'jax'], ['chi', 'hou'], ['den', 'lv'], ['den', 'lac'], ['chi', 'den'], ['gb', 'den']]);
+    const fila = sig(S.conferenceOrder(wc, 'AFC')).slice(4, 7); t.ok(fila.indexOf('hou') < fila.indexOf('nyj') || !fila.includes('nyj'), 'wild card com três empatados: vencer só um deles não decide', () => fila.join(' '));
+    // dois da mesma divisão na fila: o pior deles nunca passa na frente do melhor
+    for (let k = 0; k < 40; k++) { const rg = new Rng(k + seed * 77), y = { ...structuredClone(x), matches: x.matches.filter(m => m.fase === 'REG').slice(0, 60 + k * 5).map(m => { const a = rg.int(0, 1); return { ...m, jogada: true, placarCasa: a ? 24 : 17, placarFora: a ? 17 : 24 }; }) } as GameState;
+      for (const conf of ['AFC', 'NFC'] as const) { const o = sig(S.conferenceOrder(y, conf)); t.ok(new Set(o).size === 16, 'a conferência tem os 16 times', () => o.join(' ')); for (let d = 0; d < 4; d++) { const l = sig(S.rankDivision(y, conf, d)); t.ok(l.every((q, i) => !i || o.indexOf(l[i - 1]) < o.indexOf(q)), 'a ordem da divisão vale na conferência', () => `${l} em ${o}`); } } }
+  }
   if (f === 'pre') for (const q of x.teams) t.ok(DONOS[q.id] && GMS[q.id] && PERFIL_GM[GMS[q.id].perfil], 'todo time tem dono e GM', () => q.id);
   if (f === 'regular') {
     // oferta na mesa vale: quem ofereceu e gastou o teto depois abre espaço; sem teto seu, ela continua esperando

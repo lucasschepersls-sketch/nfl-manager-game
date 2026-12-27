@@ -158,8 +158,11 @@ async function reta(pg, nome, modo) {
   await joga(pg, nome, 'assistir'); rel.ok(await pg.evaluate(() => window.avisos.size) > 0, 'rival direto gera aviso durante a partida', nome);
 }
 async function mapas(pg, nome) {
-  await pg.keyboard.press('g'); await pg.keyboard.press('e'); await pg.waitForTimeout(500); await pg.locator('main .player-link', { hasText: 'Mahomes' }).first().click();
-  await pg.locator('.player-card').getByRole('button', { name: 'Comparar' }).click(); await pg.waitForTimeout(300); await pg.keyboard.type('Josh Allen'); await pg.waitForTimeout(400); await pg.keyboard.press('Enter');
+  // os QBs que mais lançaram neste save: o titular pode ter se machucado antes de jogar
+  const { game: g } = JSON.parse(fs.readFileSync(path.join(ROOT, '.test', `saves-${seed}`, 'regular.json'), 'utf8')), qbs = g.players.filter(p => p.pos === 'QB' && (p.stats?.att ?? 0) > 20).sort((a, b) => b.stats.att - a.stats.att);
+  const meu = qbs.find(p => p.teamId === g.userTeam), rival = qbs.find(p => p.teamId && p.teamId !== g.userTeam);
+  await pg.keyboard.press('g'); await pg.keyboard.press('e'); await pg.waitForTimeout(500); await pg.getByRole('button', { name: /^Ver o ele/ }).click(); await pg.locator('main .player-link', { hasText: meu.nome.split(' ').slice(1).join(' ') }).first().click();
+  await pg.locator('.player-card').getByRole('button', { name: 'Comparar' }).click(); await pg.waitForTimeout(300); await pg.keyboard.type(rival.nome); await pg.waitForTimeout(400); await pg.keyboard.press('Enter');
   const m = pg.locator('[data-mapas]'); await m.waitFor(); rel.ok(await m.locator('svg').count() === 2, 'comparar mostra os dois mapas', nome); pg.onde = `${nome} comparação`; await conferir(pg, rel, pg.onde);
 }
 /** Troca que passa do limite do elenco: fecha, mas segura o jogo até sair gente. */

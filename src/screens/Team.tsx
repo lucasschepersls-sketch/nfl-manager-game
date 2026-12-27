@@ -596,7 +596,7 @@ function CentroTreino() {
   const recs = recomendacoesTreino(g);
   const lesoes = ts.lesoesTreino ?? [];
   const [todosJovens, setTodosJovens] = useState(false);
-  const naLista = todosJovens ? jovens.slice(0, 12) : jovens.filter((x, i) => i < 4 || ts.playersTraining.includes(x.p.id));
+  const naLista = todosJovens ? jovens.slice(0, 12) : jovens.filter((x, i) => i < 3 || ts.playersTraining.includes(x.p.id));
   return (
     <Panel title="Centro de treinamento" right={<span className="text-[12px] text-faint">CT nível {t.centroTreino} · {jovens.length} jovens em evolução</span>}>
       <div className="mb-1.5 text-[12px] text-dim">Foco da semana</div>
@@ -612,12 +612,10 @@ function CentroTreino() {
           );
         })}
       </div>
-      <div className="mt-4 mb-1.5 text-[12px] text-dim">Intensidade</div>
-      <div className="grid grid-cols-3 gap-2">
-        {(['LEVE', 'NORMAL', 'INTENSO'] as const).map(i => (
-          <button key={i} className={`btn btn-sm ${ts.intensity === i ? 'btn-gold' : 'btn-ghost'}`} onClick={() => dispatch({ type: 'TRAINING_INTENSITY', intensity: i })}>{INTENSIDADE_INFO[i].label}</button>
-        ))}
-      </div>
+      <label className="mt-4 flex items-center justify-between gap-3 text-[13px] text-dim">Intensidade
+        <select className="sel" value={ts.intensity} onChange={e => dispatch({ type: 'TRAINING_INTENSITY', intensity: e.target.value as typeof ts.intensity })}>
+          {(['LEVE', 'NORMAL', 'INTENSO'] as const).map(i => <option key={i} value={i}>{INTENSIDADE_INFO[i].label}</option>)}
+        </select></label>
       <p className="mt-1.5 text-[12px] text-faint">{INTENSIDADE_INFO[ts.intensity].desc} Evolução ×{INTENSIDADE_INFO[ts.intensity].ganho}, risco de lesão no treino {Math.round(INTENSIDADE_INFO[ts.intensity].lesao * 100)}% por semana.</p>
 
       <div className="mt-4 mb-1 flex items-baseline justify-between"><span className="text-[12px] text-dim">Programa individual ({ts.playersTraining.length}/{MAX_INDIVIDUAL})</span><span className="text-[11px] text-faint">rende 60% a mais · pontos de atributo por semana</span></div>
@@ -641,7 +639,7 @@ function CentroTreino() {
           })}
           {!jovens.length && <tr><td className="py-3 text-faint">Nenhum jogador de até 26 anos abaixo do potencial.</td></tr>}
         </tbody></table>
-        {jovens.length > 4 && <button className="btn btn-sm btn-ghost mt-2" aria-expanded={todosJovens} onClick={() => setTodosJovens(!todosJovens)}>{todosJovens ? 'Mostrar menos' : 'Ver mais jovens'}</button>}
+        {jovens.length > 3 && <button className="btn btn-sm btn-ghost mt-2" aria-expanded={todosJovens} onClick={() => setTodosJovens(!todosJovens)}>{todosJovens ? 'Mostrar menos' : 'Ver mais jovens'}</button>}
       </div>
 
       <PainelMentores />
@@ -727,17 +725,10 @@ export function TacticsScreen() {
         </Panel>
 
         <Panel title="Playbook da franquia">
-          <div className="grid grid-cols-2 gap-2">
-            {(Object.keys(PLAYBOOK_INFO) as PlaybookStyle[]).map(playbook => (
-              <button key={playbook}
-                className={`btn flex-col items-start ${t.tactics.playbook === playbook ? 'btn-gold' : 'btn-ghost'}`}
-                style={{ textTransform: 'none', fontFamily: 'var(--font-mono)', fontSize: 12, letterSpacing: 0 }}
-                onClick={() => dispatch({ type: 'PLAYBOOK', playbook })}>
-                <b className="font-disp text-[14px] ">{PLAYBOOK_INFO[playbook].label}</b>
-                <span className="text-[11px] opacity-80">{PLAYBOOK_INFO[playbook].desc}</span>
-              </button>
-            ))}
-          </div>
+          <select className="sel w-full" aria-label="Playbook" value={t.tactics.playbook} onChange={e => dispatch({ type: 'PLAYBOOK', playbook: e.target.value as PlaybookStyle })}>
+            {(Object.keys(PLAYBOOK_INFO) as PlaybookStyle[]).map(k => <option key={k} value={k}>{PLAYBOOK_INFO[k].label}</option>)}
+          </select>
+          <p className="mt-1.5 text-[12px] text-faint">{PLAYBOOK_INFO[t.tactics.playbook].desc}</p>
         </Panel>
 
         <CoordinatorsPanel />
@@ -790,7 +781,7 @@ export function MedicalScreen() {
                   <td><PosBadge pos={p.pos} /></td>
                   <td><PlayerLink p={p} face />{p.status === 'TIT' && <span className="tag ml-2 border-grass/60 text-grass">TIT</span>}{p.status === 'IR' && <span className="tag ml-2 border-blood/60 text-blood" title={`Pode voltar a partir da semana ${p.irAte}`}>IR</span>}</td>
                   <td className="text-blood">{p.sacrificio?.tipo ?? p.lesaoTipo}</td>
-                  <td className="num font-bold text-goldhi" title={p.lesao ? `Volta na semana ${g.settings.semana + p.lesao}` : undefined}>{p.sacrificio ? 'joga' : p.lesao ? `${p.lesao} sem. (S${g.settings.semana + p.lesao})` : 'recuperado'}</td>
+                  <td className="num font-bold text-goldhi" title={p.lesao ? `Volta na semana ${g.settings.semana + p.lesao}` : undefined}>{p.sacrificio ? 'joga' : p.lesao ? g.settings.semana + p.lesao > 22 ? 'só no ano que vem' : `${p.lesao} sem. (S${g.settings.semana + p.lesao})` : 'recuperado'}</td>
                   <td className="min-w-[150px]">
                     {(() => {
                       const total = Math.max(p.lesaoTotal ?? p.lesao, 1);
@@ -956,13 +947,10 @@ function CoordinatorsPanel() {
           const cur = styleOf(staff, role);
           return (
             <div key={role}>
-              <div className="mb-1.5 text-[13px] text-dim">{titulo}: <b className="text-ink">{c?.nome ?? 'sem coordenador'}</b></div>
-              <div className="grid grid-cols-3 gap-2">
-                {Object.entries(opts).map(([k, o]) => (
-                  <button key={k} disabled={!c} title={o.desc}
-                    className={`btn btn-sm ${cur === k ? 'btn-gold' : 'btn-ghost'}`}
-                    onClick={() => dispatch({ type: 'COORD_STYLE', role, estilo: k as CoordStyle })}>{o.label}</button>
-                ))}
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] text-dim"><span className="min-w-0 flex-1">{titulo}: <b className="text-ink">{c?.nome ?? 'sem coordenador'}</b></span>
+                <select className="sel" aria-label={`Estilo do coordenador, ${titulo.toLowerCase()}`} disabled={!c} value={cur} onChange={e => dispatch({ type: 'COORD_STYLE', role, estilo: e.target.value as CoordStyle })}>
+                  {Object.entries(opts).map(([k, o]) => <option key={k} value={k}>{o.label}</option>)}
+                </select>
               </div>
               <p className="mt-1.5 text-[12px] text-faint">{(opts as Record<string, { desc: string }>)[cur]?.desc}
                 {cur !== 'equilibrado' && (() => { const r = rotuloEncaixe(role === 'Coordenador Ofensivo' ? fit.oc : fit.dc); return <> Hoje o estilo <b style={{ color: r.cor }}>{r.txt}</b>.</>; })()}

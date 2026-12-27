@@ -1,4 +1,5 @@
 /** Retrospectiva: o que ficou de cada temporada (gráfico, momentos, promessas e conflitos). */
+import { tempoFora } from './injuries';
 import { guardarTemporada } from './linhaTempo';
 import type { GameState } from './types';
 import type { ResumoSemana } from './resumoSemana';
@@ -42,7 +43,7 @@ function momentosDe(s: GameState, l: ResumoSemana[]): Momento[] {
     if (queda.d <= -4) add(queda.r, `A moral do elenco caiu ${-queda.d} pontos na semana`, 'ruim');
   }
   const les = l.flatMap(r => r.lesoes.map(x => ({ r, x }))).filter(y => y.x.semanas >= 6).sort((a, b) => b.x.semanas - a.x.semanas)[0];
-  if (les) add(les.r, `${les.x.nome} (${les.x.pos}) se machucou: ${les.x.semanas} semanas fora`, 'ruim');
+  if (les) add(les.r, `${les.x.nome} (${les.x.pos}) se machucou: fora por ${tempoFora(les.x.semanas)}`, 'ruim');
   const re = s.reuniaoElenco?.ano === s.settings.temporada ? s.reuniaoElenco : undefined;
   const rr = re && l.find(r => r.fase === 'REG' && r.semana === re.semana);
   if (re && rr) add(rr, re.deu ? 'A reunião de elenco virou o clima' : 'A reunião de elenco saiu do controle', re.deu ? 'bom' : 'ruim');

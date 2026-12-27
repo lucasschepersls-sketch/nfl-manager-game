@@ -6,6 +6,9 @@ export const IR_RETORNOS = 8;
 export const RECAIDA_SEMANAS = 3;
 export const RECAIDA_MULT = 1.6;
 
+/** "~5 semanas", ou "o resto da temporada" quando não dá tempo de voltar. */
+export const tempoFora = (semanas: number): string => semanas >= 20 ? 'o resto da temporada' : semanas === 1 ? '1 semana' : `~${semanas} semanas`;
+
 /** Uma semana a menos em cada lesão; quem volta de lesão longa fica 3 semanas com risco maior. */
 export function tickInjuries(s: GameState) {
   for (const p of s.players) {

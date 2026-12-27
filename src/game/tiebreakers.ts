@@ -35,7 +35,7 @@ export interface TeamStanding {
   tiebreakKey: string;      // chave curta do critério ('' = sem desempate)
   tiebreakNote: string | null;  // rótulo legível do critério
   /** o critério que o deixou atrás do time de cima, com os números dos dois (só em campanhas iguais) */
-  desempate?: { acima: string; key: string; nota: string; meu: string; dele: string };
+  desempate?: { acima: string; key: string; nota: string; meu: string; dele: string; /** empate de três ou mais: quem mais estava nele (os números são contra o grupo todo) */ outros?: string[] };
   tiedAbove: boolean;       // mesma campanha do time imediatamente acima
 }
 
@@ -145,7 +145,7 @@ export function computeStandings(s: GameState): Map<string, TeamStanding> {
 
 /* ---------- critérios ---------- */
 type Crit =
-  | { kind: 'h2h' }
+  | { kind: 'h2h'; /** com três ou mais empatados, só vale se um venceu todos os outros ou perdeu para todos */ varre?: boolean }
   | { kind: 'common' }
   | { kind: 'coin' }
   | { kind: 'num'; key: string; label: string; get: (t: TeamStanding) => number; lower?: boolean };
@@ -171,7 +171,7 @@ export const DIVISION_CRITERIA: Crit[] = [
 
 /** 10 tiebreakers oficiais de CONFERÊNCIA (wild cards). */
 export const CONFERENCE_CRITERIA: Crit[] = [
-  { kind: 'h2h' },
+  { kind: 'h2h', varre: true },
   { kind: 'num', key: 'conf', label: '% de vitórias na conferência', get: t => t.confPct },
   { kind: 'common' },
   { kind: 'num', key: 'sov', label: 'Strength of Victory', get: t => t.sov },
@@ -202,6 +202,14 @@ function groupH2H(group: TeamStanding[], ctx: Ctx): Map<string, number> | null {
   }));
 }
 
+/** Wild card com três ou mais empatados: 1 para quem venceu todos os outros, 0 para quem perdeu para todos. */
+function varreu(group: TeamStanding[], ctx: Ctx): Map<string, number> {
+  return new Map(group.map(t => {
+    const r = group.filter(x => x !== t).map(x => ctx.perOpp(t.teamId)?.get(x.teamId));
+    return [t.teamId, r.every(x => x && x.w > 0 && !x.l && !x.t) ? 1 : r.every(x => x && x.l > 0 && !x.w && !x.t) ? 0 : 0.5] as const;
+  }));
+}
+
 /** adversários comuns: oponentes enfrentados por TODOS os empatados (mín. 4 jogos). */
 function groupCommon(group: TeamStanding[], ctx: Ctx): Map<string, number> | null {
   const ids = new Set(group.map(t => t.teamId));
@@ -227,7 +235,7 @@ const coinOrder = (group: TeamStanding[]) =>
 
 /** Resolve o critério p/ anotar no time (chave curta + nota legível). */
 function critVals(c: Crit, remaining: TeamStanding[], ctx: Ctx): Map<string, number> | null {
-  if (c.kind === 'h2h') return groupH2H(remaining, ctx);
+  if (c.kind === 'h2h') return c.varre && remaining.length > 2 ? varreu(remaining, ctx) : groupH2H(remaining, ctx);
   if (c.kind === 'common') return groupCommon(remaining, ctx);
   if (c.kind === 'coin') return null;
   // arredonda a sobra de ponto flutuante: médias iguais somadas em outra ordem não podem decidir um desempate
@@ -266,62 +274,27 @@ function textoValor(c: Crit, t: TeamStanding, k: { vals: Map<string, number>; gr
   return /For|Against/.test(c.key) ? String(v) : `${v > 0 ? '+' : ''}${v}`;
 }
 
+/** Um critério que tirou times da disputa por uma posição. */
+interface Corte { c: Crit; ficam: Set<string>; vals: Map<string, number>; grupo: TeamStanding[] }
 /**
- * Cascata de tiebreakers (regra NFL p/ 2+ times EMPATADOS): a cada critério,
- * quem é o melhor isolado avança; quem é o pior isolado cai para o fim; e os
- * critérios RECOMEÇAM do 1º para o subgrupo restante.
- * ⚠️ Deve receber APENAS times com o MESMO winPct (agrupados pelo rankGroup).
+ * Quem fica com a posição entre times EMPATADOS (regra NFL): cada critério elimina quem não é o melhor
+ * e, com menos times, tudo RECOMEÇA do 1º critério.
  */
-interface Corte { c: Crit; saiu: string; vals: Map<string, number>; grupo: TeamStanding[] }
-function cascadeTiebreaks(group: TeamStanding[], crits: Crit[], ctx: Ctx, cortes: Corte[]): TeamStanding[] {
-  if (group.length <= 1) return [...group];
-  const front: TeamStanding[] = [];
-  const back: TeamStanding[] = [];
-  let remaining = [...group];
-  let lastSplitCrit: Crit | null = null;
-
-  while (remaining.length > 1) {
-    let split = false;
+function elege(group: TeamStanding[], crits: Crit[], ctx: Ctx, cortes: Corte[]): TeamStanding {
+  let vivos = group;
+  while (vivos.length > 1) {
+    let cortou = false;
     for (const c of crits) {
-      if (c.kind === 'coin') break;
-      const vals = critVals(c, remaining, ctx);
+      const vals = critVals(c, vivos, ctx);
       if (!vals) continue;
-      let bestV = -Infinity, worstV = Infinity;
-      for (const t of remaining) {
-        const v = vals.get(t.teamId)!;
-        bestV = Math.max(bestV, v); worstV = Math.min(worstV, v);
-      }
-      if (bestV === worstV) continue; // não separa
-      const best = remaining.filter(t => vals.get(t.teamId) === bestV);
-      const worst = remaining.filter(t => vals.get(t.teamId) === worstV);
-      if (best.length === 1) {
-        cortes.push({ c, saiu: best[0].teamId, vals, grupo: remaining });
-        best[0].tiedAbove = remaining.length > 1;
-        best[0].tiebreakKey = critKey(c); best[0].tiebreakNote = critLabel(c);
-        front.push(best[0]); remaining = remaining.filter(t => t !== best[0]);
-        lastSplitCrit = c; split = true; break;
-      }
-      if (worst.length === 1) {
-        cortes.push({ c, saiu: worst[0].teamId, vals, grupo: remaining });
-        worst[0].tiedAbove = true;
-        worst[0].tiebreakKey = critKey(c); worst[0].tiebreakNote = critLabel(c);
-        back.unshift(worst[0]); remaining = remaining.filter(t => t !== worst[0]);
-        lastSplitCrit = c; split = true; break;
-      }
+      const topo = Math.max(...vals.values()), ficam = vivos.filter(t => vals.get(t.teamId) === topo);
+      if (ficam.length === vivos.length) continue;   // não separa
+      cortes.push({ c, ficam: new Set(ficam.map(t => t.teamId)), vals, grupo: vivos });
+      vivos = ficam; cortou = true; break;
     }
-    if (!split) {
-      const order = coinOrder(remaining);
-      order.forEach((t, i) => {
-        if (i > 0) { t.tiedAbove = true; t.tiebreakKey = 'coin'; t.tiebreakNote = 'sorteio (cara ou coroa)'; }
-      });
-      return [...front, ...order, ...back];
-    }
+    if (!cortou) return coinOrder(vivos)[0];
   }
-  if (remaining.length === 1) {
-    remaining[0].tiedAbove = front.length > 0 || back.length > 0 || lastSplitCrit != null;
-    front.push(remaining[0]);
-  }
-  return [...front, ...back];
+  return vivos[0];
 }
 
 /**
@@ -333,7 +306,8 @@ function cascadeTiebreaks(group: TeamStanding[], crits: Crit[], ctx: Ctx, cortes
  * tiebreakers (CAMADA 2). Isso garante que um time 1-0 (1.000) jamais fique
  * atrás de um time 0-10-1 (.000), não importando H2H ou qualquer outro critério.
  */
-function rankGroup(group: TeamStanding[], crits: Crit[], ctx: Ctx): TeamStanding[] {
+type Desempate = NonNullable<TeamStanding['desempate']>;
+function rankGroup(group: TeamStanding[], crits: Crit[], ctx: Ctx, candidatos?: (l: TeamStanding[]) => TeamStanding[], naDivisao?: Map<string, Desempate>): TeamStanding[] {
   if (group.length <= 1) {
     if (group.length === 1) { group[0].tiedAbove = false; group[0].tiebreakKey = ''; group[0].tiebreakNote = ''; group[0].desempate = undefined; }
     return [...group];
@@ -352,10 +326,14 @@ function rankGroup(group: TeamStanding[], crits: Crit[], ctx: Ctx): TeamStanding
     else blocks.push([t]);
   }
 
-  // CAMADA 2 — cascata de tiebreakers apenas dentro de cada bloco de empatados
-  const result: TeamStanding[] = [], cortes: Corte[] = [];
+  // CAMADA 2 — uma posição por vez: definida a primeira, a seguinte recomeça com todos os que sobraram
+  const result: TeamStanding[] = [], cortes = new Map<string, Corte[]>();
   for (const block of blocks) {
-    result.push(...cascadeTiebreaks(block, crits, ctx, cortes));
+    let restam = block;
+    while (restam.length) {
+      const l: Corte[] = [], t = elege(candidatos ? candidatos(restam) : restam, crits, ctx, l);
+      result.push(t); cortes.set(t.teamId, l); restam = restam.filter(x => x !== t);
+    }
   }
 
   // passada final: tiedAbove = mesma campanha do time imediatamente acima;
@@ -365,10 +343,14 @@ function rankGroup(group: TeamStanding[], crits: Crit[], ctx: Ctx): TeamStanding
     result[i].tiedAbove = Math.abs(result[i].winPct - result[i - 1].winPct) <= EPS;
     const t = result[i], acima = result[i - 1];
     if (!t.tiedAbove) { t.tiebreakKey = ''; t.tiebreakNote = ''; continue; }
-    // o critério que separou os dois é o primeiro corte que tirou um deles do grupo empatado
-    const k = cortes.find(x => x.saiu === t.teamId || x.saiu === acima.teamId), c: Crit = k?.c ?? { kind: 'coin' };
+    // mesma divisão na fila dos wild cards: vale o que decidiu dentro da divisão
+    const dentro = naDivisao?.get(t.teamId);
+    if (dentro?.acima === acima.teamId) { t.tiebreakKey = dentro.key; t.tiebreakNote = dentro.nota; t.desempate = dentro; continue; }
+    // o critério que separou os dois é o que deixou o de cima na disputa e tirou o de baixo
+    const k = cortes.get(acima.teamId)!.find(x => x.ficam.has(acima.teamId) && x.vals.has(t.teamId) && !x.ficam.has(t.teamId)), c: Crit = k?.c ?? { kind: 'coin' };
     t.tiebreakKey = critKey(c); t.tiebreakNote = critLabel(c);
-    t.desempate = { acima: acima.teamId, key: critKey(c), nota: critLabel(c), meu: k ? textoValor(c, t, k, ctx) : '', dele: k ? textoValor(c, acima, k, ctx) : '' };
+    t.desempate = { acima: acima.teamId, key: critKey(c), nota: critLabel(c), meu: k ? textoValor(c, t, k, ctx) : '', dele: k ? textoValor(c, acima, k, ctx) : '',
+      ...(k && k.grupo.length > 2 && (c.kind === 'h2h' || c.kind === 'common') ? { outros: k.grupo.map(x => x.teamId).filter(x => x !== t.teamId && x !== acima.teamId) } : {}) };
   }
 
   return result;
@@ -410,9 +392,10 @@ export function conferenceOrder(s: GameState, conf: Conf, stMap?: Map<string, Te
   const ctx: Ctx = { games: regGames(s), perOpp: id => perOppOf(s, id) };
 
   // 1) campeões de divisão decididos pelos tiebreakers de DIVISÃO
-  const champs: TeamStanding[] = [];
+  const champs: TeamStanding[] = [], lugar = new Map<string, number>(), naDivisao = new Map<string, Desempate>();
   for (let d = 0; d < 4; d++) {
     const ordered = rankDivision(s, conf, d, st);
+    ordered.forEach((t, i) => { lugar.set(t.teamId, i); if (t.desempate) naDivisao.set(t.teamId, t.desempate); });
     champs.push(ordered[0]);
   }
   // 2) seeds 1–4 entre os campeões (critérios de conferência)
@@ -426,7 +409,9 @@ export function conferenceOrder(s: GameState, conf: Conf, stMap?: Map<string, Te
   // 3) os 12 restantes → wild cards 5–7 (critérios de conferência)
   const champIds = new Set(champs.map(c => c.teamId));
   const rest = s.teams.filter(t => t.conf === conf && !champIds.has(t.id)).map(t => st.get(t.id)!);
-  const restRanked = rankGroup(rest, CONFERENCE_CRITERIA, ctx);
+  // cada divisão disputa a vaga só com o seu melhor time ainda na fila
+  const divDe = new Map(s.teams.map(t => [t.id, t.div])), melhores = (l: TeamStanding[]) => l.filter(t => !l.some(x => divDe.get(x.teamId) === divDe.get(t.teamId) && lugar.get(x.teamId)! < lugar.get(t.teamId)!));
+  const restRanked = rankGroup(rest, CONFERENCE_CRITERIA, ctx, melhores, naDivisao);
   restRanked.forEach((t, i) => {
     t.confRank = 5 + i;
     if (i < 3) { t.playoffSeed = 5 + i; t.isPlayoffTeam = true; }

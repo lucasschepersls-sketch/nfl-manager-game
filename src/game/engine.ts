@@ -11,8 +11,11 @@ import type {
   PlayerLine, PlayerStats, Pos, RichBox, Rivalry, Staff, Team, TeamBox,
 } from './types';
 import { Rng, clamp } from './rng';
-import { INJ_TYPES, startersFor } from './data';
+import { INJ_TYPES, LESAO_LONGA, startersFor } from './data';
+import { tempoFora } from './injuries';
 
+/** Frequência das lesões em campo, fora do time do usuário no Fácil. */
+const MAIS_LESOES = 1.35;
 export interface Side { team: Team; players: Player[]; staff: Staff[]; pressao: number; focos?: import('./gameplan').FocoPlano[]; capitaes?: import('./unidades').CapitaesUnidade; /** pontos de nota a mais em todos os setores (Fácil) */ ajuda?: number }
 
 interface ScrimRes {
@@ -1575,7 +1578,7 @@ export class NFLMatchEngine {
   private maybeInjury(off: Unit, def: Unit, baseP = 0.0045, sack = false) {
     // no sack quem apanha é o QB: uns 15 titulares por ano jogam 16 partidas ou mais, como na NFL (no Fácil, o seu fica fora desta conta)
     const noQB = sack && !!off.qb && !(off === this.uc ? this.casa : this.fora).ajuda && this.rng.chance(0.38);
-    const offense = noQB || this.rng.chance(0.72);
+    const offense = noQB || this.rng.chance(0.6);
     let pool: Player[];
     if (offense) {
       pool = [...(off.qb ? [off.qb] : []), ...off.rbs.slice(0, 2), ...off.wrs.slice(0, 3), ...(off.te ? [off.te] : []), ...off.ol.slice(0, 5)];
@@ -1587,15 +1590,18 @@ export class NFLMatchEngine {
     if (p.lesao > 0 || this.voltaram.some(x => x.p === p)) return;
     const u = offense ? off : def, sg = u.team.sigla;
     const fadiga = 1 + Math.min(0.9, (this.snaps.get(p.id) ?? 0) / 45);
-    const prob = clamp(baseP * (noQB ? 1.8 : INJ_POS_MULT[p.pos]) * fadiga * this.injFactor * (p.recaida ? 1.6 : 1) * (p.ficha === 'lesao' ? 1.35 : 1) * (emFisio(p) ? RISCO_FISIO : 1), 0.001, 0.09);
+    const leve = !!(u === this.uc ? this.casa : this.fora).ajuda;   // no Fácil, o seu time se machuca menos e metade das lesões longas vira uma comum
+    const prob = clamp(baseP * (leve ? 1 : p.pos === 'QB' ? 0.8 : MAIS_LESOES) * (noQB ? 1.8 : INJ_POS_MULT[p.pos]) * fadiga * this.injFactor * (p.recaida ? 1.6 : 1) * (p.ficha === 'lesao' ? 1.35 : 1) * (emFisio(p) ? RISCO_FISIO : 1), 0.001, 0.09);
     if (!this.rng.chance(prob)) return;
-    const inj = this.rng.pick(INJ_TYPES);
+    const sorteia = () => this.rng.weighted(INJ_TYPES, INJ_TYPES.map(x => x.peso));
+    let inj = sorteia();
+    if (leve && inj.min >= LESAO_LONGA && this.rng.chance(0.5)) for (let i = 0; i < 9 && inj.min >= LESAO_LONGA; i++) inj = sorteia();
     const semanas = this.rng.int(inj.min, inj.max);
     p.lesao = semanas; p.lesaoTotal = semanas; p.lesaoTipo = inj.tipo;
     if (semanas >= 4) p.moral = clamp(p.moral - 5, 25, 95);
     const rel: InjuryReport = { playerId: p.id, nome: p.nome, pos: p.pos, semanas, tipo: inj.tipo, teamId: u.team.id };
     this.lesoes.push(rel); this.machucados.push({ p, u, inj: rel });
-    this.log(`⚕ LESÃO: ${p.nome} (${p.pos}, ${sg}) — ${inj.tipo}. Fora por ~${semanas} semana(s).`, 'inj');
+    this.log(`⚕ LESÃO: ${p.nome} (${p.pos}, ${sg}) — ${inj.tipo}. Fora por ${tempoFora(semanas)}.`, 'inj');
     if (p.pos === 'QB') this.emit({ kind: 'qbinj', texto: `${sg}: QB ${shortName(p.nome)} lesionado!`, clock: this.clock });
   }
 

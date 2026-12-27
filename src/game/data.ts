@@ -40,14 +40,21 @@ export function computeOvr(pos: Pos, a: Attrs): number {
   return clamp(Math.round(s / 100), 20, 99);
 }
 
-export const INJ_TYPES: { tipo: string; min: number; max: number }[] = [
-  { tipo: 'Entorse de tornozelo', min: 1, max: 3 },
-  { tipo: 'Distensão muscular', min: 2, max: 4 },
-  { tipo: 'Concussão (protocolo)', min: 1, max: 2 },
-  { tipo: 'Lesão no joelho', min: 3, max: 6 },
-  { tipo: 'Lesão no ombro', min: 2, max: 5 },
-  { tipo: 'Fratura na mão', min: 3, max: 5 },
+/** peso = frequência relativa. Cerca de 1 em 6 é longa: tira o jogador por meses ou pelo resto da temporada, como na NFL. */
+export const INJ_TYPES: { tipo: string; min: number; max: number; peso: number }[] = [
+  { tipo: 'Entorse de tornozelo', min: 1, max: 3, peso: 17 },
+  { tipo: 'Distensão muscular', min: 2, max: 4, peso: 20 },
+  { tipo: 'Concussão (protocolo)', min: 1, max: 2, peso: 13 },
+  { tipo: 'Lesão no joelho', min: 3, max: 6, peso: 13 },
+  { tipo: 'Lesão no ombro', min: 2, max: 5, peso: 11 },
+  { tipo: 'Fratura na mão', min: 3, max: 5, peso: 10 },
+  { tipo: 'Fratura na perna', min: 8, max: 12, peso: 5 },
+  { tipo: 'Ruptura do músculo peitoral', min: 10, max: 16, peso: 4 },
+  { tipo: 'Ruptura do ligamento do joelho', min: 20, max: 26, peso: 5 },
+  { tipo: 'Ruptura do tendão de Aquiles', min: 22, max: 28, peso: 2 },
 ];
+/** A partir daqui a lesão é longa. */
+export const LESAO_LONGA = 8;
 
 export const FIRST_NAMES = [
   'Marcus', 'Derrick', 'Tyrell', 'Jalen', 'DeAndre', 'Cameron', 'Malik', 'Travis',

@@ -49,8 +49,10 @@ export function NegotiationsScreen() {
     // offseason: contratos encerrados que ainda podem ser renovados antes do mercado abrir
     if (g.settings.fase === 'OFF') for (const p of pendentesDoUsuario(g)) out.push({ p, kind: 'renovacao' });
     const peso: Record<RowKind, number> = { holdout: 0, renovacao: 1, ultimo: 2, extensao: 3 };
-    return out.sort((a, b) => peso[a.kind] - peso[b.kind] || b.p.ovr - a.p.ovr);
-  }, [roster, g]);
+    // quem ganha bem abaixo do mercado entra na mesma fila de quem está no último ano
+    const ordem = (r: { p: Player; kind: RowKind }) => r.kind === 'extensao' && riscoHoldout(r.p, infl, g.settings.temporada) ? peso.ultimo : peso[r.kind];
+    return out.sort((a, b) => ordem(a) - ordem(b) || b.p.ovr - a.p.ovr);
+  }, [roster, g, infl]);
 
   const [selId, setSelId] = useState<string | null>(null);
   const [quemHist, setQuemHist] = useState<'ele' | 'todos'>('ele');
@@ -121,13 +123,12 @@ export function NegotiationsScreen() {
     <div className="space-y-5">
       {(() => {
         const impasses = visibleRows.filter(r => r.kind === 'holdout').map(r => r.p);
-        const riscos = rows.filter(r => r.kind === 'extensao' && riscoHoldout(r.p, infl, g.settings.temporada)).map(r => r.p);
         const nContra = contrapropostasAtivas(g).length;
-        if (!impasses.length && !riscos.length && !nContra) return null;
+        if (!impasses.length && !nContra) return null;
         const holdouts = impasses.filter(p => p.holdout).length;
         return (
           <Panel title="Pendências" pad={false}
-            right={<span className="flex items-center gap-2 text-[12px] text-faint"><VestiarioChip />{[holdouts && `${holdouts} holdout`, impasses.length - holdouts && `${impasses.length - holdouts} hold-in`, nContra && `${nContra} contraproposta(s)`, riscos.length && `${riscos.length} em risco`].filter(Boolean).join(' · ')}</span>}>
+            right={<span className="flex items-center gap-2 text-[12px] text-faint"><VestiarioChip />{[holdouts && `${holdouts} holdout`, impasses.length - holdouts && `${impasses.length - holdouts} hold-in`, nContra && `${nContra} contraproposta(s)`].filter(Boolean).join(' · ')}</span>}>
             {impasses.map(p => (
               <div key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line2 px-4 py-2 text-[13px]">
                 <span className={`tag whitespace-nowrap ${p.holdout ? 'border-blood/70 text-blood' : 'border-gold/70 text-gold'}`}>{p.holdout ? 'HOLDOUT' : 'HOLD-IN'}</span>
@@ -159,16 +160,6 @@ export function NegotiationsScreen() {
               </div>
             ))}
             <Contrapropostas onAjustar={ajustar} embutido />
-            {riscos.map(p => { const r = riscoHoldout(p, infl, g.settings.temporada)!; return (
-              <div key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line2 px-4 py-2 text-[13px] last:border-b-0">
-                <span className="tag whitespace-nowrap border-gold/60 text-gold">RISCO</span>
-                <b className="text-ink">{p.nome}</b>
-                <span className="font-mono text-[12px] text-dim">ganha {Math.round(r.gap * 100)}% abaixo do mercado ({fmtM(p.salario)} × {fmtM(r.mercado)}): pode entrar em impasse no último ano</span>
-                <span className="ml-auto flex gap-1">
-                  <button className="btn btn-sm btn-ghost" onClick={() => setSelId(p.id)}>Estender</button>
-                </span>
-              </div>
-            ); })}
             {impasses.some(p => p.holdout) && <p className="px-4 py-1.5 text-[11.5px] text-faint">Trocar também encerra o holdout: times ligam com propostas em Trocas.</p>}
           </Panel>
         );
@@ -207,7 +198,7 @@ export function NegotiationsScreen() {
                   {kind === 'holdout' && (p.holdout ? <span className="tag whitespace-nowrap blink border-blood/70 text-blood">HOLDOUT</span> : <span className="tag whitespace-nowrap border-gold/70 text-gold">HOLD-IN</span>)}
                   {kind === 'renovacao' && <span className="tag whitespace-nowrap border-blood/60 text-blood" title="Contrato encerrado: sem acordo, vai ao mercado quando a Free Agency abrir">VENCIDO</span>}
                   {kind === 'ultimo' && <span className="tag whitespace-nowrap border-gold/60 text-gold">ÚLTIMO ANO</span>}
-                  {kind === 'extensao' && <span className="tag whitespace-nowrap border-ice/60 text-ice">EXTENSÃO</span>}
+                  {kind === 'extensao' && !riscoHoldout(p, infl, g.settings.temporada) && <span className="tag whitespace-nowrap border-ice/60 text-ice">EXTENSÃO</span>}
                   {kind === 'extensao' && riscoHoldout(p, infl, g.settings.temporada) && <span className="tag whitespace-nowrap border-gold/70 text-gold" title={`Ganha ${Math.round(riscoHoldout(p, infl, g.settings.temporada)!.gap * 100)}% abaixo do mercado: no último ano de contrato, pode se recusar a jogar`}>RISCO HOLDOUT</span>}
                   </span>
                 </button>
@@ -238,6 +229,7 @@ export function NegotiationsScreen() {
                   <div className="font-disp text-[26px] font-extrabold leading-none text-goldhi">
                     {exp.anos} ano{exp.anos > 1 ? 's' : ''}, {fmtM(exp.aav)}/ano
                   </div>
+                  {(() => { const r = riscoHoldout(sel, infl, g.settings.temporada); return r ? <div className="mt-0.5 text-[11.5px] text-blood" data-risco>Ganha {Math.round(r.gap * 100)}% abaixo do mercado: pode se recusar a jogar no último ano</div> : null; })()}
                   <div className="mt-0.5 font-mono text-[11px] text-dim">Quando pagar: {STRUCT_LABEL[exp.structure].toLowerCase()}</div>
                   {(() => { const b = bonusPremio(sel); return b ? <div className="mt-0.5 text-[11.5px] text-goldhi" title="Prêmios da última temporada ou da anterior valorizam o jogador no mercado">🏆 {b.motivo}: pedido +{Math.round((b.mult - 1) * 100)}%</div> : null; })()}
                 </div>

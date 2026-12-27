@@ -97,6 +97,11 @@ function rodar(seed: number) {
     let guard = 0;
     while (g.settings.fase !== 'OFF' && guard++ < 60) {
       try { g = S.advance(g).state; } catch (e) { bad(`advance ${ano} ${g.settings.fase} s${g.settings.semana}: ${(e as Error).message}`); break; }
+      // lesões longas existem sem lotar o departamento médico
+      if (g.settings.fase === 'REG' && g.settings.semana === 17) {
+        const fora = g.players.filter(p => p.teamId && p.lesao > 0), longas = fora.filter(p => (p.lesaoTotal ?? 0) >= 8).length;
+        if (longas < 8 || longas > 90 || fora.length > 190) bad(`${ano} sem17: ${fora.length} lesionados, ${longas} longos`);
+      }
       if (g.settings.fase === 'REG' && g.settings.semana === 9) {
         check(g, `${ano} sem9`);
         const ainda = g.players.filter(p => p.teamId && (p.holdout || p.holdin));
@@ -117,6 +122,8 @@ function rodar(seed: number) {
     if (cem > 85) bad(`${ano}: ${cem} jogadores com 100+ tackles`);
     if (rb1k > 24) bad(`${ano}: ${rb1k} jogadores com 1.000+ jardas corridas`);
     if (qb4k > 16) bad(`${ano}: ${qb4k} QBs com 4.000+ jardas`);
+    const negocios = g.tradeLog.filter(x => x.aceita && x.temporada === g.settings.temporada && x.fase === 'REG').length;
+    if (negocios < 3 || negocios > 35) bad(`${ano}: ${negocios} trocas entre times na temporada`);
     if (qb16 < 5 || qb16 > 25) bad(`${ano}: ${qb16} QBs com 16+ jogos`);
     // nenhum RB carrega o ataque sozinho: recordes reais são 416 corridas e 2.105 jardas
     for (const p of g.players) if (p.pos === 'RB' && (p.stats.car > 500 || p.stats.ry > 2500)) bad(`${ano}: ${p.nome} com ${p.stats.car} corridas e ${p.stats.ry} jardas`);
