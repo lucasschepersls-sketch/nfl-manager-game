@@ -263,7 +263,7 @@ export function newGame(userTeamId: string, seed: number): GameState {
       { id: 1, rotulo: 'SUA FRANQUIA', texto: `Você assume o comando do ${user.cidade} ${user.nome}, no ${user.estadioNome}. Caixa: $${user.dinheiro}M.` },
       { id: 0, rotulo: 'PRÉ-TEMPORADA', texto: 'Semana 1 de pré-temporada: 2 amistosos antes das 18 semanas oficiais.' },
     ],
-    hallOfFame: [],
+    hallOfFame: [], lesoesEmDia: true,
     seasonStorylines: [],
     opponentScouting: [],
     narrativas: [],

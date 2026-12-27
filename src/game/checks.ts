@@ -1,6 +1,7 @@
 /** Avisos antes de jogar a semana e alvos de "simular até". */
 import type { GameState, Pos } from './types';
 import { startersFor } from './data';
+import { prazoLesao } from './injuries';
 import { capUsed, playersOf, teamById } from './season';
 
 export interface WeekIssue { texto: string; tela: 'depth' | 'dm' | 'financas' | 'mercado' }
@@ -14,7 +15,7 @@ export function preWeekIssues(s: GameState): WeekIssue[] {
   const auto = s.depthAuto !== false;
   for (const p of ps) {
     if (!auto && p.status === 'TIT' && p.lesao > 0 && !p.sacrificio) {
-      out.push({ texto: `${p.nome} (${p.pos}) é titular e está lesionado por ${p.lesao} sem.`, tela: 'depth' });
+      out.push({ texto: `${p.nome} (${p.pos}) é titular e está lesionado (${prazoLesao(s, p)}).`, tela: 'depth' });
     }
   }
   const slots = startersFor(t.tactics);

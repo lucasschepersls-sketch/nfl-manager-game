@@ -6,12 +6,35 @@ export const IR_RETORNOS = 8;
 export const RECAIDA_SEMANAS = 3;
 export const RECAIDA_MULT = 1.6;
 
-/** "~5 semanas", ou "o resto da temporada" quando não dá tempo de voltar. */
-export const tempoFora = (semanas: number): string => semanas >= 20 ? 'o resto da temporada' : semanas === 1 ? '1 semana' : `~${semanas} semanas`;
+/** "por ~5 semanas", ou "pelo resto da temporada" quando não dá tempo de voltar. */
+export const tempoFora = (semanas: number): string => semanas >= 20 ? 'pelo resto da temporada' : semanas === 1 ? 'por 1 semana' : `por ~${semanas} semanas`;
+
+const SEM_PRE = 2, SEM_REG = 18, SEM_ANO = 22;   // 18 da temporada regular e 4 de playoffs
+/** Não dá tempo de voltar nesta temporada: o jogador se recupera na offseason e começa a próxima saudável. */
+export function soNoAnoQueVem(s: GameState, semanas: number): boolean {
+  const { fase, semana } = s.settings, hoje = fase === 'PRE' ? semana - SEM_PRE : fase === 'PO' ? SEM_REG + semana : semana;
+  return fase === 'OFF' || semanas >= 20 || hoje + semanas > SEM_ANO;
+}
+/** Prazo curto para listas e etiquetas. */
+export const prazoLesao = (s: GameState, p: Pick<Player, 'lesao'>): string => soNoAnoQueVem(s, p.lesao) ? 'volta na próxima temporada' : `${p.lesao} sem.`;
+/** Fim da temporada: ninguém leva lesão nem vaga na lista de lesionados para o ano seguinte, com ou sem clube. */
+export function curarTodos(s: GameState) {
+  for (const p of [...s.players, ...s.faPool]) {
+    p.lesao = 0; p.lesaoTipo = null; p.lesaoTotal = 0; p.irAte = undefined; p.recaida = undefined;
+    if (p.status === 'IR') p.status = 'RES';
+  }
+}
+/** Saves antigos: agentes livres guardavam a lesão do ano anterior. Quem está há 6+ semanas fora sem ter jogado neste ano vem de lá. */
+export function curarLesoesVelhas(s: GameState) {
+  if (s.lesoesEmDia) return;
+  if (s.settings.fase === 'OFF') curarTodos(s);
+  else for (const p of [...s.players, ...s.faPool]) if (p.lesao >= 6 && !p.stats?.jogos) { p.lesao = 0; p.lesaoTipo = null; p.lesaoTotal = 0; }
+  s.lesoesEmDia = true;
+}
 
 /** Uma semana a menos em cada lesão; quem volta de lesão longa fica 3 semanas com risco maior. */
 export function tickInjuries(s: GameState) {
-  for (const p of s.players) {
+  for (const p of [...s.players, ...s.faPool]) {   // quem está sem clube também se recupera
     if (p.lesao > 0) {
       p.lesao--;
       if (p.lesao === 0) {

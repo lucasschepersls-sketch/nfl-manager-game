@@ -1608,7 +1608,7 @@ export class NFLMatchEngine {
     if (semanas >= 4) p.moral = clamp(p.moral - 5, 25, 95);
     const rel: InjuryReport = { playerId: p.id, nome: p.nome, pos: p.pos, semanas, tipo: inj.tipo, teamId: u.team.id };
     this.lesoes.push(rel); this.machucados.push({ p, u, inj: rel });
-    this.log(`⚕ LESÃO: ${p.nome} (${p.pos}, ${sg}) — ${inj.tipo}. Fora por ${tempoFora(semanas)}.`, 'inj');
+    this.log(`⚕ LESÃO: ${p.nome} (${p.pos}, ${sg}) — ${inj.tipo}. Fora ${tempoFora(semanas)}.`, 'inj');
     if (p.pos === 'QB') this.emit({ kind: 'qbinj', texto: `${sg}: QB ${shortName(p.nome)} lesionado!`, clock: this.clock });
   }
 

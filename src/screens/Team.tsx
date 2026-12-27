@@ -13,7 +13,7 @@ import { sobrenome } from '../game/nome';
 import { Fragment, useMemo, useState } from 'react';
 import { DC_STYLES, OC_STYLES, encaixeEstilo, rotuloEncaixe, styleOf, type CoordStyle } from '../game/coordinators';
 import { usePersistentState } from '../state/persist';
-import { IR_MIN_SEMANAS, IR_RETORNOS, RECAIDA_SEMANAS, podeIr, podeVoltarIr } from '../game/injuries';
+import { IR_MIN_SEMANAS, IR_RETORNOS, RECAIDA_SEMANAS, podeIr, podeVoltarIr, prazoLesao, soNoAnoQueVem } from '../game/injuries';
 import { useGame } from '../state/store';
 import { teamById, playersOf, staffOf, capUsed, capHitOf, seasonExpenses, standings, fmtM } from '../game/season';
 import { cotacaoDespejo } from '../game/aitrades';
@@ -161,7 +161,7 @@ export function RosterScreen() {
                   <td className="num">{p.contrato}a{p.contrato === 1 ? ' ⚠' : ''}</td>
                   <td>
                     {p.lesao > 0
-                      ? <span className="tag border-blood/60 text-blood">DM {p.lesao}sem</span>
+                      ? <span className="tag border-blood/60 text-blood" title={prazoLesao(g, p)}>{soNoAnoQueVem(g, p.lesao) ? 'Fora do ano' : `DM ${p.lesao} sem.`}</span>
                       : p.suspenso ? <span className="tag whitespace-nowrap border-blood/60 text-blood" title={p.suspenso.recurso ? 'Recorreu: joga até a decisão' : 'Fora por punição da liga'}>{p.suspenso.recurso ? 'Recurso' : `Susp. ${p.suspenso.jogos}`}</span>
                       : p.status === 'TIT' ? <span className="tag border-grass/60 text-grass">TIT</span>
                         : p.status === 'RES' ? <span className="tag border-line text-dim">RES</span>
@@ -759,16 +759,16 @@ export function MedicalScreen() {
                   <td><PosBadge pos={p.pos} /></td>
                   <td><PlayerLink p={p} face />{p.status === 'TIT' && <span className="tag ml-2 border-grass/60 text-grass">TIT</span>}{p.status === 'IR' && <span className="tag ml-2 border-blood/60 text-blood" title={`Pode voltar a partir da semana ${p.irAte}`}>IR</span>}</td>
                   <td className="text-blood">{p.sacrificio?.tipo ?? p.lesaoTipo}</td>
-                  <td className="num font-bold text-goldhi" title={p.lesao ? `Volta na semana ${g.settings.semana + p.lesao}` : undefined}>{p.sacrificio ? 'joga' : p.lesao ? g.settings.semana + p.lesao > 22 ? 'só no ano que vem' : `${p.lesao} sem. (S${g.settings.semana + p.lesao})` : 'recuperado'}</td>
+                  <td className="num font-bold text-goldhi" >{p.sacrificio ? 'joga' : p.lesao ? soNoAnoQueVem(g, p.lesao) ? 'próxima temporada' : g.settings.fase === 'REG' && g.settings.semana + p.lesao <= 18 ? `${p.lesao} sem. (S${g.settings.semana + p.lesao})` : `${p.lesao} sem.` : 'recuperado'}</td>
                   <td className="min-w-[150px]">
                     {(() => {
                       const total = Math.max(p.lesaoTotal ?? p.lesao, 1);
                       const recovery = Math.round((1 - p.lesao / total) * 100);
                       return (
-                        <div title={`${recovery}% recuperado · ${p.lesao} semana(s) restante(s)`}>
+                        <div title={`${recovery}% recuperado, ${prazoLesao(g, p)}`}>
                           <div className="mb-1 flex justify-between font-mono text-[11px]">
                             <span className={recovery >= 75 ? 'text-grass' : 'text-dim'}>{recovery}%</span>
-                            <span className="text-faint">{total} sem. total</span>
+                            {!soNoAnoQueVem(g, p.lesao) && <span className="text-faint">{total} sem. total</span>}
                           </div>
                           <Bar pct={recovery} color={recovery >= 75 ? 'var(--color-grass)' : 'var(--color-blood)'} h={6} />
                         </div>
@@ -810,7 +810,7 @@ export function MedicalScreen() {
         </Panel>
       )}
       <p className="font-mono text-[11.5px] text-faint">
-        IR: quem fica fora por {IR_MIN_SEMANAS}+ semanas pode ir para a lista de lesionados e libera a vaga no elenco ativo; volta depois de {IR_MIN_SEMANAS} semanas, com até {IR_RETORNOS} retornos por temporada.
+        IR: quem fica fora por {IR_MIN_SEMANAS}+ semanas pode ir para a lista de lesionados e libera a vaga no elenco ativo; volta depois de {IR_MIN_SEMANAS} semanas, com até {IR_RETORNOS} retornos por temporada. No fim da temporada todos se recuperam e começam a seguinte saudáveis.
         Quem volta de lesão fica {RECAIDA_SEMANAS} semanas com risco maior de se machucar de novo.
         Lesões ocorrem jogada a jogada (corridas e sacks são os lances de risco, agravados pela fadiga). A contagem regressiva acontece a cada semana simulada.
         Lesões de até 3 semanas permitem jogar no sacrifício: o jogador entra com o físico reduzido e pode voltar pior.
@@ -894,7 +894,7 @@ export function LeagueRostersScreen() {
             <thead><tr><th>POS</th><th>Jogador</th><th className="num">Idade</th><th className="num">OVR</th><th>Contrato</th><th>Na temporada</th></tr></thead>
             <tbody>{vis.map(player => <tr key={player.id} className={player.lesao > 0 ? 'opacity-65' : undefined}>
               <td><PosBadge pos={player.pos} /></td>
-              <td><b><PlayerLink p={player} /></b><TagCapitao p={player} />{banco && player.status === 'TIT' && <span className="tag ml-2 border-grass/60 text-grass">TIT</span>}{player.lesao > 0 && <span className="ml-2 text-[11.5px] text-blood">fora {player.lesao} sem.</span>}</td>
+              <td><b><PlayerLink p={player} /></b><TagCapitao p={player} />{banco && player.status === 'TIT' && <span className="tag ml-2 border-grass/60 text-grass">TIT</span>}{player.lesao > 0 && <span className="ml-2 text-[11.5px] text-blood">{soNoAnoQueVem(g, player.lesao) ? 'volta na próxima temporada' : `fora ${player.lesao} sem.`}</span>}</td>
               <td className="num">{player.idade}</td>
               <td className="num"><Ovr v={player.ovr} /></td>
               <td><span className="font-mono text-ink">{player.contrato} ano{player.contrato === 1 ? '' : 's'}</span><span className="ml-2 font-mono text-[11px] text-goldhi">{fmtM(player.salario)}</span></td>

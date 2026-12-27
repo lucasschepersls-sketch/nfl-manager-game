@@ -1,3 +1,4 @@
+import { prazoLesao } from '../game/injuries';
 import { Dobra } from '../components/Dobra';
 import { TeamCrest } from '../components/ui';
 import type { GameState } from '../game/types';
@@ -158,7 +159,7 @@ export function MarketScreen() {
                     <tr key={p.id} className={cmp.includes(p.id) ? 'bg-[rgba(200,160,40,0.07)]' : undefined}>
                       {comparando && <td><input type="checkbox" aria-label={`Comparar ${p.nome}`} checked={cmp.includes(p.id)} onChange={() => togCmp(p.id)} /></td>}
                       <td><PosBadge pos={p.pos} /></td>
-                      <td><PlayerLink p={p} face className="max-sm:max-w-[118px] max-sm:!whitespace-normal max-sm:leading-tight" /></td>
+                      <td><PlayerLink p={p} face className="max-sm:max-w-[118px] max-sm:!whitespace-normal max-sm:leading-tight" />{p.lesao > 0 && <span className="block text-[11.5px] text-blood">Lesão: {prazoLesao(g, p)}</span>}</td>
                       <td className="num max-sm:!hidden">{p.idade}</td>
                       <td className="num"><Ovr v={p.ovr} /></td>
                       <td className="num text-goldhi">{fmtM(playerExpectations(p, g.settings.inflacao, emTemporada).aav)}</td>

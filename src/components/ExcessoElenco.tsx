@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useGame } from '../state/store';
 import { dispensaveis, sobraDaTroca } from '../game/excesso';
 import { ROSTER_MAX } from '../game/data';
+import { soNoAnoQueVem } from '../game/injuries';
 import { fmtM } from '../game/season';
 import { Ovr, PosBadge } from './ui';
 
@@ -28,7 +29,7 @@ export function ExcessoElenco() {
           <li key={p.id} className="flex items-center gap-2 border-b border-line2 px-5 py-2 text-[13px] last:border-0">
             <PosBadge pos={p.pos} /><Ovr v={p.ovr} />
             <span className="min-w-0 flex-1"><b className="block truncate font-semibold text-ink">{p.nome}</b>
-              <span className="block text-[11.5px] text-faint">{p.idade} anos, {p.status === 'TIT' ? 'titular' : 'reserva'}{saida === 'ir' ? `, fora por ${p.lesao} semanas` : saida === 'ps' ? '' : livra >= 0 ? `, libera ${fmtM(livra)} no cap` : `, custa ${fmtM(-livra)} no cap`}</span></span>
+              <span className="block text-[11.5px] text-faint">{p.idade} anos, {p.status === 'TIT' ? 'titular' : 'reserva'}{saida === 'ir' ? `, ${soNoAnoQueVem(g, p.lesao) ? 'fora do resto da temporada' : `fora por ${p.lesao} semanas`}` : saida === 'ps' ? '' : livra >= 0 ? `, libera ${fmtM(livra)} no cap` : `, custa ${fmtM(-livra)} no cap`}</span></span>
             <button className="btn btn-sm btn-ghost shrink-0" aria-label={`${saida === 'ir' ? 'Pôr no IR' : saida === 'ps' ? 'Mandar ao practice squad' : 'Dispensar'}: ${p.nome}`}
               onClick={() => dispatch(saida === 'ir' ? { type: 'IR', playerId: p.id } : saida === 'ps' ? { type: 'PS_REBAIXAR', playerId: p.id } : { type: 'RELEASE', playerId: p.id })}>{saida === 'ir' ? 'Pôr no IR' : saida === 'ps' ? 'Practice squad' : 'Dispensar'}</button>
           </li>))}</ul>

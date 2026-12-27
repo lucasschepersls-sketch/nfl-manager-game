@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import type { GameState, Pos } from '../game/types';
 import { ROSTER_MAX } from '../game/data';
 import { quadroPosicoes } from '../game/offseason';
+import { prazoLesao } from '../game/injuries';
 import { fmtM, playersOf } from '../game/season';
 import { PlayerLink } from './PlayerCard';
 import { Ovr, PosBadge } from './ui';
@@ -37,7 +38,7 @@ function QuemTenho({ g, pos }: { g: GameState; pos: Pos }) {
   return (
     <div className="mt-2 max-h-[230px] overflow-auto border-t border-line2" data-quem>
       <table className="tbl"><thead><tr><th>Seus {pos}</th><th className="num">Nota</th><th className="num">Idade</th><th className="num">Contrato</th></tr></thead>
-        <tbody>{l.map(p => { const anos = p.contract?.capHits.length ?? p.contrato, fora = p.status === 'PS' ? 'practice squad' : p.status === 'IR' ? 'lista de lesionados' : p.lesao > 0 ? `lesão, ${p.lesao} sem.` : ''; return (
+        <tbody>{l.map(p => { const anos = p.contract?.capHits.length ?? p.contrato, fora = p.status === 'PS' ? 'practice squad' : p.status === 'IR' ? 'lista de lesionados' : p.lesao > 0 ? `lesão, ${prazoLesao(g, p)}` : ''; return (
           <tr key={p.id}><td><PlayerLink p={p} />{fora && <span className="ml-1.5 text-[11.5px] text-faint">{fora}</span>}</td>
             <td className="num"><Ovr v={p.ovr} /></td><td className="num">{p.idade}</td>
             <td className={`num whitespace-nowrap ${anos <= 1 ? 'text-blood' : ''}`}>{fmtM(p.salario)} × {anos} {anos === 1 ? 'ano' : 'anos'}</td></tr>); })}</tbody></table>

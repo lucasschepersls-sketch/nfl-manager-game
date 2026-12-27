@@ -1,3 +1,4 @@
+import { prazoLesao } from '../game/injuries';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePersistentState } from '../state/persist';
 import { podeIrAoPS, protegidos, PS_PROTEGE_MAX } from '../game/practicesquad';
@@ -69,7 +70,7 @@ const aceita = (e: React.DragEvent) => { if (e.dataTransfer.types.includes(DND))
 interface Alerta { texto: string; sai: Player | null; entra: Player; /** lesão ou vaga: a comissão resolve antes do jogo quando a opção está ligada */ cobre?: boolean }
 
 /** Problemas que custam jogos: titular lesionado, reserva melhor no banco, vaga vazia. */
-function alertas(roster: Player[], slots: Partial<Record<Pos, number>>): Alerta[] {
+function alertas(g: GameState, roster: Player[], slots: Partial<Record<Pos, number>>): Alerta[] {
   const out: Alerta[] = [];
   for (const pos of [...OFF_POS, ...DEF_POS, ...ST_POS]) {
     const vagas = slots[pos] ?? 1;
@@ -78,7 +79,7 @@ function alertas(roster: Player[], slots: Partial<Record<Pos, number>>): Alerta[
     const banco = lista.filter(p => p.status !== 'TIT' && p.lesao === 0 && !p.holdout).sort((a, b) => b.ovr - a.ovr);
     for (const t of tit.filter(p => p.lesao > 0 || p.holdout)) {
       const sub = banco.shift();
-      if (sub) out.push({ texto: t.holdout ? `${t.nome} (${pos}) está em holdout e não joga.` : `${t.nome} (${pos}) está lesionado por ${t.lesao} sem.`, sai: t, entra: sub, cobre: true });
+      if (sub) out.push({ texto: t.holdout ? `${t.nome} (${pos}) está em holdout e não joga.` : `${t.nome} (${pos}) está lesionado (${prazoLesao(g, t)}).`, sai: t, entra: sub, cobre: true });
     }
     for (let i = tit.length; i < vagas; i++) {
       const sub = banco.shift();
@@ -158,7 +159,7 @@ function Troca({ roster, pos, i, fechar }: { roster: Player[]; pos: Pos; i: numb
 }
 
 function Depth({ posList, roster, slots, cols = 'sm:grid-cols-2 xl:grid-cols-3' }: { posList: Pos[]; roster: Player[]; slots: Partial<Record<Pos, number>>; cols?: string }) {
-  const { dispatch } = useGame();
+  const { st, dispatch } = useGame(), g = st.game!;
   const solta = useDrop(roster);
   const promote = (p: Player) => {
     const tit = depthOf(roster, p.pos).filter(x => x.status === 'TIT');
@@ -185,7 +186,7 @@ function Depth({ posList, roster, slots, cols = 'sm:grid-cols-2 xl:grid-cols-3' 
                   title="Arraste sobre outro jogador da posição para trocar"
                   className={`flex cursor-grab items-center gap-2 rounded text-[12.5px] active:cursor-grabbing ${i < vagas ? 'font-semibold text-ink' : 'text-dim'}`}>
                   <span className="w-4 text-right font-mono text-faint">{i + 1}</span>
-                  <span className={`min-w-0 flex-1 truncate ${p.lesao ? 'text-blood' : ''}`}><PlayerLink p={p} />{p.lesao ? ` (${p.lesao} sem.)` : ''}{p.holdout ? ' · holdout' : ''}{p.suspenso && !p.suspenso.recurso ? ' · suspenso' : ''}</span>
+                  <span className={`min-w-0 flex-1 truncate ${p.lesao ? 'text-blood' : ''}`}><PlayerLink p={p} />{p.lesao ? ` (${prazoLesao(g, p)})` : ''}{p.holdout ? ' · holdout' : ''}{p.suspenso && !p.suspenso.recurso ? ' · suspenso' : ''}</span>
                   <span className="hidden font-mono text-[11px] text-faint sm:inline">{p.idade}a</span>
                   <Ovr v={p.ovr} />
                   {p.status !== 'TIT' && !p.lesao
@@ -220,7 +221,7 @@ export function DepthChartScreen() {
   const [lado, setLado] = usePersistentState<'of' | 'df' | 'st'>('depth.lado', 'of');
   const [sel, setSel] = useState<{ k: string; pos: Pos; i: number; lado: 'of' | 'df' } | null>(null);
 
-  const auto = g.depthAuto !== false, todosAvisos = useMemo(() => alertas(roster, slots), [roster, slots]);
+  const auto = g.depthAuto !== false, todosAvisos = useMemo(() => alertas(g, roster, slots), [g, roster, slots]);
   const avisos = todosAvisos.filter(a => !auto || !a.cobre), cobertos = todosAvisos.length - avisos.length;
   const ranks = useMemo(() => {
     const todos = g.teams.map(x => ({ id: x.id, ...forcaUnidades(g, x.id) }));

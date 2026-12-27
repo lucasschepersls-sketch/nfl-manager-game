@@ -1,3 +1,4 @@
+import { prazoLesao } from '../game/injuries';
 import { ofertasAtivas } from '../game/aitrades';
 import { ofertasBlocoAtivas } from '../game/bloco';
 import { aindaDisputa, candidatos, estaPoupando, podePoupar, rivalPoupa } from '../game/poupar';
@@ -477,7 +478,7 @@ function ResumoSemana({ g, erros, podeDesfazer }: { g: GameState; erros: string[
   const lesNovos = playersOf(g, g.userTeam).filter(p => p.lesao > 0 && p.status !== 'IR').sort((a, b) => b.ovr - a.ovr);
   const rs = g.resumoSemana?.ano === g.settings.temporada ? g.resumoSemana : undefined;
   if (!rs) {
-    if (lesNovos.length) linhas.push({ k: 'l', txt: `${lesNovos.length} lesionado(s): ${lesNovos.slice(0, 2).map(p => `${p.nome} (${p.lesao} sem.)`).join(', ')}${lesNovos.length > 2 ? '…' : ''}` });
+    if (lesNovos.length) linhas.push({ k: 'l', txt: `${lesNovos.length} lesionado(s): ${lesNovos.slice(0, 2).map(p => `${p.nome} (${prazoLesao(g, p)})`).join(', ')}${lesNovos.length > 2 ? '…' : ''}` });
     else if (r) linhas.push({ k: 'l', txt: 'Ninguém se machucou.' });
   }
   const susp = playersOf(g, g.userTeam).filter(p => p.suspenso && !p.suspenso.recurso);
@@ -578,7 +579,7 @@ function DetalheSemana({ g, rs, antiga }: { g: GameState; rs: NonNullable<GameSt
       </Bloco>
       <Bloco titulo="Lesões">
         {rs.lesoes.length === 0 && <div>Ninguém se machucou.</div>}
-        {rs.lesoes.slice(0, 3).map(l => <div key={l.pid}>{l.nome} ({l.pos}): <span className="text-blood">{l.semanas} sem.</span></div>)}
+        {rs.lesoes.slice(0, 3).map(l => <div key={l.pid}>{l.nome} ({l.pos}): <span className="text-blood">{prazoLesao(g, { lesao: l.semanas })}</span></div>)}
         {rs.lesoes.length > 3 && <div className="text-faint">e mais {rs.lesoes.length - 3}</div>}
         {rs.voltaram.length > 0 && <div className="text-grass">Voltou: {rs.voltaram.slice(0, 3).join(', ')}{rs.voltaram.length > 3 ? ` e mais ${rs.voltaram.length - 3}` : ''}</div>}
         {rs.sacrificio.map((x, i) => <div key={i} className="text-dim">{x}</div>)}

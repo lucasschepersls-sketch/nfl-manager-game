@@ -56,7 +56,7 @@ import { FA_LEILAO_OVR, registrarProposta, resolverLeilao } from './fabid';
 import { computeCompPicks, draftValue, freezeProjection, logPick, overallPick, pickOwnerAt, POS_DRAFT_BONUS, roundSize } from './livedraft';
 import { buildDigest } from './weekly';
 import { registrarMapa } from './mapaAno';
-import { tickInjuries } from './injuries';
+import { curarTodos, tickInjuries } from './injuries';
 import { focosAtivos } from './gameplan';
 import { ajudaEmCampo, boaVontade } from './dificuldade';
 import { resolverRotina } from './assistente';
@@ -1015,6 +1015,7 @@ function endSeason(s: GameState, rng: Rng) {
   const champion = s.campeoes[s.campeoes.length - 1]?.teamId;
   resolverCondicionais(s);
   const aposentados: string[] = [], empurrao = fecharMentorias(s);
+  curarTodos(s);
   for (const p of [...s.players]) {
     if (p.teamId) {
       const [a, b, c] = POS_STATS[p.pos];
@@ -1062,7 +1063,6 @@ function endSeason(s: GameState, rng: Rng) {
       p.attrs[k] = clamp(Math.round(p.attrs[k] + d), 25, 95);
     }
     p.ovr = computeOvr(p.pos, p.attrs);
-    p.lesao = 0; p.lesaoTipo = null; p.lesaoTotal = 0;
     p.rookie = false;
     if (rng.chance(chanceNoFim(s, p, chanceDeParar(p, p.idade)))) {
       aposentados.push(p.nome);
@@ -1684,7 +1684,7 @@ export function aiInSeasonSignings(s: GameState, rng: Rng): string[] {
     if (!fora) continue;
     const reserva = elenco.filter(p => p.pos === fora.pos && p.status === 'RES' && p.lesao === 0).sort((a, b) => b.ovr - a.ovr)[0];
     const space = s.settings.cap - capUsed(s, t.id);
-    const alvo = s.faPool.filter(f => f.pos === fora.pos && f.idade <= 35 && lateSigningSalary(f) <= space && (!!curto || f.ovr >= (reserva?.ovr ?? 0) + 3))
+    const alvo = s.faPool.filter(f => f.pos === fora.pos && !f.lesao && f.idade <= 35 && lateSigningSalary(f) <= space && (!!curto || f.ovr >= (reserva?.ovr ?? 0) + 3))
       .sort((a, b) => b.ovr - a.ovr)[0];
     if (!alvo) continue;
     const ativos = elenco.filter(p => (p.status !== 'PS' && p.status !== 'IR'));
@@ -1731,7 +1731,7 @@ export function fillRoster(s: GameState, teamId: string, rng: Rng, opts: { setSt
   // guarda o mínimo para as vagas que ainda faltam: não gasta tudo numa estrela e depois corta
   const reserva = () => 0.9 * Math.max(0, 53 - ativos().length - 1);
   const melhorFA = (pos?: Pos) => s.faPool
-    .filter(f => (!pos || f.pos === pos) && !cortados.has(f.id) && lateSigningSalary(f) <= space() - reserva())
+    .filter(f => (!pos || f.pos === pos) && !f.lesao && !cortados.has(f.id) && lateSigningSalary(f) <= space() - reserva())
     .sort((a, b) => b.ovr - a.ovr)[0];
 
   // sem espaço: corta quem libera cap de verdade com o pior custo-benefício (reservas primeiro)
@@ -1917,10 +1917,9 @@ export function newSeason(prev: GameState, buildWorld: (s: GameState, rng: Rng, 
   // FAs também: senão quem assina na temporada seguinte chega com os números do ano anterior
   // (a carreira deles já foi somada no fim da temporada)
   for (const p of s.faPool) p.stats = zeroStats();
+  curarTodos(s);   // inclui os estiramentos do minicamp
   for (const p of s.players) {
-    p.stats = zeroStats(); p.lesao = 0; p.lesaoTipo = null; p.lesaoTotal = 0; p.tag = false;
-    if (p.status === 'IR') p.status = 'RES';
-    p.irAte = undefined; p.recaida = undefined;
+    p.stats = zeroStats(); p.tag = false;
     p.moral = moralDeInicio(p);
     if (p.teamId) p.anosNoTime = Math.min(10, p.anosNoTime + 1);  // +1 temporada de casa
   }

@@ -887,6 +887,8 @@ export interface GameState {
   bracket: BracketRound[] | null;
   news: NewsItem[];
   hallOfFame: HallOfFameEntry[];
+  /** saves antigos já passaram pela limpeza de lesões que vinham do ano anterior */
+  lesoesEmDia?: boolean;
   seasonStorylines: SeasonStoryline[];
   opponentScouting: OpponentScoutingReport[];
   rivalries: Rivalry[];

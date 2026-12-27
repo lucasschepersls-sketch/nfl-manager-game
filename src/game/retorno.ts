@@ -6,6 +6,7 @@ import type { GameState, Player } from './types';
 import { notify, publishNews } from './messaging';
 import { addEvento } from './eventos';
 import { abrirVaga } from './aitrades';
+import { soNoAnoQueVem } from './injuries';
 import { capUsed, playersOf, teamById } from './season';
 import { computeStandings } from './tiebreakers';
 import { buildRetiredQBs, setPlayerOvr } from './realRosters';
@@ -77,7 +78,7 @@ export function semanaDeRetorno(s: GameState, rng: Rng) {
     if (l.length) {
       s.retornoAviso = meu.fora.id + ano;
       notify(s, { category: 'front_office', priority: 'normal', sender: 'Diretoria de elenco', senderIcon: '📞', subject: `Sem ${meu.fora.nome}: ligar para um veterano aposentado?`,
-        body: `${meu.fora.nome} fica fora por ${meu.fora.lesao} semanas e o melhor QB saudável do elenco tem OVR ${meu.reserva || '—'}. Estes pararam há pouco e podem ouvir uma proposta, só até o fim da temporada:\n\n`
+        body: `${meu.fora.nome} fica fora ${soNoAnoQueVem(s, meu.fora.lesao) ? 'pelo resto da temporada' : `por ${meu.fora.lesao} semanas`} e o melhor QB saudável do elenco tem OVR ${meu.reserva || '—'}. Estes pararam há pouco e podem ouvir uma proposta, só até o fim da temporada:\n\n`
           + l.map(r => `• ${r.p.nome}, ${r.p.idade + Math.max(0, ano - r.ano - 1)} anos, OVR ${notaDeVolta(s, r)}: ${fmtM(salarioDeVolta(s, r))}, ${chanceDeVoltar(s, r, s.userTeam)}% de chance`).join('\n') + '\n\nCada um só atende uma vez.',
         dataPayload: { retorno: 1 },
         availableActions: [...l.map((r, i) => ({ id: `rt_${i}`, label: `Ligar para ${r.p.nome} (${chanceDeVoltar(s, r, s.userTeam)}%)`, kind: 'retorno' as const, playerId: r.p.id, segurar: true })), { id: 'rt_nao', label: 'Seguir com o elenco', kind: 'retorno' as const, segurar: false }] });

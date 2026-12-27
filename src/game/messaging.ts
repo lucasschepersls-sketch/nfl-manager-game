@@ -1,4 +1,4 @@
-import { tempoFora } from './injuries';
+import { soNoAnoQueVem, tempoFora } from './injuries';
 import { vestiario } from './holdout';
 import { registrarRamo } from './treinadores';
 import { FOCUS_LABEL, INTENSIDADE_INFO, recomendacoesTreino, resumoTreino, textoAttrs, type ResultadoTreino } from './training';
@@ -939,14 +939,14 @@ export function sendSuperBowlMessage(s: GameState, champTeamId: string, result?:
 /* ================= lesões graves ================= */
 /** Só pede atenção quando a comissão não cobre: fora por 8 semanas ou mais, quarterback, ou nenhum reserva à altura. */
 export function sendInjuryMessage(s: GameState, p: GameState['players'][number], weeks: number, tipo: string): void {
-  const playerName = p.nome, pos = p.pos;
+  const playerName = p.nome, pos = p.pos, fim = soNoAnoQueVem(s, weeks), prazo = fim ? 'pelo resto da temporada' : tempoFora(weeks);
   const sub = s.players.filter(x => x.teamId === p.teamId && x.id !== p.id && x.pos === p.pos && !x.lesao && !x.holdout && (x.status === 'RES' || x.status === 'TIT')).sort((a, b) => (a.status === 'RES' ? 0 : 1) - (b.status === 'RES' ? 0 : 1) || b.ovr - a.ovr)[0];
   const coberta = s.depthAuto !== false && weeks < 8 && pos !== 'QB' && sub?.status === 'RES' && p.ovr - sub.ovr <= 15;
   notify(s, {
     category: 'injury',
     sender: 'Departamento Médico',
-    subject: `Lesão: ${playerName} fora por ${tempoFora(weeks)}`,
-    body: `${playerName} (${pos}) sofreu ${tipo.toLowerCase()} e fica fora por ${tempoFora(weeks)}. ` +
+    subject: `Lesão: ${playerName} fora ${prazo}`,
+    body: `${playerName} (${pos}) sofreu ${tipo.toLowerCase()} e fica fora ${prazo}. ${fim ? 'Ele se recupera na offseason e começa a próxima temporada à disposição. ' : ''}` +
       (coberta ? `A comissão põe ${sub.nome} (${sub.ovr}) no lugar enquanto isso.` : `${sub?.status === 'RES' ? `O melhor reserva é ${sub.nome} (${sub.ovr}).` : 'Não há reserva saudável na posição.'} Vale olhar o mercado ou o practice squad.`),
     priority: weeks >= 4 && !coberta ? 'urgent' : 'normal',
     dataPayload: { playerName, pos, weeks, tipo },

@@ -39,7 +39,7 @@ import { assistenteCompleto, LISTA_TAREFAS, prepararSemana, TAREFAS, type Tarefa
 import { DIFICULDADES, type Dificuldade } from '../game/dificuldade';
 import { resolverFase } from '../game/resolver';
 import { refazerMeta } from '../game/ownership';
-import { colocarNoIr, voltarDoIr } from '../game/injuries';
+import { colocarNoIr, curarLesoesVelhas, voltarDoIr } from '../game/injuries';
 import { alternarFoco, type FocoPlano } from '../game/gameplan';
 import { DEF_FORMS, OFF_FORMS, TEAMS_DEF } from '../game/data';
 import { papelReal } from '../game/papel';
@@ -177,6 +177,7 @@ export function normalizeSave(s: GameState | null): GameState | null {
     s.probowl.userCoachVote ??= null;
     recalculateWeightedVotes(s);
     if (!s.trainingState) s.trainingState = { focus: s.focus ?? 'FISICO', intensity: 'NORMAL', playersTraining: [] };
+    curarLesoesVelhas(s);
     // saves antigos: preenche campos novos de PlayerStats e TeamSeasonStats
     for (const p of s.players) {
       p.stats = { ...zeroStats(), ...p.stats };

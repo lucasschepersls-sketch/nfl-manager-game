@@ -1,3 +1,4 @@
+import { prazoLesao } from '../game/injuries';
 import { nomePapel } from '../game/papel';
 import { ListaNegociacoes } from './Negociacoes';
 import { negociacoesCom } from '../game/negociacoes';
@@ -139,7 +140,7 @@ export function PlayerCard() {
               {(!prospecto || p.scout?.entrevista) && <TagPersonalidade p={p} sempre />}
               <TagFicha p={p} />
               {prospecto && <TagVisitasIA p={p} />}
-              {p.lesao > 0 && <span className="tag border-blood/60 text-blood">{p.lesaoTipo ?? 'Lesão'}: {p.lesao} sem.</span>}
+              {p.lesao > 0 && <span className="tag border-blood/60 text-blood">{p.lesaoTipo ?? 'Lesão'}: {prazoLesao(g, p)}</span>}
               {p.suspenso && <span className="tag border-blood/60 text-blood">Suspensão de {p.suspenso.jogos} jogo{p.suspenso.jogos > 1 ? 's' : ''}{p.suspenso.recurso ? ', em recurso' : ''}</span>}
             </div>
           </div>

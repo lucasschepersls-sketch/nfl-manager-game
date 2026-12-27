@@ -44,6 +44,7 @@ import { personalidade } from '../src/game/personalidade';
 import { pendencias } from '../src/game/pendencias';
 import { semanaAcaoDeGracas } from '../src/game/sedes';
 import { anunciarDespedidas, chanceDeParar, chanceNoFim, despedidasDoJogo, homenagear, responderDespedida, ultimoEmCasa, vaiParar } from '../src/game/despedida';
+import { curarLesoesVelhas, prazoLesao, soNoAnoQueVem, tickInjuries } from '../src/game/injuries';
 import { abrirVaga } from '../src/game/aitrades';
 import { revisarNobre } from '../src/game/nobre';
 import { abrirCamp } from '../src/game/camp';
@@ -368,6 +369,14 @@ t.ok(new Set(GLOSSARIO.map(x => x.k)).size === GLOSSARIO.length && GLOSSARIO.eve
   const g = novo('buf'); g.settings.fase = 'REG'; const el = S.playersOf(g, 'buf'), avisa = (p: (typeof el)[number], sem: number) => { g.messages = []; p.lesao = sem; sendInjuryMessage(g, p, sem, 'Lesão no joelho'); p.lesao = 0; return isInformativa(g.messages[0]); };
   for (const p of el.filter(x => x.pos === 'WR')) { p.lesao = 0; p.status = 'RES'; p.ovr = 72; } const wr = el.find(x => x.pos === 'WR')!, qb = el.filter(x => x.pos === 'QB').sort((a, b) => b.ovr - a.ovr)[0]; wr.status = 'TIT'; wr.ovr = 80;
   t.ok(avisa(wr, 5) && !avisa(wr, 10) && !avisa(qb, 5), 'lesão com reserva à altura não pede nada');
+  // lesão longa: sem clube também se recupera, ninguém leva para o ano seguinte, e a IA não assina machucado
+  { const h = novo('kc'); h.settings.fase = 'REG'; h.settings.semana = 6; const a = S.playersOf(h, 'kc').filter(p => p.pos === 'WR'), f = h.faPool[0];
+    for (const p of [...a, f]) { p.lesao = p.lesaoTotal = 24; p.lesaoTipo = 'joelho'; p.stats.jogos = 3; } a[0].status = 'IR'; a[0].irAte = 10;
+    t.ok(prazoLesao(h, f) === 'volta na próxima temporada' && prazoLesao(h, { lesao: 5 }) === '5 sem.' && soNoAnoQueVem(h, 17) && !soNoAnoQueVem(h, 16), 'o prazo diz quando a volta é só no ano que vem');
+    curarLesoesVelhas({ ...h, lesoesEmDia: undefined }); t.ok(f.lesao === 24, 'lesão deste ano não é apagada ao abrir o save'); f.stats.jogos = 0; const velho = { ...h, lesoesEmDia: undefined }; curarLesoesVelhas(velho); t.ok(f.lesao === 0 && a[1].lesao === 24, 'lesão esquecida do ano anterior some do save antigo');
+    f.lesao = 24; tickInjuries(h); t.ok(f.lesao === 23, 'agente livre também se recupera'); f.lesao = 24; f.ovr = 95; const antes = h.faPool.length; S.enforceAllCompliance(h); t.ok(h.faPool.includes(f) && antes > 0, 'nenhum time assina quem está machucado');
+    h.settings.fase = 'PO'; h.settings.semana = 4; let x = h; while (x.settings.fase !== 'OFF') x = S.advance(x).state;
+    t.ok([...x.players, ...x.faPool].every(p => !p.lesao && !p.lesaoTipo && p.status !== 'IR' && p.irAte === undefined), 'a offseason começa sem lesionados'); }
   // coordenadores começam com o estilo que combina, sem mexer no que você escolheu
   const oc = g.staff.find(x => x.teamId === 'buf' && x.funcao === 'Coordenador Ofensivo')!, dc = g.staff.find(x => x.teamId === 'buf' && x.funcao === 'Coordenador Defensivo')!; oc.estilo = 'conservador'; dc.estilo = undefined; g.assistente = undefined; prepararSemana(g);
   t.ok(oc.estilo === 'conservador' && !!dc.estilo, 'só o coordenador sem estilo recebe um');
