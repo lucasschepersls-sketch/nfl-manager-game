@@ -251,12 +251,12 @@ export function DepthChartScreen() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-[640px] text-[13px] text-dim">
-          Clique num jogador do campo para trocá-lo.{cobertos > 0 && <span data-cobertos> {cobertos === 1 ? 'Há 1 titular fora: a comissão cobre a vaga antes do jogo.' : `Há ${cobertos} titulares fora: a comissão cobre as vagas antes do jogo.`}</span>}
+          Clique num jogador do campo para trocá-lo.{cobertos > 0 && <span data-cobertos> {cobertos === 1 ? '1 titular fora: a comissão cobre.' : `${cobertos} titulares fora: a comissão cobre.`}</span>}
         </p>
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex cursor-pointer items-center gap-2 text-[13px] text-dim" title="Antes de cada jogo, titular lesionado ou em holdout sai e a vaga recebe o melhor reserva saudável. As suas escolhas ficam.">
             <input type="checkbox" checked={auto} onChange={() => dispatch({ type: 'DEPTH_AUTO_TOGGLE' })} />
-            Cobrir lesões e vagas sozinho
+            Cobrir lesões sozinho
           </label>
           <button className="btn btn-gold" onClick={() => dispatch({ type: 'AUTO_DEPTH' })}>Escalar os melhores</button>
         </div>
@@ -324,7 +324,7 @@ export function DepthChartScreen() {
           )}
         </Panel>
       </div>}
-      <Dobra id="depth-radar" titulo="Unidades contra a média da liga" resumo={`Ataque ${ranks.ataque}º, defesa ${ranks.defesa}º`}><div className="p-4"><UnitRadar g={g} teamId={t.id} /></div></Dobra>
+      <Dobra id="depth-radar" titulo="Unidades contra a média da liga"><div className="p-4"><UnitRadar g={g} teamId={t.id} /></div></Dobra>
     </div>
   );
 }

@@ -49,6 +49,7 @@ export function alvosTriplos(s: GameState, n = 3): { motivo: string; grupos: { p
   const fechadas = escolhasFechadas(s), tab = computeStandings(s), quando = semanaDaTroca(s), recusadas = new Set((s.recusasTroca ?? []).filter(r => r.quando === quando && r.to === 'tripla').map(r => r.quer));
   const modo = new Map(s.teams.map(t => [t.id, modoDoTime(s, t.id, tab)])), ativos = new Map(s.teams.map(t => [t.id, playersOf(s, t.id).filter(p => p.status !== 'PS' && p.status !== 'IR').sort((a, b) => b.ovr - a.ovr)]));
   const livre = (p: Player) => !p.lesao && !p.holdout && !p.tag, memo = new Map<string, number>(), val = (id: string, a: TradeAsset) => { if (a.kind === 'pick') return assetValueFor(s, id, a); const k = `${id}|${a.playerId}`; let v = memo.get(k); if (v === undefined) memo.set(k, v = assetValueFor(s, id, a)); return v; };
+  const diretas = new Map<string, number>(), direta = (m: Player, p: Player) => { const k = `${m.id}|${p.id}`; let v = diretas.get(k); if (v === undefined) diretas.set(k, v = chanceFirme(s, { from: s.userTeam, to: p.teamId!, give: jog(m.id), get: jog(p.id) })); return v; };
   // quem quer cada reserva seu, e o que esse time pode pôr na mesa
   const meus = cediveis(s).slice(0, 8), mesa = s.teams.filter(t => t.id !== s.userTeam).flatMap(t => {
     const quer = meus.filter(m => (ativos.get(t.id)!.filter(x => x.pos === m.pos)[TITULARES_POS[m.pos] - 1]?.ovr ?? 0) < m.ovr && !(m.idade >= 29 && modo.get(t.id) === 'rebuild')).map(m => ({ m, vale: val(t.id, jog(m.id)[0]) }));
@@ -68,7 +69,7 @@ export function alvosTriplos(s: GameState, n = 3): { motivo: string; grupos: { p
           const op = fechadas ? t.itens.filter(o => o.v <= vale * 1.05 && val(p.teamId!, o.l[0]) >= preco * 0.98).slice(0, 3) : t.itens.filter(o => o.v >= preco && o.v <= vale * 1.05).slice(0, 2);
           for (const o of op) {
             const x: Tripla = { meu: m.id, terceiro: t.id, paga: o.l, dono: p.teamId!, alvo: p.id }, chance = chanceTripla(s, x);
-            if (chance < 40 || (melhor && chance <= melhor.chance) || recusadas.has(chave(x)) || validarTripla(s, x)) continue;
+            if (chance < 40 || (melhor && chance <= melhor.chance) || recusadas.has(chave(x)) || validarTripla(s, x) || direta(m, p) >= 62) continue;   // a direta já sairia: três times só complicam
             melhor = { ...x, p, m, chance, vende: modo.get(p.teamId!) === 'rebuild' };
           }
         }

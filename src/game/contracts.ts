@@ -64,7 +64,7 @@ export function salaryCurve(ovr: number, pos: Mercado | undefined, idade: number
   const teto = pos ? TETO_POS[pos] : 34;
   const suave = teto * (1 - Math.exp(-bruto / teto));   // ~igual ao bruto lá embaixo, encosta no teto lá em cima
   // QB titular: na NFL os dez primeiros ganham quase o mesmo (21% a 24% do teto) e, abaixo deles, o salário despenca; a idade pesa só no fim
-  if (pos === 'QB') return Math.max(Math.min(suave, 45), 45 / (1 + Math.exp((83 - ovr) / 1.8))) * (idade >= 36 ? 0.88 : 1);
+  if (pos === 'QB') return Math.max(Math.min(suave * 0.55, 45), 45 / (1 + Math.exp((84.5 - ovr) / 1.2))) * (idade >= 36 ? 0.88 : 1);
   const ageMult = idade <= 25 ? 1.1 : idade >= 31 ? 0.88 : 1;
   return suave * ageMult;
 }

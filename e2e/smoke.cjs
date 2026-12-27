@@ -76,14 +76,14 @@ async function run() {
       } else falhas.push(`${c.nome}: partida sem "Simular o resto"`);
       await tela('h', 'home', 'Sua semana');
       await tela('e', 'elenco');
-      await tela('d', 'depth', 'Cobrir lesões e vagas sozinho');
+      await tela('d', 'depth', 'Cobrir lesões sozinho');
       await tela('m', 'mercado');
       await tela('t', 'trocas', 'Propor troca');
       await tela('c', 'classificacao');
       await tela('l', 'liga');
       await tela('x', 'graficos', 'Comparar temporadas');
       await tela('v', 'vagas', 'Mercado de técnicos');
-      await tela('s', 'scouting', 'Seus olheiros cuidam do resto');
+      await tela('s', 'scouting', 'Pontos de scouting');
       await pg.close();
     }
   } finally {

@@ -83,7 +83,7 @@ const INTERCEPTA = { dl: 0, lb: 0.1, ed: 0.02, cb: 0.19, s: 0.15 }, DESVIA = { d
 const ROTACAO = { dl: 0.5, lb: 0.5, cb: 0.42, s: 0.44 };
 const FATIA = { WR: [25, 18, 10, 4, 2], TE: [18, 6], RB: [15, 9] };
 /** Jardas por recepção: o WR corre rotas mais fundas (12,6 na NFL), o TE fica no meio (10,3) e o RB pega passes curtos (7,4). */
-const FUNDO: Partial<Record<Pos, number>> = { WR: 1.13, TE: 0.96, RB: 0.7 };
+const FUNDO: Partial<Record<Pos, number>> = { WR: 1.15, TE: 0.96, RB: 0.7 };
 const ORD = ['1ª', '2ª', '3ª', '4ª'];
 
 function buildUnit(side: Side): Unit {
@@ -1280,7 +1280,7 @@ export class NFLMatchEngine {
   /** Sorteia o defensor da jogada: a posição pesa, e o craque aparece mais do que o companheiro mediano. */
   private defensor(def: Unit, peso: Peso, escala: number): Player | undefined {
     const l: Player[] = [], w: number[] = [];
-    for (const k of ['dl', 'lb', 'cb', 's'] as const) for (const banco of [false, true]) { let internos = 0; const mike = !banco && k === 'lb' && peso.mike ? def.lb.filter(x => !ehPressao(x)).sort((a, b) => b.ovr - a.ovr)[0] : null; for (const p of banco ? def.banco[k] : def[k]) { if (banco && (p.lesao > 0 || def[k].includes(p))) continue; const terceiro = !banco && k === 'lb' && !ehPressao(p) && ++internos > 2 ? 0.5 : 1; const v = terceiro * (p === mike ? peso.mike! : peso[k === 'lb' && ehPressao(p) ? 'ed' : k]) * (banco ? ROTACAO[k] : 1); if (v) { l.push(p); w.push(v * Math.exp((p.ovr - 75) / escala)); } } }
+    for (const k of ['dl', 'lb', 'cb', 's'] as const) for (const banco of [false, true]) { let internos = 0; const mike = !banco && k === 'lb' && peso.mike ? def.lb.filter(x => !ehPressao(x)).sort((a, b) => b.ovr - a.ovr)[0] : null; for (const p of banco ? def.banco[k] : def[k]) { if (banco && (p.lesao > 0 || def[k].includes(p))) continue; const terceiro = !banco && k === 'lb' && !ehPressao(p) && ++internos > 2 ? 0.5 : 1; const v = (!banco && peso === SACK && (ehPressao(p) || k === 'dl') ? 0.96 * (1 + Math.max(0, p.ovr - 92) * 0.12) : 1) * terceiro * (p === mike ? peso.mike! : peso[k === 'lb' && ehPressao(p) ? 'ed' : k]) * (banco ? ROTACAO[k] : 1); if (v) { l.push(p); w.push(v * Math.exp((p.ovr - 75) / escala)); } } }
     return l.length ? this.rng.weighted(l, w) : undefined;
   }
 
@@ -1317,7 +1317,7 @@ export class NFLMatchEngine {
     const intP = clamp(0.0216 + pressure * 0.002 - qn * 0.004 + nerv * 0.007
       + (script === 'aggressive' ? 0.003 : script === 'conservative' ? -0.006 : 0)
       + (this.forced === 'deep' ? 0.02 : this.forced === 'short' ? -0.005 : 0) - cm * 0.006, 0.004, 0.14);
-    const rusher = this.defensor(def, SACK, 16.8);
+    const rusher = this.defensor(def, SACK, 18.5);
 
     if (this.rng.chance(sackP)) {
       const loss = -(5 + this.rng.int(0, 5));
@@ -1398,7 +1398,7 @@ export class NFLMatchEngine {
     const gains = [4, 6, 8, 12, 16, 22, 30, 42];
     let yds = this.rng.weighted(gains, weights.map(w => Math.max(0.5, w)));
     const yac = clamp(Math.round((alvo.attrs.velocidade - 72) * 0.06 + this.rng.int(0, 2) - 0.25), 0, 5);
-    yds = Math.max(2, Math.round((yds + yac) * (FUNDO[alvo.pos] ?? 1) * clutch * this.momentumMultiplier(off)));
+    yds = Math.max(2, Math.round((yds + yac) * (FUNDO[alvo.pos] ?? 1) * (alvo.pos === 'WR' ? clamp(1 + (alvo.ovr - 84) * 0.007 + Math.max(0, alvo.ovr - 91) * 0.035, 0.95, 1.25) : 1) * clutch * this.momentumMultiplier(off)));
     yds = Math.min(yds, 100 - res.ball);
 
     this.addStat(qb.id, 'py', yds);
@@ -1433,7 +1433,8 @@ export class NFLMatchEngine {
     if (!opts.length) opts = [...off.wrs, ...(off.te ? [off.te] : [])];
     if (!opts.length) return off.qb!;
     // perto do gol o TE vira alvo com mais frequência
-    const w = opts.map(p => (fatias.get(p) ?? 10) * (0.6 + p.attrs.recepcao / 100) * (gol ? (p.pos === 'TE' ? 1.6 : p.pos === 'WR' ? 0.85 : 1) : 1));
+    const w = opts.map(p => (fatias.get(p) ?? 10) * (0.6 + p.attrs.recepcao / 100) * (gol ? (p.pos === 'TE' ? 1.6 : p.pos === 'WR' ? 0.78 : 1) : 1)
+      * (p.pos === 'WR' ? 1 + Math.max(0, p.ovr - 91) * 0.04 : 1));   // o fora de série recebe mais e rende mais por passe
     return this.rng.weighted(opts, w);
   }
 

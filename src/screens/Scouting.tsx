@@ -5,9 +5,8 @@ import { fichaConhecida, pesoFicha } from '../game/ficha';
 import { TagEncaixe, TagFicha, TagPersonalidade } from '../components/Tracos';
 import { useMemo, useState } from 'react';
 import { nomeBate, usePersistentState } from '../state/persist';
-import { carenciasElenco } from '../game/valor';
 import { useGame } from '../state/store';
-import { playersOf, projectFirstRound, teamById, timesNaFrente, userPickNumbers, SCOUT_HIRE_COST, fmtM } from '../game/season';
+import { playersOf, projectFirstRound, teamById, timesNaFrente, SCOUT_HIRE_COST, fmtM } from '../game/season';
 import { accuracyRange, boardOrdenado, eliteConfirmado, estimateAspect, GRADE_MEANING, needGradeFor } from '../game/scouting';
 import { Panel, PosBadge, GradeBadge, Bar, Icons, TeamCrest, TimeSigla } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
@@ -91,20 +90,16 @@ export function ScoutingScreen() {
         </div>
         <div className="min-w-[180px] flex-1">
           <Bar pct={budgetPct} color={budgetPct > 40 ? 'var(--color-gold)' : 'var(--color-blood)'} h={10} />
-          <div className="mt-1 font-mono text-[11.5px] text-faint">cada relatório custa 1 · renova na offseason</div>
+          <div className="mt-1 font-mono text-[11.5px] text-faint">Toque no nome para pôr no board</div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button className="btn btn-sm" onClick={() => dispatch({ type: 'HIRE_SCOUT' })}>
             {Icons.staff} Olheiro extra · {fmtM(SCOUT_HIRE_COST)}/ano
           </button>
-          <span className="tag">{temCombine ? `${visitas} de ${MAX_VISITAS} visitas` : 'Visitas abrem depois do combine'}</span>
+          {temCombine && <span className="tag">{visitas} de {MAX_VISITAS} visitas</span>}
           {eliteCount > 0 && <span className="tag border-gold/50 text-gold">{eliteCount} {eliteCount === 1 ? "craque confirmado" : "craques confirmados"}</span>}
         </div>
       </div>
-
-      {g.scoutRegiao && <p className="px-1 text-[12.5px] text-dim">Seus olheiros cuidam do resto: neste ciclo cobrem {g.scoutRegiao === 'Oeste' ? 'o Oeste' : `a região ${g.scoutRegiao}`} (relatório grátis, marcado com <span className="text-grass">●</span>), vão ao Senior Bowl, entrevistam no combine e checam os rumores.</p>}
-
-      <p className="px-1 text-[12.5px] text-dim">Toque no nome para pôr no board ou receber no CT.</p>
 
       <div className="flex flex-wrap items-center gap-2">
         <input type="search" aria-label="Buscar prospecto por nome" className="min-w-[150px] flex-1 border border-line bg-panel px-2 py-1.5 font-mono text-[11px] text-ink placeholder:text-faint focus:border-gold focus:outline-none sm:flex-none" placeholder="Buscar por nome..." value={busca} onChange={e => setBusca(e.target.value)} />
@@ -195,12 +190,13 @@ export function ScoutingScreen() {
 
         <div className="space-y-4">
           <BoardPanel />
-          <Dobra id="scout-plano" titulo="Plano por rodada" resumo="Posição e alvo de cada escolha" solto><SalaDeGuerra /></Dobra>
+          <Dobra id="scout-plano" titulo="Plano por rodada" solto><SalaDeGuerra /></Dobra>
           {!!g.rumores?.length && <Dobra id="scout-rumores" titulo="Rumores do draft" resumo={`${g.rumores.length} vazados`} solto><Rumores /></Dobra>}
-          <Dobra id="scout-mock" titulo="Mock draft" resumo="Projeção da 1ª rodada" solto><MockDraftPanel /></Dobra>
-          <Dobra id="scout-ajuda" titulo="Como ler o scouting" resumo="Investigar, visitar e a escala de notas">
+          <Dobra id="scout-mock" titulo="Mock draft" solto><MockDraftPanel /></Dobra>
+          <Dobra id="scout-ajuda" titulo="Como ler o scouting">
             <ul className="space-y-2 px-4 py-3 text-[12.5px] leading-relaxed text-dim">
-              <li><b className="text-ink">Investigar</b> custa 1 ponto e estreita a nota: ±15, ±10, ±5 e então exata. Depois do combine, também revela personalidade e histórico.</li>
+              {g.scoutRegiao && <li><b className="text-ink">Seus olheiros cuidam do resto</b>: neste ciclo cobrem {g.scoutRegiao === 'Oeste' ? 'o Oeste' : `a região ${g.scoutRegiao}`} (relatório grátis, marcado com <span className="text-grass">●</span>), vão ao Senior Bowl, entrevistam no combine e checam os rumores.</li>}
+              <li><b className="text-ink">Investigar</b> custa 1 ponto (renovam na offseason) e estreita a nota: ±15, ±10, ±5 e então exata. Depois do combine, também revela personalidade e histórico.</li>
               <li><b className="text-ink">Receber no CT</b> (no cartão do prospecto, até {MAX_VISITAS} por ciclo, depois do combine) mede o encaixe no esquema e no vestiário. Bom encaixe chega com mais moral e evolui até 15% mais rápido.</li>
               <li><b className="text-ink">Board</b> é a sua lista, montada pelo cartão de cada prospecto. Se o relógio zerar na sua escolha, o scout segue essa ordem.</li>
             </ul>
@@ -245,53 +241,6 @@ function Rumores() {
   );
 }
 
-/** Quem deve sobrar na sua próxima escolha, pela projeção de consenso. */
-function DisponiveisNaVez() {
-  const { st } = useGame();
-  const g = st.game!;
-  const proj = useMemo(() => projectedPicks(g), [g.draftClass, g.draftState?.projecao]); // eslint-disable-line react-hooks/exhaustive-deps
-  const picks = useMemo(() => userPickNumbers(g), [g]);
-  const carencias = useMemo(() => carenciasElenco(g, g.userTeam).slice(0, 5), [g]);
-  if (!picks.length) return null;
-  const carPos = new Map(carencias.map((c, i) => [c.pos, i]));
-  const tomados = new Set((g.draftState?.log ?? []).map(l => l.playerId));
-  const usados = new Set<string>();
-  // para cada uma das suas próximas escolhas: quem deve sobrar e quem atende a uma carência
-  const plano = picks.slice(0, 4).map(n => {
-    const disp = g.draftClass
-      .filter(p => !tomados.has(p.id) && !usados.has(p.id) && (proj.get(p.id) ?? 999) >= n - 2)
-      .sort((a, b) => (proj.get(a.id) ?? 999) - (proj.get(b.id) ?? 999))
-      .slice(0, 12);
-    const nota = (p: Player) => (carPos.has(p.pos) ? 6 - carPos.get(p.pos)! : 0) * 2 + (estimateAspect(p, 'pot').center ?? 60) / 10 - ((proj.get(p.id) ?? n) - n) / 16;
-    const alvo = [...disp].filter(p => carPos.has(p.pos)).sort((a, b) => nota(b) - nota(a))[0] ?? disp[0];
-    if (alvo) usados.add(alvo.id);
-    return { n, alvo, outros: disp.filter(p => p.id !== alvo?.id).slice(0, 4) };
-  });
-  const Linha = ({ p, destaque }: { p: Player; destaque?: boolean }) => (
-    <div className={`flex items-center gap-2 py-1 text-[12.5px] ${destaque ? 'font-semibold' : ''}`}>
-      <span className="w-10 text-right font-mono text-[11px] text-faint">#{proj.get(p.id) ?? '–'}</span>
-      <PosBadge pos={p.pos} />
-      <PlayerLink p={p} className="min-w-0 flex-1 truncate" />
-      {carPos.has(p.pos) && <span className="text-[10px] text-blood" aria-label="carência" title={`Carência: ${carencias[carPos.get(p.pos)!].motivos.join('; ')}`}>●</span>}
-      <GradeBadge grade={estimateAspect(p, 'pot').grade} />
-    </div>
-  );
-  return (
-    <div className="border-t border-line2 px-3 py-2">
-      <div className="mb-1 text-[12px] font-semibold text-ink">Seu plano de draft</div>
-      {carencias.length > 0 && <div className="mb-1.5 text-[11.5px] text-faint"><span className="text-blood">●</span> carência: {carencias.map(c => c.pos).join(', ')}</div>}
-      {plano.map(({ n, alvo, outros }) => (
-        <div key={n} className="mb-2">
-          <div className="text-[11.5px] text-dim">Escolha #{n} (R{Math.ceil(n / 32)}): {alvo ? 'alvo sugerido' : 'sem projeção'}</div>
-          {alvo && <Linha p={alvo} destaque />}
-          {outros.length > 0 && <details className="text-[12px]"><summary className="cursor-pointer text-faint">outros que devem estar lá ({outros.length})</summary>{outros.map(p => <Linha key={p.id} p={p} />)}</details>}
-        </div>
-      ))}
-      {picks.length > 4 && <div className="mt-1 font-mono text-[11px] text-faint">Depois: {picks.slice(4, 10).map(x => `#${x}`).join(', ')}{picks.length > 10 ? '…' : ''}</div>}
-    </div>
-  );
-}
-
 /** Sua ordem de preferência: se o relógio zerar na sua escolha, o scout pega o primeiro disponível daqui. */
 export function BoardPanel() {
   const { st, dispatch } = useGame();
@@ -301,7 +250,7 @@ export function BoardPanel() {
   const proj = useMemo(() => projectedPicks(g), [g.draftClass, g.draftState?.projecao]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Panel title="Seu board" pad={false} right={<span className="text-[11px] text-faint">{lista.length} alvos</span>}>
-      {!lista.length ? <p className="px-3.5 py-3 text-[12.5px] text-faint">Toque no nome de um prospecto e em “Pôr no board” para montar sua ordem. Se o relógio zerar na sua escolha, o scout segue essa ordem.</p> : (
+      {!lista.length ? <p className="px-3.5 py-3 text-[12.5px] text-faint">Vazio. Se o relógio zerar na sua escolha, o scout segue esta lista.</p> : (
         <ol className="max-h-[320px] overflow-y-auto px-2 py-1.5">
           {lista.map((p, i) => (
             <li key={p.id} className="border-b border-line2 py-1 text-[12.5px] last:border-0">
@@ -357,7 +306,6 @@ function MockDraftPanel() {
           );
         })}
       </ol>
-      <DisponiveisNaVez />
       <p className="border-t border-line2 px-3.5 py-2 text-[11.5px] text-faint">Projeção pelo que os GMs sabem hoje; muda com scouting, combine e free agency.</p>
     </Panel>
   );
