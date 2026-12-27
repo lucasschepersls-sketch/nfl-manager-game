@@ -18,7 +18,9 @@ const AVISA = 0.6;
 
 /** Chance de parar ao fim da temporada, pela idade que vai completar (corrigida pela posição). */
 export function chanceDeParar(p: Pick<Player, 'pos' | 'ovr'>, idade: number): number {
-  const ef = idade - (idade > 26 ? PICO_POS[p.pos] - 29 : 0);
+  // quem ainda joga em alto nível adia a decisão em até 3 anos; QB, K e P já têm carreira longa pela posição
+  const auge = p.pos === 'QB' || p.pos === 'K' || p.pos === 'P' ? 0 : clamp((p.ovr - 78) / 4, 0, 3);
+  const ef = idade - (idade > 26 ? PICO_POS[p.pos] - 29 : 0) - auge;
   return ef >= 32 ? Math.min(1, (ef - 31) * 0.12 + (p.ovr < 70 ? 0.18 : 0)) : 0;
 }
 const marcante = (p: Player) => (p.careerProBowls ?? 0) > 0 || p.ovr >= 78;

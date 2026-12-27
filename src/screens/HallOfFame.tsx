@@ -1,7 +1,7 @@
 import { useGame } from '../state/store';
 import { Panel, PosBadge } from '../components/ui';
 import { Insignias } from '../components/Patches';
-import { pontosHof } from '../game/season';
+import { pontosHof, VOTOS_HOF } from '../game/season';
 
 export function HallOfFameScreen() {
   const { st } = useGame();
@@ -14,7 +14,7 @@ export function HallOfFameScreen() {
       <Panel title="Hall of Fame" right={<span className="font-mono text-[12px] text-goldhi">{inducted.length} imortalizados</span>}>
         <p className="text-[13px] leading-relaxed text-dim">
           A votação abre 5 anos depois da aposentadoria. O currículo soma Pro Bowl (1), título (2), All-Pro (2; 2º time 1), Jogador Ofensivo ou Defensivo do Ano (3) e MVP (5).
-          Com 14 pontos o jogador entra na votação; com 9, precisa também de estatísticas de elite. Fãs, mídia e jogadores votam, e 75% elege.
+          Com 14 pontos o jogador entra na votação; com 9, precisa também de estatísticas de elite. Fãs, mídia e jogadores votam, e {VOTOS_HOF}% elege.
         </p>
       </Panel>
       <Panel title="Jogadores induzidos" pad={false}>

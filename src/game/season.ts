@@ -924,6 +924,17 @@ function payExpenses(s: GameState): void {
   }
 }
 
+/** Rivais com caixa sobrando reformam o CT ou o estádio, o que estiver mais atrasado: sem isto só o seu clube evolui. */
+const RESERVA_IA = 40, CT_MAX_IA = 4;
+function obrasDosRivais(s: GameState, rng: Rng): void {
+  for (const t of s.teams) {
+    if (t.id === s.userTeam) continue;
+    const kind = t.centroTreino <= t.estadio && t.centroTreino < CT_MAX_IA ? 'centroTreino' : 'estadio', custo = UPGRADE_COST(t[kind]);
+    if (t[kind] >= 5 || t.dinheiro < custo + RESERVA_IA || !rng.chance(0.4)) continue;
+    t.dinheiro = Math.round((t.dinheiro - custo) * 10) / 10; t[kind]++;
+  }
+}
+
 /** Última idade de auge por posição: a queda começa depois dela. */
 export const PICO_POS: Record<Pos, number> = { RB: 26, WR: 29, TE: 29, OL: 31, DL: 29, LB: 28, CB: 28, S: 29, QB: 33, K: 36, P: 36 };
 
@@ -933,7 +944,7 @@ function endSeason(s: GameState, rng: Rng) {
   anunciarPremios(s);
   s.settings.fase = 'OFF'; s.settings.semana = 0;
   s.poupar = s.poupadosIA = undefined;
-  payExpenses(s);
+  payExpenses(s); obrasDosRivais(s, rng);
   // Dead cap da temporada encerrada já foi contabilizado; novos cortes agora contam para o próximo ano.
   // rollover: o espaço que sobrou nesta temporada passa para a próxima
   for (const team of s.teams) {
@@ -1014,6 +1025,8 @@ function endSeason(s: GameState, rng: Rng) {
     p.careerStats = career;
     checarMarcos(s, p);
     if (champion && p.teamId === champion) { p.careerChampionships = (p.careerChampionships ?? 0) + 1; addEvento(p, s.settings.temporada, `Campeão do Super Bowl com ${teamById(s, champion).sigla}`); registrarGaleria(s, p, 'campeao'); }
+    // a fama de decisivo esfria: sem novos playoffs, volta ao normal da carreira
+    { const base = p.ovr > 85 ? 75 : 70; p.clutchRating = Math.round(base + (p.clutchRating - base) * 0.5); }
     p.idade++;
     const t = p.teamId ? teamById(s, p.teamId) : null;
     const ct = t ? t.centroTreino : 2;
@@ -1168,6 +1181,8 @@ export function pontosHof(proBowls: number, titulos: number, patches?: { id: str
   return proBowls + titulos * 2 + n('allpro1') * 2 + n('allpro2') + (n('opoy') + n('dpoy')) * 3 + n('mvp') * 5;
 }
 
+/** Votos para entrar: passa cerca de metade dos candidatos fortes. */
+export const VOTOS_HOF = 70;
 function evaluateHallOfFame(s: GameState): void {
   // quem não foi eleito em 15 anos sai da cédula
   s.hallOfFame = s.hallOfFame.filter(e => e.inducted || e.yearsRetired < 15);
@@ -1184,7 +1199,7 @@ function evaluateHallOfFame(s: GameState): void {
     entry.mediaVotes = Math.min(100, 40 + n('allpro1') * 6 + n('allpro2') * 2 + (n('opoy') + n('dpoy')) * 6 + n('mvp') * 6 + (eliteStats ? 20 : 0));
     entry.playerVotes = Math.min(100, 50 + entry.championships * 10 + n('mvp') * 5 + n('allpro1') * 2);
     entry.totalVotes = Math.round(entry.fanVotes * 0.5 + entry.mediaVotes * 0.3 + entry.playerVotes * 0.2);
-    if (entry.totalVotes >= 75) { entry.inducted = true; entry.jerseyRetired = true; pushNews(s, 'HALL OF FAME', `${entry.nome} (${entry.pos}) foi imortalizado no Hall of Fame.`); inducaoHof(s, entry); }
+    if (entry.totalVotes >= VOTOS_HOF) { entry.inducted = true; entry.jerseyRetired = true; pushNews(s, 'HALL OF FAME', `${entry.nome} (${entry.pos}) foi imortalizado no Hall of Fame.`); inducaoHof(s, entry); }
   }
 }
 

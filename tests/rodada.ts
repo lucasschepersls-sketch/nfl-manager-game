@@ -101,6 +101,12 @@ for (let n = 0; g.settings.fase !== 'OFF' && n < 40; n++) {
 }
 { const n = g.tradeLog.filter(x => x.aceita && x.a !== g.userTeam && x.b !== g.userTeam).length; t.ok(n >= 3, 'os outros times trocam até o prazo', () => `${n} trocas`); t.ok(!g.rumoresTroca?.length && g.balancoTrocas?.ano === g.settings.temporada, 'rumores somem e o balanço do ano fecha'); }
 t.ok(g.settings.fase === 'OFF', 'a temporada chega ao fim', () => g.settings.fase);
+{ // fim do ano: rival rico faz obra (nunca no seu clube) e a fama de decisivo esfria
+  let x!: GameState; for (const [f, y] of mundos(seed)) if (f === 'playoffs') { x = y; break; } while (x.bracket && x.settings.fase === 'PO' && x.settings.semana < 4) x = S.advance(x).state;
+  for (const q of x.teams) { q.dinheiro = 400; q.estadio = q.centroTreino = 2; } const nivel = (q: { estadio: number; centroTreino: number }) => q.estadio + q.centroTreino, fora = x.players.filter(p => p.teamId && x.bracket![0].jogos.every(j => j.casa !== p.teamId && j.fora !== p.teamId)).slice(0, 300); for (const p of fora) p.clutchRating = 100;
+  const ids = new Set(fora.map(p => p.id)); while (x.settings.fase !== 'OFF') x = S.advance(x).state;
+  t.ok(x.teams.some(q => nivel(q) === 5) && x.teams.every(q => nivel(q) <= 5) && nivel(x.teams.find(q => q.id === x.userTeam)!) === 4, 'rival com caixa faz uma obra por ano; no seu clube, só você decide');
+  t.ok([...x.players, ...x.faPool].filter(p => ids.has(p.id)).every(p => p.clutchRating < 90), 'a fama de decisivo esfria sem playoffs'); }
 let tam = 0; for (const x of Object.values(g.mapaAno?.jog ?? {})) tam += x.length;
 t.faixa(tam / 1024, 60, 260, 'tamanho do mapa do ano no save (KB)');
 for (const p of [...g.players, ...g.faPool]) {

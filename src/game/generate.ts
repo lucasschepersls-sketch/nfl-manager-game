@@ -110,8 +110,8 @@ export const COLLEGES = [
   'USC', 'Tennessee', 'Ole Miss', 'Utah', 'Wisconsin', 'Iowa', 'Stanford',
 ];
 
-/** Sem isto, em carreiras longas os RBs da liga melhoram e os LBs pioram um pouco a cada ano; o QB repõe a geração que sai. */
-const AJUSTE_CLASSE: Partial<Record<Pos, number>> = { RB: -4, LB: 4, QB: 2 };
+/** Sem isto, em carreiras longas os RBs da liga melhoram e os LBs pioram um pouco a cada ano; QB, K e P repõem a geração que sai. */
+const AJUSTE_CLASSE: Partial<Record<Pos, number>> = { RB: -4, LB: 4, QB: 2, K: 2, P: 7 };
 
 export function buildDraftClass(rng: Rng): Player[] {
   // proporção média das classes reais (drafts de 2015 a 2024), com ~240 prospectos para 224 escolhas

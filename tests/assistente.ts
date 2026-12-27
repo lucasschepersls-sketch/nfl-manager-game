@@ -43,7 +43,7 @@ import { definirMentoria, fecharMentorias, mentorias, paresPossiveis } from '../
 import { personalidade } from '../src/game/personalidade';
 import { pendencias } from '../src/game/pendencias';
 import { semanaAcaoDeGracas } from '../src/game/sedes';
-import { anunciarDespedidas, chanceNoFim, despedidasDoJogo, homenagear, responderDespedida, ultimoEmCasa, vaiParar } from '../src/game/despedida';
+import { anunciarDespedidas, chanceDeParar, chanceNoFim, despedidasDoJogo, homenagear, responderDespedida, ultimoEmCasa, vaiParar } from '../src/game/despedida';
 import { abrirVaga } from '../src/game/aitrades';
 import { revisarNobre } from '../src/game/nobre';
 import { abrirCamp } from '../src/game/camp';
@@ -407,6 +407,9 @@ t.ok(new Set(GLOSSARIO.map(x => x.k)).size === GLOSSARIO.length && GLOSSARIO.eve
   // despedida: avisa na semana 10, homenagem no último jogo em casa e aposentadoria no fim
   const g = novo('car'); g.settings.fase = 'REG'; g.settings.semana = 10;
   const p = S.playersOf(g, 'car').find(x => x.pos === 'OL' && x.status === 'TIT')!; Object.assign(p, { idade: 41, ovr: 84, moral: 70 });
+  { const c = (pos: 'RB' | 'QB' | 'WR', ovr: number, idade: number) => chanceDeParar({ pos, ovr }, idade);
+    t.ok(c('RB', 92, 29) === 0 && c('RB', 92, 31) < c('RB', 76, 31), 'craque no auge adia a aposentadoria');
+    t.ok(c('WR', 90, 45) === 1 && c('QB', 95, 39) === c('QB', 80, 39), 'ninguém joga para sempre, e o QB não ganha prazo extra'); }
   let tent = 0; while (!p.despedida && tent++ < 40) { g.despedidas = undefined; anunciarDespedidas(g, new Rng(seed * 100 + tent)); }
   t.ok(vaiParar(g, p) && g.messages.some(m => m.dataPayload?.despedida === p.id), 'o veterano avisa que vai parar');
   t.ok(!S.negotiateContract(g, p.id, { years: 1, base: 20, bonus: 5, structure: 'BALANCED' }).ok, 'quem vai parar não renova');
