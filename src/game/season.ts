@@ -1026,6 +1026,8 @@ function endSeason(s: GameState, rng: Rng) {
     growth += (ct - 2) * 0.45;
     growth += empurrao.get(p.id) ?? 0;   // mentoria ativa conta também na offseason
     growth += bonusMentor(s, p);   // lenda na comissão acelera os jovens da posição
+    // QB titular dura muito: sem este freio a geração atual inteira passa anos acima de 85 e o craque deixa de ser raro
+    if (p.pos === 'QB' && p.idade > 26 && p.ovr >= 82) growth = Math.min(growth, -0.4);
     if (growth > 0 && p.ovr >= p.pot - 2) growth *= 0.25;
     // teto: quem já chegou ao potencial só oscila; a elite (88+) evolui mais devagar
     if (p.ovr >= p.pot) growth = Math.min(growth, -0.4);
