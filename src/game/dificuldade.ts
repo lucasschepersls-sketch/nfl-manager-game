@@ -11,7 +11,7 @@ export const DIFICULDADES: Record<Dificuldade, { label: string; desc: string }> 
   dificil: { label: 'Difícil', desc: 'Dono impaciente e exigente, agentes duros, vestiário que não se empolga e adversários com plano de jogo contra você.' },
 };
 const REGRAS: Record<Dificuldade, { paciencia: number; contratos: number; pisoMoral: number; tetoMoral: number; poupaAno1: boolean; /** quanto o dono puxa a meta para baixo (+) ou para cima (−) */ cobranca: number; rivalPrepara: boolean; /** pontos de nota a mais em cada setor do seu time */ campo: number }> = {
-  facil: { paciencia: 10, contratos: 10, pisoMoral: 58, tetoMoral: 100, poupaAno1: true, cobranca: 4, rivalPrepara: false, campo: 2 },
+  facil: { paciencia: 10, contratos: 10, pisoMoral: 58, tetoMoral: 100, poupaAno1: true, cobranca: 4, rivalPrepara: false, campo: 3 },
   normal: { paciencia: 0, contratos: 0, pisoMoral: 0, tetoMoral: 100, poupaAno1: false, cobranca: 0, rivalPrepara: false, campo: 0 },
   dificil: { paciencia: -5, contratos: -10, pisoMoral: 0, tetoMoral: 74, poupaAno1: false, cobranca: -5, rivalPrepara: true, campo: 0 },
 };
@@ -27,7 +27,7 @@ export const boaVontade = (s: GameState) => regras(s).contratos;
 export const cobrancaDoDono = (s: GameState) => regras(s).cobranca;
 /** No Difícil, quem joga contra você chega com plano de jogo e os leilões têm um time a mais. */
 export const rivalPrepara = (s: GameState) => regras(s).rivalPrepara;
-/** A ajuda do Fácil vale cerca de 1,5 vitória por temporada. */
+/** A ajuda do Fácil vale cerca de 2,5 vitórias por temporada. */
 export const ajudaEmCampo = (s: GameState) => regras(s).campo;
 /** No Fácil, ninguém é demitido na primeira temporada da carreira. */
 export const semDemissao = (s: GameState) => regras(s).poupaAno1 && s.settings.temporada === ANO_INICIAL;

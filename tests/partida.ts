@@ -54,11 +54,13 @@ function confere(r: GameResult, semente: number, po: boolean) {
 
 // ---- 1) liga inteira no automático
 const liga = { tdc: 0, tdqb: 0, tdp: 0, int: 0, pts: 0, tos: 0, ot: 0, emp: 0, les: 0, passe: 0, alvos: 0, corrida: 0, casa: 0, n: 0 };
+const alvos: Record<string, [number, number]> = { WR: [0, 0], TE: [0, 0], RB: [0, 0] };   // recepções e jardas por posição
 for (let i = 0; i < JOGOS; i++) {
   const a = s.teams[i % 32].id, b = s.teams[(i * 7 + 3) % 32].id; if (a === b) continue;
   limpa(); const po = i % 8 === 0, sm = seed * 100003 + i * 31;
   const r = new NFLMatchEngine(sideOf(s, a), sideOf(s, b), new Rng(sm), { postseason: po }).simulate('x', 'Teste');
   confere(r, sm, po); liga.n++; liga.pts += r.placarCasa + r.placarFora; liga.tos += r.rich.casa.tos + r.rich.fora.tos; liga.les += r.lesoes.length;
+  for (const l of r.rich.lines) { const x = alvos[l.pos]; if (x) { x[0] += l.rec ?? 0; x[1] += l.recYds ?? 0; } }
   for (const l of r.rich.lines) { liga.tdc += l.rtd ?? 0; liga.tdp += l.ptd ?? 0; if (s.players.find(p => p.id === l.id)?.pos === 'QB') liga.tdqb += l.rtd ?? 0; }
   liga.int += soma(r.rich.lines.map(l => l.int ?? 0)); liga.alvos += r.rich.lines.filter(l => l.rec).length; liga.passe += r.rich.casa.passYds + r.rich.fora.passYds; liga.corrida += r.rich.casa.rushYds + r.rich.fora.rushYds;
   if (r.box.quartos.casa.length > 4) { liga.ot++; const seg = r.rich.casa.possSecs + r.rich.fora.possSecs;
@@ -71,6 +73,8 @@ t.faixa(m(liga.tos), 2, 4, 'turnovers por jogo');
 t.faixa(m(liga.int) / 2, 0.62, 0.9, 'interceptações por time');
 t.faixa(m(liga.tdc) / 2, 0.8, 1.25, 'touchdowns corridos por time');
 t.faixa(m(liga.tdp) / 2, 1.25, 1.75, 'touchdowns de passe por time');
+const fundo = (p: string) => alvos[p][1] / alvos[p][0];
+t.faixa(fundo('WR'), 11, 13.5, 'jardas por recepção dos WRs (NFL: 12,6)'); t.faixa(fundo('TE'), 9, 11.5, 'jardas por recepção dos TEs (NFL: 10,3)'); t.faixa(fundo('RB'), 6, 8.5, 'jardas por recepção dos RBs (NFL: 7,4)');
 t.faixa(liga.tdqb / liga.tdc * 100, 12, 34, '% dos touchdowns corridos que são do QB');
 t.faixa(m(liga.ot) * 100, 2.5, 11, '% de jogos na prorrogação');
 t.faixa(m(liga.emp) * 100, 0, 1.6, '% de empates');

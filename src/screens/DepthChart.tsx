@@ -66,7 +66,7 @@ const arrastavel = (p: Player) => ({
 });
 const aceita = (e: React.DragEvent) => { if (e.dataTransfer.types.includes(DND)) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; } };
 
-interface Alerta { texto: string; sai: Player | null; entra: Player }
+interface Alerta { texto: string; sai: Player | null; entra: Player; /** lesão ou vaga: a comissão resolve antes do jogo quando a opção está ligada */ cobre?: boolean }
 
 /** Problemas que custam jogos: titular lesionado, reserva melhor no banco, vaga vazia. */
 function alertas(roster: Player[], slots: Partial<Record<Pos, number>>): Alerta[] {
@@ -78,11 +78,11 @@ function alertas(roster: Player[], slots: Partial<Record<Pos, number>>): Alerta[
     const banco = lista.filter(p => p.status !== 'TIT' && p.lesao === 0 && !p.holdout).sort((a, b) => b.ovr - a.ovr);
     for (const t of tit.filter(p => p.lesao > 0 || p.holdout)) {
       const sub = banco.shift();
-      if (sub) out.push({ texto: t.holdout ? `${t.nome} (${pos}) está em holdout e não joga.` : `${t.nome} (${pos}) está lesionado por ${t.lesao} sem.`, sai: t, entra: sub });
+      if (sub) out.push({ texto: t.holdout ? `${t.nome} (${pos}) está em holdout e não joga.` : `${t.nome} (${pos}) está lesionado por ${t.lesao} sem.`, sai: t, entra: sub, cobre: true });
     }
     for (let i = tit.length; i < vagas; i++) {
       const sub = banco.shift();
-      if (sub) out.push({ texto: `Vaga de ${pos} sem titular.`, sai: null, entra: sub });
+      if (sub) out.push({ texto: `Vaga de ${pos} sem titular.`, sai: null, entra: sub, cobre: true });
     }
     const pior = tit.filter(p => p.lesao === 0 && !p.holdout).sort((a, b) => a.ovr - b.ovr)[0];
     if (pior && banco[0] && banco[0].ovr >= pior.ovr + 3)
@@ -220,7 +220,8 @@ export function DepthChartScreen() {
   const [lado, setLado] = usePersistentState<'of' | 'df' | 'st'>('depth.lado', 'of');
   const [sel, setSel] = useState<{ k: string; pos: Pos; i: number; lado: 'of' | 'df' } | null>(null);
 
-  const avisos = useMemo(() => alertas(roster, slots), [roster, slots]);
+  const auto = g.depthAuto !== false, todosAvisos = useMemo(() => alertas(roster, slots), [roster, slots]);
+  const avisos = todosAvisos.filter(a => !auto || !a.cobre), cobertos = todosAvisos.length - avisos.length;
   const ranks = useMemo(() => {
     const todos = g.teams.map(x => ({ id: x.id, ...forcaUnidades(g, x.id) }));
     const rank = (k: 'ataque' | 'defesa' | 'st') => [...todos].sort((a, b) => b[k] - a[k]).findIndex(x => x.id === t.id) + 1;
@@ -250,11 +251,11 @@ export function DepthChartScreen() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-[640px] text-[13px] text-dim">
-          Clique num jogador do campo para trocá-lo.
+          Clique num jogador do campo para trocá-lo.{cobertos > 0 && <span data-cobertos> {cobertos === 1 ? 'Há 1 titular fora: a comissão cobre a vaga antes do jogo.' : `Há ${cobertos} titulares fora: a comissão cobre as vagas antes do jogo.`}</span>}
         </p>
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex cursor-pointer items-center gap-2 text-[13px] text-dim" title="Antes de cada jogo, titular lesionado ou em holdout sai e a vaga recebe o melhor reserva saudável. As suas escolhas ficam.">
-            <input type="checkbox" checked={g.depthAuto !== false} onChange={() => dispatch({ type: 'DEPTH_AUTO_TOGGLE' })} />
+            <input type="checkbox" checked={auto} onChange={() => dispatch({ type: 'DEPTH_AUTO_TOGGLE' })} />
             Cobrir lesões e vagas sozinho
           </label>
           <button className="btn btn-gold" onClick={() => dispatch({ type: 'AUTO_DEPTH' })}>Escalar os melhores</button>
@@ -269,7 +270,7 @@ export function DepthChartScreen() {
 
       {avisos.length > 0 && (
         <Panel title={`Ajustes sugeridos (${avisos.length})`} pad={false}>
-          {avisos.slice(0, 4).map((a, i) => (
+          {avisos.slice(0, 3).map((a, i) => (
             <div key={i} className="flex flex-wrap items-center gap-2 border-b border-line2 px-4 py-2 text-[13px] last:border-0">
               <span className="min-w-0 flex-1">{a.texto}</span>
               <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'SWAP_STARTER', outId: a.sai?.id ?? null, inId: a.entra.id })}>

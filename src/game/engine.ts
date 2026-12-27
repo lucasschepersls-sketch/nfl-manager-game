@@ -81,7 +81,9 @@ const SACK = { dl: 1, lb: 0.28, ed: 1.05, cb: 0.05, s: 0.08 }, TACKLE_CORRIDA = 
 const INTERCEPTA = { dl: 0, lb: 0.1, ed: 0.02, cb: 0.19, s: 0.15 }, DESVIA = { dl: 0.03, lb: 0.09, ed: 0.05, cb: 0.2, s: 0.13 };
 /** quanto cada reserva aparece em relação a um titular (na NFL a linha roda mais) */
 const ROTACAO = { dl: 0.5, lb: 0.5, cb: 0.42, s: 0.44 };
-const FATIA = { WR: [27, 21, 13, 5, 3], TE: [18, 5], RB: [11, 5] };
+const FATIA = { WR: [25, 18, 10, 4, 2], TE: [18, 6], RB: [15, 9] };
+/** Jardas por recepção: o WR corre rotas mais fundas (12,6 na NFL), o TE fica no meio (10,3) e o RB pega passes curtos (7,4). */
+const FUNDO: Partial<Record<Pos, number>> = { WR: 1.13, TE: 0.96, RB: 0.7 };
 const ORD = ['1ª', '2ª', '3ª', '4ª'];
 
 function buildUnit(side: Side): Unit {
@@ -1366,7 +1368,7 @@ export class NFLMatchEngine {
       return;
     }
     if (!this.rng.chance(complP)) {
-      const alvo = this.receiver(off); res.q = alvo.id;
+      const alvo = this.receiver(off, res.ball >= 88); res.q = alvo.id;
       const defender = this.rng.chance(0.37) ? this.defensor(def, DESVIA, 60) : null;
       if (defender) {
         this.addStat(defender.id, 'passesDefended', 1);
@@ -1378,7 +1380,7 @@ export class NFLMatchEngine {
       return;
     }
 
-    const alvo = this.receiver(off); res.q = alvo.id;
+    const alvo = this.receiver(off, res.ball >= 88); res.q = alvo.id;
     const tackler = this.defensor(def, TACKLE_PASSE, 40);
     const weights = [21, 28, 26, 16 + qn * 4, 8 + qn * 4, 4 + qn * 3, 1.8 + qn * 1.8, 0.9 + qn * 0.9];
     if (script === 'aggressive') {
@@ -1396,7 +1398,7 @@ export class NFLMatchEngine {
     const gains = [4, 6, 8, 12, 16, 22, 30, 42];
     let yds = this.rng.weighted(gains, weights.map(w => Math.max(0.5, w)));
     const yac = clamp(Math.round((alvo.attrs.velocidade - 72) * 0.06 + this.rng.int(0, 2) - 0.25), 0, 5);
-    yds = Math.max(2, Math.round((yds + yac) * clutch * this.momentumMultiplier(off)));
+    yds = Math.max(2, Math.round((yds + yac) * (FUNDO[alvo.pos] ?? 1) * clutch * this.momentumMultiplier(off)));
     yds = Math.min(yds, 100 - res.ball);
 
     this.addStat(qb.id, 'py', yds);
@@ -1422,7 +1424,7 @@ export class NFLMatchEngine {
     this.maybeInjury(off, def, 0.004);
   }
 
-  private receiver(off: Unit): Player {
+  private receiver(off: Unit, gol = false): Player {
     // fatia dos passes como na NFL: o principal recebe 1 em cada 4 e o resto se espalha pelo elenco
     const saos = (l: Player[]) => l.filter(p => p.lesao === 0), tes = [...new Set([...(off.te ? [off.te] : []), ...off.tes])];
     const fatias = new Map<Player, number>();
@@ -1430,7 +1432,8 @@ export class NFLMatchEngine {
     let opts = [...fatias.keys()];
     if (!opts.length) opts = [...off.wrs, ...(off.te ? [off.te] : [])];
     if (!opts.length) return off.qb!;
-    const w = opts.map(p => (fatias.get(p) ?? 10) * (0.6 + p.attrs.recepcao / 100));
+    // perto do gol o TE vira alvo com mais frequência
+    const w = opts.map(p => (fatias.get(p) ?? 10) * (0.6 + p.attrs.recepcao / 100) * (gol ? (p.pos === 'TE' ? 1.6 : p.pos === 'WR' ? 0.85 : 1) : 1));
     return this.rng.weighted(opts, w);
   }
 
