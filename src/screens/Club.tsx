@@ -227,11 +227,10 @@ export function ClubHomeScreen() {
   );
 }
 
-/** Só a primeira frase; o resto abre no clique. */
+/** O essencial da notícia: sem a frase de abertura vazia e sem o destaque da partida, que está no Jornal. */
 function Noticia({ texto }: { texto: string }) {
-  const [abre, setAbre] = useState(false), i = texto.search(/[.!?] (?=[A-ZÀ-Ú])/), curta = i > 20 ? texto.slice(0, i + 1) : texto;
-  if (curta === texto) return <p className="min-w-0 flex-1 text-[13px] leading-relaxed text-ink">{texto}</p>;
-  return <button className="min-w-0 flex-1 text-left text-[13px] leading-relaxed text-ink hover:text-gold" aria-expanded={abre} onClick={() => setAbre(!abre)}>{abre ? texto : curta}{!abre && <span className="text-faint" aria-hidden> …</span>}</button>;
+  const f = texto.split(/(?<=[.!?]) (?=[A-ZÀ-Ú])/).filter(x => !x.startsWith('Destaque da partida')), so = f.length > 1 && !/[A-Z]{2,3}\b/.test(f[0]) ? f.slice(1) : f;
+  return <p className="min-w-0 flex-1 text-[13px] leading-relaxed text-ink">{so.join(' ') || texto}</p>;
 }
 
 function HomePlayoffBracket({ g }: { g: GameState }) {
@@ -497,11 +496,6 @@ function ResumoSemana({ g, erros, podeDesfazer }: { g: GameState; erros: string[
         {linhas.map(l => <div key={l.k} className="sm:truncate" style={l.cor ? { color: l.cor } : undefined}>{l.txt}</div>)}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1.5">
-        {digest && (
-          <button className="max-w-[260px] truncate text-right text-[12.5px] text-gold hover:underline" onClick={() => dispatch({ type: 'SCREEN', screen: 'jornal' })} title={digest.manchete}>
-            📰 {digest.manchete} »
-          </button>
-        )}
         {podeDesfazer && (
           <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'UNDO_WEEK' })} title="Volta ao estado antes da última semana jogada (Shift+U)">↩ Desfazer semana</button>
         )}
@@ -529,7 +523,7 @@ function SemanasAnteriores({ g, atual }: { g: GameState; atual: NonNullable<Game
       <div className="flex flex-wrap items-center gap-2 border-t border-line2 px-5 pt-2.5 text-[12.5px]" data-semanas>
         <button className="btn btn-sm btn-ghost" aria-label="Semana anterior" disabled={volta >= l.length - 1} onClick={() => ir(volta + 1)}>‹</button>
         <b className="text-ink">{nome}</b>
-        <button className="btn btn-sm btn-ghost" aria-label="Semana seguinte" disabled={volta === 0} onClick={() => ir(volta - 1)}>›</button>
+        {volta > 0 && <button className="btn btn-sm btn-ghost" aria-label="Semana seguinte" onClick={() => ir(volta - 1)}>›</button>}
         {volta > 0 && <>
           <span className={j ? j.meu > j.deles ? 'text-grass' : j.meu < j.deles ? 'text-blood' : 'text-dim' : 'text-faint'}>{j ? `${j.meu > j.deles ? 'Vitória' : j.meu < j.deles ? 'Derrota' : 'Empate'} por ${j.meu} a ${j.deles} ${j.casa ? 'contra' : 'fora, contra'} o ${teamById(g, j.opp).sigla}` : 'Folga'}</span>
           <button className="text-gold hover:underline" onClick={() => ir(0)}>Voltar à última</button>
@@ -568,34 +562,34 @@ function DetalheSemana({ g, rs, antiga }: { g: GameState; rs: NonNullable<GameSt
   const d = rs.moral.para - rs.moral.de;
   const sinal = (v: number) => (v > 0 ? `+${v}` : String(v));
   const cor = (v: number) => v > 0 ? 'text-grass' : v < 0 ? 'text-blood' : 'text-faint';
-  const Bloco = ({ titulo, tela, children }: { titulo: string; tela: import('../game/types').Screen; children: React.ReactNode }) => (
+  const Bloco = ({ titulo, children }: { titulo: string; children: React.ReactNode }) => (
     <div className="min-w-0 text-[13px] leading-relaxed">
-      <button className="text-[12px] font-semibold text-dim hover:text-gold hover:underline" onClick={go(tela)}>{titulo}</button>
+      <div className="text-[12px] font-semibold text-dim">{titulo}</div>
       {children}
     </div>
   );
   return (
     <div className="grid gap-x-6 gap-y-3 px-5 py-3 sm:grid-cols-2 lg:grid-cols-4" data-resumo-semana>
-      <Bloco titulo="Moral" tela="elenco">
+      <Bloco titulo="Moral">
         <div>Média do elenco {rs.moral.para} <span className={cor(d)}>({d === 0 ? 'igual' : sinal(d)})</span></div>
         {rs.moral.subiu && rs.moral.subiu.d >= 5 && <div className="text-dim">{rs.moral.subiu.nome} <span className="text-grass">{sinal(rs.moral.subiu.d)}</span></div>}
         {rs.moral.caiu && rs.moral.caiu.d <= -5 && <div className="text-dim">{rs.moral.caiu.nome} <span className="text-blood">{sinal(rs.moral.caiu.d)}</span></div>}
         {rs.capitaes && <div className="text-dim">{rs.capitaes}</div>}
       </Bloco>
-      <Bloco titulo="Lesões" tela="dm">
+      <Bloco titulo="Lesões">
         {rs.lesoes.length === 0 && <div>Ninguém se machucou.</div>}
         {rs.lesoes.slice(0, 3).map(l => <div key={l.pid}>{l.nome} ({l.pos}): <span className="text-blood">{l.semanas} sem.</span></div>)}
         {rs.lesoes.length > 3 && <div className="text-faint">e mais {rs.lesoes.length - 3}</div>}
         {rs.voltaram.length > 0 && <div className="text-grass">Voltou: {rs.voltaram.slice(0, 3).join(', ')}{rs.voltaram.length > 3 ? ` e mais ${rs.voltaram.length - 3}` : ''}</div>}
         {rs.sacrificio.map((x, i) => <div key={i} className="text-dim">{x}</div>)}
       </Bloco>
-      <Bloco titulo="Treino" tela="taticas">
+      <Bloco titulo="Treino">
         {rs.fase === 'PO' ? <div className="text-faint">Sem treino de evolução nos playoffs.</div> : rs.treino.length === 0 && <div>Ninguém subiu de nota.</div>}
         {rs.treino.slice(0, 3).map(x => <div key={x.nome}>{x.nome} <span className="text-grass">{x.de} → {x.para}</span></div>)}
         {rs.treino.length > 3 && <div className="text-faint">e mais {rs.treino.length - 3}</div>}
         {rs.treinoExtra.map(x => <div key={x} className="text-dim">{x}</div>)}
       </Bloco>
-      <Bloco titulo="Diretoria e prazos" tela="inbox">
+      <Bloco titulo="Diretoria e prazos">
         {rs.diretoria && <div>Avaliação {rs.diretoria.nota}/100{rs.diretoria.d !== 0 && <span className={cor(rs.diretoria.d)}> ({sinal(rs.diretoria.d)})</span>}</div>}
         {prazos.map(x => <button key={x.txt} className="block text-left text-gold hover:underline" onClick={go('elenco')}>{x.txt}</button>)}
       </Bloco>

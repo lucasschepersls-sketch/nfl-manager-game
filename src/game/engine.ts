@@ -1317,7 +1317,7 @@ export class NFLMatchEngine {
     const intP = clamp(0.0216 + pressure * 0.002 - qn * 0.004 + nerv * 0.007
       + (script === 'aggressive' ? 0.003 : script === 'conservative' ? -0.006 : 0)
       + (this.forced === 'deep' ? 0.02 : this.forced === 'short' ? -0.005 : 0) - cm * 0.006, 0.004, 0.14);
-    const rusher = this.defensor(def, SACK, 18.5);
+    const rusher = this.defensor(def, SACK, 16.8);
 
     if (this.rng.chance(sackP)) {
       const loss = -(5 + this.rng.int(0, 5));

@@ -25,7 +25,7 @@ export function QuadroPosicoes({ g, sel, onSel }: { g: GameState; sel: Pos | 'AL
             <span className="block whitespace-nowrap text-[11px] text-faint">{x.propostas ? <span className="text-goldhi">+{x.propostas} em proposta</span> : x.melhor ? `melhor ${x.melhor}` : 'ninguém'}</span>
           </button>); })}
       </div>
-      {sel === 'ALL' ? <p className="mt-1.5 text-[11.5px] text-faint">Quantos você tem e o ideal por posição. Toque para ver quem são e filtrar a lista.</p> : <QuemTenho g={g} pos={sel} />}
+      {sel === 'ALL' ? <p className="mt-1.5 text-[11.5px] text-faint">Toque numa posição para ver quem são e filtrar a lista.</p> : <QuemTenho g={g} pos={sel} />}
     </div>
   );
 }

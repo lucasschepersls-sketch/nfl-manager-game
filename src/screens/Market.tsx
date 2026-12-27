@@ -50,7 +50,7 @@ export function MarketScreen() {
   const [position, setPosition] = usePersistentState<Pos | 'ALL'>('market.pos', 'ALL');
   const [soCarencias, setSoCarencias] = usePersistentState<boolean>('market.alvos', true);
   const [todos, setTodos] = usePersistentState<boolean>('market.todos', false);
-  const [limite, setLimite] = useState(6);
+  const [limite, setLimite] = useState(6), inteira = limite > 6;   // ordenar e comparar só aparecem com a lista aberta
   const [comparando, setComparando] = useState(false);
   const [busca, setBusca] = useState('');
   const faltam = useMemo(() => new Set(carencias(g).map(c => c.pos)), [g]);
@@ -115,12 +115,8 @@ export function MarketScreen() {
   return (
     <div className="space-y-4">
       {emTemporada ? (
-        <div className="panel flex flex-wrap items-center justify-between gap-3 border-l-2 border-l-grass px-4 py-3">
-          <div>
-            <div className="font-disp text-[18px] font-bold text-goldhi">Free agents</div>
-            <p className="font-body text-[13px] text-dim">Aceitam 1 ou 2 anos, por bem menos.</p>
-          </div>
-          <span className="font-mono text-[12px] text-dim">Espaço no cap: <b className="text-goldhi">{fmtM(space)}</b></span>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-[13px] text-dim">
+          <span>Durante a temporada, aceitam 1 ou 2 anos por bem menos.</span><span>Espaço no cap: <b className="text-goldhi">{fmtM(space)}</b></span>
         </div>
       ) : (
       <div className="panel flex flex-wrap items-center justify-between gap-3 border-l-2 border-l-gold px-4 py-3">
@@ -142,13 +138,13 @@ export function MarketScreen() {
             <div className="flex flex-wrap items-center justify-end gap-2 font-mono text-[11px]">
               <span className="whitespace-nowrap text-faint">{pool.length} jogadores</span>
               <input type="search" aria-label="Buscar free agent por nome" className="min-w-[150px] flex-1 border border-line bg-panel px-2 py-1.5 font-mono text-[11px] text-ink placeholder:text-faint focus:border-gold focus:outline-none sm:flex-none" placeholder="Buscar por nome..." value={busca} onChange={e => setBusca(e.target.value)} />
-              <select className="sel" aria-label="Ordenar free agents" value={ord} onChange={e => setOrd(e.target.value as typeof ord)}>
+              {inteira && <select className="sel" aria-label="Ordenar free agents" value={ord} onChange={e => setOrd(e.target.value as typeof ord)}>
                 <option value="ovr">Melhores</option><option value="idade">Mais jovens</option><option value="salario">Mais baratos</option>
-              </select>
+              </select>}
               <select className="sel" aria-label="Quais free agents mostrar" title={`Posições abaixo do ideal: ${[...faltam].join(', ') || 'nenhuma'}`} value={soCarencias ? 'carencias' : todos ? 'todos' : 'uteis'} onChange={e => { setSoCarencias(e.target.value === 'carencias'); setTodos(e.target.value === 'todos'); }}>
                 <option value="carencias">Alvos para as carências</option><option value="uteis">OVR 50 ou mais</option><option value="todos">Todos</option>
               </select>
-              <button className={`btn btn-sm whitespace-nowrap ${comparando ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={comparando} title="Marque até 3 jogadores para ver lado a lado" onClick={() => { setComparando(v => !v); setCmp([]); }}>Comparar</button>
+              {inteira && <button className={`btn btn-sm whitespace-nowrap ${comparando ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={comparando} title="Marque até 3 jogadores para ver lado a lado" onClick={() => { setComparando(v => !v); setCmp([]); }}>Comparar</button>}
             </div>
           }>
           <div className="max-h-[600px] overflow-y-auto">
