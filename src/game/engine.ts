@@ -1189,10 +1189,12 @@ export class NFLMatchEngine {
   }
 
   /** Divide as corridas: o titular leva mais quanto melhor for (e quanto melhor que o reserva); sem um titular claro, a bola é repartida. Ele descansa depois de umas 20 no jogo. */
-  private escolheRB(rbs: Player[], gol: boolean): Player | undefined {
+  private escolheRB(rbs: Player[], gol: boolean, wr?: Player): Player | undefined {
     const [a, b, c] = rbs;
-    if (!b) return a;
+    if (!a) return a;
     const corridas = this.line(a).rAtt ?? 0;
+    // sem reserva, depois de 20 corridas a bola passa às vezes para um recebedor, em jogada de fora
+    if (!b) return wr && this.rng.chance(clamp((corridas - 19) * 0.09, 0, 0.6)) ? wr : a;
     const parte = clamp(0.515 + (a.ovr - b.ovr) * 0.008 + (a.ovr - 80) * 0.007, 0.4, 0.78) + (gol ? 0.05 : 0) - Math.max(0, corridas - 19) * 0.09;
     return this.rng.chance(Math.max(0.15, parte)) ? a : c && this.rng.chance(0.2) ? c : b;
   }
@@ -1204,7 +1206,7 @@ export class NFLMatchEngine {
     const sneak = this.chamada?.off === 'qb_sneak' && !!off.qb;
     // perto do gol o ataque divide a bola: o QB guarda parte das corridas (mais se for rápido) e o segundo RB entra mais
     const gol = res.ball >= 90, qbCorre = !this.chamada && off.qb?.lesao === 0 && this.rng.chance(clamp((gol ? 0.13 : 0.06) + (off.qb.attrs.velocidade - 65) * 0.004, 0.02, 0.32));
-    const rb0 = this.escolheRB(fresh, gol) ?? off.qb;
+    const rb0 = this.escolheRB(fresh, gol, off.wrs.find(p => p.lesao === 0)) ?? off.qb;
     const rb = sneak || qbCorre ? off.qb : rb0;
     if (!rb) { res.yds = 0; res.secs = 25; return; }
     this.snap(rb); this.snap(off.qb); res.q = rb.id;

@@ -1657,13 +1657,16 @@ const POS_MIN: Record<Pos, number> = { QB: 2, RB: 2, WR: 4, TE: 2, OL: 7, DL: 6,
 export function aiInSeasonSignings(s: GameState, rng: Rng): string[] {
   const feitas: string[] = [];
   for (const t of s.teams) {
-    if (t.id === s.userTeam || !s.faPool.length || !rng.chance(0.5)) continue;
+    if (t.id === s.userTeam || !s.faPool.length) continue;
     const elenco = playersOf(s, t.id);
-    const fora = elenco.filter(p => p.status === 'TIT' && p.lesao >= 3).sort((a, b) => b.ovr - a.ovr)[0];
+    // com um só RB inteiro o time contrata qualquer um: ninguém aguenta todas as corridas do ano
+    const rbs = elenco.filter(p => p.pos === 'RB' && p.status !== 'PS'), curto = rbs.filter(p => p.status !== 'IR' && p.lesao === 0).length < 2 ? rbs.filter(p => p.lesao >= 2).sort((a, b) => b.ovr - a.ovr)[0] : undefined;
+    if (!curto && !rng.chance(0.5)) continue;
+    const fora = curto ?? elenco.filter(p => p.status === 'TIT' && p.lesao >= 3).sort((a, b) => b.ovr - a.ovr)[0];
     if (!fora) continue;
     const reserva = elenco.filter(p => p.pos === fora.pos && p.status === 'RES' && p.lesao === 0).sort((a, b) => b.ovr - a.ovr)[0];
     const space = s.settings.cap - capUsed(s, t.id);
-    const alvo = s.faPool.filter(f => f.pos === fora.pos && f.idade <= 35 && lateSigningSalary(f) <= space && f.ovr >= (reserva?.ovr ?? 0) + 3)
+    const alvo = s.faPool.filter(f => f.pos === fora.pos && f.idade <= 35 && lateSigningSalary(f) <= space && (!!curto || f.ovr >= (reserva?.ovr ?? 0) + 3))
       .sort((a, b) => b.ovr - a.ovr)[0];
     if (!alvo) continue;
     const ativos = elenco.filter(p => (p.status !== 'PS' && p.status !== 'IR'));
