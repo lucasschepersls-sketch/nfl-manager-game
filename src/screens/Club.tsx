@@ -1,3 +1,5 @@
+import { ofertasAtivas } from '../game/aitrades';
+import { ofertasBlocoAtivas } from '../game/bloco';
 import { aindaDisputa, candidatos, estaPoupando, podePoupar, rivalPoupa } from '../game/poupar';
 import { pendencias } from '../game/pendencias';
 import { LinhaPendencia, useAgir } from '../components/Pendencias';
@@ -479,7 +481,7 @@ function ResumoSemana({ g, erros, podeDesfazer }: { g: GameState; erros: string[
   }
   const susp = playersOf(g, g.userTeam).filter(p => p.suspenso && !p.suspenso.recurso);
   if (susp.length) linhas.push({ k: 's', txt: `Suspenso${susp.length > 1 ? 's' : ''}: ${susp.map(p => `${p.nome} (${p.suspenso!.jogos} jogo${p.suspenso!.jogos > 1 ? 's' : ''})`).join(', ')}` });
-  const ofertas = (g.ofertasTroca?.length ?? 0) + (g.ofertasBloco?.length ?? 0);
+  const ofertas = ofertasAtivas(g).length + ofertasBlocoAtivas(g).length;
   // na offseason o elenco está em aberto: vaga de titular não é pendência
   const cobrar = erros.length > 0 && g.settings.fase !== 'OFF';
   if (cobrar || ofertas) linhas.push({ k: 'p', txt: cobrar ? `Pendência: ${erros[0]}` : `${ofertas} oferta(s) de troca esperando resposta.`, cor: cobrar ? 'var(--color-blood)' : undefined });

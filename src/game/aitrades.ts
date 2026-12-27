@@ -5,7 +5,7 @@ import { notify, publishNews } from './messaging';
 import { computeStandings } from './tiebreakers';
 import { ALVO_POS } from './offseason';
 import type { Rng } from './rng';
-import { capHitOf, capUsed, fmtM, marketValue, playersOf, teamById } from './season';
+import { capHitOf, capUsed, enforceCapCompliance, fmtM, marketValue, playersOf, teamById } from './season';
 import { deadCapIfCut } from './contracts';
 import { contratosRuins } from './valor';
 import { aoDispensar } from './camp';
@@ -407,6 +407,22 @@ export function ofertasParaUsuario(s: GameState, rng: Rng): number {
   return 1;
 }
 
+/** Quem ofereceu e gastou o espaço depois abre o teto de novo: a oferta que está na mesa vale. */
+function honrarOferta(s: GameState, teamId: string, p: Player): boolean {
+  const cap = s.settings.cap, cabe = () => capUsed(s, teamId) + capHitOf(p) <= cap;
+  if (cabe()) return true;
+  s.settings.cap = cap - capHitOf(p);
+  try { enforceCapCompliance(s, teamId); } finally { s.settings.cap = cap; }
+  return cabe();
+}
+/** Ofertas que ainda dá para aceitar: o jogador e a escolha continuam com os donos de quando ela foi feita. */
+export function ofertasAtivas(s: GameState): OfertaTroca[] {
+  return prazoPassou(s) ? [] : (s.ofertasTroca ?? []).filter(o => {
+    const [quemDa, quemPaga] = o.tipo === 'vender' ? [s.userTeam, o.teamId] : [o.teamId, s.userTeam];
+    return s.players.some(p => p.id === o.playerId && p.teamId === quemDa) && !!s.pickOwners[o.round - 1]?.some(c => c.owner === quemPaga && pickLivre(c));
+  });
+}
+
 export function responderOferta(s: GameState, id: string, aceitar: boolean): { ok: boolean; msg: string } {
   const o = s.ofertasTroca?.find(x => x.id === id);
   if (!o) return { ok: false, msg: 'Essa oferta expirou.' };
@@ -416,16 +432,18 @@ export function responderOferta(s: GameState, id: string, aceitar: boolean): { o
   const p = s.players.find(x => x.id === o.playerId);
   const t = teamById(s, o.teamId);
   const dono = o.tipo === 'vender' ? o.teamId : s.userTeam;
-  const cell = s.pickOwners[o.round - 1]?.find(c => c.owner === dono && pickLivre(c));
-  if (!p || !cell) return { ok: false, msg: 'A troca não é mais possível.' };
+  const escolha = () => s.pickOwners[o.round - 1]?.find(c => c.owner === dono && pickLivre(c));
+  if (!p || !escolha()) return { ok: false, msg: 'A troca não é mais possível.' };
   if (o.tipo === 'comprar') {
     if (p.teamId !== o.teamId) return { ok: false, msg: 'A troca não é mais possível.' };
-    if (capUsed(s, s.userTeam) + capHitOf(p) > s.settings.cap) return { ok: false, msg: `Sem espaço no teto para ${fmtM(p.salario)}.` };
+    if (capUsed(s, s.userTeam) + capHitOf(p) > s.settings.cap) return { ok: false, msg: `Sem espaço no teto para ${fmtM(p.salario)}. Libere espaço e aceite de novo: a oferta continua valendo.` };
   } else {
     if (p.teamId !== s.userTeam) return { ok: false, msg: 'A troca não é mais possível.' };
     if (prazoPassou(s)) return { ok: false, msg: 'O trade deadline já passou.' };
-    if (capUsed(s, o.teamId) + capHitOf(p) > s.settings.cap) return { ok: false, msg: `${t.sigla} não tem mais espaço para ${p.nome}.` };
+    if (!honrarOferta(s, o.teamId, p)) return { ok: false, msg: `${t.sigla} não conseguiu abrir espaço para ${p.nome}.` };
   }
+  const cell = escolha();   // de novo: abrir espaço pode ter mexido nas escolhas do comprador
+  if (!cell) return { ok: false, msg: 'A troca não é mais possível.' };
   const jogador = itensDaTroca(s, [{ kind: 'player', playerId: p.id }]), pick = [itemEscolha(s, o.round, cell)], itens = o.tipo === 'vender' ? { deu: jogador, recebeu: pick } : { deu: pick, recebeu: jogador };
   if (o.tipo === 'vender') aoSairDoTime(s, p, o.teamId);
   cell.from ??= cell.owner; cell.owner = o.tipo === 'vender' ? s.userTeam : o.teamId;

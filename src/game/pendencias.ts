@@ -3,6 +3,7 @@ import type { GameState, Screen } from './types';
 import { capUsed, fmtM, pendentesDoUsuario, playersOf, teamById, validateRoster } from './season';
 import { preWeekIssues } from './checks';
 import { ofertasBlocoAtivas } from './bloco';
+import { ofertasAtivas } from './aitrades';
 import { nomeAsset } from './trades';
 import { disputaAtual } from './disputa';
 import { podeAbrirDia } from './diaPrazo';
@@ -47,7 +48,7 @@ export function pendencias(g: GameState): Pendencia[] {
     if (l.length) p({ k: 'renov', txt: `${l.length} contrato${l.length > 1 ? 's' : ''} para decidir antes de abrir o mercado, a começar por ${l[0].nome} (${l[0].pos}, ${l[0].ovr})`, tom: 'agora', vai: { tela: 'offseason' }, botao: 'Decidir' });
   }
   for (const h of meus.filter(x => x.holdout || x.holdin)) p({ k: h.id, txt: `${h.nome} está em ${h.holdout ? 'holdout' : 'hold-in'}${h.holdoutSemanas ? ` há ${h.holdoutSemanas} semana(s)` : ''}: ${h.holdout ? 'não treina nem joga' : 'joga, mas não treina'}, moral ${h.moral}`, tom: h.holdout ? 'agora' : 'depois', vai: { tela: 'negociacoes' }, botao: 'Negociar' });
-  for (const o of g.ofertasTroca ?? []) p({ k: o.id, txt: `${sigla(o.teamId)} ${o.tipo === 'vender' ? 'quer' : 'oferece'} ${nome(o.playerId)} por uma ${o.round}ª rodada`, tom: 'depois', vai: { tela: 'mercado-trocas' }, botao: 'Ver oferta' });
+  for (const o of ofertasAtivas(g)) p({ k: o.id, txt: `${sigla(o.teamId)} ${o.tipo === 'vender' ? 'quer' : 'oferece'} ${nome(o.playerId)} por uma ${o.round}ª rodada`, tom: 'depois', vai: { tela: 'mercado-trocas' }, botao: 'Ver oferta' });
   for (const o of ofertasBlocoAtivas(g)) p({ k: o.id, txt: `${sigla(o.teamId)} paga ${o.receber.map(a => nomeAsset(g, a)).join(' e ')} por ${nome(o.playerId)}`, tom: 'depois', vai: { tela: 'mercado-trocas' }, botao: 'Ver' });
   if (reuniaoPendente(g)) p({ k: 'dono', txt: `${donoDe(g, teamById(g, g.userTeam)).nome} propõe a meta do ano: ${activeOwnerGoal(g)!.title}`, tom: 'depois', vai: { dobra: 'reuniao' }, botao: 'Negociar', alt: { txt: 'Aceitar', vai: { acao: 'aceitar-dono' } } });
   if ((fase === 'PRE' || fase === 'REG') && (g.mentoriasMinhas || !assistenteFaz(g, 'treino')) && mentorias(g).length < MAX_MENTORIAS) {

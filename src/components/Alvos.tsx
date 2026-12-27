@@ -1,7 +1,6 @@
 /** Alvos para as carências (free agency, draft e trocas) e a simulação do cap. */
 import { useMemo, useState, type ReactNode } from 'react';
 import type { GameState, Player, Pos, TradeAsset } from '../game/types';
-import { alvosFA } from '../game/offseason';
 import { alvosDraft, alvosTroca, interessados, resumoOferta, simularCap, type ItemSim, type Moeda } from '../game/alvos';
 import { disputaAtual } from '../game/disputa';
 import { gmDe, PERFIL_GM } from '../game/donos';
@@ -37,16 +36,6 @@ const Cartao = ({ nota, p, linha, children }: { nota: ReactNode; p: Player; linh
     <span className="flex shrink-0 flex-col gap-1">{children}</span>
   </span>
 );
-
-/** Os melhores free agents para cada carência que cabem no seu cap. */
-export function AlvosSugeridos({ g, sel, onOferta }: { g: GameState; sel: Pos | 'ALL'; onOferta: (id: string) => void }) {
-  const { livre, grupos } = useMemo(() => alvosFA(g), [g]), ver = grupos.filter(x => sel === 'ALL' || x.pos === sel);
-  if (!ver.length) return null;
-  return <Lista curta={1} nome="fa" titulo="Alvos para as carências" sub={`cabem nos ${fmtM(Math.max(0, livre))} livres no cap`} grupos={ver.map(x => ({ pos: x.pos, motivo: x.faltam === 1 ? 'falta 1' : `faltam ${x.faltam}`, itens: x.alvos.map(a => (
-    <Cartao key={a.p.id} p={a.p} nota={<Ovr v={a.p.ovr} />} linha={`${a.p.idade} anos, pede ${fmtM(a.aav)} × ${a.anos}`}>
-      <button className="btn btn-sm btn-ghost" onClick={() => onOferta(a.p.id)} aria-label={`Fazer proposta a ${a.p.nome}`}>Proposta</button>
-    </Cartao>)) }))} />;
-}
 
 /** Quem deve sobrar na sua próxima escolha, por carência. */
 export function AlvosDraft({ g, sel, onDraftar, onBoard }: { g: GameState; sel: Pos | 'ALL'; /** só na sua vez */ onDraftar?: (id: string) => void; onBoard: (id: string) => void }) {

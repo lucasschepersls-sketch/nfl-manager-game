@@ -2,7 +2,7 @@ import { TagCapitao } from '../components/Tracos';
 import { useEffect, useMemo, useState } from 'react';
 import { useGame } from '../state/store';
 import { capUsed, fmtM, teamById } from '../game/season';
-import { carenciasDeTroca, modoDoTime, rodadaPorJogador, vendaveis } from '../game/aitrades';
+import { carenciasDeTroca, modoDoTime, ofertasAtivas, rodadaPorJogador, vendaveis } from '../game/aitrades';
 import { prazoPassou, TRADE_DEADLINE_WEEK } from '../game/trades';
 import { provaveisTagsIA } from '../game/holdout';
 import { computeStandings } from '../game/tiebreakers';
@@ -52,7 +52,7 @@ export function TradeMarketScreen() {
   const meuModo = modoDoTime(g, g.userTeam, tab);
   const sem = g.settings.semana;
   const aberto = !prazoPassou(g);
-  const ofertas = g.ofertasTroca ?? [];
+  const ofertas = ofertasAtivas(g);
   const nBoatos = useMemo(() => rumoresAtivos(g).length + entrevistasAtivas(g).length, [g]);
   const recentes = g.tradeLog.filter(x => x.temporada === g.settings.temporada).slice(0, 20);
 

@@ -14,7 +14,7 @@ import { donoDe, gmDe, personaDe, PERSONAS, type PersonaDono } from '../src/game
 import { cenariosFinais, avisosDaRodada, corridaPlayoffs, rivaisDiretos, situacaoPlayoffs } from '../src/game/corrida';
 import { alvosDraft, alvosTroca, interessados, simularCap } from '../src/game/alvos';
 import { pedidoParaFechar, COBRA_RIVAL, rivalDeDivisao, assetValueFor, chanceFirme, pickCell, contraAtual, escolhasDe, escolhasFechadas, prazoPassou, executeProposal, pickValue, playerValue, responderContra, validateProposal } from '../src/game/trades';
-import { rodadaPorJogador, vendaveis } from '../src/game/aitrades';
+import { ofertasAtivas, responderOferta, rodadaPorJogador, vendaveis } from '../src/game/aitrades';
 import { Rng } from '../src/game/rng';
 import { aceitaFirme, FECHA_COM } from '../src/game/aceite';
 import { calcExpectations } from '../src/game/contracts';
@@ -213,6 +213,14 @@ for (const [f, x] of mundos(seed)) {
   }
   if (f === 'pre') for (const q of x.teams) t.ok(DONOS[q.id] && GMS[q.id] && PERFIL_GM[GMS[q.id].perfil], 'todo time tem dono e GM', () => q.id);
   if (f === 'regular') {
+    // oferta na mesa vale: quem ofereceu e gastou o teto depois abre espaço; sem teto seu, ela continua esperando
+    { const y: GameState = structuredClone(x), sem = y.settings.semana = 7; y.diaPrazo = undefined; let fechou = 0;
+      for (const c of y.teams.filter(q => q.id !== y.userTeam)) { const z: GameState = structuredClone(y), p = S.playersOf(z, z.userTeam).filter(q => q.status === 'RES' && !q.tag && !q.lesao && q.pos !== 'K' && q.pos !== 'P').sort((a, b) => S.capHitOf(b) - S.capHitOf(a))[0], r = [1, 2, 3, 4, 5, 6, 7].find(k => escolhasDe(z, c.id).some(e => e.round === k && !e.futuro)); if (!r) continue;
+        z.teams.find(q => q.id === c.id)!.deadCap = (z.teams.find(q => q.id === c.id)!.deadCap ?? 0) + z.settings.cap - S.capUsed(z, c.id) - Math.max(0, S.capHitOf(p) - 1); z.ofertasTroca = [{ id: 'q', teamId: c.id, playerId: p.id, round: r, tipo: 'vender', semana: sem }];
+        t.ok(ofertasAtivas(z).length === 1, 'a oferta aparece'); const res = responderOferta(z, 'q', true); if (res.ok) fechou++;
+        t.ok(res.ok && z.players.find(q => q.id === p.id)?.teamId === c.id && S.capUsed(z, c.id) <= z.settings.cap + 0.05 && z.settings.cap === y.settings.cap, 'quem ofereceu abre espaço e honra a oferta', () => `${c.id}: ${res.msg} ${S.capUsed(z, c.id)} de ${z.settings.cap}`); }
+      t.ok(fechou >= 25, 'a oferta fecha com qualquer time', () => String(fechou));
+      const p = y.players.find(q => q.teamId && q.teamId !== y.userTeam && !q.tag && q.status === 'RES')!; y.ofertasTroca = [{ id: 'q', teamId: p.teamId!, playerId: p.id, round: 7, tipo: 'comprar', semana: sem }]; p.teamId = null; t.ok(!ofertasAtivas(y).length, 'a oferta por quem já saiu do time some'); }
     // dia do prazo: sete horas, trocas de verdade, e o mercado de escolhas fecha no fim
     let fechou = 0, ligou = 0; for (let k = 0; k < 6; k++) { const y: GameState = structuredClone(x), rg = new Rng(k + seed * 31); y.settings.semana = 9; y.coachFired = false; semanaDeRumores(y, rg); const antes = y.tradeLog.length, gente = y.players.length + y.faPool.length;
       t.ok(podeAbrirDia(y) && abrirDia(y, rg) && !abrirDia(y, rg), 'o dia abre uma vez'); let h = 1; while (avancarHora(y, rg)) { h++; for (const o of ofertasBlocoAtivas(y)) t.ok(y.players.some(p => p.id === o.playerId && p.teamId === y.userTeam), 'oferta do dia é por jogador seu'); }

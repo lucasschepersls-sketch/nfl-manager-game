@@ -46,17 +46,18 @@ export const preferredStructure = (idade: number): ContractStructure =>
 
 /* ---------- valor de mercado (curva compartilhada) ---------- */
 const POS_MULT: Partial<Record<Pos, number>> = {
-  QB: 1.28, OL: 1.06, TE: 0.95, CB: 1.04, DL: 1.03, S: 0.88, LB: 0.88, RB: 0.78,
+  QB: 1.35, OL: 1.06, TE: 0.6, CB: 1, DL: 1.15, S: 0.8, LB: 0.84, RB: 0.75,
   // especialistas ganham uma fração: o melhor K da NFL recebe ~$6M
   K: 0.16, P: 0.13,
 };
 export const POS_SALARY_MULT = POS_MULT;
-/** Teto de salário por posição (antes da inflação, cap base $220M): QB ~25%, demais ~15%, K/P ~3%. */
-const TETO_POS: Partial<Record<Pos, number>> = { QB: 56, K: 6, P: 5 };
+/** Teto de salário por posição (antes da inflação, cap base $220M), pelo topo dos contratos reais:
+ *  QB ~24% do cap, DL ~17%, WR ~14%, OL, CB e LB ~11%, S ~9%, RB e TE ~7%, K/P ~3%. */
+const TETO_POS: Record<Pos, number> = { QB: 60, DL: 40, WR: 32, OL: 24, CB: 25, LB: 28, S: 20, RB: 17, TE: 16, K: 6, P: 5 };
 /** Curva de salário compartilhada: cresce rápido acima de 75 e satura perto do teto da posição. */
 export function salaryCurve(ovr: number, pos: Pos | undefined, idade: number): number {
   const bruto = (0.62 + Math.pow(Math.max(0, ovr - 50) / 40, 4.4) * 38) * (pos ? POS_MULT[pos] ?? 1 : 1);
-  const teto = pos ? TETO_POS[pos] ?? 34 : 34;
+  const teto = pos ? TETO_POS[pos] : 34;
   const suave = teto * (1 - Math.exp(-bruto / teto));   // ~igual ao bruto lá embaixo, encosta no teto lá em cima
   const ageMult = idade <= 25 ? 1.1 : idade >= 31 ? 0.88 : 1;
   return suave * ageMult;
