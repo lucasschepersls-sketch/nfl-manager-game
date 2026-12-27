@@ -1398,7 +1398,7 @@ export class NFLMatchEngine {
     const gains = [4, 6, 8, 12, 16, 22, 30, 42];
     let yds = this.rng.weighted(gains, weights.map(w => Math.max(0.5, w)));
     const yac = clamp(Math.round((alvo.attrs.velocidade - 72) * 0.06 + this.rng.int(0, 2) - 0.25), 0, 5);
-    yds = Math.max(2, Math.round((yds + yac) * (FUNDO[alvo.pos] ?? 1) * (alvo.pos === 'WR' ? clamp(1 + (alvo.ovr - 84) * 0.007 + Math.max(0, alvo.ovr - 91) * 0.035, 0.95, 1.25) : 1) * clutch * this.momentumMultiplier(off)));
+    yds = Math.max(2, Math.round((yds + yac) * (FUNDO[alvo.pos] ?? 1) * (alvo.pos === 'WR' ? clamp(1 + (alvo.ovr - 84) * 0.007 + Math.max(0, alvo.ovr - 91) * 0.02, 0.95, 1.16) : 1) * clutch * this.momentumMultiplier(off)));
     yds = Math.min(yds, 100 - res.ball);
 
     this.addStat(qb.id, 'py', yds);
@@ -1434,7 +1434,7 @@ export class NFLMatchEngine {
     if (!opts.length) return off.qb!;
     // perto do gol o TE vira alvo com mais frequência
     const w = opts.map(p => (fatias.get(p) ?? 10) * (0.6 + p.attrs.recepcao / 100) * (gol ? (p.pos === 'TE' ? 1.6 : p.pos === 'WR' ? 0.78 : 1) : 1)
-      * (p.pos === 'WR' ? 1 + Math.max(0, p.ovr - 91) * 0.04 : 1));   // o fora de série recebe mais e rende mais por passe
+      * (p.pos === 'WR' ? 1 + Math.max(0, p.ovr - 91) * 0.025 : 1));   // o fora de série recebe mais e rende mais por passe
     return this.rng.weighted(opts, w);
   }
 
