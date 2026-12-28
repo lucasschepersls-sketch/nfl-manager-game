@@ -1,3 +1,4 @@
+import { qtd } from '../game/texto';
 import { prazoLesao } from '../game/injuries';
 import { nomePapel } from '../game/papel';
 import { ListaNegociacoes } from './Negociacoes';
@@ -15,6 +16,7 @@ import { useGame } from '../state/store';
 import { ATTR_FULL, ATTR_KEYS, OVR_WEIGHTS, POS_LABEL, POS_STATS } from '../game/data';
 import { deadCapIfCut } from '../game/contracts';
 import { estimateAspect } from '../game/scouting';
+import { ehProspecto } from '../game/ficha';
 import { Ovr, PosBadge, TeamCrest, TimeSigla } from './ui';
 import { Portrait } from './Portrait';
 import { LineChart, Legend, SERIES } from './charts';
@@ -102,7 +104,7 @@ export function PlayerCard() {
   const sigla = (id: string) => g.teams.find(t => t.id === id)?.sigla ?? id.toUpperCase();
   const pesos = new Map<AttrKey, number>(OVR_WEIGHTS[p.pos]);
   const attrs = [...ATTR_KEYS].sort((a, b) => (pesos.get(b.k) ?? 0) - (pesos.get(a.k) ?? 0));
-  const prospecto = !p.teamId && !!p.scout;
+  const prospecto = ehProspecto(p);
   const revelado = !prospecto || estimateAspect(p, 'ovr').exact;
   // o combine mede o físico: velocidade (40 jardas), força (supino → bloqueio) e fôlego
   const attrVisivel = (k: AttrKey) => revelado || (!!p.scout?.combine && (k === 'velocidade' || k === 'bloqueio' || k === 'resistencia'));
@@ -215,11 +217,11 @@ export function PlayerCard() {
           <div className="space-y-2">
           <AnoAnterior g={g} p={p} />
           {!!g.mapaAno?.jog[p.id] && <Secao id="mapa" titulo={`Mapa de ${g.mapaAno.ano}`} resumo={`${g.mapaAno.jog[p.id].length / 3} jogadas`}><MapaTemporada g={g} p={p} /></Secao>}
-          {temPremios(g, p) && <Secao id="premios" titulo="Prêmios e marcos" resumo={`${p.careerProBowls ?? 0} Pro Bowl(s), ${p.careerChampionships ?? 0} título(s)`}><PatchesDoJogador p={p} /></Secao>}
+          {temPremios(g, p) && <Secao id="premios" titulo="Prêmios e marcos" resumo={`${qtd(p.careerProBowls ?? 0, 'Pro Bowl')}, ${qtd(p.careerChampionships ?? 0, 'título')}`}><PatchesDoJogador p={p} /></Secao>}
           {p.careerStats && p.careerStats.jogos > 0 && <Secao id="carreira" titulo="Números da carreira" resumo={`${carreiraAteAgora(g, p).jogos} jogos`}><StatRow p={p} stats={carreiraAteAgora(g, p)} label="Carreira" /></Secao>}
           <CarreiraContratual p={p} />
           {conversas.length > 0 && <Secao id="propostas" titulo="Suas propostas" resumo={`${conversas.length} proposta${conversas.length > 1 ? 's' : ''}`}><ListaNegociacoes itens={conversas.slice(0, 12)} /></Secao>}
-          {nTraj > 0 && <Secao id="trajetoria" titulo="Trajetória" resumo={`${nTraj} evento(s)`}><Trajetoria g={g} p={p} /></Secao>}
+          {nTraj > 0 && <Secao id="trajetoria" titulo="Trajetória" resumo={qtd(nTraj, 'evento')}><Trajetoria g={g} p={p} /></Secao>}
           {hist.length >= 2 && (
             <Secao id="evolucao" titulo="Evolução da nota" resumo={`${hist[0][2]} em ${hist[0][0]}, ${p.ovr} hoje`}>
               <div className="mb-1 flex flex-wrap items-center justify-between gap-2"><span className="text-[12px] text-faint">Evolução da nota por temporada</span>
@@ -232,7 +234,7 @@ export function PlayerCard() {
             </Secao>
           )}
           {hist.length > 0 && (
-            <Secao id="temporadas" titulo="Temporada a temporada" resumo={`${hist.length} temporada(s)`}><div className="overflow-x-auto">
+            <Secao id="temporadas" titulo="Temporada a temporada" resumo={qtd(hist.length, 'temporada')}><div className="overflow-x-auto">
               <table className="tbl">
                 <thead><tr><th>Ano</th><th>Time</th><th className="num">Nota</th><th className="num">Jogos</th>
                   {histCols(p.pos).map(k => <th key={k.i} className="num">{k.label}</th>)}</tr></thead>
@@ -317,7 +319,7 @@ function Trajetoria({ g, p }: { g: GameState; p: Player }) {
 }
 
 /** Notas e números que o usuário pode ver (prospecto não revelado fica oculto). */
-const known = (p: Player) => !(!p.teamId && p.scout) || estimateAspect(p, 'ovr').exact;
+const known = (p: Player) => !ehProspecto(p) || estimateAspect(p, 'ovr').exact;
 
 function CompareCard({ g, a, b, onClose, onBack }: { g: GameState; a: Player; b: Player; onClose: () => void; onBack: () => void }) {
   const { dispatch } = useGame();
@@ -352,7 +354,7 @@ function CompareCard({ g, a, b, onClose, onBack }: { g: GameState; a: Player; b:
           <Portrait p={p} size={48} />
           <button className="player-link font-hand text-[20px] leading-tight" onClick={() => dispatch({ type: 'OPEN_CARD', playerId: p.id })}>{p.nome}</button>
         </div>
-        <div className="mt-0.5 flex items-center gap-1.5 text-[12px] font-normal text-faint"><PosBadge pos={p.pos} />{t ? <TimeSigla t={t} size={16} /> : p.scout ? 'Prospecto' : 'Free agent'}</div>
+        <div className="mt-0.5 flex items-center gap-1.5 text-[12px] font-normal text-faint"><PosBadge pos={p.pos} />{t ? <TimeSigla t={t} size={16} /> : ehProspecto(p) ? 'Prospecto' : 'Free agent'}</div>
       </th>
     );
   };
@@ -397,12 +399,12 @@ function CarreiraContratual({ p }: { p: Player }) {
   const caps = p.contract?.capHits ?? [];
   // na offseason, o 1º ano do contrato é a próxima temporada
   const ano0 = g.settings.temporada + (g.settings.fase === 'OFF' ? 1 : 0);
-  const extras = [nImp && `${nImp} impasse(s)`, p.tagAnos?.length && `${p.tagAnos.length} tag(s)`, p.leilao?.lances.length && 'leilão na FA', p.pacto && 'pacto'].filter(Boolean);
+  const extras = [nImp && qtd(nImp, 'impasse'), p.tagAnos?.length && qtd(p.tagAnos.length, 'tag'), p.leilao?.lances.length && 'leilão na FA', p.pacto && 'pacto'].filter(Boolean);
   if (!p.teamId && !extras.length) return null;
   return (
     <details className="rounded border border-line2 px-3 py-2" open={impasseAgora}>
       <summary className="cursor-pointer text-[12px] text-faint">
-        Carreira contratual{caps.length ? ` · ${caps.length} ano(s) de contrato` : ''}{extras.length ? ` · ${extras.join(' · ')}` : ''}{p.holdout ? ' · em holdout agora' : p.holdin ? ' · em hold-in agora' : ''}
+        Carreira contratual{caps.length ? ` · ${qtd(caps.length, 'ano')} de contrato` : ''}{extras.length ? ` · ${extras.join(' · ')}` : ''}{p.holdout ? ' · em holdout agora' : p.holdin ? ' · em hold-in agora' : ''}
       </summary>
       <div className="mt-2 space-y-2.5 text-[12px] text-dim">
         {caps.length > 0 && (

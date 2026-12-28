@@ -1,4 +1,5 @@
 /** Lista única do que espera uma decisão sua: a mesma na visão geral e no botão do topo. */
+import { arrumar } from './texto';
 import type { GameState, Screen } from './types';
 import { capUsed, fmtM, pendentesDoUsuario, playersOf, teamById, validateRoster } from './season';
 import { preWeekIssues } from './checks';
@@ -73,5 +74,6 @@ export function pendencias(g: GameState): Pendencia[] {
   const pede = msgs.filter(m => m.season === g.settings.temporada && m.availableActions?.some(a => a.kind !== 'goto')).slice(0, 3), resto = msgs.filter(m => !pede.includes(m));
   for (const m of pede) p({ k: `m${m.id}`, txt: m.subject, tom: m.priority === 'urgent' ? 'agora' : 'depois', vai: { tela: 'inbox' }, botao: 'Responder' });
   if (resto.length) p({ k: 'msgs', txt: resto.length === 1 ? resto[0].subject : `${resto.length} mensagens importantes por ler, como "${resto[0].subject}"`, tom: 'depois', vai: { tela: 'inbox' }, botao: 'Abrir' });
+  for (const x of out) x.txt = arrumar(x.txt);
   return [...out.filter(x => x.tom === 'agora'), ...out.filter(x => x.tom === 'depois')];
 }

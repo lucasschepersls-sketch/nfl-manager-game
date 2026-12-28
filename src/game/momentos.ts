@@ -15,7 +15,7 @@ export function trechosDaPartida(live: LiveEvent[]): Trecho[] {
     // aviso no meio (replay, lesão, nervos) não separa os dois
     let k = i + 1; while (live[k] && ['info', 'nerves', 'qb', 'qbinj'].includes(live[k].kind) && !live[k].lances) k++;
     const prox = live[k];
-    if (abre >= 0 && !(prox && (prox.kind === 'score' || prox.kind === 'drive_end' || /^TOUCHDOWN/.test(prox.texto)))) {
+    if (abre >= 0 && !(prox && (prox.kind === 'score' || prox.kind === 'drive_end' || /^TOUCHDOWN|^Posse confirmada/.test(prox.texto)))) {
       const depois = e.winProbCasa ?? antes, textos = live.slice(abre, i + 1).filter(x => x.kind === 'play' || x.kind === 'turnover' || x.lances).flatMap(x => x.texto.split('\n'));
       const gol = textos.find(x => /^TOUCHDOWN/.test(x));
       out.push({ abre, fim: i, texto: (gol ?? textos[textos.length - 1] ?? '').replace(/^.*? — /, ''), gol: !!gol, clock: live[abre].clock, delta: depois - antes, quarto });
@@ -63,6 +63,7 @@ export function mapaDeLances(live: LiveEvent[]): Map<string, JogadaMapa[]> {
       const { tipo, ate } = jogadaDoLance(l), b = { ev, ln: l.ln, de: l.de, ate, jd: ate - l.de, d: l.d, tg: l.tg, quarto, clock: e.clock };
       const res = ate >= 100 && !l.jogada ? 'td' : 'ok';
       if (tipo === 'run') add(l.q, { ...b, papel: 'corrida', res });
+      else if (tipo === 'fumble') add(l.q, { ...b, papel: 'corrida', res: 'fumble' });
       else if (tipo === 'pass') { add(l.qb, { ...b, papel: 'passe', res }); add(l.q, { ...b, papel: 'recepcao', res }); }
       else if (tipo === 'inc' || tipo === 'int') add(l.qb, { ...b, ate: l.de, jd: 0, papel: 'passe', res: tipo });
     }
@@ -81,6 +82,6 @@ export function destaquesDoBox(live: LiveEvent[]): Destaque[] {
     const virou = (l?.t === 'int' || l?.t === 'fumble') && !l.jogada, pts = dc + df;
     if (!pts && !virou) return [];
     const tipo = t.gol ? 'Touchdown' : pts === 2 ? 'Safety' : pts ? 'Field goal' : l!.t === 'int' ? 'Interceptação' : 'Fumble';
-    return [{ ...t, tipo, lado: pts ? (dc ? 'casa' : 'fora') : l!.lado === 'casa' ? 'fora' : 'casa', placar: [pc, pf], q: l?.q, qb: l?.qb }];
+    return [{ ...t, tipo, lado: pts ? (dc ? 'casa' : 'fora') : l!.lado === 'casa' ? 'fora' : 'casa', placar: [pc, pf], ...(pts && virou ? { q: l!.df } : { q: l?.q, qb: l?.qb }) }];
   });
 }

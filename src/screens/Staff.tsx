@@ -1,3 +1,4 @@
+import { qtd } from '../game/texto';
 import { arvoreAtual, cargoDe, CUSTO_TREINADOR, nivelComoCoord, podePromover, treinadores } from '../game/treinadores';
 import { useGame } from '../state/store';
 import { Panel, PosBadge, TimeSigla } from '../components/ui';
@@ -40,7 +41,7 @@ export function StaffScreen() {
                 <td className="text-[12px]">{u ? <span className={u.para > u.de ? 'text-grass' : 'text-blood'}>{u.para > u.de ? 'ganhou' : 'perdeu'} estrela em {u.ano}</span> : <span className="text-faint">–</span>}</td>
                 <td className="num">{m.experiencia} anos</td>
                 <td className="num">{fmtM(m.salario)}</td>
-                <td className="num">{m.isHuman ? '–' : `${m.contrato} ano(s)`}</td>
+                <td className="num">{m.isHuman ? '–' : qtd(m.contrato, 'ano')}</td>
               </tr>);
           })}</tbody>
         </table></div>

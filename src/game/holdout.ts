@@ -7,7 +7,7 @@ import { anotarMoral } from './termometro';
 import type { GameState, Player } from './types';
 import type { Rng } from './rng';
 import { clamp } from './rng';
-import { calcExpectations, franchiseTagValue, makeContract } from './contracts';
+import { calcExpectations, franchiseTagValue, makeContract, noTopo, novatoHoje } from './contracts';
 import { ofertaIA } from './season';
 import { capHitOf, capUsed, fmtM, marketValue, pushNews, teamById } from './season';
 import { addEvento } from './eventos';
@@ -42,10 +42,11 @@ export function encerrarImpasse(s: GameState, p: Player, fim: string) {
 export function aiEncerraHoldout(s: GameState, p: Player): boolean {
   const t = teamById(s, p.teamId!);
   const exp = calcExpectations(p, s.settings.inflacao);
-  const base = Math.round(marketValue(p, s.settings.inflacao) * 1.04 * 10) / 10;
+  const cheio = Math.round(marketValue(p, s.settings.inflacao) * 1.04 * 10) / 10;
   const anos = clamp(exp.anos, 2, 5);
   const livre = s.settings.cap - capUsed(s, t.id) + capHitOf(p);
-  let novo = makeContract(ofertaIA(s, { years: anos, base, bonus: Math.round(base * anos * 0.1 * 10) / 10, structure: exp.structure }, livre));
+  const pedida = noTopo({ years: anos, base: cheio, bonus: Math.round(cheio * anos * 0.1 * 10) / 10, structure: exp.structure }, p, s.settings.cap), base = pedida.base;
+  let novo = makeContract(ofertaIA(s, p, { years: anos, base, bonus: Math.round(base * anos * 0.1 * 10) / 10, structure: exp.structure }, livre));
   // sem espaço: contrato longo e backloaded, com cap hit baixo no 1º ano (como os times apertados fazem)
   if (novo.capHits[0] > livre) novo = makeContract({ years: 5, base, bonus: Math.round(base * 0.5 * 10) / 10, structure: 'BACK' });
   if (novo.capHits[0] > livre) return false;
@@ -65,7 +66,7 @@ export function aiResolverHoldouts(s: GameState, rng: Rng) {
     const t = p.teamId;
     if (aiEncerraHoldout(s, p)) feitos.push(`${p.nome} (${teamById(s, t).sigla})`);
   }
-  if (feitos.length) pushNews(s, 'HOLDOUT', `Fim de impasse: ${feitos.slice(0, 3).join(', ')}${feitos.length > 3 ? ` e mais ${feitos.length - 3}` : ''} assinam extensão antes do camp.`);
+  if (feitos.length) pushNews(s, 'HOLDOUT', `Fim de impasse: ${feitos.slice(0, 3).join(', ')}${feitos.length > 3 ? ` e mais ${feitos.length - 3}` : ''} ${feitos.length === 1 ? 'assina' : 'assinam'} extensão antes do camp.`);
 }
 
 /** Multa semanal do holdout (só no seu time): no camp, multa fixa; na temporada, o jogador perde o cheque do jogo (1/17 do salário).
@@ -154,7 +155,7 @@ export function semanaDeHoldout(s: GameState, rng: Rng) {
       availableActions: [{ id: 'goto_neg', label: 'Negociar extensão', kind: 'goto', screen: 'negociacoes' }],
     });
   }
-  if (voltaram.length) pushNews(s, 'HOLDOUT', `Sem acordo, ${voltaram.slice(0, 3).join(', ')}${voltaram.length > 3 ? ` e mais ${voltaram.length - 3}` : ''} se apresentam para não perder o ano.`);
+  if (voltaram.length) pushNews(s, 'HOLDOUT', `Sem acordo, ${voltaram.slice(0, 3).join(', ')}${voltaram.length > 3 ? ` e mais ${voltaram.length - 3}` : ''} ${voltaram.length === 1 ? 'se apresenta' : 'se apresentam'} para não perder o ano.`);
 }
 
 /* ---------- imprensa durante o impasse ---------- */
@@ -224,7 +225,7 @@ export function valorPacto(s: GameState, p: Player): number {
 }
 
 export function podePacto(s: GameState, p: Player): boolean {
-  return p.teamId === s.userTeam && !p.tag && p.pacto == null && p.contrato >= 1 && p.contrato <= 2 && !!p.contract && marketValue(p, s.settings.inflacao) > p.salario;
+  return p.teamId === s.userTeam && !p.tag && !novatoHoje(s, p) && p.pacto == null && p.contrato >= 1 && p.contrato <= 2 && !!p.contract && marketValue(p, s.settings.inflacao) > p.salario;
 }
 
 /** Paga um bônus agora; o jogador encerra o impasse e não entra em outro até o fim do contrato. */
@@ -318,7 +319,7 @@ export function holdoutsDeTag(s: GameState) {
       availableActions: [{ id: 'goto_neg', label: 'Negociar extensão', kind: 'goto', screen: 'negociacoes' }],
     });
   }
-  if (nomes.length) pushNews(s, 'HOLDOUT', `Contra a franchise tag: ${nomes.slice(0, 3).join(', ')} não se apresentam ao camp.`);
+  if (nomes.length) pushNews(s, 'HOLDOUT', `Contra a franchise tag: ${nomes.slice(0, 3).join(', ')}${nomes.length > 3 ? ` e mais ${nomes.length - 3}` : ''} não ${nomes.length === 1 ? 'se apresenta' : 'se apresentam'} ao camp.`);
 }
 
 /** Fim da temporada: cada time da IA pode taggear a melhor estrela com contrato acabando (antes do mercado abrir). */

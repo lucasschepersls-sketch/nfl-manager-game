@@ -1,3 +1,4 @@
+import { qtd } from '../game/texto';
 import { prazoLesao } from '../game/injuries';
 import { ofertasAtivas } from '../game/aitrades';
 import { ofertasBlocoAtivas } from '../game/bloco';
@@ -11,6 +12,7 @@ import { ALVO_TXT, promessaAtiva } from '../game/promessaDono';
 import { Desfile } from '../components/Desfile';
 import { FimDeAno } from '../components/FimDeAno';
 import { AssistentePainel, ComissaoFez } from '../components/Assistente';
+import { ChavePlayoffs } from '../components/ChavePlayoffs';
 import { Dobra } from '../components/Dobra';
 import { RelatorioDoRival } from '../components/RelatorioRival';
 import { chanceReuniao, reuniaoFeita } from '../game/reuniaoElenco';
@@ -126,8 +128,8 @@ export function ClubHomeScreen() {
       </div>
 
       {fase === 'OFF' && <><Desfile g={g} /><FimDeAno /></>}
-      {fase === 'PO' && <HomePlayoffBracket g={g} />}
-      {fase === 'OFF' && <Dobra id="chave-final" titulo="Chaveamento dos playoffs" resumo="Todos os resultados da chave"><HomePlayoffBracket g={g} /></Dobra>}
+      {fase === 'PO' && <ChavePlayoffs g={g} />}
+      {fase === 'OFF' && <Dobra id="chave-final" titulo="Chaveamento dos playoffs" resumo="Todos os resultados da chave"><ChavePlayoffs g={g} /></Dobra>}
 
       {g.assistente === undefined && <AssistentePainel />}
       <ResumoSemana g={g} erros={chk.erros} podeDesfazer={!!st.semanaAnterior} />
@@ -234,38 +236,6 @@ function Noticia({ texto }: { texto: string }) {
   return <p className="min-w-0 flex-1 text-[13px] leading-relaxed text-ink">{so.join(' ') || texto}</p>;
 }
 
-function HomePlayoffBracket({ g }: { g: GameState }) {
-  const rounds = [
-    { week: 1, label: 'Wild Card' }, { week: 2, label: 'Divisional' },
-    { week: 3, label: 'Finais de conferência' }, { week: 4, label: 'Super Bowl' },
-  ];
-  return (
-    <Panel title="Chaveamento dos playoffs" pad={false} right={<span className="font-mono text-[11.5px] text-faint">Resultados e próximos confrontos</span>}>
-      <div className="grid gap-3 p-3 sm:grid-cols-2 xl:grid-cols-4">
-        {rounds.map(round => {
-          const games = g.matches.filter(m => m.fase === 'PO' && m.rodada === round.week);
-          const done = games.filter(m => m.jogada).length;
-          return <section key={round.week} className="min-h-24 border border-line2 bg-panel2 p-2.5">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <h3 className="font-disp text-[13px] font-bold text-ink">{round.label}</h3>
-              <span className="font-mono text-[11.5px] text-faint">{games.length ? `${done}/${games.length}` : 'a definir'}</span>
-            </div>
-            {games.length === 0 ? <p className="font-mono text-[11.5px] text-faint">Confrontos ainda não definidos</p> : games.map((m, index) => {
-              const home = teamById(g, m.casa); const away = teamById(g, m.fora);
-              const hw = m.jogada && (m.placarCasa ?? 0) > (m.placarFora ?? 0);
-              const aw = m.jogada && (m.placarFora ?? 0) > (m.placarCasa ?? 0);
-              return <div key={m.id ?? `${round.week}-${index}`} className="border-t border-line/70 py-1 text-[13px]">
-                <div className={`flex items-center justify-between gap-2 px-1 py-1 ${home.id === g.userTeam ? 'bg-gold/10' : ''} ${hw ? 'font-bold text-grass' : m.jogada ? 'text-faint' : 'text-ink'}`}><span className="flex min-w-0 items-center gap-2"><TeamCrest {...home} size={22} /><span className="truncate">{home.nome}</span></span><span>{m.jogada ? m.placarCasa : '—'}</span></div>
-                <div className={`flex items-center justify-between gap-2 px-1 py-1 ${away.id === g.userTeam ? 'bg-gold/10' : ''} ${aw ? 'font-bold text-grass' : m.jogada ? 'text-faint' : 'text-ink'}`}><span className="flex min-w-0 items-center gap-2"><TeamCrest {...away} size={22} /><span className="truncate">{away.nome}</span></span><span>{m.jogada ? m.placarFora : '—'}</span></div>
-              </div>;
-            })}
-          </section>;
-        })}
-      </div>
-    </Panel>
-  );
-}
-
 /* ============ Momento da franquia: REBUILD ↔ CONTENDER + entrosamento ============ */
 export function FranchiseMomentPanel({ g, teamId }: { g: GameState; teamId: string }) {
   const stage = teamStage(g, teamId);
@@ -298,10 +268,10 @@ export function FranchiseMomentPanel({ g, teamId }: { g: GameState; teamId: stri
         <div className="mb-1 text-[12px] text-dim">Entrosamento por setor</div>
         <div className="mt-3 grid gap-3 sm:grid-cols-3">
           {unitChemistry(g.players.filter(p => p.teamId === teamId)).map(u => (
-            <div key={u.k} title={`Titulares juntos há ${u.anos} ano(s) em média. Efeito em campo: ${u.bonus >= 0 ? '+' : ''}${u.bonus.toFixed(1)} de rating.`}>
+            <div key={u.k} title={`Titulares juntos há ${qtd(u.anos, 'ano')} em média. Efeito em campo: ${u.bonus >= 0 ? '+' : ''}${u.bonus.toFixed(1)} de rating.`}>
               <div className="mb-1 flex justify-between text-[12px] text-dim"><span>{u.label}</span><b className="text-ink">{u.score}</b></div>
               <Bar pct={u.score} color={u.bonus >= 0.5 ? 'var(--color-grass)' : u.bonus >= 0 ? 'var(--color-ice)' : 'var(--color-blood)'} />
-              <div className="mt-0.5 text-[11px] text-faint">{u.anos} ano(s) juntos · {u.bonus >= 0 ? '+' : ''}{u.bonus.toFixed(1)} em campo</div>
+              <div className="mt-0.5 text-[11px] text-faint">{qtd(u.anos, 'ano')} juntos · {u.bonus >= 0 ? '+' : ''}{u.bonus.toFixed(1)} em campo</div>
             </div>
           ))}
         </div>
@@ -478,7 +448,7 @@ function ResumoSemana({ g, erros, podeDesfazer }: { g: GameState; erros: string[
   const lesNovos = playersOf(g, g.userTeam).filter(p => p.lesao > 0 && p.status !== 'IR').sort((a, b) => b.ovr - a.ovr);
   const rs = g.resumoSemana?.ano === g.settings.temporada ? g.resumoSemana : undefined;
   if (!rs) {
-    if (lesNovos.length) linhas.push({ k: 'l', txt: `${lesNovos.length} lesionado(s): ${lesNovos.slice(0, 2).map(p => `${p.nome} (${prazoLesao(g, p)})`).join(', ')}${lesNovos.length > 2 ? '…' : ''}` });
+    if (lesNovos.length) linhas.push({ k: 'l', txt: `${qtd(lesNovos.length, 'lesionado')}: ${lesNovos.slice(0, 2).map(p => `${p.nome} (${prazoLesao(g, p)})`).join(', ')}${lesNovos.length > 2 ? '…' : ''}` });
     else if (r) linhas.push({ k: 'l', txt: 'Ninguém se machucou.' });
   }
   const susp = playersOf(g, g.userTeam).filter(p => p.suspenso && !p.suspenso.recurso);
@@ -486,7 +456,7 @@ function ResumoSemana({ g, erros, podeDesfazer }: { g: GameState; erros: string[
   const ofertas = ofertasAtivas(g).length + ofertasBlocoAtivas(g).length;
   // na offseason o elenco está em aberto: vaga de titular não é pendência
   const cobrar = erros.length > 0 && g.settings.fase !== 'OFF';
-  if (cobrar || ofertas) linhas.push({ k: 'p', txt: cobrar ? `Pendência: ${erros[0]}` : `${ofertas} oferta(s) de troca esperando resposta.`, cor: cobrar ? 'var(--color-blood)' : undefined });
+  if (cobrar || ofertas) linhas.push({ k: 'p', txt: cobrar ? `Pendência: ${erros[0]}` : `${qtd(ofertas, 'oferta')} de troca esperando resposta.`, cor: cobrar ? 'var(--color-blood)' : undefined });
   const digest = g.digest && g.digest.temporada === g.settings.temporada ? g.digest : null;
   if (!r && !digest) return null;
   return (

@@ -11,7 +11,7 @@ export interface Faixa { t: string; lado: 'casa' | 'fora'; grande?: boolean }
 /** O que a faixa do campo anuncia no lance. */
 export function faixaDoLance(l: LanceCampo | undefined, tx: string, lado: 'casa' | 'fora', virou: boolean): Faixa | null {
   const outro = lado === 'casa' ? 'fora' : 'casa';
-  if (/^TOUCHDOWN/.test(tx)) return { t: 'Touchdown', lado, grande: true };
+  if (/^TOUCHDOWN/.test(tx)) return { t: 'Touchdown', lado: l?.t === 'int' || l?.t === 'fumble' ? outro : lado, grande: true };
   if (/SAFETY/.test(tx)) return { t: 'Safety', lado: outro, grande: true };
   if (l?.t === 'xp') return l.ok ? null : { t: 'Extra point perdido', lado: outro };
   if (l?.t === 'dois') return l.ok ? { t: '2 pontos', lado, grande: true } : { t: 'Conversão falhou', lado: outro };
@@ -63,23 +63,28 @@ function jogada(l: Lance, q: number, semente: number, slot: number): { casa: Pt[
   const o = forma(ATAQUE, l.de, l.lado), d = forma(DEFESA, l.de, l.lado), dir = l.lado === 'casa' ? 1 : -1;
   const corre = (p: Pt, jd: number, k: number): Pt => ({ x: lim(p.x + dir * jd * JD * k, 6, 994), y: p.y });
   const fimX = px(l.ate, l.lado);
+  /** o retorno: do ponto da recuperação até onde o defensor foi derrubado (ou dentro da end zone) */
+  const volta = (de: Pt, q: number): Pt => { const k = suave(lim(q, 0, 1)); return { x: mix(de.x, px(l.volta! || -4, l.lado), k), y: mix(de.y, MEIO, k * 0.4) }; };
   let bola: Pt = o[5], alto = 0, alvo: Pt = { x: fimX, y: MEIO };
   if (l.t === 'run' || l.t === 'fumble' || l.t === 'dois') {
-    alvo = { x: l.t === 'fumble' ? px(l.de + 2, l.lado) : fimX, y: [92, 112, 128, 150][semente % 4] };
+    alvo = { x: l.t === 'fumble' ? px(l.pego ?? l.de + 2, l.lado) : fimX, y: [92, 112, 128, 150][semente % 4] };
     const k = suave(q); o[6] = { x: mix(o[6].x, alvo.x, k), y: mix(o[6].y, alvo.y, Math.min(1, k * 1.6)) };
     for (let i = 0; i < 5; i++) o[i] = corre(o[i], 2, k);
     for (const i of [7, 8, 9, 10]) o[i] = corre(o[i], 4, k);
     if (l.q && !(l.t === 'fumble' && q > 0.75)) foco = { i: 6, id: l.q };
     bola = q < 0.15 ? { x: mix(o[5].x, o[6].x, q / 0.15), y: mix(o[5].y, o[6].y, q / 0.15) } : l.t === 'fumble' && q > 0.6 ? { x: alvo.x + dir * -14 * (q - 0.6), y: alvo.y + 40 * (q - 0.6) } : o[6];
+    if (l.volta !== undefined && q > 0.7) { alvo = volta(alvo, (q - 0.7) / 0.3); bola = alvo; }
   } else if (l.t === 'pass' || l.t === 'inc' || l.t === 'int') {
-    const r = slot >= 6 ? slot : [7, 8, 9, 10, 6][semente % 5], prof = l.t === 'pass' ? l.ate : Math.min(98, l.de + 9 + semente % 8);
+    const r = slot >= 6 ? slot : [7, 8, 9, 10, 6][semente % 5], prof = l.t === 'pass' ? l.ate : l.pego !== undefined ? l.pego : Math.min(98, l.de + 9 + semente % 8);
     alvo = { x: px(prof, l.lado), y: lim(o[r].y + (o[r].y < MEIO ? 14 : -14), 20, 220) };
     o[5] = corre(o[5], -2.5, Math.min(1, q * 2.5));
     for (const i of [7, 8, 9, 10]) o[i] = corre(o[i], 9, suave(q));
     const chega = l.t === 'inc' ? { x: alvo.x - dir * 10, y: alvo.y + 8 } : alvo;
     const sr = forma(ATAQUE, l.de, l.lado)[r]; o[r] = { x: mix(sr.x, chega.x, suave(Math.min(1, q * 1.15))), y: mix(sr.y, chega.y, suave(Math.min(1, q * 1.15))) };
     foco = q < 0.55 ? (l.qb ? { i: 5, id: l.qb } : null) : l.t !== 'int' && l.q ? { i: r, id: l.q } : null;
-    const v = lim((q - 0.35) / 0.55, 0, 1); bola = { x: mix(o[5].x, alvo.x, v), y: mix(o[5].y, alvo.y, v) }; alto = Math.sin(Math.PI * v) * lim(Math.abs(alvo.x - o[5].x) * 0.22, 8, 60);
+    const retorna = l.volta !== undefined && l.pego! < 100, v = lim((q - (retorna ? 0.25 : 0.35)) / (retorna ? 0.4 : 0.55), 0, 1); bola = { x: mix(o[5].x, alvo.x, v), y: mix(o[5].y, alvo.y, v) }; alto = Math.sin(Math.PI * v) * lim(Math.abs(alvo.x - o[5].x) * 0.22, 8, 60);
+    // interceptação: o defensor volta com a bola até onde foi derrubado
+    if (retorna && v >= 1) { alvo = volta(alvo, (q - 0.65) / 0.35); bola = alvo; }
   } else if (l.t === 'sack') {
     alvo = { x: fimX, y: MEIO }; o[5] = { x: mix(o[5].x, fimX, suave(q)), y: MEIO + 14 * Math.sin(q * 5) * (1 - q) }; bola = o[5];
   } else if (l.t === 'punt' || l.t === 'fg' || l.t === 'xp') {

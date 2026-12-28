@@ -26,15 +26,16 @@ export function registrarMapa(s: GameState, rs: GameResult[]) {
   const ano = s.settings.temporada;
   const m = s.mapaAno?.ano === ano ? s.mapaAno : (s.mapaAno = { ano, desde: s.settings.fase === 'REG' ? s.settings.semana : 19, jog: {}, times: {} });
   for (const r of rs) {
-    for (const [id, js] of mapaDeLances(r.live)) m.jog[id] = (m.jog[id] ?? '') + js.map(cifra).join('');
+    // o mapa de cada jogador acompanha as estatísticas da temporada: sem playoffs. O relatório do rival usa todos os jogos
+    if (s.settings.fase === 'REG') for (const [id, js] of mapaDeLances(r.live)) m.jog[id] = (m.jog[id] ?? '') + js.map(cifra).join('');
     const pos = new Map(r.rich.lines.map(l => [l.id, l.pos])), time = (id: string) => (m.times[id] ??= { j: 0, atq: zero(), def: zero() });
     const casa = time(r.casaId), fora = time(r.foraId); casa.j++; fora.j++;
     for (const e of r.live) for (const l of e.lances ?? []) {
       const { tipo, ate } = jogadaDoLance(l), jd = ate - l.de, emCasa = (e.offenseSide ?? e.posse ?? 'casa') === 'casa';
-      if (!['run', 'pass', 'inc', 'int', 'sack'].includes(tipo)) continue;
+      if (!['run', 'fumble', 'pass', 'inc', 'int', 'sack'].includes(tipo)) continue;
       for (const x of [emCasa ? casa.atq : fora.atq, emCasa ? fora.def : casa.def]) {
         const ganho = tipo === 'inc' || tipo === 'int' ? 0 : jd, td = ate >= 100 && !l.jogada && ganho > 0;
-        if (tipo === 'run') { x[C.corN]++; x[C.corJd] += jd; }
+        if (tipo === 'run' || tipo === 'fumble') { x[C.corN]++; x[C.corJd] += jd; }
         if (tipo === 'pass' || tipo === 'inc' || tipo === 'int') { x[C.pasN]++; x[C.pasJd] += ganho; }
         if (tipo === 'pass') { const p = pos.get(l.q ?? ''); x[p === 'TE' ? C.te : p === 'RB' ? C.rb : C.wr] += jd; }
         if (l.d === 1) { x[C.d1N]++; x[C.d1Jd] += ganho; }

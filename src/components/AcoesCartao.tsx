@@ -1,4 +1,6 @@
 /** O que dá para fazer com o jogador sem sair do cartão. */
+import { qtd } from '../game/texto';
+import { novatoHoje } from '../game/contracts';
 import { useState } from 'react';
 import { useGame } from '../state/store';
 import { capitaesPorUnidade, ehCapitao, podeSerCapitao, unidadeDoCapitao } from '../game/capitaes';
@@ -30,7 +32,7 @@ function AcoesFora({ g, p }: { g: GameState; p: Player }) {
   return (
     <div className="flex flex-wrap items-center gap-2 border-b border-line2 px-5 py-2 text-[13px]" data-acoes>
       <button className="btn btn-sm btn-ghost" aria-pressed={c.onBoard} onClick={() => dispatch({ type: 'TOGGLE_BOARD', playerId: p.id })}>{c.onBoard ? 'Tirar do board' : 'Pôr no board'}</button>
-      <button className="btn btn-sm btn-ghost" disabled={maxed || g.scoutBudget < 1} title={`${g.scoutBudget} ponto(s) de scouting`} onClick={() => dispatch({ type: 'INVESTIGATE', playerId: p.id })}>{maxed ? 'Relatórios completos' : `Investigar (${c.reports} de ${c.maxReports})`}</button>
+      <button className="btn btn-sm btn-ghost" disabled={maxed || g.scoutBudget < 1} title={`${qtd(g.scoutBudget, 'ponto')} de scouting`} onClick={() => dispatch({ type: 'INVESTIGATE', playerId: p.id })}>{maxed ? 'Relatórios completos' : `Investigar (${c.reports} de ${c.maxReports})`}</button>
       {c.combine && !c.visita && <button className="btn btn-sm btn-ghost" disabled={!visitas} title={`Restam ${visitas} visitas`} onClick={() => dispatch({ type: 'VISITA', playerId: p.id })}>Receber no CT</button>}
       {rumor && <div className="flex w-full flex-wrap items-center gap-2 text-[12px]" data-rumor><span className="text-dim">Rumor: o {g.teams.find(t => t.id === rumor.teamId)?.sigla} quer escolher este prospecto.</span>
         {rumor.parecer ? <span className={rumor.parecer.real ? 'text-blood' : 'text-grass'}>{rumor.parecer.real ? 'Parece verdade' : 'Parece blefe'} ({rumor.parecer.confianca}% de confiança)</span> : null}</div>}
@@ -53,7 +55,8 @@ function AcoesElenco({ g, p }: { g: GameState; p: Player }) {
     <button className="btn btn-sm btn-ghost" disabled={!!semTroca || !!st.live} title={semTroca ?? undefined} onClick={() => dispatch({ type: 'ABRIR_COM', screen: 'trades', playerId: p.id })}>{meu ? 'Trocar' : 'Propor troca'}</button>);
   if (!meu) return <div className="flex flex-wrap items-center gap-2 border-b border-line2 px-5 py-2 text-[13px]" data-acoes>{trocar}{semTroca && <span className="text-[12px] text-faint">{semTroca}.</span>}{(() => { const r = rumoresAtivos(g).find(x => x.playerId === p.id); return r && <span className="text-[12px] text-dim">Rumor: disponível para troca (fonte {r.forte ? 'forte' : 'fraca'}).</span>; })()}</div>;
 
-  const renova = !p.tag && (p.holdout || p.holdin || p.contrato <= 2 || (fase === 'OFF' && pendentesDoUsuario(g).some(x => x.id === p.id)));
+  const abre = novatoHoje(g, p);
+  const renova = !p.tag && !abre && (p.holdout || p.holdin || p.contrato <= 2 || (fase === 'OFF' && pendentesDoUsuario(g).some(x => x.id === p.id)));
   const fisio = emFisio(p), motivo = motivoFisio(p), cheio = noPlano(g).length >= vagasFisio(g);
   const semFisio = fisio ? null : p.status === 'PS' ? 'O plano é para o elenco principal' : !motivo ? 'O plano é para quem tem lesão no histórico ou 30+ anos' : cheio ? `O departamento médico já atende ${vagasFisio(g)} jogadores` : null;
   const espera = esperaConversa(g, p.id);
@@ -73,7 +76,7 @@ function AcoesElenco({ g, p }: { g: GameState; p: Player }) {
     </div>
     <div className="border-b border-line2 px-5 py-2 text-[13px]" data-acoes>
       <div className="flex flex-wrap items-center gap-2">
-        <button className="btn btn-sm btn-ghost" disabled={!renova || !!st.live} title={renova ? undefined : p.tag ? 'Está com a tag nesta temporada' : 'Dá para renovar nos 2 últimos anos de contrato'} onClick={() => dispatch({ type: 'ABRIR_COM', screen: 'negociacoes', playerId: p.id })}>Renovar</button>
+        <button className="btn btn-sm btn-ghost" disabled={!renova || !!st.live} title={renova ? undefined : p.tag ? 'Está com a tag nesta temporada' : abre ? `Contrato de novato: a extensão abre no fim da temporada de ${abre}` : 'Dá para renovar nos 2 últimos anos de contrato'} onClick={() => dispatch({ type: 'ABRIR_COM', screen: 'negociacoes', playerId: p.id })}>Renovar</button>
         {trocar}
         <button className="btn btn-sm btn-ghost" disabled={!!semFisio} title={semFisio ?? motivo ?? undefined} onClick={() => dispatch({ type: 'FISIO', playerId: p.id, entrar: !fisio })}>{fisio ? 'Tirar da fisioterapia' : 'Pôr na fisioterapia'}</button>
         <button className="btn btn-sm btn-ghost" disabled={!!espera} aria-expanded={conversa} onClick={() => setConversa(!conversa)}>{espera ? `Conversa em ${espera} sem.` : 'Conversar'}</button>

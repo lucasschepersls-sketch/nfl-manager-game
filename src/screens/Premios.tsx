@@ -1,3 +1,4 @@
+import { qtd } from '../game/texto';
 import { useMemo, useState } from 'react';
 import { usePersistentState } from '../state/persist';
 import { useGame } from '../state/store';
@@ -138,7 +139,7 @@ export function PremiosScreen() {
         <div>
           <h2 className="font-disp text-[24px] font-extrabold">NFL Honors {ano === 'atual' ? g.settings.temporada : ano}</h2>
           <p className="text-[13px] text-dim">
-            {ano === 'atual' ? `Corrida aos prêmios depois de ${semanas} semana(s): a votação fecha na semana 18 e o anúncio sai na semana do Super Bowl.`
+            {ano === 'atual' ? `Corrida aos prêmios depois de ${qtd(semanas, 'semana')}: a votação fecha na semana 18 e o anúncio sai na semana do Super Bowl.`
               : oculto ? 'Votação encerrada. Os vencedores serão anunciados na semana do Super Bowl.'
                 : 'Prêmios da temporada regular. Cada conquista vira um patch no cartão do jogador.'}
           </p>

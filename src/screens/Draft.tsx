@@ -6,7 +6,7 @@ import { memo, startTransition, useEffect, useMemo, useRef, useState, type Dispa
 import { usePersistentState } from '../state/persist';
 import { useGame } from '../state/store';
 import { teamById, playersOf } from '../game/season';
-import { estimateAspect, GRADE_MEANING } from '../game/scouting';
+import { estimateAspect, ordenarProspectos, GRADE_MEANING } from '../game/scouting';
 import { Panel, PosBadge, Ovr, GradeBadge, Bar, TimeSigla } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import type { GameState, Player } from '../game/types';
@@ -22,7 +22,7 @@ import { QuadroPosicoes } from '../components/QuadroPosicoes';
 import { AlvosDraft } from '../components/Alvos';
 
 /** Linhas da tabela, fora do redesenho do relógio (um por segundo). */
-const Linhas = memo(function Linhas({ g, l, max, proj, carencias, isUser, aoVivo, cmp, setCmp }: { g: GameState; l: Player[]; max: number; proj: Map<string, number>; carencias: ReturnType<typeof carenciasElenco>; isUser: boolean; aoVivo: boolean; cmp: string[]; setCmp: Dispatch<SetStateAction<string[]>> }) {
+const Linhas = memo(function Linhas({ g, l, max, proj, carencias, isUser, aoVivo, cmp, setCmp, porNota }: { porNota: boolean; g: GameState; l: Player[]; max: number; proj: Map<string, number>; carencias: ReturnType<typeof carenciasElenco>; isUser: boolean; aoVivo: boolean; cmp: string[]; setCmp: Dispatch<SetStateAction<string[]>> }) {
   const { dispatch } = useGame(), d = g.draftState!, carPos = new Map(carencias.map((c, i) => [c.pos, i]));
   const alternarCmp = (id: string) => setCmp(c => c.includes(id) ? c.filter(x => x !== id) : [...c.slice(-1), id]);
   return (
@@ -33,9 +33,9 @@ const Linhas = memo(function Linhas({ g, l, max, proj, carencias, isUser, aoVivo
                   const isElite = eliteConfirmado(p);
                   return (
                     <tr key={p.id} style={isElite ? { boxShadow: 'inset 3px 0 0 var(--color-goldhi)' } : undefined}>
-                      <td className="num"><ProjBadge proj={proj.get(p.id)} atual={d.done ? undefined : (d.round - 1) * 32 + d.pick + 1} /></td>
+                      <td className={`num ${porNota ? 'max-sm:!hidden' : ''}`}><ProjBadge proj={proj.get(p.id)} atual={d.done ? undefined : (d.round - 1) * 32 + d.pick + 1} /></td>
                       <td><PosBadge pos={p.pos} /></td>
-                      <td>
+                      <td><div className="w-[230px] whitespace-normal max-sm:w-[150px]">
                         <PlayerLink p={p} face />
                         {p.scout?.entrevista && <span className="ml-1.5"><TagPersonalidade p={p} sempre /></span>}
                         <span className="ml-1"><TagFicha p={p} /> <TagEncaixe p={p} /></span>
@@ -46,17 +46,17 @@ const Linhas = memo(function Linhas({ g, l, max, proj, carencias, isUser, aoVivo
                         <button type="button" className={`ml-1.5 text-[11px] ${cmp.includes(p.id) ? 'font-bold text-gold' : 'text-faint hover:text-ink'}`} aria-pressed={cmp.includes(p.id)}
                           title="Comparar com outro prospecto" onClick={() => alternarCmp(p.id)}>⇄</button>
                         {(p.scout?.aiHeat ?? 0) > 0 && <span className="ml-1.5 text-goldhi" title={`${p.scout?.aiHeat} GM(s) da IA investigaram`}>🔥{p.scout?.aiHeat}</span>}
-                      </td>
-                      <td className="text-dim">{p.scout?.college ?? '—'}</td>
-                      <td className="num">{p.idade}</td>
+                      </div></td>
                       <td className="num" title={ovr.exact ? `OVR exato: ${ovr.center}` : 'Estimativa do scout — investigue para refinar'}>
                         <GradeBadge grade={ovr.grade} exact={ovr.exact} title={GRADE_MEANING[ovr.grade]} />
-                        <span className="ml-1.5 font-mono text-[11.5px] text-faint">{ovr.label}</span>
+                        <span className="ml-1.5 font-mono text-[11.5px] text-faint">{ovr.center}{!ovr.exact && <span className="max-sm:hidden">{ovr.label.slice(`${ovr.center}`.length)}</span>}</span>
                       </td>
                       <td className="num" title={pot.exact ? `Potencial exato: ${pot.center}` : 'Estimativa do scout — investigue para refinar'}>
                         <GradeBadge grade={pot.grade} exact={pot.exact} title={GRADE_MEANING[pot.grade]} />
-                        <span className="ml-1.5 font-mono text-[11.5px] text-faint">{pot.label}</span>
+                        <span className="ml-1.5 font-mono text-[11.5px] text-faint">{pot.center}{!pot.exact && <span className="max-sm:hidden">{pot.label.slice(`${pot.center}`.length)}</span>}</span>
                       </td>
+                      <td className="text-dim">{p.scout?.college ?? '—'}</td>
+                      <td className="num">{p.idade}</td>
                       <td className="num">
                         <span className="inline-flex gap-[3px]" title={`${p.scout?.reports ?? 0}/3 relatórios`}>
                           {[...Array(p.scout?.maxReports ?? 3)].map((_, i) => (
@@ -109,8 +109,7 @@ export function DraftScreen() {
 
   const proj = useMemo(() => projectedPicks(g), [g.draftClass, g.draftState?.projecao]); // eslint-disable-line react-hooks/exhaustive-deps
   const prospects = useMemo(() =>
-    g.draftClass.filter(p => filtro === 'ALL' || p.pos === filtro).sort((a, b) => ord === 'proj' ? (proj.get(a.id) ?? 999) - (proj.get(b.id) ?? 999)
-      : ord === 'pot' ? b.pot - a.pot || b.ovr - a.ovr : b.ovr - a.ovr),
+    ordenarProspectos(g.draftClass.filter(p => filtro === 'ALL' || p.pos === filtro), ord, proj),
     [g.draftClass, ord, proj, filtro]);
 
   // plano da sala de guerra: alvo caindo pausa o draft uma vez, para dar tempo de ligar
@@ -264,9 +263,9 @@ export function DraftScreen() {
           }>
           <div className="max-h-[560px] overflow-y-auto">
             <table className="tbl">
-              <thead><tr><th className="num" title="Escolha geral projetada pelo consenso, com peso de posição tirado dos drafts reais">Proj.</th><th>POS</th><th>Prospecto</th><th>College</th><th className="num">Idade</th><th className="num">Overall</th><th className="num">Potencial</th><th className="num">Rel.</th><th /></tr></thead>
+              <thead><tr><th className={`num ${ord !== 'proj' ? 'max-sm:!hidden' : ''}`} title="Escolha geral projetada pelo consenso, com peso de posição tirado dos drafts reais">Proj.</th><th>POS</th><th>Prospecto</th><th className={`num ${ord === 'ovr' ? '!text-gold' : ''}`} aria-sort={ord === 'ovr' ? 'descending' : undefined}>Overall{ord === 'ovr' && ' ▼'}</th><th className={`num ${ord === 'pot' ? '!text-gold' : ''}`} aria-sort={ord === 'pot' ? 'descending' : undefined}>Potencial{ord === 'pot' && ' ▼'}</th><th>College</th><th className="num">Idade</th><th className="num">Rel.</th><th /></tr></thead>
               <tbody>
-                <Linhas g={g} l={prospects} max={linhas} proj={proj} carencias={carencias} isUser={isUser} aoVivo={aoVivo} cmp={cmp} setCmp={setCmp} />
+                <Linhas g={g} l={prospects} max={linhas} proj={proj} carencias={carencias} isUser={isUser} aoVivo={aoVivo} cmp={cmp} setCmp={setCmp} porNota={ord !== 'proj'} />
               </tbody>
             </table>
           </div>

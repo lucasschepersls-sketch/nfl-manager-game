@@ -20,10 +20,10 @@ export function runCombine(s: GameState, rng: Rng): string | null {
   const classe = s.draftClass.filter(p => p.scout && !p.scout.combine);
   if (!classe.length) return null;
   for (const p of classe) { p.scout!.combine = combineOf(p, rng); p.ficha = sortearFicha(p, rng); }   // exames e entrevistas: a liga descobre as fichas
-  const fast = [...classe].sort((a, b) => a.scout!.combine!.quarenta - b.scout!.combine!.quarenta)[0];
+  const fast = classe.filter(p => p.pos !== 'K' && p.pos !== 'P').sort((a, b) => a.scout!.combine!.quarenta - b.scout!.combine!.quarenta)[0];
   const forte = [...classe].sort((a, b) => b.scout!.combine!.supino - a.scout!.combine!.supino)[0];
   for (const p of [fast, forte]) p.scout!.aiHeat = (p.scout!.aiHeat ?? 0) + 2;
-  return `Combine encerrado: ${fast.nome} (${fast.pos}) corre as 40 jardas em ${fast.scout!.combine!.quarenta.toFixed(2)}s; ${forte.nome} (${forte.pos}) faz ${forte.scout!.combine!.supino} repetições no supino.`;
+  return `Combine encerrado: ${fast.nome} (${fast.pos}) corre as 40 jardas em ${fast.scout!.combine!.quarenta.toFixed(2).replace('.', ',')}s; ${forte.nome} (${forte.pos}) faz ${forte.scout!.combine!.supino} repetições no supino.`;
 }
 
 export interface MockPick { pick: number; teamId: string; player: Player }

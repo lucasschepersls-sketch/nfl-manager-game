@@ -1,3 +1,4 @@
+import { qtd } from '../game/texto';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { mudosDe, useGame } from '../state/store';
 import { preWeekIssues, SIM_TARGETS, simTargetAvailable } from '../game/checks';
@@ -49,7 +50,7 @@ export function PlayControl() {
   if (st.sim) return null;
   return (
     <div ref={wrap} className="relative flex">
-      <button className="btn btn-gold btn-pulse rounded-r-none" onClick={play} title={issues.length ? `${issues.length} aviso(s) antes da partida` : 'Atalho: espaço'}>
+      <button className="btn btn-gold btn-pulse rounded-r-none" onClick={play} title={issues.length ? `${qtd(issues.length, 'aviso')} antes da partida` : 'Atalho: espaço'}>
         <span className="text-white">{issues.length ? '⚠' : Icons.play}</span>
         <span className="whitespace-nowrap">{fase === 'PRE' || fase === 'REG' ? <><span className="hidden sm:inline">Jogar </span>Semana {semana}</> : <><span className="hidden sm:inline">Simular </span>Rodada</>} »</span>
       </button>

@@ -2,6 +2,10 @@
  * Rodada ao vivo e mapa do ano: o que a tela mostra durante a sua partida é o que fica registrado,
  * e as jogadas guardadas fecham com as estatísticas da temporada. Uso: npm run test:rodada -- --seed 1
  */
+import { novatoHoje, riscoHoldout, shouldHoldout } from '../src/game/contracts';
+import { podePacto } from '../src/game/holdout';
+import { opcoesConversa } from '../src/game/termometro';
+import { montarChave } from '../src/game/chave';
 import { sobraDaTroca } from '../src/game/excesso';
 import { folgaDoDono, humorDe, REACAO_RESPOSTA, responderDono, semanaDoDono } from '../src/game/dono';
 import { atenderGM, atualizarMemoria, dancaDosGMs, entrevistasAtivas, textoMemoria, trocarGM } from '../src/game/gms';
@@ -37,7 +41,7 @@ import { alvosFA, quadroPosicoes } from '../src/game/offseason';
 import type { ContractOffer, GameState } from '../src/game/types';
 import { arg, mundos, suite } from './base';
 
-const seed = +arg('seed', '1'), t = suite('rodada');
+const seed = +arg('seed', '1'), t = suite('rodada'); let presos = 0;
 let triplas = 0;
 function rodada(g: GameState, n: number): GameState {
   const m = S.userMatchThisWeek(g), onde = `${g.settings.fase} semana ${g.settings.semana}`;
@@ -88,6 +92,20 @@ function rodada(g: GameState, n: number): GameState {
   return d;
 }
 const certezas: [string, string, string][] = []; let caminhos = 0;
+// ---- chave dos playoffs da Visão Geral: cada par de jogos alimenta o seguinte, em todas as rodadas
+{ let x!: GameState; for (const [f, y] of mundos(seed)) if (f === 'playoffs') { x = y; break; }
+  for (let r = 1; x && r <= 5; r++) {
+    const c = montarChave(x), nome = (v: { teamId?: string }) => v.teamId, po = x.matches.filter(m => m.fase === 'PO').length;
+    const cartoes = [...c.lados.flatMap(l => [...l.wc.filter(j => !j.folga), ...l.div, ...l.final]), c.sb], v = (j: (typeof cartoes)[number]) => j.times.find(z => z.venceu)?.teamId;
+    t.ok(c.lados.every(l => l.wc.length === 4 && l.wc[0].folga && l.wc[0].times[0].seed === 1 && l.div.length === 2 && l.final.length === 1) && cartoes.filter(j => !/-(wc|div|fim)|^sb$/.test(j.id)).length === po, 'a chave mostra todos os jogos', () => `rodada ${r}`);
+    for (const l of c.lados) {
+      if (r > 1) t.ok(l.div[0].times.some(z => z.teamId === l.wc[0].times[0].teamId) && l.div[0].times.some(z => z.teamId === v(l.wc[1])) && [2, 3].every(i => l.div[1].times.some(z => z.teamId === v(l.wc[i]))), 'o vencedor do Wild Card segue a linha até a Divisional', () => `${l.conf} rodada ${r}`);
+      if (r > 2) t.ok(l.div.every(j => l.final[0].times.some(z => z.teamId === v(j))), 'o vencedor da Divisional segue a linha até a final', () => `${l.conf} rodada ${r}`);
+      if (r > 3) t.ok(v(l.final[0]) === nome(c.sb.times[l.conf === 'AFC' ? 0 : 1]), 'o campeão da conferência chega ao Super Bowl do lado dela', () => l.conf);
+    }
+    t.ok(c.rodada === r && (r < 5 ? !c.campeao : c.campeao === v(c.sb) && !!c.campeao && x.campeoes[x.campeoes.length - 1].teamId === c.campeao), 'rodada atual e campeão da chave', () => `${r} ${c.rodada} ${c.campeao}`);
+    if (r < 5) x = S.advance(x).state;
+  } }
 let g!: GameState; for (const [f, x] of mundos(seed)) if (f === 'pre') { g = x; break; }
 for (let n = 0; g.settings.fase !== 'OFF' && n < 40; n++) {
   const era = g.settings.fase; g = rodada(g, n);
@@ -234,6 +252,10 @@ for (const [f, x] of mundos(seed)) {
     for (let k = 0; k < 40; k++) { const rg = new Rng(k + seed * 77), y = { ...structuredClone(x), matches: x.matches.filter(m => m.fase === 'REG').slice(0, 60 + k * 5).map(m => { const a = rg.int(0, 1); return { ...m, jogada: true, placarCasa: a ? 24 : 17, placarFora: a ? 17 : 24 }; }) } as GameState;
       for (const conf of ['AFC', 'NFC'] as const) { const o = sig(S.conferenceOrder(y, conf)); t.ok(new Set(o).size === 16, 'a conferência tem os 16 times', () => o.join(' ')); for (let d = 0; d < 4; d++) { const l = sig(S.rankDivision(y, conf, d)); t.ok(l.every((q, i) => !i || o.indexOf(l[i - 1]) < o.indexOf(q)), 'a ordem da divisão vale na conferência', () => `${l} em ${o}`); } } }
   }
+  // risco de holdout só para quem dá para renovar: o novato preso ao contrato não ameaça, não aceita pacto nem promessa
+  for (const p of S.playersOf(x, x.userTeam)) { const abre = novatoHoje(x, p), i = x.settings.inflacao, ano = x.settings.temporada; if (!abre) continue;
+    presos++; t.ok(!riscoHoldout(p, i, ano) && !shouldHoldout(p, i, ano) && !podePacto(x, p) && !opcoesConversa(x, p).find(o => o.id === 'contrato')!.ok, 'novato que não pode renovar não ameaça holdout', () => `${f} ${p.nome}`);
+    if (p.contrato <= 2 && !p.tag) { const y = structuredClone(x), r = S.negotiateContract(y, p.id, { years: 3, base: 60, bonus: 9, structure: 'BALANCED' }); t.ok(!r.ok && (r.msg.includes(String(abre)) || r.msg.includes('para no fim')), 'a recusa diz quando a extensão abre', () => r.msg); } }
   if (f === 'pre') for (const q of x.teams) t.ok(DONOS[q.id] && GMS[q.id] && PERFIL_GM[GMS[q.id].perfil], 'todo time tem dono e GM', () => q.id);
   if (f === 'regular') {
     // oferta na mesa vale: quem ofereceu e gastou o teto depois abre espaço; sem teto seu, ela continua esperando
@@ -366,4 +388,5 @@ for (const [f, x] of mundos(seed)) if (f === 'playoffs') {
     t.ok(caiu <= max, 'a eliminação só é anunciada para quem jogou, uma vez', () => `${time}: ${caiu}`);
   }
 }
+t.ok(presos > 0, "houve novato preso ao contrato para conferir");
 t.fim(`npm run test:rodada -- --seed ${seed}`);

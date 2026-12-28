@@ -7,7 +7,7 @@ import { useMemo, useState } from 'react';
 import { nomeBate, usePersistentState } from '../state/persist';
 import { useGame } from '../state/store';
 import { playersOf, projectFirstRound, teamById, timesNaFrente, SCOUT_HIRE_COST, fmtM } from '../game/season';
-import { accuracyRange, boardOrdenado, eliteConfirmado, estimateAspect, GRADE_MEANING, needGradeFor } from '../game/scouting';
+import { accuracyRange, boardOrdenado, eliteConfirmado, estimateAspect, ordenarProspectos, GRADE_MEANING, needGradeFor } from '../game/scouting';
 import { Panel, PosBadge, GradeBadge, Bar, Icons, TeamCrest, TimeSigla } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import { POS_DRAFT_BONUS, projectedPicks } from '../game/livedraft';
@@ -59,16 +59,14 @@ export function ScoutingScreen() {
     if (busca.trim()) list = list.filter(r => nomeBate(r.p.nome, busca));
     // para o seu time: a sua avaliação do prospecto com um empurrão para as posições que faltam
     const notaTime = (r: (typeof list)[number]) => (GRADE_RANK[r.need] - 1) * 1.4 - 9 * Math.log2(meuRank.get(r.p.id) ?? 999);
-    return list.sort((a, b) =>
-      ord === 'time' ? notaTime(b) - notaTime(a)
-      : ord === 'proj' ? (proj.get(a.p.id) ?? 999) - (proj.get(b.p.id) ?? 999)
-      : ord === 'pot' ? b.pot.center - a.pot.center
-        : ord === 'ovr' ? b.ovr.center - a.ovr.center
-          : GRADE_RANK[b.need] - GRADE_RANK[a.need]);
+    if (ord === 'time') return list.sort((a, b) => notaTime(b) - notaTime(a));
+    const lugar = new Map(ordenarProspectos(list.map(r => r.p), ord === 'need' ? 'pot' : ord, proj).map((p, i) => [p.id, i]));
+    return list.sort((a, b) => (ord === 'need' ? GRADE_RANK[b.need] - GRADE_RANK[a.need] : 0) || lugar.get(a.p.id)! - lugar.get(b.p.id)!);
   }, [g.draftClass, myRoster, posF, needF, boardF, ord, proj, meuRank, busca]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // só os 10 primeiros: desenhar todos de uma vez travava a abertura da tela
   const [limite, setLimite] = useState(10);
+  const porNota = ord === 'pot' || ord === 'ovr';   // no celular, a coluna que ordena precisa caber na tela
   const visitas = visitasRestantes(g);
   const eliteCount = useMemo(
     () => g.draftClass.filter(p => eliteConfirmado(p)).length,
@@ -119,8 +117,8 @@ export function ScoutingScreen() {
             <table className="tbl">
               <thead>
                 <tr>
-                  <th className="num" title="Escolha geral projetada pelo consenso, com peso de posição tirado dos drafts reais">Proj.</th><th className="num" title="Posição no SEU board, pelas suas estimativas de scouting">Seu</th><th>POS</th><th>Jogador</th><th>Faculdade</th>
-                  <th className="num">Nota</th><th className="num">Potencial</th>
+                  <th className={`num ${porNota ? 'max-sm:!hidden' : ''}`} title="Escolha geral projetada pelo consenso, com peso de posição tirado dos drafts reais">Proj.</th><th className={`num ${porNota ? 'max-sm:!hidden' : ''}`} title="Posição no SEU board, pelas suas estimativas de scouting">Seu</th><th>POS</th><th>Jogador</th>
+                  <th className={`num ${ord === 'ovr' ? '!text-gold' : ''}`} aria-sort={ord === 'ovr' ? 'descending' : undefined}>Nota{ord === 'ovr' && ' ▼'}</th><th className={`num ${ord === 'pot' ? '!text-gold' : ''}`} aria-sort={ord === 'pot' ? 'descending' : undefined}>Potencial{ord === 'pot' && ' ▼'}</th><th>Faculdade</th>
                   <th className="num" title="Quanto a posição faz falta ao seu time">Falta</th><th className="num" title="Velocidade e, embaixo, o tempo nas 40 jardas no combine">Veloc.</th>
                   <th className="num">Relatórios</th>
                 </tr>
@@ -136,8 +134,8 @@ export function ScoutingScreen() {
                       className={sc.onBoard ? 'bg-[rgba(18,133,90,0.06)]' : undefined}
                       style={isElite ? { boxShadow: 'inset 3px 0 0 var(--color-goldhi)' } : undefined}
                     >
-                      <td className="num"><ProjBadge proj={proj.get(p.id)} /></td>
-                      <td className="num whitespace-nowrap">
+                      <td className={`num ${porNota ? 'max-sm:!hidden' : ''}`}><ProjBadge proj={proj.get(p.id)} /></td>
+                      <td className={`num whitespace-nowrap ${porNota ? 'max-sm:!hidden' : ''}`}>
                         <span className="font-mono text-[12px] text-dim">#{meuRank.get(p.id)}</span>
                         {leitura(p.id, sc.reports) === 'sleeper' && <span className="tag ml-1 border-grass/60 text-grass" title="Seu scouting vê este jogador bem acima do consenso — pode cair até você">sleeper</span>}
                         {leitura(p.id, sc.reports) === 'super' && <span className="tag ml-1 border-blood/60 text-blood" title="O consenso gosta mais dele do que o seu scouting — cuidado com o hype">superestimado</span>}
@@ -148,16 +146,16 @@ export function ScoutingScreen() {
                         {isElite && <span className="tag ml-2 border-goldhi/70 text-goldhi" title="Relatórios completos e nota 85 ou mais">★ Craque</span>}
                         {sc.onBoard && <span className="ml-1.5 text-grass" title="No board">📌</span>}
                       </td>
-                      <td className="text-dim">{sc.college}{sc.regional && <span className="ml-1 text-grass" title="Região de foco dos olheiros">●</span>}{sc.senior && <span className="tag ml-1.5 whitespace-nowrap border-ice/50 text-ice" title="Treinou na semana do Senior Bowl">Senior Bowl</span>}
-                        {sc.entrevista && <div className="flex flex-wrap gap-1"><TagPersonalidade p={p} sempre /><TagFicha p={p} /><TagEncaixe p={p} /></div>}</td>
                       <td className="num" title={ovr.exact ? `OVR exato: ${ovr.center}` : `Estimativa ±${accuracyRange(sc.reports)}`}>
                         <GradeBadge grade={ovr.grade} exact={ovr.exact} title={`${GRADE_MEANING[ovr.grade]}`} />
-                        <span className="ml-1.5 font-mono text-[11.5px] text-faint">{ovr.label}</span>
+                        <span className="ml-1.5 font-mono text-[11.5px] text-faint">{ovr.center}{!ovr.exact && <span className="max-sm:hidden">{ovr.label.slice(`${ovr.center}`.length)}</span>}</span>
                       </td>
                       <td className="num" title={pot.exact ? `Potencial exato: ${pot.center}` : `Estimativa ±${accuracyRange(sc.reports)}`}>
                         <GradeBadge grade={pot.grade} exact={pot.exact} title={GRADE_MEANING[pot.grade]} />
-                        <span className="ml-1.5 font-mono text-[11.5px] text-faint">{pot.label}</span>
+                        <span className="ml-1.5 font-mono text-[11.5px] text-faint">{pot.center}{!pot.exact && <span className="max-sm:hidden">{pot.label.slice(`${pot.center}`.length)}</span>}</span>
                       </td>
+                      <td className="text-dim">{sc.college}{sc.regional && <span className="ml-1 text-grass" title="Região de foco dos olheiros">●</span>}{sc.senior && <span className="tag ml-1.5 whitespace-nowrap border-ice/50 text-ice" title="Treinou na semana do Senior Bowl">Senior Bowl</span>}
+                        {sc.entrevista && <div className="flex flex-wrap gap-1"><TagPersonalidade p={p} sempre /><TagFicha p={p} /><TagEncaixe p={p} /></div>}</td>
                       <td className="num"><GradeBadge grade={need} title={`Necessidade: ${GRADE_MEANING[need]}`} /></td>
                       <td className="num font-mono text-[12px]">{sc.combine || ovr.exact ? p.attrs.velocidade : <span className="text-faint">–</span>}{sc.combine && <div className="text-[11px] text-faint">{sc.combine.quarenta.toFixed(2)}s</div>}</td>
                       <td className="num">
@@ -196,7 +194,7 @@ export function ScoutingScreen() {
           <Dobra id="scout-ajuda" titulo="Como ler o scouting">
             <ul className="space-y-2 px-4 py-3 text-[12.5px] leading-relaxed text-dim">
               {g.scoutRegiao && <li><b className="text-ink">Seus olheiros cuidam do resto</b>: neste ciclo cobrem {g.scoutRegiao === 'Oeste' ? 'o Oeste' : `a região ${g.scoutRegiao}`} (relatório grátis, marcado com <span className="text-grass">●</span>), vão ao Senior Bowl, entrevistam no combine e checam os rumores.</li>}
-              <li><b className="text-ink">Investigar</b> custa 1 ponto (renovam na offseason) e estreita a nota: ±15, ±10, ±5 e então exata. Depois do combine, também revela personalidade e histórico.</li>
+              <li><b className="text-ink">Investigar</b> custa 1 ponto (renovam na offseason) e estreita a nota: ±8, ±5, ±2 e então exata. Depois do combine, também revela personalidade e histórico.</li>
               <li><b className="text-ink">Receber no CT</b> (no cartão do prospecto, até {MAX_VISITAS} por ciclo, depois do combine) mede o encaixe no esquema e no vestiário. Bom encaixe chega com mais moral e evolui até 15% mais rápido.</li>
               <li><b className="text-ink">Board</b> é a sua lista, montada pelo cartão de cada prospecto. Se o relógio zerar na sua escolha, o scout segue essa ordem.</li>
             </ul>

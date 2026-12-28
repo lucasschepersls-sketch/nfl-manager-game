@@ -1,3 +1,4 @@
+import { qtd } from '../game/texto';
 import { sobrenome } from '../game/nome';
 import { useMemo } from 'react';
 import { useGame } from '../state/store';
@@ -101,7 +102,7 @@ function LinhaDoTempo({ g, seasons }: { g: GameState; seasons: SeasonRecord[] })
             const n = premios.get(r.temporada) ?? 0;
             return (
               <g key={r.temporada}>
-                <title>{`${r.temporada}: ${r.vitorias}-${r.derrotas}${r.empates ? `-${r.empates}` : ''}${r.superBowl ? ' · campeão' : r.playoffFinish ? ` · ${r.playoffFinish}` : r.playoffs ? ' · playoffs' : ''}${r.divisionTitle ? ' · título da divisão' : ''} · ${n} conquista(s) individual(is)`}</title>
+                <title>{`${r.temporada}: ${r.vitorias}-${r.derrotas}${r.empates ? `-${r.empates}` : ''}${r.superBowl ? ' · campeão' : r.playoffFinish ? ` · ${r.playoffFinish}` : r.playoffs ? ' · playoffs' : ''}${r.divisionTitle ? ' · título da divisão' : ''} · ${qtd(n, 'conquista individual', 'conquistas individuais')}`}</title>
                 <rect x={cx - bw / 2} y={y(r.vitorias)} width={bw} height={base - y(r.vitorias)} rx="2" fill={cor} />
                 <text x={cx} y={y(r.vitorias) - 4} fontSize="10" textAnchor="middle" fontWeight="700" fill="rgb(var(--ink-rgb) / .8)">{r.superBowl ? '🏆' : r.vitorias}</text>
                 {r.divisionTitle && <rect x={cx - bw / 2} y={base + 3} width={bw} height="3" fill="var(--color-gold)" />}
@@ -153,7 +154,7 @@ function GaleriaFranquia({ g }: { g: GameState }) {
   for (const x of itens) grupos.set(x[1], [...(grupos.get(x[1]) ?? []), x]);
   const ordem = [...grupos.entries()].sort((a, b) => ordemPatch(a[0]) - ordemPatch(b[0]));
   return (
-    <Panel title="Galeria de patches da franquia" right={<span className="font-mono text-[11.5px] text-faint">{itens.length} conquista(s)</span>}>
+    <Panel title="Galeria de patches da franquia" right={<span className="font-mono text-[11.5px] text-faint">{qtd(itens.length, 'conquista')}</span>}>
       {!ordem.length ? <p className="text-[13px] text-dim">Nenhum prêmio individual ainda. MVP, All-Pro, Pro Bowl, líderes e marcos de carreira conquistados com a sua camisa aparecem aqui.</p> : (
         <div className="grid gap-x-6 gap-y-3 md:grid-cols-2">
           {ordem.map(([id, xs]) => (

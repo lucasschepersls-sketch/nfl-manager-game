@@ -1,3 +1,4 @@
+import { qtd } from '../game/texto';
 import { sobrenome } from '../game/nome';
 import { useEffect, useMemo, useState } from 'react';
 import { curvaTemporada, vitoriasAcumuladas, type CurvaTemporada } from '../game/curvas';
@@ -86,7 +87,7 @@ function SalarioOvr({ g }: { g: GameState }) {
   const [pos, setPos] = usePersistentState<Pos>('graf.pos', 'WR');
   const esc = useEscopo(g, 'salário');
   const pts = g.players.filter(p => p.pos === pos && p.ovr >= 55 && p.teamId && esc.mantem(p.teamId)).map(p => ({
-    id: p.id, x: p.ovr, y: capHitOf(p), label: p.nome, sub: `${teamById(g, p.teamId!).sigla} · ${p.idade} anos · ${p.contrato} ano(s)`, mine: p.teamId === g.userTeam, rival: esc.rival(p.teamId),
+    id: p.id, x: p.ovr, y: capHitOf(p), label: p.nome, sub: `${teamById(g, p.teamId!).sigla} · ${p.idade} anos · ${qtd(p.contrato, 'ano')}`, mine: p.teamId === g.userTeam, rival: esc.rival(p.teamId),
     onClick: () => dispatch({ type: 'OPEN_CARD', playerId: p.id }),
   }));
   const meus = pts.filter(p => p.mine);

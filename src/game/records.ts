@@ -32,7 +32,8 @@ export const GAME_STATS: { k: GameStat; label: string; nfl: { v: number; nome: s
   { k: 'sacks', label: 'Sacks', nfl: { v: 7, nome: 'Derrick Thomas', ano: 1990 } },
 ];
 
-const fmtN = (v: number) => (Number.isInteger(v) ? v.toLocaleString('pt-BR') : v.toFixed(1));
+const fmtN = (v: number) => (Number.isInteger(v) ? v.toLocaleString('pt-BR') : v.toFixed(1).replace('.', ','));
+const rotulo = (l: string) => /^TD/.test(l) ? l.replace('TD', 'TDs') : l.toLowerCase();
 const recs = (s: GameState): LeagueRecords => (s.recordes ??= { temporada: {}, jogo: {} });
 
 /** Depois de cada partida: maiores marcas individuais num jogo. */
@@ -44,8 +45,8 @@ export function updateGameRecords(s: GameState, r: GameResult) {
       if (v <= 0 || v <= (R.jogo[k]?.v ?? 0)) continue;
       const antes = R.jogo[k];
       R.jogo[k] = { v, nome: l.nome, teamId: l.teamId, ano: s.settings.temporada, semana: s.settings.semana };
-      if (v > nfl.v && (antes?.v ?? 0) <= nfl.v) publishNews(s, 'RECORDE', `${l.nome} faz ${v} ${label.toLowerCase()} num jogo e supera o recorde da NFL (${nfl.v}, ${nfl.nome}).`);
-      else if (antes && (v >= nfl.v * 0.8)) publishNews(s, 'RECORDE', `Novo recorde da liga em um jogo: ${l.nome}, ${v} ${label.toLowerCase()}.`);
+      if (v > nfl.v && (antes?.v ?? 0) <= nfl.v) publishNews(s, 'RECORDE', `${l.nome} faz ${fmtN(v)} ${rotulo(label)} num jogo e supera o recorde da NFL (${nfl.v}, ${nfl.nome}).`);
+      else if (antes && (v >= nfl.v * 0.8)) publishNews(s, 'RECORDE', `Novo recorde da liga em um jogo: ${l.nome}, ${fmtN(v)} ${rotulo(label)}.`);
     }
   }
 }
@@ -64,7 +65,7 @@ export function updateSeasonRecords(s: GameState) {
     const antes = R.temporada[k];
     R.temporada[k] = { ...best, ano };
     const prev = antes?.v ?? 0;
-    if (prev <= nfl.v && best.v > nfl.v) publishNews(s, 'RECORDE', `${best.nome} passa de ${fmtN(nfl.v)} ${label.toLowerCase()} na temporada e quebra o recorde da NFL de ${nfl.nome} (${nfl.ano}).`);
-    else if (antes && antes.ano < ano) publishNews(s, 'RECORDE', `${best.nome} chega a ${fmtN(best.v)} ${label.toLowerCase()} e supera a melhor temporada da liga (${fmtN(antes.v)}, ${antes.nome} em ${antes.ano}).`);
+    if (prev <= nfl.v && best.v > nfl.v) publishNews(s, 'RECORDE', `${best.nome} passa de ${fmtN(nfl.v)} ${rotulo(label)} na temporada e quebra o recorde da NFL de ${nfl.nome} (${nfl.ano}).`);
+    else if (antes && antes.ano < ano) publishNews(s, 'RECORDE', `${best.nome} chega a ${fmtN(best.v)} ${rotulo(label)} e supera a melhor temporada da liga (${fmtN(antes.v)}, ${antes.nome} em ${antes.ano}).`);
   }
 }

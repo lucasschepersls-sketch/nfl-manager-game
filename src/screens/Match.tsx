@@ -252,16 +252,19 @@ export default function MatchScreen() {
 
   const liveStats = useMemo(() => {
     if (done && r?.rich) {
+      const intsDe = (id: string) => r.rich.lines.reduce((a, l) => a + (l.teamId === id ? l.int ?? 0 : 0), 0);
       return {
         rush: { casa: r.rich.casa.rushYds, fora: r.rich.fora.rushYds },
         pass: { casa: r.rich.casa.passYds, fora: r.rich.fora.passYds },
         tos: { casa: r.rich.casa.tos, fora: r.rich.fora.tos },
+        ints: { casa: intsDe(r.casaId), fora: intsDe(r.foraId) },
+        quarta: { casa: r.rich.casa.fourthAtt - r.rich.casa.fourthConv, fora: r.rich.fora.fourthAtt - r.rich.fora.fourthConv },
         faltas: { casa: r.rich.casa.pens, fora: r.rich.fora.pens },
       };
     }
     const s = {
       rush: { casa: 0, fora: 0 } as Side2, pass: { casa: 0, fora: 0 } as Side2,
-      tos: { casa: 0, fora: 0 } as Side2, faltas: { casa: 0, fora: 0 } as Side2,
+      tos: { casa: 0, fora: 0 } as Side2, ints: { casa: 0, fora: 0 } as Side2, quarta: { casa: 0, fora: 0 } as Side2, faltas: { casa: 0, fora: 0 } as Side2,
     };
     for (const e of live.slice(0, idx)) {
       if (e.kind === 'play') {
@@ -274,7 +277,8 @@ export default function MatchScreen() {
         s.rush[loser] += e.runYds ?? 0;
         s.pass[loser] += e.passYds ?? 0;
         s.faltas[loser] += e.penalties ?? 0;
-        s.tos[loser]++;
+        if (e.naDescida) s.quarta[loser]++;
+        else { s.tos[loser]++; if (e.lances?.some(l => l.t === 'int' && !l.jogada)) s.ints[loser]++; }
       }
     }
     return s;
@@ -525,7 +529,7 @@ function GameFlowChart({ casa, fora, events }: { casa: Team; fora: Team; events:
           <path d={path('winProbCasa')} fill="none" stroke="var(--color-ice)" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
         </>}
         {eventMarkers.map(({ event, i }) => <circle key={`m${i}`} cx={x(i)} cy={y((event.winProbCasa ?? 50) * 2 - 100)} r="3.5" fill={event.kind === 'turnover' ? 'var(--color-blood)' : event.kind === 'score' ? 'var(--color-grass)' : 'var(--color-gold)'}>
-          <title>{event.kind === 'score' ? 'Pontuação' : event.kind === 'turnover' ? 'Turnover' : 'Fim de campanha'} · {event.texto}</title>
+          <title>{event.kind === 'score' ? 'Pontuação' : event.kind === 'turnover' ? (event.naDescida ? 'Parou na 4ª descida' : 'Turnover') : 'Fim de campanha'} · {event.texto}</title>
         </circle>)}
         <text x={left} y={H - 5} fill="rgb(var(--ink-rgb) / .55)" fontSize="10">Início</text>
         <text x={W - right} y={H - 5} textAnchor="end" fill="rgb(var(--ink-rgb) / .55)" fontSize="10">Fim</text>
@@ -541,7 +545,7 @@ function GameFlowChart({ casa, fora, events }: { casa: Team; fora: Team; events:
 
 function StatsView({ r, casa, fora, ls, done, drives }: {
   r: NonNullable<GameState['lastResult']>; casa: Team; fora: Team;
-  ls: { rush: Side2; pass: Side2; tos: Side2; faltas: Side2 };
+  ls: { rush: Side2; pass: Side2; tos: Side2; ints: Side2; quarta: Side2; faltas: Side2 };
   done: boolean; drives: (NonNullable<LiveEvent['driveData']> & { teamId: 'casa' | 'fora'; clock: number })[];
 }) {
   const total: Side2 = { casa: ls.rush.casa + ls.pass.casa, fora: ls.rush.fora + ls.pass.fora };
@@ -577,7 +581,8 @@ function StatsView({ r, casa, fora, ls, done, drives }: {
           <tr><td>Jardas totais</td><td className="num">{total.casa}</td><td className="num">{total.fora}</td></tr>
           <tr><td>Corrida</td><td className="num">{ls.rush.casa}</td><td className="num">{ls.rush.fora}</td></tr>
           <tr><td>Passe</td><td className="num">{ls.pass.casa}</td><td className="num">{ls.pass.fora}</td></tr>
-          <tr><td>Turnovers</td><td className="num">{ls.tos.casa}</td><td className="num">{ls.tos.fora}</td></tr>
+          <tr><td>Turnovers</td>{(['casa', 'fora'] as const).map(l => <td key={l} className="num">{ls.tos[l]}{ls.tos[l] > 0 && <span className="block text-[11px] text-faint">{perdas(ls.ints[l], ls.tos[l] - ls.ints[l])}</span>}</td>)}</tr>
+          <tr><td>Paradas na 4ª descida</td><td className="num">{ls.quarta.casa}</td><td className="num">{ls.quarta.fora}</td></tr>
           <tr><td>Faltas</td><td className="num">{ls.faltas.casa}</td><td className="num">{ls.faltas.fora}</td></tr>
         </tbody>
       </table>
@@ -638,6 +643,9 @@ function TeamComparison({ casa, fora, c, f }: {
     <StatRow label="Posse" casa={fmtPoss(c.possSecs)} fora={fmtPoss(f.possSecs)} winCasa={c.possSecs > f.possSecs} winFora={f.possSecs > c.possSecs} />
   </div>;
 }
+
+/** "2 INT, 1 fumble" */
+const perdas = (ints: number, fum: number) => [ints ? `${ints} INT` : '', fum ? `${fum} fumble${fum > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ');
 
 function fmtPoss(secs: number): string {
   const m = Math.floor(secs / 60); const s = Math.floor(secs % 60);
@@ -759,12 +767,12 @@ function BoxScoreView({ r, casa, fora, done, onVer }: {
 
       <div className="panel2 mx-3 border border-line2 p-3">
         <div className="mb-2 font-disp text-[13px] font-bold text-goldhi">Defesa · todos os jogadores com produção</div>
-        <div className="overflow-x-auto"><table className="tbl min-w-[760px]"><thead><tr><th>Equipe</th><th>Jogador</th><th>Pos.</th><th className="num">Tackles</th><th className="num">Sacks</th><th className="num">INT</th><th className="num">PD</th><th className="num">FF</th><th className="num">FR</th><th className="num">Safety</th></tr></thead>
+        <div className="overflow-x-auto"><table className="tbl min-w-[760px]"><thead><tr><th>Equipe</th><th>Jogador</th><th>Pos.</th><th className="num">Tackles</th><th className="num">Sacks</th><th className="num">INT</th><th className="num">PD</th><th className="num">FF</th><th className="num">FR</th><th className="num">TD</th><th className="num">Safety</th></tr></thead>
           <tbody>{rich.lines.filter(l => (l.tackles ?? 0) + (l.sacks ?? 0) + (l.intDef ?? 0) + (l.passesDefended ?? 0) + (l.ff ?? 0) + (l.fumbleRec ?? 0) + (l.safeties ?? 0) > 0)
             .sort((a, b) => ((b.tackles ?? 0) + (b.sacks ?? 0) * 3 + (b.intDef ?? 0) * 3) - ((a.tackles ?? 0) + (a.sacks ?? 0) * 3 + (a.intDef ?? 0) * 3))
             .map(l => { const t = l.teamId === casa.id ? casa : fora; return <tr key={l.id}>
               <td><TimeSigla t={t} /></td><td className="font-semibold text-ink"><PlayerLink p={l} /></td><td><PosBadge pos={l.pos} /></td>
-              <td className="num">{l.tackles ?? 0}</td><td className="num">{l.sacks ?? 0}</td><td className="num">{l.intDef ?? 0}</td><td className="num">{l.passesDefended ?? 0}</td><td className="num">{l.ff ?? 0}</td><td className="num">{l.fumbleRec ?? 0}</td><td className="num">{l.safeties ?? 0}</td>
+              <td className="num">{l.tackles ?? 0}</td><td className="num">{l.sacks ?? 0}</td><td className="num">{l.intDef ?? 0}</td><td className="num">{l.passesDefended ?? 0}</td><td className="num">{l.ff ?? 0}</td><td className="num">{l.fumbleRec ?? 0}</td><td className="num">{l.defTD ?? 0}</td><td className="num">{l.safeties ?? 0}</td>
             </tr>; })}</tbody>
         </table></div>
       </div>

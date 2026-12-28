@@ -68,7 +68,7 @@ export function semanaDoDono(s: GameState, rival: string, dif: number, semana: n
   } else if (h.v >= bom) {
     h.ligou = semana; t.reputacao = clamp(t.reputacao + 1, 0, 100);
     notify(s, { category: 'front_office', priority: 'normal', sender: dono.nome, senderIcon: '👔', subject: `${dono.nome} elogia o trabalho`,
-      body: `${{ exigente: 'O elogio é curto, e raro', torcedor: 'O dono desceu ao vestiário para comemorar', presente: 'O dono quis falar de cada jogada', contas: 'Resultado bom e contas em dia', paciente: 'Uma mensagem tranquila: siga o plano', formador: 'O dono gosta de ver o time crescendo' }[quem]}. Reputação +1.`, dataPayload: { dono: 'elogia' } });
+      body: `${{ exigente: 'O elogio é curto, e raro', torcedor: 'A visita ao vestiário foi para comemorar', presente: 'A conversa passou por cada jogada', contas: 'Resultado bom e contas em dia', paciente: 'Uma mensagem tranquila: siga o plano', formador: 'O dono gosta de ver o time crescendo' }[quem]}. Reputação +1.`, dataPayload: { dono: 'elogia' } });
   }
 }
 

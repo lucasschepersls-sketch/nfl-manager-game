@@ -18,6 +18,8 @@ import { responderIndicacao } from '../game/homemDoAno';
 import { aposentarCamisa, chamarMentor, entrarRing, marcarDiaDaLenda, nomearEmbaixador } from '../game/legado';
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode, type Dispatch } from 'react';
 import type { ModoPartida } from '../game/engine';
+import { arrumar } from '../game/texto';
+import { encerrarAvisos } from '../game/encerrar';
 import { fazerPacto, responderImprensa, type RespostaImprensa } from '../game/holdout';
 import type { AttrKey, ContractOffer, Focus, GameState, JobInterviewResponse, Player, Pos, PressResponse, PStatus, Screen, TradeAsset } from '../game/types';
 import { zeroStats } from '../game/types';
@@ -1145,11 +1147,12 @@ function assumirTarefa(st: StoreState, a: Action, antes: GameState | null): Stor
   return { ...st, game: { ...g, assistente: { ...g.assistente, [t]: false } }, toast: `${st.toast ? `${st.toast} ` : ''}Você assumiu ${TAREFAS[t].assumiu}.` };
 }
 
-function reducer(st: StoreState, a: Action): StoreState {
+export function reducer(st: StoreState, a: Action): StoreState {
   if (travada(st.game, a)) return a.type === 'DRAFT_STEP' || a.type === 'DRAFT_TIMEOUT' ? st : { ...st, search: null, toast: 'Antes de seguir, tire do elenco quem passou do limite.' };
   try {
     let next = assumirTarefa(reducerCore(st, a), a, st.game);
-    const conferido = marcarExcesso(st.game, next.game, a.type); if (conferido !== next.game) next = { ...next, game: conferido };
+    if (next.toast && next.toast !== st.toast) next = { ...next, toast: arrumar(next.toast) };
+    const marcado = marcarExcesso(st.game, next.game, a.type), conferido = marcado && marcado !== st.game ? encerrarAvisos(marcado) : marcado; if (conferido !== next.game) next = { ...next, game: conferido };
     if (next.game && next.game !== st.game && a.type !== 'LOAD_SAVE' && a.type !== 'NEW_GAME') {
       const liveWin = a.type === 'LIVE_COMMIT';
       const novas = checkAchievements(next.game, { liveWin });

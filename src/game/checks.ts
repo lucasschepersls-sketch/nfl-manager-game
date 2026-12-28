@@ -22,7 +22,7 @@ export function preWeekIssues(s: GameState): WeekIssue[] {
   for (const [pos, n] of Object.entries(slots) as [Pos, number][]) {
     const saudaveis = ps.filter(p => p.pos === pos && p.lesao === 0).length;
     const tit = ps.filter(p => p.pos === pos && p.status === 'TIT' && p.lesao === 0).length;
-    if (saudaveis < n) out.push({ texto: `Só ${saudaveis} ${pos} saudável(is) para ${n} vaga(s) de titular. Contrate no mercado.`, tela: 'mercado' });
+    if (saudaveis < n) out.push({ texto: `${saudaveis ? `Só ${saudaveis}` : 'Nenhum'} ${pos} ${saudaveis > 1 ? 'saudáveis' : 'saudável'} para ${n === 1 ? 'a vaga' : `as ${n} vagas`} de titular. Contrate no mercado.`, tela: 'mercado' });
     else if (!auto && tit < n) out.push({ texto: `${pos}: ${tit} de ${n} titulares saudáveis no depth chart.`, tela: 'depth' });
   }
   const used = capUsed(s, s.userTeam);

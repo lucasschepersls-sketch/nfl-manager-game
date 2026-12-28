@@ -83,7 +83,7 @@ export function pontosAtaque(st: PlayerStats): number {
   return st.py / 25 + st.ptd * 4 - st.int * 2 + st.ry / 10 + st.rtd * 6 + st.recYds / 10 + st.recTD * 6 + st.rec * 0.5;
 }
 export function pontosDefesa(st: PlayerStats): number {
-  return st.sacks * 4 + st.intDef * 5 + st.ff * 3 + st.fumbleRec * 2 + st.passesDefended * 1.2 + st.tackles * 0.35 + st.safeties * 4;
+  return st.sacks * 4 + st.intDef * 5 + st.ff * 3 + st.fumbleRec * 2 + st.passesDefended * 1.2 + st.tackles * 0.35 + st.safeties * 4 + (st.defTD ?? 0) * 6;
 }
 
 /** O LB interno soma muito em tackles e cobertura: para prêmio, conta um pouco menos que os sacks de quem pressiona. */
@@ -96,7 +96,7 @@ const pontosPremioDef = (p: Player): number => brutoDef(p) * (PESO_DEF[p.pos] ??
 /** Quantos líderes de cada posição formam a régua do prêmio de Ofensivo do Ano e do Retorno do Ano. */
 const ELITE: Partial<Record<Pos, number>> = { QB: 8, RB: 8, WR: 12, TE: 6, DL: 12, LB: 10, CB: 8, S: 8 };
 /** Ajustes finos: RB e WR dividem o Ofensivo do Ano perto de meio a meio, com QB e TE atrás; no Retorno, QB leva perto de metade, como na NFL. */
-const PESO_OPOY: Partial<Record<Pos, number>> = { QB: 0.98, RB: 1.09, WR: 0.99, TE: 0.85 };
+const PESO_OPOY: Partial<Record<Pos, number>> = { QB: 0.98, RB: 1.04, WR: 0.99, TE: 0.85 };
 const PESO_RETORNO: Partial<Record<Pos, number>> = { QB: 1.04, RB: 1.1, WR: 1.1, LB: 0.94, CB: 0.92, S: 0.88 };
 
 /** Calouros do ano: poucos candidatos, então o peso por posição segue quem costuma vencer (QB, RB e WR dividem; pass rusher leva boa parte da defesa). */

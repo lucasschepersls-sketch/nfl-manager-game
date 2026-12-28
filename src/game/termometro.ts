@@ -2,6 +2,7 @@
  * Termômetro do vestiário: histórico semanal de moral dos seus jogadores e o que mexeu nela
  * (coletivas, redes, contrato, tempo de jogo).
  */
+import { novatoHoje } from './contracts';
 import type { GameState, Player } from './types';
 import type { Rng } from './rng';
 import { notify } from './messaging';
@@ -72,7 +73,7 @@ export function opcoesConversa(s: GameState, p: Player): { id: OpcaoConversa; la
   return [
     { id: 'ouvir', label: 'Ouvir e apoiar', desc: `Moral +${ganhoConversa(s, p, 'ouvir')}, sem compromisso.`, ok: true },
     { id: 'snaps', label: 'Prometer titularidade', desc: `Moral +${ganhoConversa(s, p, 'snaps')}. Se não for titular em 3 semanas: −${custoQuebra(p, 'snaps')} e o grupo perde a confiança.`, ok: p.status !== 'TIT' && !temPromessa && s.settings.fase === 'REG' && s.settings.semana <= 14 },
-    { id: 'contrato', label: 'Prometer renovação', desc: `Moral +${ganhoConversa(s, p, 'contrato')}. Se não estender até o fim da temporada: −${custoQuebra(p, 'contrato')} e o grupo perde a confiança.`, ok: p.contrato <= 2 && !temPromessa && s.settings.fase !== 'OFF' },
+    { id: 'contrato', label: 'Prometer renovação', desc: `Moral +${ganhoConversa(s, p, 'contrato')}. Se não estender até o fim da temporada: −${custoQuebra(p, 'contrato')} e o grupo perde a confiança.`, ok: p.contrato <= 2 && !novatoHoje(s, p) && !temPromessa && s.settings.fase !== 'OFF' },
   ];
 }
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useGame } from '../state/store';
 import { PosBadge, TeamCrest } from './ui';
+import { ehProspecto } from '../game/ficha';
 import type { Player, Screen } from '../game/types';
 
 export interface NavEntry { s: Screen; label: string; grupo: string }
@@ -68,7 +69,7 @@ export function SearchPalette({ nav }: { nav: NavEntry[] }) {
                     <span className="text-[12px] text-faint">{r.p.idade} anos</span>
                     <span className="ml-auto flex items-center gap-1.5 text-[12px] text-dim">
                       {(() => { const t = team(r.p.teamId); return t ? <><TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={16} />{t.sigla}</> : origem(r.p); })()}
-                      {(r.p.teamId || !r.p.scout) && <b className="ml-1 text-ink">{r.p.ovr}</b>}
+                      {!ehProspecto(r.p) && <b className="ml-1 text-ink">{r.p.ovr}</b>}
                     </span>
                   </>
                 )}
