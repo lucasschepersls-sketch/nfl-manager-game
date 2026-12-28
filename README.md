@@ -14,6 +14,7 @@ Jogo de Futebol Americano Minimalista
 | `test:macaco` | cliques ao acaso em cada fase, com o save conferido no fim |
 | `test:jogo` | dia de jogo nos três modos, melhores momentos, mapa de lances e resumo da rodada |
 | `test:estreia` | primeira carreira na tela: dicas, comissão, simular o ano e a offseason só com o botão do topo |
+| `test:avisos` | cada aviso, pendência e botão de mensagem leva a algo que dá para fazer, em três anos de jogo |
 | `test:assistente` | um ano inteiro com a comissão cuidando de tudo, metas do dono, titulares e níveis de dificuldade |
 | `test:rodada` | os jogos mostrados ao vivo são os registrados, o mapa do ano fecha com as estatísticas |
 | `test:velocidade` | tempo do clique até a tela aparecer, em todas as telas e no dia de jogo |

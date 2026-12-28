@@ -2,7 +2,7 @@
  * Rodada ao vivo e mapa do ano: o que a tela mostra durante a sua partida é o que fica registrado,
  * e as jogadas guardadas fecham com as estatísticas da temporada. Uso: npm run test:rodada -- --seed 1
  */
-import { novatoAte, riscoHoldout, shouldHoldout } from '../src/game/contracts';
+import { novatoHoje, riscoHoldout, shouldHoldout } from '../src/game/contracts';
 import { podePacto } from '../src/game/holdout';
 import { opcoesConversa } from '../src/game/termometro';
 import { montarChave } from '../src/game/chave';
@@ -253,9 +253,9 @@ for (const [f, x] of mundos(seed)) {
       for (const conf of ['AFC', 'NFC'] as const) { const o = sig(S.conferenceOrder(y, conf)); t.ok(new Set(o).size === 16, 'a conferência tem os 16 times', () => o.join(' ')); for (let d = 0; d < 4; d++) { const l = sig(S.rankDivision(y, conf, d)); t.ok(l.every((q, i) => !i || o.indexOf(l[i - 1]) < o.indexOf(q)), 'a ordem da divisão vale na conferência', () => `${l} em ${o}`); } } }
   }
   // risco de holdout só para quem dá para renovar: o novato preso ao contrato não ameaça, não aceita pacto nem promessa
-  for (const p of S.playersOf(x, x.userTeam)) { const abre = novatoAte(p, x.settings.temporada), i = x.settings.inflacao, ano = x.settings.temporada; if (!abre) continue;
+  for (const p of S.playersOf(x, x.userTeam)) { const abre = novatoHoje(x, p), i = x.settings.inflacao, ano = x.settings.temporada; if (!abre) continue;
     presos++; t.ok(!riscoHoldout(p, i, ano) && !shouldHoldout(p, i, ano) && !podePacto(x, p) && !opcoesConversa(x, p).find(o => o.id === 'contrato')!.ok, 'novato que não pode renovar não ameaça holdout', () => `${f} ${p.nome}`);
-    if (p.contrato <= 2 && !p.tag && x.settings.fase !== 'OFF') { const y = structuredClone(x), r = S.negotiateContract(y, p.id, { years: 3, base: 60, bonus: 9, structure: 'BALANCED' }); t.ok(!r.ok && (r.msg.includes(String(abre)) || r.msg.includes('para no fim')), 'a recusa diz quando a extensão abre', () => r.msg); } }
+    if (p.contrato <= 2 && !p.tag) { const y = structuredClone(x), r = S.negotiateContract(y, p.id, { years: 3, base: 60, bonus: 9, structure: 'BALANCED' }); t.ok(!r.ok && (r.msg.includes(String(abre)) || r.msg.includes('para no fim')), 'a recusa diz quando a extensão abre', () => r.msg); } }
   if (f === 'pre') for (const q of x.teams) t.ok(DONOS[q.id] && GMS[q.id] && PERFIL_GM[GMS[q.id].perfil], 'todo time tem dono e GM', () => q.id);
   if (f === 'regular') {
     // oferta na mesa vale: quem ofereceu e gastou o teto depois abre espaço; sem teto seu, ela continua esperando

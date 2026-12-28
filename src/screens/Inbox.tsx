@@ -131,7 +131,7 @@ export function AvisosDoClube() {
         <details key={m.id} className="border-b border-line2 px-4 py-2 last:border-b-0">
           <summary className="cursor-pointer text-[13px]"><b className="text-ink">{m.subject}</b> <span className="text-[11.5px] text-faint">{m.sender}, {m.season === g.settings.temporada ? '' : `${m.season}, `}sem. {m.week}</span></summary>
           <CorpoMensagem m={m} />
-          {(m.availableActions ?? []).filter(a => a.kind === 'goto' && a.screen).map(a => <button key={a.id} className="btn btn-sm btn-ghost mt-2" onClick={() => dispatch({ type: 'SCREEN', screen: a.screen! })}>{a.label}</button>)}
+          {(m.availableActions ?? []).filter(a => a.kind === 'goto' && a.screen && (a.screen !== 'offseason' || g.settings.fase === 'OFF')).map(a => <button key={a.id} className="btn btn-sm btn-ghost mt-2" onClick={() => dispatch({ type: 'SCREEN', screen: a.screen! })}>{a.label}</button>)}
         </details>))}</div>
     </Panel>
   );
@@ -315,7 +315,7 @@ export function InboxScreen() {
               {selected.availableActions && selected.availableActions.length > 0 && (
                 coletivaPendente(selected) ? <PressActions msg={selected} /> : (
                 <div className="mt-4 flex flex-wrap gap-2">
-                  {selected.availableActions.map(a => (
+                  {selected.availableActions.filter(a => a.screen !== 'offseason' || g.settings.fase === 'OFF').map(a => (
                     <button key={a.id} onClick={() => runAction(a)} className="btn btn-gold text-[13px]">
                       {a.label} »
                     </button>

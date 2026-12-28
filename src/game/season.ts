@@ -23,6 +23,7 @@ import { desfile, visitaCasaBranca } from './desfile';
 import { abrirSeniorBowl, fecharSenior } from './seniorBowl';
 import { abrirIndicacao } from './homemDoAno';
 import { semanaDeConjunto } from './conjunto';
+import { encerrarAvisos } from './encerrar';
 import { episodioHardKnocks, pressaoHardKnocks } from './hardknocks';
 import { guardarAposentado, semanaDeRetorno } from './retorno';
 import { anunciarDespedidas, chanceDeParar, chanceNoFim, despedidasDoJogo, homenagear, vaiParar } from './despedida';
@@ -97,7 +98,7 @@ import {
 import { addChurn, adjustReputation, recalcChemistry } from './franchise';
 import { junhoSplit,
   calcExpectations, franchiseTagValue, happinessVerdict,
-  makeContract, makeTagContract, negotiationHappiness, comporExtensao, extensaoAdiada, novatoAte, shouldHoldout, shouldHoldin, deadCapIfCut, migrateLegacyContract,
+  makeContract, makeTagContract, negotiationHappiness, comporExtensao, extensaoAdiada, novatoHoje, shouldHoldout, shouldHoldin, deadCapIfCut, migrateLegacyContract,
   STRUCT_LABEL, salaryCurve, restructureContract, restructureSaving,
   mercadoDe,
 } from './contracts';
@@ -678,7 +679,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
     if (!job.isFilled && openJobsAtStart.has(job.id)) job.weeksOpen = (job.weeksOpen ?? 0) + 1;
   }
   resolveCoachVacancies(s, rng);
-  return { state: s, out, trainingResults };
+  return { state: encerrarAvisos(s), out, trainingResults };
 }
 
 /* ================= playoffs ================= */
@@ -1016,6 +1017,7 @@ function endSeason(s: GameState, rng: Rng) {
   resolverCondicionais(s);
   const aposentados: string[] = [], empurrao = fecharMentorias(s);
   curarTodos(s);
+  const sobraQB = s.players.filter(p => p.pos === 'QB' && p.teamId && p.ovr >= 85).length - QB_CRAQUES;
   for (const p of [...s.players]) {
     if (p.teamId) {
       const [a, b, c] = POS_STATS[p.pos];
@@ -1040,8 +1042,9 @@ function endSeason(s: GameState, rng: Rng) {
     growth += (ct - 2) * 0.45;
     growth += empurrao.get(p.id) ?? 0;   // mentoria ativa conta também na offseason
     growth += bonusMentor(s, p);   // lenda na comissão acelera os jovens da posição
-    // QB titular dura muito: sem este freio a geração atual inteira passa anos acima de 85 e o craque deixa de ser raro
-    if (p.pos === 'QB' && p.idade > 26 && p.ovr >= 82) growth = Math.min(growth, -0.4);
+    // QB titular dura muito: o freio aperta quando sobram craques (85+) na liga e solta quando faltam, para ficar perto de 15
+    if (p.pos === 'QB' && p.idade > 26 && p.ovr >= 82) growth = Math.min(growth, clamp(-0.4 - sobraQB * 0.2, -1.4, 0.6));
+    else if (p.pos === 'QB' && p.idade <= 26) growth += clamp(-sobraQB * 0.25, -1, 1.75);
     if (growth > 0 && p.ovr >= p.pot - 2) growth *= 0.25;
     // teto: quem já chegou ao potencial só oscila; a elite (88+) evolui mais devagar
     if (p.ovr >= p.pot) growth = Math.min(growth, -0.4);
@@ -1245,6 +1248,9 @@ export function aiFreeAgency(s: GameState, rng: Rng) {
     pushNews(s, 'FREE AGENCY', `Mercado em leilão: ${disputas.slice(0, 3).join('; ')}${disputas.length > 3 ? `… e mais ${disputas.length - 3}.` : '.'}`);
 }
 
+/** Quantos QBs de nota 85 ou mais a liga costuma ter, como nos elencos reais do primeiro ano. */
+const QB_CRAQUES = 15;
+
 /** Times com muito espaço estendem jovens titulares antecipando dinheiro (contrato frontloaded), como na NFL. */
 function aiFrontLoadExtensions(s: GameState): string[] {
   const out: string[] = [];
@@ -1253,7 +1259,7 @@ function aiFrontLoadExtensions(s: GameState): string[] {
     let guard = 0;
     while (s.settings.cap - capUsed(s, t.id) > s.settings.cap * 0.09 && guard++ < 3) {
       const alvo = playersOf(s, t.id).filter(p => p.status === 'TIT' && p.contrato <= 2 && !p.tag && !p.holdout && p.idade <= 28 && p.ovr >= 74
-        && !novatoAte(p, s.settings.temporada))
+        && !novatoHoje(s, p))
         .sort((a, b) => b.ovr - a.ovr)[0];
       if (!alvo) break;
       const exp = calcExpectations(alvo, s.settings.inflacao);
@@ -2249,15 +2255,14 @@ export function renewStaff(s: GameState, staffId: string, offer: ContractOffer):
 export function negotiateContract(
   s: GameState, playerId: string, o: ContractOffer, forcar = false,
 ): { ok: boolean; msg: string; aceita?: boolean; hap?: number } {
-  if (s.settings.fase === 'OFF' && (s.offPhase ?? 1) !== 1)
-    return { ok: false, msg: 'A fase de renovações já foi encerrada.' };
+  // vale a offseason inteira: a fase 1 só limita quem já ficou sem contrato
   const p = s.players.find(x => x.id === playerId);
   if (!p || p.teamId !== s.userTeam) return { ok: false, msg: 'Jogador inválido.' };
   if (p.tag) return { ok: false, msg: 'Jogador com franchise tag — a tag já define o contrato.' };
   if (vaiParar(s, p)) return { ok: false, msg: `${p.nome} para no fim da temporada e não assina contrato novo.` };
   if (p.contrato > 2) return { ok: false, msg: 'Extensão antecipada só é permitida com ≤2 anos restantes no contrato.' };
-  const abre = novatoAte(p, s.settings.temporada);
-  if (abre) return { ok: false, msg: `Contrato de novato: a extensão abre na pré-temporada de ${abre}.` };
+  const abre = novatoHoje(s, p);
+  if (abre) return { ok: false, msg: `Contrato de novato: a extensão abre no fim da temporada de ${abre}.` };
   if (o.years < 1 || o.years > 5) return { ok: false, msg: 'Contratos têm de 1 a 5 anos.' };
   if (o.base <= 0) return { ok: false, msg: 'Salário-base precisa ser positivo.' };
 

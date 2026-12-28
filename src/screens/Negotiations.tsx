@@ -22,7 +22,7 @@ import {
   calcExpectations, negotiationHappiness, happinessVerdict, makeContract,
   bonusPadrao, STRUCT_LABEL,
 } from '../game/contracts';
-import { extensaoAdiada, novatoAte, restructureSaving as restructureSavingVY, riscoHoldout } from '../game/contracts';
+import { extensaoAdiada, novatoHoje, restructureSaving as restructureSavingVY, riscoHoldout } from '../game/contracts';
 import type { Player } from '../game/types';
 import type { Pos } from '../game/types';
 import { Panel, PosBadge, Ovr, TeamCrest } from '../components/ui';
@@ -49,7 +49,7 @@ export function NegotiationsScreen() {
     // offseason: contratos encerrados que ainda podem ser renovados antes do mercado abrir
     if (g.settings.fase === 'OFF') for (const p of pendentesDoUsuario(g)) out.push({ p, kind: 'renovacao' });
     // quem ainda está preso ao contrato de novato vai para o fim: não há o que negociar
-    const preso = (r: { p: Player; kind: RowKind }) => r.kind !== 'renovacao' && novatoAte(r.p, g.settings.temporada) ? 1 : 0;
+    const preso = (r: { p: Player; kind: RowKind }) => r.kind !== 'renovacao' && novatoHoje(g, r.p) ? 1 : 0;
     const peso: Record<RowKind, number> = { holdout: 0, renovacao: 1, ultimo: 2, extensao: 3 };
     // quem ganha bem abaixo do mercado entra na mesma fila de quem está no último ano
     const ordem = (r: { p: Player; kind: RowKind }) => r.kind === 'extensao' && riscoHoldout(r.p, infl, g.settings.temporada) ? peso.ultimo : peso[r.kind];
@@ -89,7 +89,7 @@ export function NegotiationsScreen() {
   const exp = sel ? calcExpectations(sel, infl) : null;
   const { years, base } = offer;
   const renovando = !!sel && rows.some(r => r.p.id === sel.id && r.kind === 'renovacao');
-  const abre = sel && !renovando ? novatoAte(sel, g.settings.temporada) : null;
+  const abre = sel && !renovando ? novatoHoje(g, sel) : null;
   const palavra = sel ? bonusPalavra(g, sel.id) : 0, vontade = boaVontade(g);
   const hap0 = sel ? negotiationHappiness(sel, offer, infl, { lealdade: true, palavra: palavra + vontade }) : null;
   // renovação de contrato encerrado segue a regra do mercado (com bônus de lealdade), como no motor
@@ -201,8 +201,8 @@ export function NegotiationsScreen() {
                   {kind === 'holdout' && (p.holdout ? <span className="tag whitespace-nowrap blink border-blood/70 text-blood">HOLDOUT</span> : <span className="tag whitespace-nowrap border-gold/70 text-gold">HOLD-IN</span>)}
                   {kind === 'renovacao' && <span className="tag whitespace-nowrap border-blood/60 text-blood" title="Contrato encerrado: sem acordo, vai ao mercado quando a Free Agency abrir">VENCIDO</span>}
                   {kind === 'ultimo' && <span className="tag whitespace-nowrap border-gold/60 text-gold">ÚLTIMO ANO</span>}
-                  {kind === 'extensao' && novatoAte(p, g.settings.temporada) && <span className="tag whitespace-nowrap border-line2 text-faint" title="Contrato de novato: a extensão abre depois de 3 temporadas">EM {novatoAte(p, g.settings.temporada)}</span>}
-                  {kind === 'extensao' && !novatoAte(p, g.settings.temporada) && !riscoHoldout(p, infl, g.settings.temporada) && <span className="tag whitespace-nowrap border-ice/60 text-ice">EXTENSÃO</span>}
+                  {kind === 'extensao' && novatoHoje(g, p) && <span className="tag whitespace-nowrap border-line2 text-faint" title="Contrato de novato: a extensão abre depois de 3 temporadas">APÓS {novatoHoje(g, p)}</span>}
+                  {kind === 'extensao' && !novatoHoje(g, p) && !riscoHoldout(p, infl, g.settings.temporada) && <span className="tag whitespace-nowrap border-ice/60 text-ice">EXTENSÃO</span>}
                   {kind === 'extensao' && riscoHoldout(p, infl, g.settings.temporada) && <span className="tag whitespace-nowrap border-gold/70 text-gold" title={`Ganha ${Math.round(riscoHoldout(p, infl, g.settings.temporada)!.gap * 100)}% abaixo do mercado: no último ano de contrato, pode se recusar a jogar`}>RISCO HOLDOUT</span>}
                   </span>
                 </button>
@@ -242,7 +242,7 @@ export function NegotiationsScreen() {
 
             <div className="grid gap-5 xl:grid-cols-[1fr_340px]">
               <Panel title="Sua oferta">
-                {abre ? <p className="text-[13px] text-dim" data-novato>Contrato de novato: a extensão abre na pré-temporada de {abre}. Até lá, não há risco de holdout.</p> : <>
+                {abre ? <p className="text-[13px] text-dim" data-novato>Contrato de novato: a extensão abre no fim da temporada de {abre}. Até lá, não há risco de holdout.</p> : <>
                 <MontarOferta p={sel} offer={offer} onChange={setOffer} pedido={exp} chance={chance} maxBase={maxBase} />
                 <div className="mt-4 space-y-2">
                   {repetida && <AvisoRepetida g={g} playerId={sel.id} msg={msgRepetida(sel.nome)} className="text-[13px] text-blood" />}

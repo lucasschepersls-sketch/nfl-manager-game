@@ -510,7 +510,7 @@ function promoteStaffToCoach(s: GameState, jobId: number, staffId: string, rng: 
       category: 'job', sender: 'Diretoria', senderIcon: '🏢', priority: 'urgent',
       subject: `${candidate.nome} deixa a sua comissão`,
       body: `Seu ${formerRole.toLowerCase()} ${candidate.nome} aceitou ser técnico principal do ${destination.cidade} ${destination.nome}. Um interino assumiu a função; veja o mercado de técnicos na offseason para trazer alguém melhor.${ganhaPick ? ' Como compensação, você recebe uma escolha extra de 3ª rodada no próximo draft.' : ''}`,
-      availableActions: [{ id: 'goto-staff', label: 'Ver comissão', kind: 'goto', screen: 'offseason' }],
+      availableActions: [{ id: 'goto-staff', label: 'Ver comissão', kind: 'goto', screen: 'staff' }],
       alsoNews: 'COMISSÃO',
     });
   }

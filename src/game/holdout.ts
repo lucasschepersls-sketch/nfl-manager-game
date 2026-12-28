@@ -7,7 +7,7 @@ import { anotarMoral } from './termometro';
 import type { GameState, Player } from './types';
 import type { Rng } from './rng';
 import { clamp } from './rng';
-import { calcExpectations, franchiseTagValue, makeContract, novatoAte } from './contracts';
+import { calcExpectations, franchiseTagValue, makeContract, novatoHoje } from './contracts';
 import { ofertaIA } from './season';
 import { capHitOf, capUsed, fmtM, marketValue, pushNews, teamById } from './season';
 import { addEvento } from './eventos';
@@ -224,7 +224,7 @@ export function valorPacto(s: GameState, p: Player): number {
 }
 
 export function podePacto(s: GameState, p: Player): boolean {
-  return p.teamId === s.userTeam && !p.tag && !novatoAte(p, s.settings.temporada) && p.pacto == null && p.contrato >= 1 && p.contrato <= 2 && !!p.contract && marketValue(p, s.settings.inflacao) > p.salario;
+  return p.teamId === s.userTeam && !p.tag && !novatoHoje(s, p) && p.pacto == null && p.contrato >= 1 && p.contrato <= 2 && !!p.contract && marketValue(p, s.settings.inflacao) > p.salario;
 }
 
 /** Paga um bônus agora; o jogador encerra o impasse e não entra em outro até o fim do contrato. */

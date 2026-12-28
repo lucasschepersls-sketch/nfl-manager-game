@@ -10,7 +10,7 @@ import { ehPressao } from './papel';
 
 import { valorPercebido } from './incentivos';
 import { ajusteSalario, lealdadeDe } from './personalidade';
-import type { ContractOffer, ContractStructure, Player, PlayerContract, Pos } from './types';
+import type { ContractOffer, ContractStructure, GameState, Player, PlayerContract, Pos } from './types';
 import { Rng, clamp } from './rng';
 
 /* ---------- estruturas de pagamento ---------- */
@@ -266,8 +266,10 @@ export function happinessVerdict(total: number): { label: string; tone: 'good' |
 
 /* ---------- regras especiais ---------- */
 /** Holdout: último ano de contrato + happiness-baseline < 40% → recusa jogar. */
-/** Contrato de novato: só pode ser estendido depois de 3 temporadas completas, então não faz holdout antes. Devolve o ano em que a extensão abre, ou null se já pode. */
-export const novatoAte = (p: Player, temporada?: number): number | null => temporada && p.draft && !p.opcao5 && temporada - p.draft.ano < 3 ? p.draft.ano + 3 : null;
+/** Contrato de novato: só pode ser estendido depois de 3 temporadas completas, então não faz holdout antes. Devolve a temporada que falta terminar para a extensão abrir, ou null se já pode. */
+export const novatoAte = (p: Player, temporada?: number): number | null => temporada && p.draft && !p.opcao5 && temporada - p.draft.ano < 3 ? p.draft.ano + 2 : null;
+/** O mesmo, hoje: na offseason a temporada que acabou já conta, como na NFL. */
+export const novatoHoje = (s: Pick<GameState, 'settings'>, p: Player) => novatoAte(p, s.settings.temporada + (s.settings.fase === 'OFF' ? 1 : 0));
 const novato = (p: Player, temporada?: number) => novatoAte(p, temporada) !== null;
 const comPacto = (p: Player, temporada?: number) => p.pacto != null && (temporada == null || p.pacto >= temporada);
 
