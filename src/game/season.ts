@@ -97,7 +97,7 @@ import {
 import { addChurn, adjustReputation, recalcChemistry } from './franchise';
 import { junhoSplit,
   calcExpectations, franchiseTagValue, happinessVerdict,
-  makeContract, makeTagContract, negotiationHappiness, comporExtensao, extensaoAdiada, shouldHoldout, shouldHoldin, deadCapIfCut, migrateLegacyContract,
+  makeContract, makeTagContract, negotiationHappiness, comporExtensao, extensaoAdiada, novatoAte, shouldHoldout, shouldHoldin, deadCapIfCut, migrateLegacyContract,
   STRUCT_LABEL, salaryCurve, restructureContract, restructureSaving,
   mercadoDe,
 } from './contracts';
@@ -1253,7 +1253,7 @@ function aiFrontLoadExtensions(s: GameState): string[] {
     let guard = 0;
     while (s.settings.cap - capUsed(s, t.id) > s.settings.cap * 0.09 && guard++ < 3) {
       const alvo = playersOf(s, t.id).filter(p => p.status === 'TIT' && p.contrato <= 2 && !p.tag && !p.holdout && p.idade <= 28 && p.ovr >= 74
-        && !(p.draft && s.settings.temporada - p.draft.ano < 3))
+        && !novatoAte(p, s.settings.temporada))
         .sort((a, b) => b.ovr - a.ovr)[0];
       if (!alvo) break;
       const exp = calcExpectations(alvo, s.settings.inflacao);
@@ -2256,8 +2256,8 @@ export function negotiateContract(
   if (p.tag) return { ok: false, msg: 'Jogador com franchise tag — a tag já define o contrato.' };
   if (vaiParar(s, p)) return { ok: false, msg: `${p.nome} para no fim da temporada e não assina contrato novo.` };
   if (p.contrato > 2) return { ok: false, msg: 'Extensão antecipada só é permitida com ≤2 anos restantes no contrato.' };
-  if (p.draft && !p.opcao5 && s.settings.temporada - p.draft.ano < 3)
-    return { ok: false, msg: 'Contrato de novato: extensão só depois de 3 temporadas completas.' };
+  const abre = novatoAte(p, s.settings.temporada);
+  if (abre) return { ok: false, msg: `Contrato de novato: a extensão abre na pré-temporada de ${abre}.` };
   if (o.years < 1 || o.years > 5) return { ok: false, msg: 'Contratos têm de 1 a 5 anos.' };
   if (o.base <= 0) return { ok: false, msg: 'Salário-base precisa ser positivo.' };
 

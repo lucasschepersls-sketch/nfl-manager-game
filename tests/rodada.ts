@@ -2,6 +2,9 @@
  * Rodada ao vivo e mapa do ano: o que a tela mostra durante a sua partida é o que fica registrado,
  * e as jogadas guardadas fecham com as estatísticas da temporada. Uso: npm run test:rodada -- --seed 1
  */
+import { novatoAte, riscoHoldout, shouldHoldout } from '../src/game/contracts';
+import { podePacto } from '../src/game/holdout';
+import { opcoesConversa } from '../src/game/termometro';
 import { montarChave } from '../src/game/chave';
 import { sobraDaTroca } from '../src/game/excesso';
 import { folgaDoDono, humorDe, REACAO_RESPOSTA, responderDono, semanaDoDono } from '../src/game/dono';
@@ -38,7 +41,7 @@ import { alvosFA, quadroPosicoes } from '../src/game/offseason';
 import type { ContractOffer, GameState } from '../src/game/types';
 import { arg, mundos, suite } from './base';
 
-const seed = +arg('seed', '1'), t = suite('rodada');
+const seed = +arg('seed', '1'), t = suite('rodada'); let presos = 0;
 let triplas = 0;
 function rodada(g: GameState, n: number): GameState {
   const m = S.userMatchThisWeek(g), onde = `${g.settings.fase} semana ${g.settings.semana}`;
@@ -249,6 +252,10 @@ for (const [f, x] of mundos(seed)) {
     for (let k = 0; k < 40; k++) { const rg = new Rng(k + seed * 77), y = { ...structuredClone(x), matches: x.matches.filter(m => m.fase === 'REG').slice(0, 60 + k * 5).map(m => { const a = rg.int(0, 1); return { ...m, jogada: true, placarCasa: a ? 24 : 17, placarFora: a ? 17 : 24 }; }) } as GameState;
       for (const conf of ['AFC', 'NFC'] as const) { const o = sig(S.conferenceOrder(y, conf)); t.ok(new Set(o).size === 16, 'a conferência tem os 16 times', () => o.join(' ')); for (let d = 0; d < 4; d++) { const l = sig(S.rankDivision(y, conf, d)); t.ok(l.every((q, i) => !i || o.indexOf(l[i - 1]) < o.indexOf(q)), 'a ordem da divisão vale na conferência', () => `${l} em ${o}`); } } }
   }
+  // risco de holdout só para quem dá para renovar: o novato preso ao contrato não ameaça, não aceita pacto nem promessa
+  for (const p of S.playersOf(x, x.userTeam)) { const abre = novatoAte(p, x.settings.temporada), i = x.settings.inflacao, ano = x.settings.temporada; if (!abre) continue;
+    presos++; t.ok(!riscoHoldout(p, i, ano) && !shouldHoldout(p, i, ano) && !podePacto(x, p) && !opcoesConversa(x, p).find(o => o.id === 'contrato')!.ok, 'novato que não pode renovar não ameaça holdout', () => `${f} ${p.nome}`);
+    if (p.contrato <= 2 && !p.tag && x.settings.fase !== 'OFF') { const y = structuredClone(x), r = S.negotiateContract(y, p.id, { years: 3, base: 60, bonus: 9, structure: 'BALANCED' }); t.ok(!r.ok && (r.msg.includes(String(abre)) || r.msg.includes('para no fim')), 'a recusa diz quando a extensão abre', () => r.msg); } }
   if (f === 'pre') for (const q of x.teams) t.ok(DONOS[q.id] && GMS[q.id] && PERFIL_GM[GMS[q.id].perfil], 'todo time tem dono e GM', () => q.id);
   if (f === 'regular') {
     // oferta na mesa vale: quem ofereceu e gastou o teto depois abre espaço; sem teto seu, ela continua esperando
@@ -381,4 +388,5 @@ for (const [f, x] of mundos(seed)) if (f === 'playoffs') {
     t.ok(caiu <= max, 'a eliminação só é anunciada para quem jogou, uma vez', () => `${time}: ${caiu}`);
   }
 }
+t.ok(presos > 0, "houve novato preso ao contrato para conferir");
 t.fim(`npm run test:rodada -- --seed ${seed}`);

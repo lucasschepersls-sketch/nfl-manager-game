@@ -22,7 +22,7 @@ import {
   calcExpectations, negotiationHappiness, happinessVerdict, makeContract,
   bonusPadrao, STRUCT_LABEL,
 } from '../game/contracts';
-import { extensaoAdiada, restructureSaving as restructureSavingVY, riscoHoldout } from '../game/contracts';
+import { extensaoAdiada, novatoAte, restructureSaving as restructureSavingVY, riscoHoldout } from '../game/contracts';
 import type { Player } from '../game/types';
 import type { Pos } from '../game/types';
 import { Panel, PosBadge, Ovr, TeamCrest } from '../components/ui';
@@ -48,10 +48,12 @@ export function NegotiationsScreen() {
     }
     // offseason: contratos encerrados que ainda podem ser renovados antes do mercado abrir
     if (g.settings.fase === 'OFF') for (const p of pendentesDoUsuario(g)) out.push({ p, kind: 'renovacao' });
+    // quem ainda está preso ao contrato de novato vai para o fim: não há o que negociar
+    const preso = (r: { p: Player; kind: RowKind }) => r.kind !== 'renovacao' && novatoAte(r.p, g.settings.temporada) ? 1 : 0;
     const peso: Record<RowKind, number> = { holdout: 0, renovacao: 1, ultimo: 2, extensao: 3 };
     // quem ganha bem abaixo do mercado entra na mesma fila de quem está no último ano
     const ordem = (r: { p: Player; kind: RowKind }) => r.kind === 'extensao' && riscoHoldout(r.p, infl, g.settings.temporada) ? peso.ultimo : peso[r.kind];
-    return out.sort((a, b) => ordem(a) - ordem(b) || b.p.ovr - a.p.ovr);
+    return out.sort((a, b) => preso(a) - preso(b) || ordem(a) - ordem(b) || b.p.ovr - a.p.ovr);
   }, [roster, g, infl]);
 
   const [selId, setSelId] = useState<string | null>(null);
@@ -87,6 +89,7 @@ export function NegotiationsScreen() {
   const exp = sel ? calcExpectations(sel, infl) : null;
   const { years, base } = offer;
   const renovando = !!sel && rows.some(r => r.p.id === sel.id && r.kind === 'renovacao');
+  const abre = sel && !renovando ? novatoAte(sel, g.settings.temporada) : null;
   const palavra = sel ? bonusPalavra(g, sel.id) : 0, vontade = boaVontade(g);
   const hap0 = sel ? negotiationHappiness(sel, offer, infl, { lealdade: true, palavra: palavra + vontade }) : null;
   // renovação de contrato encerrado segue a regra do mercado (com bônus de lealdade), como no motor
@@ -198,7 +201,8 @@ export function NegotiationsScreen() {
                   {kind === 'holdout' && (p.holdout ? <span className="tag whitespace-nowrap blink border-blood/70 text-blood">HOLDOUT</span> : <span className="tag whitespace-nowrap border-gold/70 text-gold">HOLD-IN</span>)}
                   {kind === 'renovacao' && <span className="tag whitespace-nowrap border-blood/60 text-blood" title="Contrato encerrado: sem acordo, vai ao mercado quando a Free Agency abrir">VENCIDO</span>}
                   {kind === 'ultimo' && <span className="tag whitespace-nowrap border-gold/60 text-gold">ÚLTIMO ANO</span>}
-                  {kind === 'extensao' && !riscoHoldout(p, infl, g.settings.temporada) && <span className="tag whitespace-nowrap border-ice/60 text-ice">EXTENSÃO</span>}
+                  {kind === 'extensao' && novatoAte(p, g.settings.temporada) && <span className="tag whitespace-nowrap border-line2 text-faint" title="Contrato de novato: a extensão abre depois de 3 temporadas">EM {novatoAte(p, g.settings.temporada)}</span>}
+                  {kind === 'extensao' && !novatoAte(p, g.settings.temporada) && !riscoHoldout(p, infl, g.settings.temporada) && <span className="tag whitespace-nowrap border-ice/60 text-ice">EXTENSÃO</span>}
                   {kind === 'extensao' && riscoHoldout(p, infl, g.settings.temporada) && <span className="tag whitespace-nowrap border-gold/70 text-gold" title={`Ganha ${Math.round(riscoHoldout(p, infl, g.settings.temporada)!.gap * 100)}% abaixo do mercado: no último ano de contrato, pode se recusar a jogar`}>RISCO HOLDOUT</span>}
                   </span>
                 </button>
@@ -238,6 +242,7 @@ export function NegotiationsScreen() {
 
             <div className="grid gap-5 xl:grid-cols-[1fr_340px]">
               <Panel title="Sua oferta">
+                {abre ? <p className="text-[13px] text-dim" data-novato>Contrato de novato: a extensão abre na pré-temporada de {abre}. Até lá, não há risco de holdout.</p> : <>
                 <MontarOferta p={sel} offer={offer} onChange={setOffer} pedido={exp} chance={chance} maxBase={maxBase} />
                 <div className="mt-4 space-y-2">
                   {repetida && <AvisoRepetida g={g} playerId={sel.id} msg={msgRepetida(sel.nome)} className="text-[13px] text-blood" />}
@@ -245,7 +250,7 @@ export function NegotiationsScreen() {
                     onClick={() => dispatch(renovando ? { type: 'SIGN_OFFER', playerId: sel.id, offer } : { type: 'NEGOTIATE', playerId: sel.id, offer })}>
                     Apresentar oferta: {years} ano{years > 1 ? 's' : ''}, {fmtM(base)}/ano
                   </button>
-                </div>
+                </div></>}
                 {(((sel.contrato === 1 && !sel.tag) || renovando) || canRestructure || podeEsticar || podePacto(g, sel)) && <details className="mt-4 border-t border-line2 pt-2" data-outras>
                   <summary className="cursor-pointer text-[12.5px] text-dim">Outras saídas: {[((sel.contrato === 1 && !sel.tag) || renovando) && 'segurar com a tag', podePacto(g, sel) && 'pacto contra impasse', (canRestructure || podeEsticar) && 'aliviar o teto com o contrato atual'].filter(Boolean).join(' ou ')}</summary>
                   <div className="mt-3 flex flex-wrap items-start gap-3">
@@ -258,7 +263,7 @@ export function NegotiationsScreen() {
               </Panel>
 
               <div className="space-y-5">
-                <Panel title="Resumo da oferta">
+                {!abre && <Panel title="Resumo da oferta">
                   <div className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-1">
                     <span className="row-span-2 font-disp text-[46px] font-extrabold leading-none tabular-nums" style={{ color: probColor(repetida ? 0 : hap.total) }}>{repetida ? 0 : hap.total}%</span>
                     <span className={`font-disp text-[15px] font-bold ${repetida ? 'text-blood' : verdict.tone === 'good' ? 'text-grass' : verdict.tone === 'mid' ? 'text-gold' : 'text-blood'}`}>{repetida ? 'Já recusada' : verdict.label}</span>
@@ -338,7 +343,7 @@ export function NegotiationsScreen() {
                     )}
                   </div>
                   </details>
-                </Panel>
+                </Panel>}
                 <Dobra id="neg-compara" titulo={`Os maiores salários de ${sel.pos}`} resumo="Onde a sua oferta entraria" solto><ComparaContratos p={sel} base={base} /></Dobra>
                 {conversas.length > 0 && <Dobra id="neg-historico" titulo="Histórico de propostas" resumo={doHist.length ? `${doHist.length} ${doHist.length === 1 ? 'proposta' : 'propostas'}` : 'Nenhuma a este jogador'} ><div className="px-4 py-3"><div className="mb-2 flex gap-1.5">{([['ele', sel.nome], ['todos', 'Todos']] as const).map(([k, l]) => <button key={k} className={`btn btn-sm max-w-[60%] truncate ${quemHist === k ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={quemHist === k} onClick={() => setQuemHist(k)}>{l}</button>)}</div>{doHist.length ? <div className="max-h-[320px] overflow-y-auto"><ListaNegociacoes itens={doHist.slice(0, 40)} nomes={quemHist === 'todos'} /></div> : <p className="text-[12.5px] text-dim">Você ainda não fez proposta a {sel.nome}.</p>}</div></Dobra>}
               </div>

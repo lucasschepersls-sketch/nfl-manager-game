@@ -266,8 +266,9 @@ export function happinessVerdict(total: number): { label: string; tone: 'good' |
 
 /* ---------- regras especiais ---------- */
 /** Holdout: último ano de contrato + happiness-baseline < 40% → recusa jogar. */
-/** Contrato de novato: só pode ser estendido depois de 3 temporadas completas, então não faz holdout antes. */
-const novato = (p: Player, temporada?: number) => !!(temporada && p.draft && !p.opcao5 && temporada - p.draft.ano < 3);
+/** Contrato de novato: só pode ser estendido depois de 3 temporadas completas, então não faz holdout antes. Devolve o ano em que a extensão abre, ou null se já pode. */
+export const novatoAte = (p: Player, temporada?: number): number | null => temporada && p.draft && !p.opcao5 && temporada - p.draft.ano < 3 ? p.draft.ano + 3 : null;
+const novato = (p: Player, temporada?: number) => novatoAte(p, temporada) !== null;
 const comPacto = (p: Player, temporada?: number) => p.pacto != null && (temporada == null || p.pacto >= temporada);
 
 export function shouldHoldout(p: Player, inflacao: number, temporada?: number): boolean {
@@ -316,9 +317,10 @@ export function shouldHoldin(p: Player, inflacao: number, temporada?: number): b
 }
 
 /** Risco de holdout na próxima offseason: entra no último ano mal pago (mesma regra de shouldHoldout).
+ *  O impasse nasce no fim desta temporada, então quem ainda está preso ao contrato de novato não entra.
  *  Devolve o quanto o salário está abaixo do mercado (0..1), ou null se não há risco. */
 export function riscoHoldout(p: Player, inflacao: number, temporada?: number): { gap: number; mercado: number } | null {
-  if (comPacto(p, temporada == null ? undefined : temporada + 1) || p.contrato !== 2 || p.tag || p.holdout || p.ovr < 77 || novato(p, temporada === undefined ? undefined : temporada + 1)) return null;
+  if (comPacto(p, temporada == null ? undefined : temporada + 1) || p.contrato !== 2 || p.tag || p.holdout || p.ovr < 77 || novato(p, temporada)) return null;
   const mv = baseMarketValue(p.ovr, mercadoDe(p), p.idade, inflacao * 1.04);
   const ratio = mv > 0 ? p.salario / mv : 1;
   return ratio < 0.8 ? { gap: 1 - ratio, mercado: mv } : null;
