@@ -83,7 +83,7 @@ export function pontosAtaque(st: PlayerStats): number {
   return st.py / 25 + st.ptd * 4 - st.int * 2 + st.ry / 10 + st.rtd * 6 + st.recYds / 10 + st.recTD * 6 + st.rec * 0.5;
 }
 export function pontosDefesa(st: PlayerStats): number {
-  return st.sacks * 4 + st.intDef * 5 + st.ff * 3 + st.fumbleRec * 2 + st.passesDefended * 1.2 + st.tackles * 0.35 + st.safeties * 4;
+  return st.sacks * 4 + st.intDef * 5 + st.ff * 3 + st.fumbleRec * 2 + st.passesDefended * 1.2 + st.tackles * 0.35 + st.safeties * 4 + (st.defTD ?? 0) * 6;
 }
 
 /** O LB interno soma muito em tackles e cobertura: para prêmio, conta um pouco menos que os sacks de quem pressiona. */

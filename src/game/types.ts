@@ -35,13 +35,15 @@ export interface PlayerStats {
   punts: number; puntYds: number;
   puntReturns: number; puntReturnYds: number; kickReturns: number; kickReturnYds: number;
   extraPointsMade: number; extraPointsAttempted: number;
+  /** touchdowns em retorno de interceptação ou fumble */
+  defTD: number;
 }
 export const zeroStats = (): PlayerStats => ({
   jogos: 0, py: 0, ptd: 0, int: 0, ry: 0, rtd: 0, rec: 0, recYds: 0,
   recTD: 0, sacks: 0, tackles: 0, fgM: 0, fgT: 0,
   cmp: 0, att: 0, car: 0, intDef: 0, ff: 0, fumbleRec: 0, passesDefended: 0, safeties: 0, punts: 0, puntYds: 0,
   puntReturns: 0, puntReturnYds: 0, kickReturns: 0, kickReturnYds: 0,
-  extraPointsMade: 0, extraPointsAttempted: 0,
+  extraPointsMade: 0, extraPointsAttempted: 0, defTD: 0,
 });
 
 export type GradeLetter = 'A+' | 'A' | 'A-' | 'B+' | 'B' | 'B-' | 'C+' | 'C' | 'C-' | 'D' | 'F';
@@ -298,7 +300,7 @@ export interface LanceCampo {
   de: number; ate: number; d: number; tg: number; ok?: boolean;
   /** quem corre, recebe ou chuta; quem passa; o defensor do lance */
   q?: string; qb?: string; df?: string;
-  /** interceptação: onde foi pega e onde o retorno acabou */
+  /** turnover: onde a bola foi pega ou recuperada e onde o retorno acabou (0 = touchdown da defesa) */
   pego?: number; volta?: number;
   /** onde a bola ficou depois do replay, quando ele mudou a marcação */
   fim?: number;
@@ -358,7 +360,7 @@ export interface PlayerLine {
   rAtt?: number; ry?: number; rtd?: number; longRush?: number;
   rec?: number; recYds?: number; recTD?: number; longRec?: number;
   sacks?: number; sackYds?: number; tackles?: number; intDef?: number; fumbleRec?: number;
-  passesDefended?: number; safeties?: number;
+  passesDefended?: number; safeties?: number; defTD?: number;
   fgM?: number; fgT?: number;
   ff?: number; punts?: number; puntYds?: number; puntReturns?: number; puntReturnYds?: number;
   kickReturns?: number; kickReturnYds?: number;

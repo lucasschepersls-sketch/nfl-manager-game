@@ -767,12 +767,12 @@ function BoxScoreView({ r, casa, fora, done, onVer }: {
 
       <div className="panel2 mx-3 border border-line2 p-3">
         <div className="mb-2 font-disp text-[13px] font-bold text-goldhi">Defesa · todos os jogadores com produção</div>
-        <div className="overflow-x-auto"><table className="tbl min-w-[760px]"><thead><tr><th>Equipe</th><th>Jogador</th><th>Pos.</th><th className="num">Tackles</th><th className="num">Sacks</th><th className="num">INT</th><th className="num">PD</th><th className="num">FF</th><th className="num">FR</th><th className="num">Safety</th></tr></thead>
+        <div className="overflow-x-auto"><table className="tbl min-w-[760px]"><thead><tr><th>Equipe</th><th>Jogador</th><th>Pos.</th><th className="num">Tackles</th><th className="num">Sacks</th><th className="num">INT</th><th className="num">PD</th><th className="num">FF</th><th className="num">FR</th><th className="num">TD</th><th className="num">Safety</th></tr></thead>
           <tbody>{rich.lines.filter(l => (l.tackles ?? 0) + (l.sacks ?? 0) + (l.intDef ?? 0) + (l.passesDefended ?? 0) + (l.ff ?? 0) + (l.fumbleRec ?? 0) + (l.safeties ?? 0) > 0)
             .sort((a, b) => ((b.tackles ?? 0) + (b.sacks ?? 0) * 3 + (b.intDef ?? 0) * 3) - ((a.tackles ?? 0) + (a.sacks ?? 0) * 3 + (a.intDef ?? 0) * 3))
             .map(l => { const t = l.teamId === casa.id ? casa : fora; return <tr key={l.id}>
               <td><TimeSigla t={t} /></td><td className="font-semibold text-ink"><PlayerLink p={l} /></td><td><PosBadge pos={l.pos} /></td>
-              <td className="num">{l.tackles ?? 0}</td><td className="num">{l.sacks ?? 0}</td><td className="num">{l.intDef ?? 0}</td><td className="num">{l.passesDefended ?? 0}</td><td className="num">{l.ff ?? 0}</td><td className="num">{l.fumbleRec ?? 0}</td><td className="num">{l.safeties ?? 0}</td>
+              <td className="num">{l.tackles ?? 0}</td><td className="num">{l.sacks ?? 0}</td><td className="num">{l.intDef ?? 0}</td><td className="num">{l.passesDefended ?? 0}</td><td className="num">{l.ff ?? 0}</td><td className="num">{l.fumbleRec ?? 0}</td><td className="num">{l.defTD ?? 0}</td><td className="num">{l.safeties ?? 0}</td>
             </tr>; })}</tbody>
         </table></div>
       </div>

@@ -31,10 +31,10 @@ export function registrarMapa(s: GameState, rs: GameResult[]) {
     const casa = time(r.casaId), fora = time(r.foraId); casa.j++; fora.j++;
     for (const e of r.live) for (const l of e.lances ?? []) {
       const { tipo, ate } = jogadaDoLance(l), jd = ate - l.de, emCasa = (e.offenseSide ?? e.posse ?? 'casa') === 'casa';
-      if (!['run', 'pass', 'inc', 'int', 'sack'].includes(tipo)) continue;
+      if (!['run', 'fumble', 'pass', 'inc', 'int', 'sack'].includes(tipo)) continue;
       for (const x of [emCasa ? casa.atq : fora.atq, emCasa ? fora.def : casa.def]) {
         const ganho = tipo === 'inc' || tipo === 'int' ? 0 : jd, td = ate >= 100 && !l.jogada && ganho > 0;
-        if (tipo === 'run') { x[C.corN]++; x[C.corJd] += jd; }
+        if (tipo === 'run' || tipo === 'fumble') { x[C.corN]++; x[C.corJd] += jd; }
         if (tipo === 'pass' || tipo === 'inc' || tipo === 'int') { x[C.pasN]++; x[C.pasJd] += ganho; }
         if (tipo === 'pass') { const p = pos.get(l.q ?? ''); x[p === 'TE' ? C.te : p === 'RB' ? C.rb : C.wr] += jd; }
         if (l.d === 1) { x[C.d1N]++; x[C.d1Jd] += ganho; }

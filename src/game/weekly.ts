@@ -15,7 +15,7 @@ export interface WeeklyDigest {
 }
 
 const nota = (l: PlayerLine) => (l.py ?? 0) * 0.04 + (l.ptd ?? 0) * 4 - (l.int ?? 0) * 3 + (l.ry ?? 0) * 0.1 + (l.rtd ?? 0) * 6
-  + (l.recYds ?? 0) * 0.1 + (l.recTD ?? 0) * 6 + (l.rec ?? 0) * 0.5 + (l.sacks ?? 0) * 4 + (l.intDef ?? 0) * 5 + (l.tackles ?? 0) * 0.6 + (l.ff ?? 0) * 3;
+  + (l.recYds ?? 0) * 0.1 + (l.recTD ?? 0) * 6 + (l.rec ?? 0) * 0.5 + (l.sacks ?? 0) * 4 + (l.intDef ?? 0) * 5 + (l.tackles ?? 0) * 0.6 + (l.ff ?? 0) * 3 + (l.defTD ?? 0) * 6;
 
 const linhaDe = (l: PlayerLine) => {
   const p: string[] = [];
@@ -24,6 +24,7 @@ const linhaDe = (l: PlayerLine) => {
   if (l.rec) p.push(`${l.rec} rec, ${l.recYds} jd${l.recTD ? `, ${l.recTD} TD` : ''}`);
   if (l.sacks) p.push(`${l.sacks} sacks`);
   if (l.intDef) p.push(`${l.intDef} INT`);
+  if (l.defTD) p.push(`${l.defTD} TD de retorno`);
   if (l.tackles && !p.length) p.push(`${l.tackles} tackles`);
   return p.join(' · ');
 };

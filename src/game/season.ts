@@ -1022,7 +1022,7 @@ function endSeason(s: GameState, rng: Rng) {
       (p.hist ??= []).push([s.settings.temporada, p.teamId, p.ovr, p.stats.jogos, p.stats[a.k], p.stats[b.k], p.stats[c.k]]);
     }
     const career = p.careerStats ?? zeroStats();
-    for (const key of Object.keys(p.stats) as (keyof typeof p.stats)[]) career[key] += p.stats[key];
+    for (const key of Object.keys(p.stats) as (keyof typeof p.stats)[]) career[key] = (career[key] ?? 0) + (p.stats[key] ?? 0);
     p.careerStats = career;
     checarMarcos(s, p);
     if (champion && p.teamId === champion) { p.careerChampionships = (p.careerChampionships ?? 0) + 1; addEvento(p, s.settings.temporada, `Campeão do Super Bowl com ${teamById(s, champion).sigla}`); registrarGaleria(s, p, 'campeao'); }
@@ -1093,7 +1093,7 @@ function endSeason(s: GameState, rng: Rng) {
   for (const p of s.faPool) {
     if (!p.stats.jogos) continue;
     const career = p.careerStats ?? zeroStats();
-    for (const key of Object.keys(p.stats) as (keyof typeof p.stats)[]) career[key] += p.stats[key];
+    for (const key of Object.keys(p.stats) as (keyof typeof p.stats)[]) career[key] = (career[key] ?? 0) + (p.stats[key] ?? 0);
     p.careerStats = career;
   }
   if (aposentados.length)
