@@ -49,11 +49,21 @@ function confere(r: GameResult, semente: number, po: boolean) {
   t.ok(!box.length ? r.placarCasa + r.placarFora === 0 : fd.placar[0] === r.placarCasa && fd.placar[1] === r.placarFora, 'pontos do box fecham com o placar', () => onde(JSON.stringify(fd)));
   for (const l of r.rich.lines) t.ok(n(d => d.tipo === 'Touchdown' && d.qb === l.id) === (l.ptd ?? 0) && n(d => d.tipo === 'Touchdown' && d.q === l.id && !d.qb) === (l.rtd ?? 0), 'touchdowns para rever batem com o box', () => onde(`${l.nome} ${l.ptd ?? 0} passe, ${l.rtd ?? 0} corrida`));
   t.ok(trechosDaPartida(r.live).every(x => x.texto && Number.isFinite(x.delta)), 'todo momento tem texto e chance de vitória', () => onde());
+  // interceptação: o outro time começa onde o retorno acabou, ou na linha de 20 se a bola foi pega na end zone
+  r.live.forEach((e, i) => { const l = e.lances?.[e.lances.length - 1]; if (e.kind !== 'turnover' || l?.t !== 'int') return;
+    t.ok(l.pego! > l.de && (l.pego! >= 100 ? l.volta === 80 : l.volta! >= 1 && l.volta! <= l.pego!) && e.ball === 100 - l.volta!, 'a posse começa onde a interceptação acabou', () => onde(JSON.stringify([l, e.ball])));
+    const j = r.live.findIndex((x, k) => k > i && (x.ballBefore != null || x.kind === 'quarter' || x.kind === 'end' || /PRORROGAÇÃO/.test(x.texto))), x = r.live[j];
+    liga.ints++; liga.vira += l.volta! - l.de; if (l.pego! >= 100) liga.tb++;
+    if (x?.ballBefore != null && x.offenseSide !== e.offenseSide) { liga.segue++; t.ok(x.ballBefore === e.ball, 'a campanha seguinte sai do ponto da interceptação', () => onde(`${e.ball} → ${x.ballBefore}: ${x.texto}`)); } });
+  // turnover é interceptação ou fumble perdido; falhar na 4ª descida só troca a posse
+  for (const [id, rival, tb, lado] of [[r.casaId, r.foraId, r.rich.casa, 'casa'], [r.foraId, r.casaId, r.rich.fora, 'fora']] as const) {
+    const de = (x: string, k: 'int' | 'fumbleRec') => soma(r.rich.lines.filter(l => l.teamId === x).map(l => l[k] ?? 0)), vivo = r.live.filter(e => e.kind === 'turnover' && !e.naDescida && e.posse !== lado).length;
+    t.ok(tb.tos === de(id, 'int') + de(rival, 'fumbleRec') && vivo === tb.tos, 'turnovers são interceptações e fumbles perdidos', () => onde(`${id}: ${tb.tos}, INT ${de(id, 'int')}, fumbles ${de(rival, 'fumbleRec')}, ao vivo ${vivo}`)); }
   for (const l of r.lesoes) t.ok(s.players.find(p => p.id === l.playerId)?.teamId === l.teamId, 'lesão no time certo', () => onde(l.nome));
 }
 
 // ---- 1) liga inteira no automático
-const liga = { tdc: 0, tdqb: 0, tdp: 0, int: 0, pts: 0, tos: 0, ot: 0, emp: 0, les: 0, passe: 0, alvos: 0, corrida: 0, casa: 0, n: 0 };
+const liga = { tdc: 0, tdqb: 0, tdp: 0, int: 0, pts: 0, tos: 0, ot: 0, emp: 0, les: 0, passe: 0, alvos: 0, corrida: 0, casa: 0, n: 0, ints: 0, vira: 0, tb: 0, segue: 0 };
 const alvos: Record<string, [number, number]> = { WR: [0, 0], TE: [0, 0], RB: [0, 0] };   // recepções e jardas por posição
 for (let i = 0; i < JOGOS; i++) {
   const a = s.teams[i % 32].id, b = s.teams[(i * 7 + 3) % 32].id; if (a === b) continue;

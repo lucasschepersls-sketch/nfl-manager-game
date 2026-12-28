@@ -72,14 +72,16 @@ function jogada(l: Lance, q: number, semente: number, slot: number): { casa: Pt[
     if (l.q && !(l.t === 'fumble' && q > 0.75)) foco = { i: 6, id: l.q };
     bola = q < 0.15 ? { x: mix(o[5].x, o[6].x, q / 0.15), y: mix(o[5].y, o[6].y, q / 0.15) } : l.t === 'fumble' && q > 0.6 ? { x: alvo.x + dir * -14 * (q - 0.6), y: alvo.y + 40 * (q - 0.6) } : o[6];
   } else if (l.t === 'pass' || l.t === 'inc' || l.t === 'int') {
-    const r = slot >= 6 ? slot : [7, 8, 9, 10, 6][semente % 5], prof = l.t === 'pass' ? l.ate : Math.min(98, l.de + 9 + semente % 8);
+    const r = slot >= 6 ? slot : [7, 8, 9, 10, 6][semente % 5], prof = l.t === 'pass' ? l.ate : l.pego !== undefined ? l.pego : Math.min(98, l.de + 9 + semente % 8);
     alvo = { x: px(prof, l.lado), y: lim(o[r].y + (o[r].y < MEIO ? 14 : -14), 20, 220) };
     o[5] = corre(o[5], -2.5, Math.min(1, q * 2.5));
     for (const i of [7, 8, 9, 10]) o[i] = corre(o[i], 9, suave(q));
     const chega = l.t === 'inc' ? { x: alvo.x - dir * 10, y: alvo.y + 8 } : alvo;
     const sr = forma(ATAQUE, l.de, l.lado)[r]; o[r] = { x: mix(sr.x, chega.x, suave(Math.min(1, q * 1.15))), y: mix(sr.y, chega.y, suave(Math.min(1, q * 1.15))) };
     foco = q < 0.55 ? (l.qb ? { i: 5, id: l.qb } : null) : l.t !== 'int' && l.q ? { i: r, id: l.q } : null;
-    const v = lim((q - 0.35) / 0.55, 0, 1); bola = { x: mix(o[5].x, alvo.x, v), y: mix(o[5].y, alvo.y, v) }; alto = Math.sin(Math.PI * v) * lim(Math.abs(alvo.x - o[5].x) * 0.22, 8, 60);
+    const volta = l.volta !== undefined && l.pego! < 100, v = lim((q - (volta ? 0.25 : 0.35)) / (volta ? 0.4 : 0.55), 0, 1); bola = { x: mix(o[5].x, alvo.x, v), y: mix(o[5].y, alvo.y, v) }; alto = Math.sin(Math.PI * v) * lim(Math.abs(alvo.x - o[5].x) * 0.22, 8, 60);
+    // interceptação: o defensor volta com a bola até onde foi derrubado
+    if (volta && v >= 1) { const k = suave(lim((q - 0.65) / 0.35, 0, 1)); alvo = { x: mix(alvo.x, px(l.volta!, l.lado), k), y: mix(alvo.y, MEIO, k * 0.4) }; bola = alvo; }
   } else if (l.t === 'sack') {
     alvo = { x: fimX, y: MEIO }; o[5] = { x: mix(o[5].x, fimX, suave(q)), y: MEIO + 14 * Math.sin(q * 5) * (1 - q) }; bola = o[5];
   } else if (l.t === 'punt' || l.t === 'fg' || l.t === 'xp') {

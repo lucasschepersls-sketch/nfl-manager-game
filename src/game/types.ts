@@ -298,6 +298,8 @@ export interface LanceCampo {
   de: number; ate: number; d: number; tg: number; ok?: boolean;
   /** quem corre, recebe ou chuta; quem passa; o defensor do lance */
   q?: string; qb?: string; df?: string;
+  /** interceptação: onde foi pega e onde o retorno acabou */
+  pego?: number; volta?: number;
   /** onde a bola ficou depois do replay, quando ele mudou a marcação */
   fim?: number;
   /** o que ficou no box quando o desenho mostra outra coisa (falta, safety ou turnover anulado) */
@@ -312,6 +314,8 @@ export interface LiveEvent {
   posse?: 'casa' | 'fora';
   placarCasa?: number; placarFora?: number;
   quarter?: number; clock: number;
+  /** troca de posse por falhar na 4ª descida: não é turnover na estatística */
+  naDescida?: boolean;
   downBefore?: number; toGoBefore?: number; ballBefore?: number; offenseSide?: 'casa' | 'fora';
   runYds?: number; passYds?: number; penalties?: number;
   momentumCasa?: number; momentumFora?: number;
@@ -320,7 +324,7 @@ export interface LiveEvent {
   driveData?: {
     startYard: number; endYard: number; plays: number; firstDowns: number;
     runYards: number; passYards: number; points: number; turnovers: number;
-    seconds: number; result: 'TD' | 'FG' | 'FG perdido' | 'Safety' | 'Turnover' | 'Punt' | 'Fim do tempo';
+    seconds: number; result: 'TD' | 'FG' | 'FG perdido' | 'Safety' | 'Turnover' | 'Parou na 4ª' | 'Punt' | 'Fim do tempo';
     thirdDownAtt: number; thirdDownConv: number; fourthDownAtt: number; fourthDownConv: number;
     redZoneAtt: number; redZoneTd: number;
   };
