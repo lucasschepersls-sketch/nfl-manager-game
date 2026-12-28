@@ -30,7 +30,7 @@ export interface Lenda {
 export const MIN_RING = 10;
 export const MIN_CAMISA = 20;
 
-const PESO: Partial<Record<PatchId, number>> = { mvp: 6, opoy: 4, dpoy: 4, allpro1: 3, allpro2: 2, probowl: 2, campeao: 3, oroy: 2, droy: 2, cpoy: 2 };
+const PESO: Partial<Record<PatchId, number>> = { mvp: 6, opoy: 4, dpoy: 4, allpro1: 3, allpro2: 2, probowl: 2, campeao: 3, oroy: 2, droy: 2, cpoy: 2, moy: 3 };
 const peso = (id: PatchId) => PESO[id] ?? (id.startsWith('marco_') ? 3 : 1);
 
 /** Número de camisa estável (o jogo não guarda números): sai do id, dentro da faixa da posição na NFL. */

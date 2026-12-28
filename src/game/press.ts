@@ -8,11 +8,13 @@
  * e o time despencou), a cobrança vem na coletiva seguinte.
  * Cada resposta tem um tom com efeito no vestiário, na reputação e, quando cita alguém, na moral dele.
  */
+import { tempoFora } from './injuries';
+import { situacaoPlayoffs } from './corrida';
 import { personalidade } from './personalidade';
 import { sobrenome } from './nome';
 import type { GameResult, GameState, Message, MessageAction, Player, PressResponse, Team } from './types';
 import { clamp, type Rng } from './rng';
-import { computeStandings, type TeamStanding } from './tiebreakers';
+import { tabelaComSeeds, type TeamStanding } from './tiebreakers';
 import { corrida } from './premios';
 import { anotarMoral } from './termometro';
 import { reencontros } from './magoas';
@@ -28,6 +30,8 @@ export const TONE_LABEL: Record<PressResponse, string> = {
 
 /** Memória da imprensa (fica no save). */
 export interface MemoriaImprensa {
+  /** coletivas da temporada regular: quantas e a semana da última */
+  coletivas?: { ano: number; n: number; ult: number };
   n: number;                              // coletivas já feitas
   temas: Record<string, number>;          // tema → nº da coletiva em que foi usado
   frases: Record<string, number>;         // variante → nº da coletiva em que foi usada
@@ -140,12 +144,9 @@ function situacao(ctx: Ctx): { tipo: 'classificado' | 'lider' | 'dentro' | 'pert
   const faltam = s.matches.filter(m => !m.jogada && m.fase === 'REG' && (m.casa === team.id || m.fora === team.id)).length;
   const conf = [...tab.values()].filter(x => s.teams.find(t => t.id === x.teamId)?.conf === team.conf).sort((a, b) => b.winPct - a.winPct || b.wins - a.wins);
   const setimo = conf[6];
-  const resto = (id: string) => s.matches.filter(m => !m.jogada && m.fase === 'REG' && (m.casa === id || m.fora === id)).length;
-  const outros = conf.filter(x => x.teamId !== team.id);
-  // eliminado: 7 times já têm mais vitórias do que você consegue alcançar
-  if (outros.filter(x => x.wins > me.wins + faltam).length >= 7) return { tipo: 'eliminado', faltam, atras: setimo ? setimo.wins - me.wins : 0 };
-  // classificado: menos de 7 times ainda conseguem igualar suas vitórias
-  if (outros.filter(x => x.wins + resto(x.teamId) >= me.wins).length < 7) return { tipo: 'classificado', faltam, atras: 0 };
+  const vaga = situacaoPlayoffs(s, team.id);   // conta também o título da divisão
+  if (vaga === 'eliminado') return { tipo: 'eliminado', faltam, atras: setimo ? setimo.wins - me.wins : 0 };
+  if (vaga === 'garantido') return { tipo: 'classificado', faltam, atras: 0 };
   if (me.divRank === 1 && me.wins + me.losses >= 3) return { tipo: 'lider', faltam, atras: 0 };
   if (me.isPlayoffTeam) return { tipo: 'dentro', faltam, atras: 0 };
   const atras = Math.max(0, setimo ? setimo.wins - me.wins : 0);
@@ -344,8 +345,8 @@ function contextQuestions(ctx: Ctx): PressQuestion[] {
 
   const lesionado = r.lesoes.filter(l => l.teamId === team.id).sort((a, b) => b.semanas - a.semanas)[0];
   if (lesionado && lesionado.semanas >= 2) add({ tema: `jog:les:${lesionado.playerId}`, playerId: lesionado.playerId,
-    q: variante(ctx, 'les', [`${lesionado.nome} deve ficar fora por ${lesionado.semanas} semanas (${lesionado.tipo.toLowerCase()}). Como o time se vira sem ele?`,
-      `Perder ${short(lesionado.nome)} por ${lesionado.semanas} semanas muda o plano para as próximas rodadas?`]), answers: [
+    q: variante(ctx, 'les', [`${lesionado.nome} deve ficar fora ${tempoFora(lesionado.semanas)} (${lesionado.tipo.toLowerCase()}). Como o time se vira sem ele?`,
+      `Perder ${short(lesionado.nome)} ${tempoFora(lesionado.semanas)} muda o plano para as próximas rodadas?`]), answers: [
     A('confident', 'O próximo da fila está pronto. É para isso que montamos um elenco.'),
     A('protect_player', `Primeiro a saúde dele. ${short(lesionado.nome)} volta quando estiver 100%.`),
     A('humble', 'Dói perder um jogador desse nível. Vamos precisar de todo mundo.')] });
@@ -499,7 +500,7 @@ export function buildPressQuestions(s: GameState, r: GameResult, rivalry: boolea
   const ctx: Ctx = {
     s, r, rng, mem, team, opp, won: my > against, empate: my === against, margin: Math.abs(my - against), my, against, rivalry,
     myBox: home ? r.rich.casa : r.rich.fora, oppBox: home ? r.rich.fora : r.rich.casa,
-    tab: computeStandings(s), playoffs: s.settings.fase === 'PO',
+    tab: tabelaComSeeds(s), playoffs: s.settings.fase === 'PO',
     linhas: meus.map(p => ({ p, d: r.statDeltas[p.id] ?? {} })).filter(x => Object.keys(x.d).length),
   };
   const main = mainQuestion(ctx);
@@ -603,7 +604,7 @@ export const pressActions = (q: PressQuestion, step: number): MessageAction[] =>
 /** Efeito de uma resposta. Devolve o texto do efeito. */
 export function applyPressTone(s: GameState, q: PressQuestion, tone: PressResponse, won: boolean): string {
   const team = s.teams.find(t => t.id === s.userTeam)!;
-  const antes = { moral: team.moral, rep: team.reputacao, quim: team.quimica };
+  const antes = { moral: team.moral, rep: team.reputacao };
   const player = q.playerId ? s.players.find(p => p.id === q.playerId) : undefined;
   const jogaram = s.players.filter(p => p.teamId === s.userTeam && (p.status !== 'PS' && p.status !== 'IR') && p.stats.jogos > 0);
   const notas: string[] = [];
@@ -644,8 +645,7 @@ export function applyPressTone(s: GameState, q: PressQuestion, tone: PressRespon
   }
   const sg = (v: number) => (v > 0 ? `+${v}` : String(v));
   const fx = [
-    team.moral !== antes.moral && `moral ${sg(team.moral - antes.moral)}`,
-    team.quimica !== antes.quim && `química ${sg(team.quimica - antes.quim)}`,
+    team.moral !== antes.moral && `clima do grupo ${sg(team.moral - antes.moral)}`,
     team.reputacao !== antes.rep && `reputação ${sg(team.reputacao - antes.rep)}`,
     ...notas,
   ].filter(Boolean);

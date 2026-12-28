@@ -1,14 +1,14 @@
 /** Vestiário antes do jogo e decisões sobre jogadores lesionados. */
+import { vestiario } from './holdout';
 import type { AttrKey, GameState, Player } from './types';
 import { OVR_WEIGHTS, computeOvr } from './data';
 import { clamp, type Rng } from './rng';
 
-export type LockerTalk = 'motivar' | 'cobrar' | 'calma';
+export type LockerTalk = 'motivar' | 'cobrar';
 
 export const LOCKER_INFO: Record<LockerTalk, { label: string; desc: string }> = {
-  motivar: { label: 'Discurso motivador', desc: 'Sobe a moral; rende mais quando o time está para baixo.' },
-  cobrar: { label: 'Cobrar o elenco', desc: 'Depois de derrota acorda o time; depois de vitória irrita; depois de empate pouco muda.' },
-  calma: { label: 'Manter a calma', desc: 'Pouca moral, mais entrosamento: bom antes de jogo grande.' },
+  motivar: { label: 'Motivar o grupo', desc: 'Sempre ajuda um pouco; rende mais quando o vestiário está para baixo.' },
+  cobrar: { label: 'Cobrar o grupo', desc: 'Depois de derrota acorda o time; depois de vitória irrita.' },
 };
 
 export const weekKey = (s: GameState) => `${s.settings.temporada}-${s.settings.fase}-${s.settings.semana}`;
@@ -19,23 +19,25 @@ function lastUserGame(s: GameState) {
   return jogos[jogos.length - 1] ?? null;
 }
 
+/** Você já usou a ação de vestiário desta semana? */
+export const jaFalou = (s: GameState) => s.teams.find(x => x.id === s.userTeam)!.vestiario === weekKey(s);
+export const usarAcao = (s: GameState) => { s.teams.find(x => x.id === s.userTeam)!.vestiario = weekKey(s); };
+
+/** Mexe no clima do grupo inteiro. */
+export function mexerVestiario(s: GameState, d: number) {
+  const t = s.teams.find(x => x.id === s.userTeam)!;
+  t.moral = clamp(t.moral + d, 25, 95);
+  for (const p of s.players) if (p.teamId === t.id && p.status !== 'PS') p.moral = clamp(p.moral + d, 25, 95);
+}
+
 /** Conversa da semana. Vale uma vez por semana e já entra na partida seguinte. */
 export function lockerTalk(s: GameState, talk: LockerTalk): { ok: boolean; msg: string } {
-  const t = s.teams.find(x => x.id === s.userTeam)!;
-  if (t.vestiario === weekKey(s)) return { ok: false, msg: 'Você já falou com o vestiário nesta semana.' };
-  const last = lastUserGame(s);
+  if (jaFalou(s)) return { ok: false, msg: 'Você já usou a ação de vestiário desta semana.' };
+  const last = lastUserGame(s), antes = vestiario(s, s.userTeam);
   const saldo = last ? (last.placarCasa! - last.placarFora!) * (last.casa === s.userTeam ? 1 : -1) : null;
-  const antes = { moral: t.moral, quimica: t.quimica };
-  if (talk === 'motivar') t.moral = clamp(t.moral + (t.moral < 55 ? 5 : t.moral < 70 ? 3 : 1), 25, 95);
-  if (talk === 'cobrar') {
-    if (saldo !== null && saldo < 0) { t.moral = clamp(t.moral + 5, 25, 95); t.quimica = clamp(t.quimica - 1, 0, 100); }
-    else if (saldo === 0) t.moral = clamp(t.moral + 1, 25, 95);   // empate não é derrota nem vitória
-    else { t.moral = clamp(t.moral - 3, 25, 95); t.quimica = clamp(t.quimica - 2, 0, 100); }
-  }
-  if (talk === 'calma') { t.moral = clamp(t.moral + 1, 25, 95); t.quimica = clamp(t.quimica + 2, 0, 100); }
-  t.vestiario = weekKey(s);
-  const d = (v: number) => (v > 0 ? `+${v}` : String(v));
-  return { ok: true, msg: `${LOCKER_INFO[talk].label}: moral ${d(t.moral - antes.moral)}, química ${d(t.quimica - antes.quimica)}.` };
+  mexerVestiario(s, talk === 'motivar' ? (antes < 55 ? 3 : antes < 70 ? 2 : 1) : saldo !== null && saldo < 0 ? 4 : saldo === 0 ? 1 : -3);
+  usarAcao(s);
+  return { ok: true, msg: `${LOCKER_INFO[talk].label}: vestiário ${antes} → ${vestiario(s, s.userTeam)}.` };
 }
 
 /* ---------- jogar no sacrifício ---------- */

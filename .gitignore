@@ -4,3 +4,4 @@ server.log
 ```
 scripts/.cache/
 .e2e-dist
+.test/

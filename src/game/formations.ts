@@ -43,10 +43,34 @@ export function fillStarterHoles(s: GameState, teamId: string): number {
   let n = 0;
   for (const [pos, vagas] of Object.entries(startersFor(team(s, teamId).tactics)) as [Pos, number][]) {
     const daPos = lista.filter(p => p.pos === pos);
+    // quem perdeu a vaga por lesão volta a ela quando sara, no lugar de quem o cobria
+    for (const c of daPos) {
+      if (!c.cobre) continue;
+      const dono = roster(s, teamId).find(p => p.id === c.cobre && p.pos === pos);
+      if (c.status !== 'TIT' || !dono || dono.status === 'TIT' || dono.status === 'PS') { delete c.cobre; continue; }
+      if (dono.status === 'RES' && dono.lesao === 0 && !dono.holdout) { c.status = 'RES'; dono.status = 'TIT'; delete c.cobre; n++; }
+    }
     const reservas = daPos.filter(p => p.status !== 'TIT' && p.lesao === 0 && !p.holdout).sort((a, b) => b.ovr - a.ovr);
-    for (const p of daPos) if (p.status === 'TIT' && (p.lesao > 0 || p.holdout) && reservas.length) { p.status = 'RES'; n++; }
+    // vagas de quem saiu machucado: quem entrar fica marcado como cobertura
+    const donos = roster(s, teamId).filter(p => p.pos === pos && p.status === 'IR' && !daPos.some(c => c.cobre === p.id)).map(p => p.id);
+    for (const p of daPos) if (p.status === 'TIT' && (p.lesao > 0 || p.holdout) && reservas.length) { p.status = 'RES'; donos.unshift(p.cobre ?? p.id); delete p.cobre; n++; }
     let tit = daPos.filter(p => p.status === 'TIT').length;
-    while (tit < vagas && reservas.length) { reservas.shift()!.status = 'TIT'; tit++; n++; }
+    while (tit < vagas && reservas.length) { const p = reservas.shift()!, k = donos.findIndex(id => { const d = roster(s, teamId).find(x => x.id === id); return !!d && (d.status !== 'IR' || d.ovr > p.ovr); }), dono = k >= 0 ? donos.splice(k, 1)[0] : undefined; p.status = 'TIT'; if (dono) p.cobre = dono; tit++; n++; }
+  }
+  return n;
+}
+
+/** Troca o titular quando há um reserva claramente melhor (2 pontos ou mais). Devolve quantas trocas fez. */
+export function melhorarTitulares(s: GameState, teamId: string, margem = 2): number {
+  const lista = roster(s, teamId).filter(p => p.status !== 'PS' && p.status !== 'IR' && p.lesao === 0 && !p.holdout);
+  let n = 0;
+  for (const pos of new Set(lista.map(p => p.pos))) {
+    const daPos = lista.filter(p => p.pos === pos).sort((a, b) => b.ovr - a.ovr);
+    for (;;) {
+      const pior = [...daPos].reverse().find(p => p.status === 'TIT'), melhor = daPos.find(p => p.status === 'RES');
+      if (!pior || !melhor || melhor.ovr < pior.ovr + margem) break;
+      pior.status = 'RES'; melhor.status = 'TIT'; if (pior.cobre) melhor.cobre = pior.cobre; delete pior.cobre; n++;
+    }
   }
   return n;
 }

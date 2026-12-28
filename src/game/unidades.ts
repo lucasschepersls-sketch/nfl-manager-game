@@ -19,9 +19,9 @@ export const MORAL_CAPITAO_AJUDA = 60, MORAL_CAPITAO_ATRAPALHA = 45;
 /** Pontos que o capitão põe (ou tira) da unidade no jogo. Machucado, não pesa. */
 export function forcaCapitao(p?: Player): number {
   if (!p || p.lesao > 0 || p.holdout) return 0;
-  if (p.moral < MORAL_CAPITAO_ATRAPALHA) return -0.8;
+  if (p.moral < MORAL_CAPITAO_ATRAPALHA) return -0.4;
   if (p.moral < MORAL_CAPITAO_AJUDA) return 0;
-  return personalidade(p) === 'lider' ? 1.4 : 1;
+  return personalidade(p) === 'lider' ? 0.7 : 0.5;
 }
 
 /** Quem é capitão de quê. Saves antigos não guardam a unidade: ela sai da posição. */

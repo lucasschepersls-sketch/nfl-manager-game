@@ -1,4 +1,5 @@
 /** Conflitos no vestiário: dois explosivos ou uma disputa de vaga. O técnico decide de que lado fica. */
+import { vestiario } from './holdout';
 import type { GameState, Player } from './types';
 import { clamp, type Rng } from './rng';
 import { notify, publishNews } from './messaging';
@@ -19,10 +20,10 @@ const mexer = (s: GameState, p: Player, d: number, txt: string) => {
 };
 const sinal = (v: number) => (v < 0 ? `−${-v}` : `+${v}`);
 
-/** Chance de a mediação dar certo: química e capitães de moral boa ajudam. */
+/** Chance de a mediação dar certo: clima e capitães de moral boa ajudam. */
 export function chanceMediar(s: GameState, c: Conflito): number {
   const caps = capitaes(s).filter(p => p.moral >= 60 && p.id !== c.a && p.id !== c.b);
-  return Math.round(clamp(45 + (time(s).quimica - 60) * 0.6 + caps.reduce((t, p) => t + (personalidade(p) === 'lider' ? 12 : 7), 0), 25, 85));
+  return Math.round(clamp(45 + (vestiario(s, s.userTeam) - 60) * 0.6 + caps.reduce((t, p) => t + (personalidade(p) === 'lider' ? 12 : 7), 0), 25, 85));
 }
 
 export function opcoesConflito(s: GameState, c: Conflito): { id: LadoConflito; label: string; desc: string }[] {
@@ -33,8 +34,8 @@ export function opcoesConflito(s: GameState, c: Conflito): { id: LadoConflito; l
   return [
     { id: 'a', label: `Ficar com ${a.nome}`, desc: `${vaga ? 'O titular segue na vaga. ' : ''}${a.nome} +4, ${b.nome} ${perde(b)}.` },
     { id: 'b', label: `Ficar com ${b.nome}`, desc: `${b.nome} +4, ${a.nome} ${perde(a)}.${vaga && prometeVaga(s, b) ? ' Vira promessa de titularidade: 3 semanas para cumprir.' : ''}` },
-    { id: 'mediar', label: 'Mediar', desc: `${chanceMediar(s, c)}% de dar certo: os dois +2 e química +1. Se falhar: os dois −3 e química −2.` },
-    { id: 'punir', label: 'Punir os dois', desc: 'Os dois −4, química +1: o grupo gosta de regra igual para todos.' },
+    { id: 'mediar', label: 'Mediar', desc: `${chanceMediar(s, c)}% de dar certo: os dois +2 de moral. Se falhar: −3, e o grupo sente.` },
+    { id: 'punir', label: 'Punir os dois', desc: 'Os dois −4 de moral, mas o grupo gosta de regra igual para todos.' },
   ];
 }
 const prometeVaga = (s: GameState, p: Player) => p.status !== 'TIT' && !(s.promessas ?? []).some(x => x.pid === p.id) && s.settings.semana <= 14;
@@ -66,11 +67,11 @@ export function resolverConflito(s: GameState, lado: LadoConflito, rng: Rng): { 
     const deu = rng.chance(chanceMediar(s, c) / 100);
     for (const p of [a, b]) mexer(s, p, deu ? 2 : -3, deu ? 'o conflito foi resolvido na conversa' : 'a mediação do conflito falhou');
     t.quimica = clamp(t.quimica + (deu ? 1 : -2), 0, 100);
-    msg = deu ? `${a.nome} e ${b.nome} se acertaram: os dois +2 e química +1.` : `A conversa não resolveu: ${a.nome} e ${b.nome} −3, química −2.`;
+    msg = deu ? `${a.nome} e ${b.nome} se acertaram: +2 de moral.` : `A conversa não resolveu: ${a.nome} e ${b.nome} −3 de moral, e o grupo sentiu.`;
   } else {
     for (const p of [a, b]) mexer(s, p, -4, 'punido por conflito no vestiário');
     t.quimica = clamp(t.quimica + 1, 0, 100);
-    msg = `${a.nome} e ${b.nome} foram punidos: os dois −4, química +1.`;
+    msg = `${a.nome} e ${b.nome} foram punidos: −4 de moral.`;
   }
   encerrar(s, msg);
   return { ok: true, msg };
@@ -85,7 +86,7 @@ export function semanaDeConflitos(s: GameState, rng: Rng) {
     else if (semana >= c.prazo) {
       for (const p of [a, b]) mexer(s, p, -4, 'conflito que você deixou correr');
       time(s).quimica = clamp(time(s).quimica - 2, 0, 100);
-      encerrar(s, 'Você deixou correr: os dois −4 e química −2.');
+      encerrar(s, 'Você deixou correr: os dois −4 de moral, e o grupo sentiu.');
       publishNews(s, 'IMPRENSA', `O clima entre ${a.nome} e ${b.nome} azedou de vez, e o técnico do ${time(s).sigla} não se manifestou.`, { teamIds: [s.userTeam] });
     }
     return;
@@ -116,7 +117,7 @@ export function semanaDeConflitos(s: GameState, rng: Rng) {
     body: `${tipo === 'briga'
       ? `${a.nome} (${a.pos}, moral ${a.moral}) e ${b.nome} (${b.pos}, moral ${b.moral}) discutiram feio no treino e precisaram ser separados.`
       : `${b.nome} (${b.pos}, OVR ${b.ovr}) disse na frente do grupo que joga mais do que ${a.nome} (OVR ${a.ovr}), o titular. ${a.nome} respondeu, e o vestiário está esperando a sua posição.`}\n\n`
-      + `${opcoesConflito(s, novo).map(o => `• ${o.label}: ${o.desc}`).join('\n')}\n\nDecida até a semana ${novo.prazo}. Deixar correr custa 4 de moral de cada um e 2 de química.`,
+      + `${opcoesConflito(s, novo).map(o => `• ${o.label}: ${o.desc}`).join('\n')}\n\nDecida até a semana ${novo.prazo}. Deixar correr custa 4 de moral de cada um e pesa no grupo.`,
     dataPayload: { conflito: `${a.id}|${b.id}` },
     availableActions: opcoesConflito(s, novo).map(o => ({ id: `conf_${o.id}`, label: o.label, kind: 'conflito' as const, lado: o.id })),
   });

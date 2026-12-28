@@ -8,7 +8,7 @@ import { publishNews } from './messaging';
 export type Ficha = 'lesao' | 'fora';
 export const FICHA_INFO: Record<Ficha, { label: string; desc: string }> = {
   lesao: { label: 'Lesão na faculdade', desc: 'Passou por cirurgia na faculdade: 35% mais risco de se machucar em campo.' },
-  fora: { label: 'Fora de campo', desc: 'Teve problemas fora de campo: pode se envolver em incidentes nas 3 primeiras temporadas, o que custa moral e química.' },
+  fora: { label: 'Fora de campo', desc: 'Teve problemas fora de campo: pode se envolver em incidentes nas 3 primeiras temporadas, o que pesa no vestiário.' },
 };
 /** Quanto a ficha derruba o prospecto no consenso da liga. */
 export const pesoFicha = (p: Pick<Player, 'ficha'>) => (p.ficha === 'fora' ? 5 : p.ficha === 'lesao' ? 4 : 0);
@@ -28,6 +28,6 @@ export function incidentesForaDeCampo(s: GameState, rng: Rng) {
     p.moral = clamp(p.moral - 8, 25, 95);
     t.quimica = clamp(t.quimica - 2, 0, 100);
     anotarMoral(s, p, p.moral - antes, 'incidente fora de campo');
-    if (p.teamId === s.userTeam || p.ovr >= 78) publishNews(s, 'IMPRENSA', `${p.nome} (${p.pos}, ${t.sigla}) se envolve em um incidente fora de campo. O clube diz que trata do caso internamente: química −2.`, { teamIds: [t.id] });
+    if (p.teamId === s.userTeam || p.ovr >= 78) publishNews(s, 'IMPRENSA', `${p.nome} (${p.pos}, ${t.sigla}) se envolve em um incidente fora de campo. O clube diz que trata do caso internamente, mas o vestiário sente.`, { teamIds: [t.id] });
   }
 }

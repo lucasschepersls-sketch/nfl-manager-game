@@ -32,7 +32,7 @@ export function MediaScreen() {
       <div className="space-y-5">
         <Panel title="Coletiva da semana">
           {pendentes.length === 0
-            ? <p className="text-[13px] text-dim">Nenhuma coletiva esperando resposta. A próxima vem depois do seu jogo.</p>
+            ? <p className="text-[13px] text-dim">Nenhuma coletiva esperando resposta. Elas só acontecem em jogo grande ou crise.</p>
             : pendentes.map(m => (
               <div key={m.id}>
                 <div className="text-[15px] font-semibold text-ink">{m.subject}</div>

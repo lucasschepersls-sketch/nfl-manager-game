@@ -1,10 +1,16 @@
 /** Draft ao vivo: dono real de cada escolha, ticker com reação da torcida e trocas para baixo. */
+import { anotarDestino, type ItemTroca } from './balanco';
+import { idEscolha } from './condicional';
+import { fatorMemoria, gmDe, type PerfilGM } from './donos';
+import { aiPickFor } from './draft';
+import { publishNews } from './messaging';
+import { pickValue } from './trades';
 import { pesoFicha } from './ficha';
 import type { GameState, Player } from './types';
 
 export type Reacao = 'roubo' | 'justo' | 'reach';
 export interface DraftLogEntry { round: number; pick: number; teamId: string; playerId: string; nome: string; pos: Player['pos']; college?: string; reacao: Reacao; via?: string }
-export interface TradeDownOffer { teamId: string; round: number; idx: number; extraRound: number; futuro?: boolean; melhorada?: boolean }
+export interface TradeDownOffer { teamId: string; round: number; idx: number; extraRound: number; futuro?: boolean; melhorada?: boolean; /** quem ele quer pegar */ alvo?: { id: string; pos: Player['pos'] } }
 
 /** Quem está com a escolha agora (picks trocadas valem: a ordem é das franquias originais). */
 export function pickOwnerAt(s: GameState, round: number, idx: number): string {
@@ -96,6 +102,7 @@ export function logPick(s: GameState, teamId: string, p: Player) {
   const orig = d.order[d.pick] ?? teamId;
   (d.log ??= []).push({ round: d.round, pick: d.pick + 1, teamId, playerId: p.id, nome: p.nome, pos: p.pos, college: p.scout?.college, reacao, via: orig !== teamId ? orig : undefined });
   if (d.log.length > 260) d.log.shift();
+  if (d.pick < 32) anotarDestino(s, { round: d.round, slot: s.teams.findIndex(t => t.id === orig) }, teamId, p, n);
 }
 
 export const REACAO_TXT: Record<Reacao, string[]> = {
@@ -105,6 +112,22 @@ export const REACAO_TXT: Record<Reacao, string[]> = {
 };
 export const reacaoTexto = (e: DraftLogEntry) => REACAO_TXT[e.reacao][(e.pick + e.round) % 3];
 
+/** Rodadas a mais (melhor) ou a menos na escolha extra de quem quer subir. */
+const PRESSA: Record<PerfilGM, number> = { agressivo: 1, jovens: 0, equilibrado: 0, veteranos: 1, paciente: -1, escolhas: -1 };
+const CHANCE_MAIS: Record<PerfilGM, number> = { agressivo: 0.65, veteranos: 0.55, jovens: 0.5, equilibrado: 0.45, escolhas: 0.3, paciente: 0.25 };
+/** Chance de o GM melhorar a oferta: depende do jeito dele e do que lembra de você. */
+export const chancePedirMais = (s: GameState, teamId: string) => Math.max(0.1, Math.min(0.8, CHANCE_MAIS[gmDe(s, teamId).perfil] - (fatorMemoria(s, teamId) - 1) * 2));
+/** Valor da escolha pela posição dela na rodada, não só pela rodada. */
+const valorNaOrdem = (round: number, idx: number) => { const a = pickValue(round), b = round < 7 ? pickValue(round + 1) : a * 0.7; return a + (b - a) * Math.min(1, idx / 32); };
+type Moeda = { round: number; slot: number; idx?: number; futuro?: boolean };
+/** Troca de escolhas no draft entra no histórico e no balanço como qualquer outra. Chamar antes de mudar a posse. */
+function anotarTroca(s: GameState, com: string, deu: Moeda[], recebeu: Moeda[]) {
+  const item = (m: Moeda): ItemTroca => ({ nome: m.idx != null ? `${m.round}.${m.idx + 1} de ${s.settings.temporada + 1}` : `${m.round}ª de ${s.settings.temporada + (m.futuro ? 2 : 1)}`, v: m.idx != null ? valorNaOrdem(m.round, m.idx) : pickValue(m.round) * (m.futuro ? 0.82 : 1), pick: idEscolha(s, m) });
+  const itens = { deu: deu.map(item), recebeu: recebeu.map(item) }, nomes = (l: ItemTroca[]) => l.map(i => i.nome).join(' + ');
+  s.tradeLog.unshift({ id: Math.max(Date.now(), (s.tradeLog[0]?.id ?? 0) + 1), temporada: s.settings.temporada, semana: s.settings.semana, fase: s.settings.fase, a: s.userTeam, b: com, aGives: nomes(itens.deu), bGives: nomes(itens.recebeu), aceita: true, itens });
+  const sg = (id: string) => s.teams.find(t => t.id === id)!.sigla;
+  publishNews(s, 'TRADE', `Troca no draft: ${sg(s.userTeam)} envia ${nomes(itens.deu)} para ${sg(com)} e recebe ${nomes(itens.recebeu)}.`, { teamIds: [s.userTeam, com] });
+}
 /** Ofertas para descer na ordem: o time sobe, você ganha a pick dele e uma escolha extra mais adiante. */
 const negKey = (d: NonNullable<GameState['draftState']>) => `${d.round}.${d.pick}`;
 function negocDe(s: GameState): Record<string, 'mais' | 'desligou'> {
@@ -129,26 +152,27 @@ export function tradeDownOffers(s: GameState): TradeDownOffer[] {
     if (teamId === s.userTeam || out.some(o => o.teamId === teamId) || neg[teamId] === 'desligou') continue;
     const futuro = out.length === 2;   // a terceira ligação oferece pick do ano que vem
     const melhorada = neg[teamId] === 'mais';
-    const extraRound = Math.max(d.round, c.round + (futuro ? 0 : 1) - (melhorada ? 1 : 0));
-    if (extraRound > 7) continue;
+    const pressa = d.round === 1 ? Math.min(0, PRESSA[gmDe(s, teamId).perfil]) : PRESSA[gmDe(s, teamId).perfil];   // na 1ª rodada ninguém dá outra 1ª
+    const extraRound = Math.max(d.round, d.round === 1 && !futuro ? 2 : 0, Math.min(7, c.round + (futuro ? 0 : 1) - pressa) - (melhorada ? 1 : 0));
     const slot = s.teams.findIndex(t => t.id === teamId);
     const extra = futuro
       ? (s.pickOwnersFuturo?.[extraRound - 1]?.[slot] ?? { owner: teamId, from: null })
       : s.pickOwners?.[extraRound - 1]?.[slot];
     if (!extra || extra.owner !== teamId || extra.consumed) continue;
-    out.push({ teamId, round: c.round, idx: c.idx, extraRound, futuro, melhorada });
+    const p = aiPickFor(s, teamId, 0);
+    out.push({ teamId, round: c.round, idx: c.idx, extraRound, futuro, melhorada, alvo: p ? { id: p.id, pos: p.pos } : undefined });
   }
   return out;
 }
 
-/** Pede mais na oferta: 45% de chance de melhorar a pick extra em uma rodada; senão o time desliga. */
+/** Pede mais na oferta: ou a pick extra melhora uma rodada, ou o time desliga. */
 export function pedirMaisDraft(s: GameState, teamId: string, sorte: number): { ok: boolean; msg: string } {
   const d = s.draftState;
   if (!d || !tradeDownOffers(s).some(o => o.teamId === teamId)) return { ok: false, msg: 'Essa oferta não está mais na mesa.' };
   if (!d.negoc || d.negoc.key !== negKey(d)) d.negoc = { key: negKey(d), m: {} };
   const t = s.teams.find(x => x.id === teamId)!;
   if (d.negoc.m[teamId] === 'mais') return { ok: false, msg: `${t.sigla} já fez a oferta final.` };
-  if (sorte < 0.45) { d.negoc.m[teamId] = 'mais'; return { ok: true, msg: `${t.sigla} topou melhorar: a pick extra sobe uma rodada.` }; }
+  if (sorte < chancePedirMais(s, teamId)) { d.negoc.m[teamId] = 'mais'; return { ok: true, msg: `${t.sigla} topou melhorar: a pick extra sobe uma rodada.` }; }
   d.negoc.m[teamId] = 'desligou';
   return { ok: true, msg: `${t.sigla} achou demais e desligou.` };
 }
@@ -162,6 +186,8 @@ export function acceptTradeDown(s: GameState, teamId: string): { ok: boolean; ms
   const theirs = s.pickOwners[offer.round - 1][slotOf(d.order[offer.idx])];
   if (offer.futuro && !s.pickOwnersFuturo) s.pickOwnersFuturo = Array.from({ length: 7 }, () => Array.from({ length: 32 }, (_, slot) => ({ owner: s.teams[slot % s.teams.length].id, from: null })));
   const extra = (offer.futuro ? s.pickOwnersFuturo! : s.pickOwners)[offer.extraRound - 1][slotOf(teamId)];
+  anotarTroca(s, teamId, [{ round: d.round, slot: slotOf(d.order[d.pick]), idx: d.pick }], [{ round: offer.round, slot: slotOf(d.order[offer.idx]), idx: offer.idx }, { round: offer.extraRound, slot: slotOf(teamId), futuro: offer.futuro }]);
+  if (offer.alvo) d.alvoLigacao = { teamId, playerId: offer.alvo.id };
   mine.from ??= mine.owner; mine.owner = teamId;
   theirs.from ??= theirs.owner; theirs.owner = s.userTeam;
   extra.from ??= extra.owner; extra.owner = s.userTeam;
@@ -169,34 +195,45 @@ export function acceptTradeDown(s: GameState, teamId: string): { ok: boolean; ms
   return { ok: true, msg: `Troca fechada: ${t.sigla} sobe para a escolha ${d.round}.${d.pick + 1}. Você fica com a ${offer.round}.${offer.idx + 1} e uma pick de ${offer.extraRound}ª rodada deles${offer.futuro ? ` do draft de ${s.settings.temporada + 2}` : ''}.` };
 }
 
-/** Oferta para subir: o time no relógio cede a escolha atual pela sua próxima nesta rodada + uma pick sua da rodada seguinte. */
-export interface TradeUpOffer { teamId: string; myIdx: number; extraRound: number; extraSlot: number }
-export function tradeUpOffer(s: GameState): TradeUpOffer | null {
+/** Ligar para subir: quem está à sua frente cede a escolha pela sua próxima na rodada + uma escolha sua mais adiante. */
+export interface TradeUpOffer { teamId: string; idx: number; myIdx: number; extraRound: number; extraSlot: number; /** saiu perdendo com você e não atende */ mudo?: boolean }
+/** Mágoa a partir da qual o GM nem atende no dia do draft. */
+const NAO_ATENDE = 1.07;
+export function tradeUpOffers(s: GameState, max = 4): TradeUpOffer[] {
   const d = s.draftState;
-  if (!d || d.done || d.round >= 7 || d.pick >= 32) return null;
-  const teamId = onClock(s);
-  if (!teamId || teamId === s.userTeam) return null;
+  if (!d || d.done || d.round >= 7 || d.pick >= 32 || onClock(s) === s.userTeam) return [];
   let myIdx = -1;
-  // valor justo: no topo da 1ª rodada só sobe poucas posições; nas rodadas finais, até 8
-  const maxGap = d.round === 1 ? (d.pick < 5 ? 2 : 4) : d.round === 2 ? 6 : 8;
-  for (let idx = d.pick + 1; idx <= Math.min(31, d.pick + maxGap); idx++) if (pickOwnerAt(s, d.round, idx) === s.userTeam) { myIdx = idx; break; }
-  if (myIdx < 0) return null;
-  const extraSlot = s.pickOwners[d.round]?.findIndex(c => c.owner === s.userTeam && !c.consumed) ?? -1;
-  if (extraSlot < 0) return null;
-  return { teamId, myIdx, extraRound: d.round + 1, extraSlot };
+  for (let idx = d.pick + 1; idx <= 31; idx++) if (pickOwnerAt(s, d.round, idx) === s.userTeam) { myIdx = idx; break; }
+  if (myIdx < 0) return [];
+  const extraDe = (r: number) => s.pickOwners[r - 1]?.findIndex(c => c.owner === s.userTeam && !c.consumed) ?? -1;
+  const out: TradeUpOffer[] = [];
+  for (let idx = d.pick; idx < myIdx && out.length < max; idx++) {
+    // valor justo: no topo da 1ª rodada só sobe poucas posições; nas rodadas finais, até 8
+    if (myIdx - idx > (d.round === 1 ? (idx < 5 ? 2 : 4) : d.round === 2 ? 6 : 8)) continue;
+    const teamId = pickOwnerAt(s, d.round, idx);
+    if (out.some(o => o.teamId === teamId)) continue;
+    // quem adora escolhas topa uma rodada mais tarde, menos na 1ª
+    let extraRound = Math.min(7, d.round + (d.round > 1 && gmDe(s, teamId).perfil === 'escolhas' ? 2 : 1)), extraSlot = extraDe(extraRound);
+    if (extraSlot < 0 && extraRound > d.round + 1) { extraRound = d.round + 1; extraSlot = extraDe(extraRound); }
+    if (extraSlot < 0) continue;
+    out.push({ teamId, idx, myIdx, extraRound, extraSlot, mudo: fatorMemoria(s, teamId) >= NAO_ATENDE || undefined });
+  }
+  return out;
 }
 
-export function acceptTradeUp(s: GameState): { ok: boolean; msg: string } {
-  const d = s.draftState;
-  const o = tradeUpOffer(s);
+export function acceptTradeUp(s: GameState, idx?: number): { ok: boolean; msg: string } {
+  const d = s.draftState, l = tradeUpOffers(s, 32);
+  const o = idx == null ? l.find(x => !x.mudo) : l.find(x => x.idx === idx);
   if (!d || !o) return { ok: false, msg: 'Essa oferta não está mais na mesa.' };
+  if (o.mudo) return { ok: false, msg: `${gmDe(s, o.teamId).nome} não atendeu: ainda lembra da última troca com você.` };
   const slotOf = (id: string) => s.teams.findIndex(t => t.id === id);
-  const atual = s.pickOwners[d.round - 1][slotOf(d.order[d.pick])];
+  const atual = s.pickOwners[d.round - 1][slotOf(d.order[o.idx])];
   const minha = s.pickOwners[d.round - 1][slotOf(d.order[o.myIdx])];
   const extra = s.pickOwners[o.extraRound - 1][o.extraSlot];
+  anotarTroca(s, o.teamId, [{ round: d.round, slot: slotOf(d.order[o.myIdx]), idx: o.myIdx }, { round: o.extraRound, slot: o.extraSlot }], [{ round: d.round, slot: slotOf(d.order[o.idx]), idx: o.idx }]);
   atual.from ??= atual.owner; atual.owner = s.userTeam;
   minha.from ??= minha.owner; minha.owner = o.teamId;
   extra.from ??= extra.owner; extra.owner = o.teamId;
   const t = s.teams.find(x => x.id === o.teamId)!;
-  return { ok: true, msg: `Você subiu para a escolha ${d.round}.${d.pick + 1}. ${t.sigla} fica com a sua ${d.round}.${o.myIdx + 1} e uma pick de ${o.extraRound}ª rodada.` };
+  return { ok: true, msg: `Você subiu para a escolha ${d.round}.${o.idx + 1}. ${t.sigla} fica com a sua ${d.round}.${o.myIdx + 1} e uma pick de ${o.extraRound}ª rodada.` };
 }

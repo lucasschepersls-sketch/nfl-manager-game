@@ -1,3 +1,7 @@
+import { SeloJogo } from '../components/SeloJogo';
+import { FERIADO } from '../game/especiais';
+import { quandoNobre } from '../game/nobre';
+import { SEDES } from '../game/sedes';
 import { useMemo, useState } from 'react';
 import { useGame } from '../state/store';
 import { teamById, conferenceSeeds } from '../game/season';
@@ -19,7 +23,7 @@ const PO_ROUNDS: { semana: number; label: string; nome: string }[] = [
 function horario(matchId: string): string {
   let h = 0;
   for (let i = 0; i < matchId.length; i++) h = (h * 31 + matchId.charCodeAt(i)) >>> 0;
-  const slots = ['14:00', '14:00', '17:05', '17:05', '21:20'];
+  const slots = ['14:00', '14:00', '14:00', '17:05', '17:25'];
   return slots[h % slots.length];
 }
 
@@ -249,11 +253,12 @@ function MatchCard({ m, g, seedOf, isPO }: {
         isMine ? 'border-gold shadow-[0_0_16px_rgba(36,87,214,0.18)]' : isPO ? 'border-blood/40' : 'border-line'
       }`}
     >
-      <div className="mb-2.5 flex items-center justify-between gap-2">
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <span className={`tag ${m.jogada ? 'border-line text-dim' : 'border-grass/50 text-grass'}`}>
-          {m.jogada ? (empate ? 'EMPATE' : 'FINAL') : `AGENDADO · ${horario(m.id)}`}
+          {m.jogada ? (empate ? 'EMPATE' : 'FINAL') : m.feriado ? `Agendado, ${FERIADO[m.feriado].quando}` : m.nobre ? `Agendado, ${quandoNobre(m)}` : `AGENDADO · ${m.sede ? (SEDES[m.sede].viagem === 0.6 ? '10:30' : '21:20') : horario(m.id)}`}
         </span>
         <span className="flex items-center gap-1.5">
+          <SeloJogo m={m} />
           {isPO && <span className="tag border-blood/50 text-blood" title="Jogo de playoffs">PO</span>}
           {!isPO && isDiv && <span className="tag border-gold/50 text-gold" title="Jogo de divisão">DIV</span>}
           {!isPO && isInter && <span className="tag border-blood/50 text-blood" title="Interconferência">{c.conf}×{f.conf}</span>}
@@ -272,7 +277,7 @@ function MatchCard({ m, g, seedOf, isPO }: {
             <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={26} />
             <div className="min-w-0 leading-tight">
               <div className={`truncate font-disp text-[16px] font-bold ${won ? 'text-goldhi' : ''}`}>{t.cidade} {t.nome}</div>
-              <div className="font-mono text-[11.5px] text-faint">{home ? 'casa' : 'fora'}</div>
+              <div className="font-mono text-[11.5px] text-faint">{m.sede ? home ? 'mandante, campo neutro' : 'visitante' : home ? 'casa' : 'fora'}</div>
             </div>
             {m.jogada ? (
               <span className={`ml-auto font-disp text-[22px] font-extrabold tabular-nums ${won ? 'text-goldhi' : 'text-faint'}`}>{pts}</span>
@@ -322,15 +327,17 @@ function PlayoffBracket({ g, sel, setSel, seedOf }: {
                     const winC = m.jogada && (m.placarCasa ?? 0) > (m.placarFora ?? 0);
                     const winF = m.jogada && (m.placarFora ?? 0) > (m.placarCasa ?? 0);
                     return (
-                      <div key={m.id} className="font-mono text-[11px]">
+                      <div key={m.id} className="space-y-1 border-t border-line/70 pt-1.5 text-[12.5px] first:border-t-0 first:pt-0">
                         <div className={`flex items-center gap-1.5 ${m.jogada && !winC ? 'text-faint' : 'text-dim'}`}>
                           <span className={`w-3 text-right ${seedOf.get(m.casa) ? '' : 'text-faint'}`}>{seedOf.get(m.casa) ?? '–'}</span>
-                          <span className={`truncate ${winC ? 'font-bold text-goldhi' : ''}`}>{c.sigla}</span>
+                          <TeamCrest {...c} size={20} />
+                          <span className={`truncate ${winC ? 'font-bold text-goldhi' : ''}`}>{c.nome}</span>
                           {m.jogada && <span className={`ml-auto ${winC ? 'font-bold text-goldhi' : 'text-faint'}`}>{m.placarCasa}</span>}
                         </div>
                         <div className={`flex items-center gap-1.5 ${m.jogada && !winF ? 'text-faint' : 'text-dim'}`}>
                           <span className={`w-3 text-right ${seedOf.get(m.fora) ? '' : 'text-faint'}`}>{seedOf.get(m.fora) ?? '–'}</span>
-                          <span className={`truncate ${winF ? 'font-bold text-goldhi' : ''}`}>{f.sigla}</span>
+                          <TeamCrest {...f} size={20} />
+                          <span className={`truncate ${winF ? 'font-bold text-goldhi' : ''}`}>{f.nome}</span>
                           {m.jogada && <span className={`ml-auto ${winF ? 'font-bold text-goldhi' : 'text-faint'}`}>{m.placarFora}</span>}
                         </div>
                       </div>

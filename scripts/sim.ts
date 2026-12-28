@@ -12,6 +12,7 @@ import * as O from '../src/game/offseason';
 import * as L from '../src/game/livedraft';
 import { normalizeSave } from '../src/state/store';
 import type { GameState, Player } from '../src/game/types';
+import { semear } from '../tests/base';
 
 const arg = (k: string, d: string) => { const i = process.argv.indexOf(`--${k}`); return i >= 0 ? process.argv[i + 1] : d; };
 const seeds = arg('seeds', '1,2,3').split(',').map(Number);
@@ -21,6 +22,8 @@ const verbose = process.argv.includes('--verbose');
 let totalIssues = 0;
 
 function rodar(seed: number) {
+  semear(seed);   // toda falha se repete com a mesma semente
+  let relogio = 1.8e12; Date.now = () => ++relogio;   // os ids usam o relógio
   const issues: string[] = [];
   const bad = (m: string) => { if (!issues.includes(m)) issues.push(m); };
 
@@ -94,6 +97,11 @@ function rodar(seed: number) {
     let guard = 0;
     while (g.settings.fase !== 'OFF' && guard++ < 60) {
       try { g = S.advance(g).state; } catch (e) { bad(`advance ${ano} ${g.settings.fase} s${g.settings.semana}: ${(e as Error).message}`); break; }
+      // lesões longas existem sem lotar o departamento médico
+      if (g.settings.fase === 'REG' && g.settings.semana === 17) {
+        const fora = g.players.filter(p => p.teamId && p.lesao > 0), longas = fora.filter(p => (p.lesaoTotal ?? 0) >= 8).length;
+        if (longas < 8 || longas > 90 || fora.length > 190) bad(`${ano} sem17: ${fora.length} lesionados, ${longas} longos`);
+      }
       if (g.settings.fase === 'REG' && g.settings.semana === 9) {
         check(g, `${ano} sem9`);
         const ainda = g.players.filter(p => p.teamId && (p.holdout || p.holdin));
@@ -105,6 +113,20 @@ function rodar(seed: number) {
         capSem1.push(`${ano}: cap ${g.settings.cap.toFixed(0)} livre mediana ${livres[15].toFixed(1)} méd ${(livres.reduce((a, b) => a + b, 0) / livres.length).toFixed(1)} máx ${livres[livres.length - 1].toFixed(1)}`);
       }
     }
+    // passe: na NFL, de 6 a 13 QBs passam de 4.000 jardas por ano e uns 15 jogam 16 partidas ou mais
+    const qb4k = g.players.filter(p => p.stats.py >= 4000).length, qb16 = g.players.filter(p => p.pos === 'QB' && p.stats.att >= 250 && p.stats.jogos >= 16).length;
+    const rb1k = g.players.filter(p => p.stats.ry >= 1000).length;   // na NFL, de 7 a 17
+    const lb2 = g.players.filter(p => p.pos === 'LB' && p.stats.sacks >= 10 && p.stats.tackles >= 110);   // na NFL, nenhum de 2021 a 2025
+    if (lb2.length > 2) bad(`${ano}: ${lb2.length} LBs com 10+ sacks e 110+ tackles (${lb2.map(p => p.nome).join(', ')})`);
+    const cem = g.players.filter(p => p.stats.tackles >= 100).length;   // NFL 2021 a 2025: 31 a 50
+    if (cem > 85) bad(`${ano}: ${cem} jogadores com 100+ tackles`);
+    if (rb1k > 24) bad(`${ano}: ${rb1k} jogadores com 1.000+ jardas corridas`);
+    if (qb4k > 16) bad(`${ano}: ${qb4k} QBs com 4.000+ jardas`);
+    const negocios = g.tradeLog.filter(x => x.aceita && x.temporada === g.settings.temporada && x.fase === 'REG').length;
+    if (negocios < 3 || negocios > 35) bad(`${ano}: ${negocios} trocas entre times na temporada`);
+    if (qb16 < 5 || qb16 > 25) bad(`${ano}: ${qb16} QBs com 16+ jogos`);
+    // nenhum RB carrega o ataque sozinho: recordes reais são 416 corridas e 2.105 jardas
+    for (const p of g.players) if (p.pos === 'RB' && (p.stats.car > 500 || p.stats.ry > 2500)) bad(`${ano}: ${p.nome} com ${p.stats.car} corridas e ${p.stats.ry} jardas`);
     if (g.coachFired) { recs.push(`${ano}: usuário demitido`); }
     const me = S.standings(g).find(r => r.teamId === g.userTeam)!;
     recs.push(`${ano}: ${me.v}-${me.d} | trades IA ${g.tradeLog.filter(t => t.temporada === ano && t.a !== g.userTeam && t.b !== g.userTeam).length} | msgs não-arquivadas ${g.messages.filter(m => !m.isArchived).length}`);

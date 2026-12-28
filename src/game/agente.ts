@@ -16,7 +16,7 @@ export function contrapropostasAtivas(s: GameState): Contraproposta[] {
   return (s.contrapropostas ?? []).filter(c => c.chave === k);
 }
 
-export function registrarRecusa(s: GameState, p: Player, contra: ContractOffer, felicidade: number): { ok: boolean; msg: string; mudou: true } {
+export function registrarRecusa(s: GameState, p: Player, contra: ContractOffer, felicidade: number, motivos: string[] = []): { ok: boolean; msg: string; mudou: true } {
   const k = chaveMomento(s);
   const renovacao = !p.teamId;
   const lista = (s.contrapropostas ?? []).filter(c => c.chave === k);
@@ -30,7 +30,7 @@ export function registrarRecusa(s: GameState, p: Player, contra: ContractOffer, 
     return { ok: false, mudou: true, msg: `${p.nome} recusou pela ${tentativas}ª vez e encerrou as conversas até o fim da temporada.` };
   }
   s.contrapropostas = [...resto, { playerId: p.id, nome: p.nome, offer: contra, tentativas, chave: k, renovacao }];
-  return { ok: false, mudou: true, msg: `${p.nome} recusou (${felicidade}%). Contraproposta do agente: ${fmtM(contra.base)}/ano por ${contra.years} ano(s). Restam ${MAX_TENTATIVAS - tentativas} tentativa(s).` };
+  return { ok: false, mudou: true, msg: `${p.nome} recusou (${felicidade}%)${motivos.length ? `. Pesou: ${motivos.join('; ')}` : ''}. Contraproposta do agente: ${fmtM(contra.base)}/ano por ${contra.years} ano(s). Restam ${MAX_TENTATIVAS - tentativas} tentativa(s).` };
 }
 
 export function aceitarContraproposta(s: GameState, playerId: string): { ok: boolean; msg: string } {

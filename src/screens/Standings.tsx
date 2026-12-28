@@ -2,23 +2,22 @@
  * 🏆 Classificação Oficial — duas camadas.
  * CAMADA 1: campanha (Win %) sempre em primeiro lugar.
  * CAMADA 2: tiebreakers só entre campanhas idênticas, com o
- *           critério usado visível em cada linha empatada.
+ *           critério usado explicado embaixo de cada divisão.
  * ============================================================ */
 
 import { useMemo, useState } from 'react';
 import { useGame } from '../state/store';
-import { teamById, divisionTable, conferenceTable, fmtM, fmtRecord } from '../game/season';
-import { fmtWinPct, fmtGB, CRITERIA_SHORT, DIVISION_CRITERIA_LABELS } from '../game/tiebreakers';
+import { teamById, divisionTable, conferenceTable, fmtRecord } from '../game/season';
+import { fmtWinPct, fmtGB } from '../game/tiebreakers';
 import type { Conf } from '../game/types';
-import { TeamCrest, Panel } from '../components/ui';
+import { Dobra } from '../components/Dobra';
+import { TeamCrest } from '../components/ui';
+import { SemanaDecisiva } from '../components/SemanaDecisiva';
+import { ChaveHoje } from '../components/ChaveHoje';
 import { calculateForecasts } from '../game/forecasts';
-import { generatePowerRankings } from '../game/season';
+import { fraseDesempate } from '../game/season';
 
 const CONF_LABEL: Record<Conf, string> = { AFC: 'AFC', NFC: 'NFC' };
-const CONF_FULL: Record<Conf, string> = {
-  AFC: 'American Football Conference',
-  NFC: 'National Football Conference',
-};
 const DIV_NAMES = ['Leste', 'Norte', 'Sul', 'Oeste'];
 
 function RecordCell({ v, e, d }: { v: number; e: number; d: number }) {
@@ -30,30 +29,10 @@ function RecordCell({ v, e, d }: { v: number; e: number; d: number }) {
   );
 }
 
-/* chip do critério de desempate, com tooltip explicativo */
-function TiebreakChip({ k, note }: { k: string; note: string }) {
-  if (!k) return <span className="font-mono text-[11px] text-faint/50">—</span>;
-  const tone =
-    k === 'h2h' ? 'var(--color-blood)' :
-    k === 'div' || k === 'conf' ? 'var(--color-gold)' :
-    k === 'sov' || k === 'sos' ? 'var(--color-ice)' : 'var(--color-dim)';
-  return (
-    <span
-      className="tb-chip cursor-help"
-      style={{ color: tone, borderColor: tone }}
-      title={`${note} — aplicado porque a campanha é idêntica à do time de cima`}
-    >
-      {CRITERIA_SHORT[k] ?? k} <span className="opacity-70">⚠</span>
-    </span>
-  );
-}
-
-function DivisionCard({ conf, div, delay, extra }: { conf: Conf; div: number; delay: number; extra: { pr: Map<string, number>; po: Map<string, number> | null } }) {
+function DivisionCard({ conf, div, delay, po }: { conf: Conf; div: number; delay: number; po: Map<string, number> | null }) {
   const { st } = useGame();
   const g = st.game!;
   const rows = useMemo(() => divisionTable(g, conf, div), [g, conf, div]);
-  const leader = rows[0];
-  const leaderTeam = leader ? teamById(g, leader.teamId) : null;
 
   return (
     <div className="reveal-panel border border-line bg-panel" style={{ animationDelay: `${delay}ms` }}>
@@ -61,11 +40,6 @@ function DivisionCard({ conf, div, delay, extra }: { conf: Conf; div: number; de
         <span className="font-disp text-[15px] font-extrabold text-goldhi">
           {CONF_LABEL[conf]} {DIV_NAMES[div]}
         </span>
-        {leaderTeam && (
-          <span className="ml-auto flex items-center gap-1.5 font-mono text-[11.5px] text-faint">
-            líder <TeamCrest cor={leaderTeam.cor} cor2={leaderTeam.cor2} sigla={leaderTeam.sigla} conf={leaderTeam.conf} size={18} />
-          </span>
-        )}
       </div>
 
       <table className="w-full">
@@ -74,12 +48,9 @@ function DivisionCard({ conf, div, delay, extra }: { conf: Conf; div: number; de
             <th className="px-2 py-1.5 text-left font-medium">#</th>
             <th className="px-1 py-1.5 text-left font-medium">Time</th>
             <th className="px-1 py-1.5 text-right font-medium">Campanha</th>
-            <th className="px-1 py-1.5 text-right font-medium" title="Win Percentage — critério primário (sempre)">%</th>
-            <th className="px-1 py-1.5 text-right font-medium" title="Games Behind — jogos atrás do líder">GB</th>
-            <th className="hidden px-1 py-1.5 text-right font-medium sm:table-cell" title="Recorde dentro da divisão">DIV</th>
-            <th className="px-1 py-1.5 text-right font-medium" title="Power ranking desta semana">PR</th>
-            {extra.po && <th className="px-1 py-1.5 text-right font-medium" title="Chance de playoffs (simulação do resto da temporada)">PO%</th>}
-            <th className="hidden px-2 py-1.5 text-right font-medium sm:table-cell" title="Critério de desempate usado (só em campanhas iguais)">Desempate</th>
+            <th className="px-1 py-1.5 text-right font-medium" title="Jogos atrás do líder">Atrás</th>
+            <th className="hidden px-1 py-1.5 text-right font-medium sm:table-cell" >Na divisão</th>
+            {po && <th className="py-1.5 pl-1 pr-3.5 text-right font-medium" title="Chance de ir aos playoffs, simulando o resto da temporada">Playoffs</th>}
           </tr>
         </thead>
         <tbody>
@@ -91,7 +62,6 @@ function DivisionCard({ conf, div, delay, extra }: { conf: Conf; div: number; de
                 key={r.teamId}
                 className={[
                   'reveal-row border-b border-line2/60 transition-colors last:border-0 hover:bg-white/[0.04]',
-                  r.tiedAbove ? 'tied-row' : '',
                   isMe ? 'bg-gold/[0.07]' : '',
                 ].join(' ')}
                 style={{ animationDelay: `${delay + i * 55}ms` }}
@@ -106,29 +76,18 @@ function DivisionCard({ conf, div, delay, extra }: { conf: Conf; div: number; de
                     <span className={`font-disp text-[14px] font-bold ${isMe ? 'text-goldhi' : 'text-ink'}`}>
                       {t.sigla}
                     </span>
-                    {r.tiedAbove && (
-                      <span className="tag hidden border-gold/50 bg-gold/10 px-1 py-0 text-[8px] text-gold sm:inline" title="Mesma campanha do time de cima — desempate aplicado">
-                        EMPATE
-                      </span>
-                    )}
                   </span>
                 </td>
                 <td className="px-1 py-2 text-right"><RecordCell v={r.v} e={r.e} d={r.d} /></td>
-                <td className="px-1 py-2 text-right font-mono text-[12.5px] font-bold text-grass" title="Win Percentage — sempre o 1º critério">
-                  {fmtWinPct(r.winPct ?? 0)}
-                </td>
                 <td className="px-1 py-2 text-right font-mono text-[12px] text-dim">{fmtGB(r.gamesBehind ?? 0)}</td>
                 <td className="hidden px-1 py-2 text-right font-mono text-[12px] text-dim sm:table-cell">{r.divRec}</td>
-                <td className="px-1 py-2 text-right font-mono text-[12px] text-dim">{extra.pr.get(r.teamId) ?? '–'}</td>
-                {extra.po && <td className={`px-1 py-2 text-right font-mono text-[12px] ${(extra.po.get(r.teamId) ?? 0) >= 50 ? 'text-grass' : 'text-dim'}`}>{extra.po.get(r.teamId) ?? 0}%</td>}
-                <td className="hidden px-2 py-2 text-right sm:table-cell">
-                  <TiebreakChip k={r.tiebreakKey ?? ''} note={r.tiebreakNote ?? ''} />
-                </td>
+                {po && <td className={`py-2 pl-1 pr-3.5 text-right font-mono text-[12px] ${(po.get(r.teamId) ?? 0) >= 50 ? 'text-grass' : 'text-dim'}`}>{po.get(r.teamId) ?? 0}%</td>}
               </tr>
             );
           })}
         </tbody>
       </table>
+      {rows.some(r => r.desempate) && <ul className="border-t border-line2 px-3.5 py-2 text-[12px] text-dim" data-desempates>{rows.filter(r => r.desempate).map(r => <li key={r.teamId}><b className="text-ink">{teamById(g, r.teamId).sigla}</b> atrás de <b className="text-ink">{teamById(g, r.desempate!.acima).sigla}</b>: {fraseDesempate(r.desempate!)}</li>)}</ul>}
     </div>
   );
 }
@@ -142,8 +101,8 @@ function SeedStrip({ conf, delay }: { conf: Conf; delay: number }) {
   return (
     <div className="reveal-panel border border-line bg-panel2 px-3 py-2.5" style={{ animationDelay: `${delay}ms` }}>
       <div className="mb-2 flex items-baseline gap-2">
-        <span className="font-disp text-[13px] font-extrabold text-ink">Seeds {CONF_LABEL[conf]}</span>
-        <span className="font-mono text-[11px] text-faint">★ = campeão de divisão · 1º folga no Wild Card</span>
+        <span className="font-disp text-[13px] font-extrabold text-ink">Classificados da {CONF_LABEL[conf]}</span>
+        <span className="font-mono text-[11px] text-faint">★ campeão de divisão</span>
       </div>
       <div className="flex flex-wrap gap-1.5">
         {rows.map(r => {
@@ -171,68 +130,26 @@ function SeedStrip({ conf, delay }: { conf: Conf; delay: number }) {
   );
 }
 
-/* legenda explicando as duas camadas */
-function RulesPanel() {
-  const criteria: [string, string][] = [
-    ['h2h', 'Head-to-head (confronto direto)'],
-    ['div', 'Recorde dentro da divisão'],
-    ['common', 'Recorde contra adversários comuns (mín. 4 jogos)'],
-    ['conf', 'Recorde dentro da conferência'],
-    ['sov', 'Strength of Victory — campanha dos times que venceu'],
-    ['sos', 'Strength of Schedule — campanha dos times que enfrentou'],
-    ['net', 'Pontos (marcados − sofridos)'],
-    ['coin', 'Sorteio (coin toss)'],
-  ];
+const CRITERIOS = ['Confronto direto', 'Jogos na divisão', 'Adversários em comum (mínimo de 4 jogos)', 'Jogos na conferência', 'Campanha dos times que venceu', 'Campanha dos times que enfrentou', 'Saldo de pontos', 'Sorteio'];
+
+function Regras() {
   return (
-    <Panel title="Como funciona o desempate" pad={false}>
-      <div className="grid gap-0 md:grid-cols-2">
-        <div className="border-b border-line px-4 py-3.5 md:border-b-0 md:border-r">
-          <div className="font-disp text-[15px] font-extrabold text-grass">Camada 1 — Campanha</div>
-          <p className="mt-1.5 font-mono text-[11.5px] leading-relaxed text-dim">
-            O <b className="text-ink">Win Percentage</b> é <b className="text-ink">sempre</b> o critério primário.
-            Times com campanhas diferentes <b className="text-ink">nunca</b> precisam de desempate —
-            a ordem é decidida só pelo recorde.
-          </p>
-        </div>
-        <div className="px-4 py-3.5">
-          <div className="font-disp text-[15px] font-extrabold text-gold">Camada 2 — Só em empate</div>
-          <p className="mt-1.5 font-mono text-[11.5px] leading-relaxed text-dim">
-            Se dois ou mais times têm <b className="text-ink">exatamente o mesmo Win %</b>, os critérios abaixo são
-            aplicados <b className="text-ink">em sequência</b> até desempatar. O critério usado aparece na coluna
-            <b className="text-gold"> Desempate</b> de cada linha empatada.
-          </p>
-          <ol className="mt-2.5 space-y-1">
-            {criteria.map(([k, label], i) => (
-              <li key={k} className="flex items-baseline gap-2 font-mono text-[11.5px] text-dim">
-                <span className="w-4 shrink-0 text-right font-bold text-gold/70">{i + 1}.</span>
-                <span className="tag border-line px-1 py-0 text-[8.5px] text-faint">{CRITERIA_SHORT[k]}</span>
-                <span>{label}</span>
-              </li>
-            ))}
-          </ol>
-        </div>
+    <Dobra id="regras-desempate" titulo="Como funciona o desempate" resumo="Só vale entre campanhas iguais">
+      <div className="px-4 py-3 text-[12.5px] text-dim">
+        <p>Entre times com a mesma campanha, vale o primeiro critério que separar os dois:</p>
+        <ol className="mt-2 list-inside list-decimal space-y-1">{CRITERIOS.map(c => <li key={c}>{c}</li>)}</ol>
+        <p className="mt-2">Campeões de divisão (1º ao 4º) ficam sempre à frente dos wild cards (5º ao 7º).</p>
       </div>
-      <div className="border-t border-line bg-panel2 px-4 py-2 font-mono text-[11.5px] text-faint">
-        🏆 Regra de ouro: campeões de divisão (seeds 1–4) ficam <b className="text-goldhi">sempre</b> à frente dos wild cards (5–7), qualquer que seja o recorde.
-      </div>
-    </Panel>
+    </Dobra>
   );
 }
 
 export function StandingsScreen() {
-  const { st, dispatch } = useGame();
+  const { st } = useGame();
   const g = st.game!;
-  const [conf, setConf] = useState<Conf>('AFC');
+  const [conf, setConf] = useState<Conf>(() => g.settings.fase === 'REG' && g.settings.semana === 18 ? teamById(g, g.userTeam).conf : 'AFC');
 
-  const userTeam = teamById(g, g.userTeam);
-  // colunas que antes ficavam em abas próprias: power ranking e chance de playoffs
-  const extra = useMemo(() => {
-    const pr = new Map(generatePowerRankings(g).map(e => [e.teamId, e.rank]));
-    const fase = g.settings.fase;
-    const po = fase === 'REG' && g.settings.semana > 1 ? new Map([...calculateForecasts(g, 500).byTeam].map(([id, f]) => [id, f.playoffs])) : null;
-    return { pr, po };
-  }, [g.matches, g.settings.semana]); // eslint-disable-line react-hooks/exhaustive-deps
-  void fmtM; void DIVISION_CRITERIA_LABELS;
+  const po = useMemo(() => g.settings.fase === 'REG' && g.settings.semana > 1 ? new Map([...calculateForecasts(g, 500).byTeam].map(([id, f]) => [id, f.playoffs])) : null, [g.matches, g.settings.semana]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="space-y-5">
@@ -241,15 +158,13 @@ export function StandingsScreen() {
         <div className="relative flex flex-wrap items-center gap-4 px-5 py-4">
           <div>
             <h1 className="font-disp text-[28px] font-extrabold leading-none">
-              Classificação oficial
+              Classificação
             </h1>
             <p className="mt-1 font-mono text-[11px] text-faint">
-              Temporada {g.settings.temporada} · Semana {g.settings.semana} · Campanha em 1º lugar, desempates só em igualdade
+              Temporada {g.settings.temporada} · Semana {g.settings.semana}
             </p>
           </div>
           <div className="ml-auto flex flex-wrap gap-1.5">
-            <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'SCREEN', screen: 'previsoes' })}>Previsões completas</button>
-            <button className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: 'SCREEN', screen: 'power-rankings' })}>Power rankings</button>
             {(['AFC', 'NFC'] as Conf[]).map(c => (
               <button
                 key={c}
@@ -263,15 +178,16 @@ export function StandingsScreen() {
         </div>
       </header>
 
-      <SeedStrip conf={conf} delay={40} />
+      {g.settings.fase === 'REG' && g.settings.semana === 18 && <SemanaDecisiva g={g} conf={conf} />}
+      {g.settings.fase === 'REG' && g.settings.semana > 1 ? <ChaveHoje g={g} conf={conf} /> : <SeedStrip conf={conf} delay={40} />}
 
       <div className="grid gap-4 lg:grid-cols-2">
         {[0, 1, 2, 3].map(div => (
-          <DivisionCard key={`${conf}-${div}`} conf={conf} div={div} delay={100 + div * 70} extra={extra} />
+          <DivisionCard key={`${conf}-${div}`} conf={conf} div={div} delay={100 + div * 70} po={po} />
         ))}
       </div>
 
-      <RulesPanel />
+      <Regras />
     </div>
   );
 }

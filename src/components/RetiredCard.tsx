@@ -5,7 +5,7 @@ import type { Aposentado } from '../game/lideresFranquia';
 import type { GameState } from '../game/types';
 import { LineChart, SERIES } from './charts';
 import { Insignias } from './Patches';
-import { PosBadge } from './ui';
+import { PosBadge, TimeSigla } from './ui';
 
 /** Cartão resumido de quem já se aposentou: carreira, times, pico, prêmios e temporada a temporada. */
 export function RetiredCard({ g, id, a }: { g: GameState; id: string; a: Aposentado }) {
@@ -67,7 +67,7 @@ export function RetiredCard({ g, id, a }: { g: GameState; id: string; a: Aposent
           <div className="overflow-x-auto">
             <table className="tbl"><thead><tr><th>Ano</th><th>Time</th><th className="num">Nota</th><th className="num">Jogos</th>{cols.map(c => <th key={c.label} className="num">{c.label}</th>)}</tr></thead>
               <tbody>{a.hist.map(h => (
-                <tr key={`${h[0]}${h[1]}`}><td>{h[0]}</td><td>{sigla(h[1])}</td><td className="num">{h[2]}</td><td className="num">{h[3]}</td>
+                <tr key={`${h[0]}${h[1]}`}><td>{h[0]}</td><td><TimeSigla t={g.teams.find(x => x.id === h[1])} size={16} /></td><td className="num">{h[2]}</td><td className="num">{h[3]}</td>
                   {cols.map(c => <td key={c.label} className="num">{Number(h[4 + c.i]).toLocaleString('pt-BR')}</td>)}</tr>
               ))}</tbody></table>
           </div>

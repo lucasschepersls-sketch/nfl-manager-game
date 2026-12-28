@@ -71,8 +71,8 @@ export function opcoesConversa(s: GameState, p: Player): { id: OpcaoConversa; la
   const temPromessa = (s.promessas ?? []).some(x => x.pid === p.id);
   return [
     { id: 'ouvir', label: 'Ouvir e apoiar', desc: `Moral +${ganhoConversa(s, p, 'ouvir')}, sem compromisso.`, ok: true },
-    { id: 'snaps', label: 'Prometer titularidade', desc: `Moral +${ganhoConversa(s, p, 'snaps')}. Se não for titular em 3 semanas: −${custoQuebra(p, 'snaps')} e química −2.`, ok: p.status !== 'TIT' && !temPromessa && s.settings.fase === 'REG' && s.settings.semana <= 14 },
-    { id: 'contrato', label: 'Prometer renovação', desc: `Moral +${ganhoConversa(s, p, 'contrato')}. Se não estender até o fim da temporada: −${custoQuebra(p, 'contrato')} e química −2.`, ok: p.contrato <= 2 && !temPromessa && s.settings.fase !== 'OFF' },
+    { id: 'snaps', label: 'Prometer titularidade', desc: `Moral +${ganhoConversa(s, p, 'snaps')}. Se não for titular em 3 semanas: −${custoQuebra(p, 'snaps')} e o grupo perde a confiança.`, ok: p.status !== 'TIT' && !temPromessa && s.settings.fase === 'REG' && s.settings.semana <= 14 },
+    { id: 'contrato', label: 'Prometer renovação', desc: `Moral +${ganhoConversa(s, p, 'contrato')}. Se não estender até o fim da temporada: −${custoQuebra(p, 'contrato')} e o grupo perde a confiança.`, ok: p.contrato <= 2 && !temPromessa && s.settings.fase !== 'OFF' },
   ];
 }
 
@@ -114,7 +114,7 @@ export function pedidosDeConversa(s: GameState, rng: Rng) {
       p.moral = clampM(p.moral - custo);
       const t = s.teams.find(x => x.id === s.userTeam); if (t) t.quimica = Math.max(0, t.quimica - 1);
       anotarMoral(s, p, -custo, 'você ignorou o pedido de conversa');
-      fecharPedido(s, `Você não respondeu a tempo. ${p.nome}: moral −${custo}, e a química do time caiu 1.`);
+      fecharPedido(s, `Você não respondeu a tempo. ${p.nome}: moral −${custo}, e o grupo reparou.`);
     }
     return;
   }

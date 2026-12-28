@@ -11,16 +11,11 @@ export function SaidaEditor({ offer, onChange }: { offer: ContractOffer; onChang
   const c = makeContract({ ...offer, saidaApos: atual });
   return (
     <div className="mt-3">
-      <div className="mb-1 flex justify-between font-mono text-[11.5px] text-dim">
-        <span>Cláusula de corte</span>
-        <b className="text-ink">{atual ? `saída livre após o ano ${atual}` : 'nenhuma'}</b>
-      </div>
-      <div className="flex flex-wrap gap-1">
-        <button type="button" className={`btn btn-sm ${!atual ? 'btn-gold' : 'btn-ghost'}`} onClick={() => onChange(undefined)}>Sem cláusula</button>
-        {opcoes.map(n => (
-          <button key={n} type="button" className={`btn btn-sm ${atual === n ? 'btn-gold' : 'btn-ghost'}`} onClick={() => onChange(n)}>Após o ano {n}</button>
-        ))}
-      </div>
+      <label className="flex items-center justify-between gap-2 text-[12.5px] text-dim">Cláusula de corte
+        <select className="sel" value={atual ?? 0} onChange={e => onChange(+e.target.value || undefined)}>
+          <option value={0}>Nenhuma</option>
+          {opcoes.map(n => <option key={n} value={n}>Saída livre após o ano {n}</option>)}
+        </select></label>
       <p className="mt-1 text-[11px] text-faint">
         {atual
           ? `O bônus entra no cap só até o ano ${atual} (${c.capHits.slice(0, atual).map(fmtM).join(', ')}). Depois disso, cortar não deixa dead cap. O agente conta a cláusula como ${fmtM(custo)}/ano a menos.`
