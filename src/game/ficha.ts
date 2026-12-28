@@ -10,10 +10,12 @@ export const FICHA_INFO: Record<Ficha, { label: string; desc: string }> = {
   lesao: { label: 'Lesão na faculdade', desc: 'Passou por cirurgia na faculdade: 35% mais risco de se machucar em campo.' },
   fora: { label: 'Fora de campo', desc: 'Teve problemas fora de campo: pode se envolver em incidentes nas 3 primeiras temporadas, o que pesa no vestiário.' },
 };
+/** Ainda está na classe do draft. Quem foi escolhido ou sobrou do draft já é profissional, mesmo sem time e com a ficha de scouting guardada. */
+export const ehProspecto = (p: Player) => !p.teamId && !!p.scout && !p.draft && !p.udfa;
 /** Quanto a ficha derruba o prospecto no consenso da liga. */
 export const pesoFicha = (p: Pick<Player, 'ficha'>) => (p.ficha === 'fora' ? 5 : p.ficha === 'lesao' ? 4 : 0);
 /** Você já sabe? Vale para quem entrevistou, completou os relatórios ou já tem o jogador na liga. */
-export const fichaConhecida = (p: Player) => !!p.teamId || !p.scout || !!p.scout.entrevista || p.scout.reports >= p.scout.maxReports;
+export const fichaConhecida = (p: Player) => !ehProspecto(p) || !!p.scout!.entrevista || p.scout!.reports >= p.scout!.maxReports;
 export const sortearFicha = (p: Player, rng: Rng): Ficha | undefined => {
   const fora = personalidade(p) === 'explosivo' ? 0.16 : personalidade(p) === 'lider' ? 0.01 : 0.05;
   return rng.chance(fora) ? 'fora' : rng.chance(0.09) ? 'lesao' : undefined;

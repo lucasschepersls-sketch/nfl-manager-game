@@ -19,6 +19,7 @@ import { reducer } from '../src/state/store';
 import type { GameState, Message, MessageAction, Player } from '../src/game/types';
 import { arg, semear, suite } from './base';
 import { conferirTextos } from './textos';
+import { ehProspecto } from '../src/game/ficha';
 
 type Acao = Parameters<typeof reducer>[1];
 const seed = +arg('seed', '1'), ANOS = +arg('anos', '3'), t = suite('avisos'), vistos: Record<string, number> = {};
@@ -94,7 +95,10 @@ let g = newGame(arg('team', ['ten', 'kc', 'car', 'det'][seed % 4]), seed); S.enf
 // com o mesmo OVR, o mais novo pede mais, em toda posição
 for (const p of ['QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'CB', 'S'].map(k => S.playersOf(g, g.userTeam).filter(x => x.pos === k).sort((a, b) => b.ovr - a.ovr)[0]))
   for (const [novo, velho] of [[25, 31], [28, 33], [31, 35]]) { const pede = (idade: number) => calcExpectations({ ...p, idade, ovr: 88 }, 1).aav; t.ok(pede(novo) > pede(velho), 'mais novo pede mais com o mesmo OVR', () => `${p.pos} ${novo} anos ${pede(novo)} × ${velho} anos ${pede(velho)}`); }
-const passo = () => { const onde = `${g.settings.temporada} ${g.settings.fase}${g.offPhase ?? ''} semana ${g.settings.semana}`; confere(g, onde); conferirTextos(g, t, onde); if (g.settings.semana % 3 === 0) semDono(g, onde); };
+/** Prospecto é só quem está na classe do draft: no mercado, todos são free agents. */
+const mercado = (onde: string) => { const x = g.faPool.filter(ehProspecto), y = g.draftClass.filter(p => !ehProspecto(p));
+  t.ok(!x.length && !y.length, 'free agent não aparece como prospecto', () => `${onde}: ${[...x, ...y].slice(0, 3).map(p => p.nome)}`); if (g.faPool.some(p => p.scout)) conta('free agent vindo do draft'); };
+const passo = () => { const onde = `${g.settings.temporada} ${g.settings.fase}${g.offPhase ?? ''} semana ${g.settings.semana}`; mercado(onde); confere(g, onde); conferirTextos(g, t, onde); if (g.settings.semana % 3 === 0) semDono(g, onde); };
 for (let ano = 0; ano < ANOS; ano++) {
   passo();
   while (g.settings.fase !== 'OFF') { g = S.advance(g).state; g.coachFired = undefined; passo(); }

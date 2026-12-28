@@ -12,7 +12,6 @@ import {
   OFF_PHASES, validateRosterDetailed, capUsed, playersOf, fmtM, teamById, marketValue, pendentesDoUsuario,
 } from '../game/season';
 import { calcExpectations } from '../game/contracts';
-import { estimateAspect } from '../game/scouting';
 import { AvancarOffseason } from '../components/Controls';
 import { LinkSiglas, Termo } from '../components/Ajuda';
 import { Panel, Bar, PosBadge, Ovr, TeamCrest, TimeSigla } from '../components/ui';
@@ -613,26 +612,25 @@ function CortesDaLiga({ g, ph, irPara }: { g: GameState; ph: number; irPara: (s:
   );
 }
 
-/** Fase 4: os não draftados com mais potencial (segundo o seu scouting) custam o mínimo. */
+/** Fase 4: os não draftados com mais potencial custam o mínimo. */
 function UdfaPromissores({ g }: { g: GameState }) {
   const { dispatch } = useGame();
   const lista = g.faPool
     .filter(p => p.udfa === g.settings.temporada)
-    .map(p => ({ p, est: estimateAspect(p, 'pot') }))
-    .filter(x => x.est.center >= 68)
-    .sort((a, b) => b.est.center - a.est.center)
+    .filter(p => p.pot >= 68)
+    .sort((a, b) => b.pot - a.pot)
     .slice(0, 8);
   if (!lista.length) return null;
   return (
     <Panel title="Não draftados promissores" pad={false} right={<span className="text-[12px] text-faint">contrato mínimo de 3 anos</span>}>
-      {lista.map(({ p, est }) => {
+      {lista.map(p => {
         const base = Math.max(0.8, Math.round(calcExpectations(p, g.settings.inflacao).aav * 10) / 10);
         return (
           <div key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line2 px-4 py-2 text-[13px] last:border-b-0">
             <PosBadge pos={p.pos} /><span className="min-w-[140px] flex-1"><PlayerLink p={p} face /></span>
             <span className="text-faint">{p.idade}a · {p.scout?.college ?? ''}</span>
             <Ovr v={p.ovr} />
-            <span className="text-dim" title="Potencial estimado pelo seu scouting">pot <b className="text-ink">{est.label}</b></span>
+            <span className="text-dim">pot <b className="text-ink">{p.pot}</b></span>
             <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'SIGN_OFFER', playerId: p.id, offer: { years: 3, base, bonus: 0, structure: 'BALANCED' } })}>Contratar · {fmtM(base)}/ano</button>
           </div>
         );

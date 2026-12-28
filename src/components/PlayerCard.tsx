@@ -16,6 +16,7 @@ import { useGame } from '../state/store';
 import { ATTR_FULL, ATTR_KEYS, OVR_WEIGHTS, POS_LABEL, POS_STATS } from '../game/data';
 import { deadCapIfCut } from '../game/contracts';
 import { estimateAspect } from '../game/scouting';
+import { ehProspecto } from '../game/ficha';
 import { Ovr, PosBadge, TeamCrest, TimeSigla } from './ui';
 import { Portrait } from './Portrait';
 import { LineChart, Legend, SERIES } from './charts';
@@ -103,7 +104,7 @@ export function PlayerCard() {
   const sigla = (id: string) => g.teams.find(t => t.id === id)?.sigla ?? id.toUpperCase();
   const pesos = new Map<AttrKey, number>(OVR_WEIGHTS[p.pos]);
   const attrs = [...ATTR_KEYS].sort((a, b) => (pesos.get(b.k) ?? 0) - (pesos.get(a.k) ?? 0));
-  const prospecto = !p.teamId && !!p.scout;
+  const prospecto = ehProspecto(p);
   const revelado = !prospecto || estimateAspect(p, 'ovr').exact;
   // o combine mede o físico: velocidade (40 jardas), força (supino → bloqueio) e fôlego
   const attrVisivel = (k: AttrKey) => revelado || (!!p.scout?.combine && (k === 'velocidade' || k === 'bloqueio' || k === 'resistencia'));
@@ -318,7 +319,7 @@ function Trajetoria({ g, p }: { g: GameState; p: Player }) {
 }
 
 /** Notas e números que o usuário pode ver (prospecto não revelado fica oculto). */
-const known = (p: Player) => !(!p.teamId && p.scout) || estimateAspect(p, 'ovr').exact;
+const known = (p: Player) => !ehProspecto(p) || estimateAspect(p, 'ovr').exact;
 
 function CompareCard({ g, a, b, onClose, onBack }: { g: GameState; a: Player; b: Player; onClose: () => void; onBack: () => void }) {
   const { dispatch } = useGame();
@@ -353,7 +354,7 @@ function CompareCard({ g, a, b, onClose, onBack }: { g: GameState; a: Player; b:
           <Portrait p={p} size={48} />
           <button className="player-link font-hand text-[20px] leading-tight" onClick={() => dispatch({ type: 'OPEN_CARD', playerId: p.id })}>{p.nome}</button>
         </div>
-        <div className="mt-0.5 flex items-center gap-1.5 text-[12px] font-normal text-faint"><PosBadge pos={p.pos} />{t ? <TimeSigla t={t} size={16} /> : p.scout ? 'Prospecto' : 'Free agent'}</div>
+        <div className="mt-0.5 flex items-center gap-1.5 text-[12px] font-normal text-faint"><PosBadge pos={p.pos} />{t ? <TimeSigla t={t} size={16} /> : ehProspecto(p) ? 'Prospecto' : 'Free agent'}</div>
       </th>
     );
   };
