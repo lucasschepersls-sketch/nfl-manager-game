@@ -90,7 +90,7 @@ import { anunciarPremios, bonusPremio, checarMarcos, registrarGaleria, registrar
 import { emptyProBowl, runWeeklyProBowlVoting, selectProBowlRoster, type WeekBox } from './probowl';
 import { recordCoachEvaluation, sendBoardUpdate, agruparColetivas, registrarBalancoTreino, assediarCoordenador, resolverAssedio, checkUserFiring, checkEndSeasonFiring, generateAiCoachFirings, sendProBowlResults, sendSuperBowlMessage, sendInjuryMessage, sendContractMessage, sendPostgameInterview, notify, resolveCoachVacancies, blackMonday, publishNews, interessa, autoArchiveInfo, ownerFiresCoordinator } from './messaging';
 import { addChurn, adjustReputation, recalcChemistry } from './franchise';
-import { junhoSplit, calcExpectations, makeContract, noTopo, makeTagContract, negotiationHappiness, comporExtensao, extensaoAdiada, novatoHoje, shouldHoldout, shouldHoldin, deadCapIfCut, migrateLegacyContract, STRUCT_LABEL, salaryCurve, restructureContract, restructureSaving, mercadoDe } from './contracts';
+import { junhoSplit, calcExpectations, makeContract, noTopo, makeTagContract, negotiationHappiness, comporExtensao, extensaoAdiada, novatoHoje, shouldHoldout, shouldHoldin, deadCapIfCut, migrateLegacyContract, STRUCT_LABEL, salaryCurve, restructureContract, restructureSaving, mercadoDe, pertoDoTopo } from './contracts';
 import { playerExpectations, playerHappiness } from './negotiations';
 import { activeOwnerGoal, finalizeOwnerGoals, rollOwnerGoalsForNextSeason, updateOwnerGoalProgress } from './ownership';
 import { novaTemporadaDeTreino, semanaDeTreino, type ResultadoTreino } from './training';
@@ -1275,7 +1275,9 @@ const structPorIdade = (idade: number): ContractStructure => idade >= 30 ? 'FRON
 /** Contrato da IA: time apertado no cap pede cláusula de corte nos contratos longos (paga 5% a mais por ano livre),
  *  desde que o contrato mais caro ainda caiba no espaço livre. */
 export function ofertaIA(s: GameState, p: Player, pedida: ContractOffer, livre: number): ContractOffer {
-  const o = noTopo(pedida, p, s.settings.cap);
+  const teto = noTopo(pedida, p, s.settings.cap), nivelado: ContractOffer = { ...teto, structure: 'BALANCED' };
+  // contrato perto do topo da posição se divide por igual: concentrado, um ano só passaria do teto real
+  const o = pertoDoTopo(teto, p, s.settings.cap) && makeContract(nivelado).capHits[0] <= livre ? nivelado : teto;
   if (o.years < 3 || livre - o.base >= s.settings.cap * 0.08) return o;
   const n = Math.max(1, o.years - 2);
   const base = Math.round(o.base * (1 + 0.05 * (o.years - n)) * 10) / 10;

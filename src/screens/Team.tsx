@@ -863,8 +863,8 @@ export function LeagueRostersScreen() {
       return b.ovr - a.ovr || a.idade - b.idade;
     });
   }, [g, teamId, position, sort]);
-  // sem filtro de posição, abre só com quem joga
-  const vis = banco || position !== 'ALL' ? roster : roster.filter(p => p.status === 'TIT');
+  // sem filtro de posição, abre só com os titulares que decidem
+  const vis = banco || position !== 'ALL' ? roster : roster.filter(p => p.status === 'TIT').slice(0, 10);
   const stats = (p: Player) => !p.stats.jogos ? 'Não jogou' : p.pos === 'OL' ? `${p.stats.jogos} jogo${p.stats.jogos > 1 ? 's' : ''}` : `${p.stats.jogos}J: ${linhaStats(p)}`;
 
   return (
@@ -903,7 +903,7 @@ export function LeagueRostersScreen() {
             </tr>)}</tbody>
           </table>
         </div>
-        {position === 'ALL' && <button className="btn btn-sm btn-ghost mt-3" aria-expanded={banco} onClick={() => setBanco(!banco)}>{banco ? 'Mostrar só os titulares' : `Ver os ${roster.length - vis.length} reservas`}</button>}
+        {position === 'ALL' && <button className="btn btn-sm btn-ghost mt-3" aria-expanded={banco} onClick={() => setBanco(!banco)}>{banco ? 'Mostrar só 10 titulares' : `Ver o elenco completo (${roster.length})`}</button>}
       </Panel>
     </div>
   );

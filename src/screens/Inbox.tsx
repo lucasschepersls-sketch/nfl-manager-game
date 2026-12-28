@@ -7,6 +7,7 @@ import { DecisoesTemporada } from '../components/DecisoesTemporada';
 
 import { PressActions } from '../components/PressActions';
 import { useEffect, useMemo, useState } from 'react';
+import { Dobra } from '../components/Dobra';
 import { useGame } from '../state/store';
 import { teamById, fmtM } from '../game/season';
 import { donoDe, PERSONA, personaDe } from '../game/donos';
@@ -126,7 +127,7 @@ export function AvisosDoClube() {
   const [todos, setTodos] = useState(false);
   const l = useMemo(() => g.messages.filter(m => isInformativa(m) && !soNaMidia(m)).sort((a, b) => b.createdAt - a.createdAt), [g.messages]);
   return (
-    <Panel title="Avisos do clube" pad={false} right={l.length > 3 ? <button className="btn btn-sm btn-ghost" onClick={() => setTodos(!todos)}>{todos ? 'Só os recentes' : `Todos (${l.length})`}</button> : undefined}>
+    <Dobra id="avisos-clube" titulo="Avisos do clube" resumo={l[0]?.subject ?? 'Nenhum ainda'}>
       {!l.length && <p className="p-4 text-[13px] text-faint">Nenhum aviso ainda.</p>}
       <div data-avisos>{l.slice(0, todos ? undefined : 3).map(m => (
         <details key={m.id} className="border-b border-line2 px-4 py-2 last:border-b-0">
@@ -134,7 +135,8 @@ export function AvisosDoClube() {
           <CorpoMensagem m={m} />
           {(m.availableActions ?? []).filter(a => a.kind === 'goto' && a.screen && (a.screen !== 'offseason' || g.settings.fase === 'OFF')).map(a => <button key={a.id} className="btn btn-sm btn-ghost mt-2" onClick={() => dispatch({ type: 'SCREEN', screen: a.screen! })}>{a.label}</button>)}
         </details>))}</div>
-    </Panel>
+      {l.length > 3 && <button className="px-4 py-2 text-[12.5px] text-gold hover:underline" aria-expanded={todos} onClick={() => setTodos(!todos)}>{todos ? 'Só os recentes' : `Mostrar todos (${l.length})`}</button>}
+    </Dobra>
   );
 }
 

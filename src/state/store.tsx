@@ -6,7 +6,7 @@ import { assumirContrato } from '../game/tetoRivais';
 import { definirMentoria } from '../game/mentores';
 import { reunirElenco } from '../game/reuniaoElenco';
 import { FOCUS_LABEL, MAX_INDIVIDUAL } from '../game/training';
-import { responderDespedida } from '../game/despedida';
+import { responderDespedida, vaiParar } from '../game/despedida';
 import { responderRetorno } from '../game/retorno';
 import { responderConjunto } from '../game/conjunto';
 import { responderHardKnocks } from '../game/hardknocks';
@@ -20,7 +20,7 @@ import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type
 import type { ModoPartida } from '../game/engine';
 import { arrumar } from '../game/texto';
 import { encerrarAvisos } from '../game/encerrar';
-import { fazerPacto, responderImprensa, type RespostaImprensa } from '../game/holdout';
+import { encerrarImpasse, fazerPacto, responderImprensa, type RespostaImprensa } from '../game/holdout';
 import type { AttrKey, ContractOffer, Focus, GameState, JobInterviewResponse, Player, Pos, PressResponse, PStatus, Screen, TradeAsset } from '../game/types';
 import { zeroStats } from '../game/types';
 import { marcarExcesso, travada } from '../game/excesso';
@@ -121,6 +121,8 @@ export function normalizeSave(s: GameState | null): GameState | null {
     }
     if (!Array.isArray(s.faPool)) s.faPool = [];
     if (!s.faInicioTemporada && s.settings.fase !== 'OFF') s.faInicioTemporada = s.faPool.map(p => p.id);
+    // quem já avisou que vai parar não segue em impasse por contrato novo
+    for (const p of s.players) if (vaiParar(s, p)) encerrarImpasse(s, p, 'vai se aposentar');
     // no máximo um holdout por time (saves antigos podiam ter vários)
     const holdouts = new Map<string, Player>();
     for (const p of s.players) if (p.holdout && p.teamId) {

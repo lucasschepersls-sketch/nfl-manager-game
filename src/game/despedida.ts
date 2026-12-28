@@ -9,6 +9,7 @@ import { PICO_POS, playersOf, teamById } from './season';
 import { computeStandings } from './tiebreakers';
 import { anotarMoral } from './termometro';
 import { Rng, clamp } from './rng';
+import { emImpasse, encerrarImpasse } from './holdout';
 
 export interface Despedida { ano: number; estado: 'anunciada' | 'feita' }
 /** semana em que as decisões são anunciadas (depois do prazo de trocas) */
@@ -55,12 +56,13 @@ export function anunciarDespedidas(s: GameState, rng: Rng) {
   for (const p of s.players) {
     if (!p.teamId || p.status === 'PS' || !marcante(p) || p.maisUmAno === temporada || !rng.chance(chanceDeParar(p, p.idade + 1) * AVISA)) continue;
     p.despedida = { ano: temporada, estado: 'anunciada' };
-    const meu = p.teamId === s.userTeam, t = teamById(s, p.teamId);
+    const meu = p.teamId === s.userTeam, t = teamById(s, p.teamId), impasse = emImpasse(p);
+    encerrarImpasse(s, p, 'vai se aposentar');   // quem para no fim do ano não tem mais o que negociar
     if (meu || p.ovr >= 86 || (p.careerProBowls ?? 0) >= 3) publishNews(s, 'ÚLTIMA TEMPORADA', `${p.nome} (${p.pos}, ${p.idade} anos) avisou ao ${t.sigla} que para no fim da temporada.`, { teamIds: [t.id] });
     if (!meu) continue;
     const m = ultimoEmCasa(s, t.id), op = m && !m.jogada ? teamById(s, m.fora) : null, pct = chanceDeFicar(s, p);
     notify(s, { category: 'front_office', priority: 'normal', sender: p.nome, senderIcon: '👋', subject: `${p.nome} vai se aposentar no fim da temporada`,
-      body: `${p.nome} (${p.pos}, ${p.idade} anos, OVR ${p.ovr}) quer parar quando a temporada acabar.${op ? `\n\nA despedida diante da torcida é na semana ${m!.rodada}, contra ${op.cidade} ${op.nome}, o último jogo em casa da tabela. Se o time for aos playoffs, a carreira segue até a eliminação ou o título.` : ''}\n\nVocê pode pedir mais um ano uma única vez. Chance de aceitar: ${pct}%.`,
+      body: `${p.nome} (${p.pos}, ${p.idade} anos, OVR ${p.ovr}) quer parar quando a temporada acabar.${impasse ? ' Com isso, a disputa por contrato novo acabou, e ele volta ao time.' : ''}${op ? `\n\nA despedida diante da torcida é na semana ${m!.rodada}, contra ${op.cidade} ${op.nome}, o último jogo em casa da tabela. Se o time for aos playoffs, a carreira segue até a eliminação ou o título.` : ''}\n\nVocê pode pedir mais um ano uma única vez. Chance de aceitar: ${pct}%.`,
       dataPayload: { despedida: p.id }, availableActions: [{ id: 'dp_ok', label: 'Respeitar a decisão', kind: 'despedida', playerId: p.id, segurar: false }, { id: 'dp_mais', label: `Pedir mais um ano (${pct}%)`, kind: 'despedida', playerId: p.id, segurar: true }] });
   }
 }

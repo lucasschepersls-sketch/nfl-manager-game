@@ -206,28 +206,29 @@ export function ClubHomeScreen() {
       )}
       {g.assistente !== undefined && fase !== 'OFF' && <AssistentePainel />}
 
-      <Panel title="Notícias" pad={false} right={
-        <button className={`btn btn-sm ${newsOnlyMine ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setNewsOnlyMine(v => !v)} aria-pressed={newsOnlyMine}>
-          {newsOnlyMine ? 'Meu clube ✓' : 'Meu clube'}
-        </button>
-      }>
+      <Dobra id="noticias" titulo="Notícias" resumo={news[0] ? essencial(news[0].texto) : 'Nenhuma ainda'}>
+        <div className="border-b border-line2 px-4 py-2 text-right">
+          <button className={`btn btn-sm ${newsOnlyMine ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setNewsOnlyMine(v => !v)} aria-pressed={newsOnlyMine}>
+            {newsOnlyMine ? 'Meu clube ✓' : 'Meu clube'}
+          </button>
+        </div>
         {news.length === 0 && <div className="p-5 text-center text-[13px] text-faint">Nenhuma notícia ainda.</div>}
         {news.map(n => (
           <article key={n.id} className="flex gap-3 border-b border-line2 px-4 py-2.5 last:border-b-0">
             <span className={`tag mt-[2px] h-fit shrink-0 ${n.priority === 'high' ? 'border-blood/50 text-blood' : 'border-gold/40 text-gold'}`}>{n.rotulo}</span>
-            <Noticia texto={n.texto} />
+            <p className="min-w-0 flex-1 text-[13px] leading-relaxed text-ink">{essencial(n.texto)}</p>
             <span className="shrink-0 text-[11.5px] text-faint">{n.week ? `S${n.week}` : 'Off'}</span>
           </article>
         ))}
-      </Panel>
+      </Dobra>
     </div>
   );
 }
 
 /** O essencial da notícia: sem a frase de abertura vazia e sem o destaque da partida, que está no Jornal. */
-function Noticia({ texto }: { texto: string }) {
+function essencial(texto: string): string {
   const f = texto.split(/(?<=[.!?]) (?=[A-ZÀ-Ú])/).filter(x => !x.startsWith('Destaque da partida')), so = f.length > 1 && !/[A-Z]{2,3}\b/.test(f[0]) ? f.slice(1) : f;
-  return <p className="min-w-0 flex-1 text-[13px] leading-relaxed text-ink">{so.join(' ') || texto}</p>;
+  return so.join(' ') || texto;
 }
 
 /* ============ Momento da franquia: REBUILD ↔ CONTENDER + entrosamento ============ */
@@ -496,7 +497,7 @@ function SemanasAnteriores({ g, atual }: { g: GameState; atual: NonNullable<Game
         <button className="ml-auto text-gold hover:underline" aria-expanded={grafico} onClick={() => setGrafico(!grafico)}>{grafico ? 'Fechar gráfico' : 'Gráfico da temporada'}</button>
       </div>
     )}
-    <DetalheSemana g={g} rs={rs} antiga={volta > 0} />
+    <div className="px-5"><Dobra id="semana-detalhe" titulo="Moral, lesões e treino" resumo={resumoDetalhe(rs)} painel={false}><DetalheSemana g={g} rs={rs} antiga={volta > 0} /></Dobra></div>
     {grafico && l.length > 1 && <div className="border-t border-line2 px-5 py-3"><GraficoTemporada g={g} l={paraRetro(l)} /></div>}
   </>);
 }
@@ -520,6 +521,12 @@ function ReuniaoElenco({ g }: { g: GameState }) {
   );
 }
 
+/** A semana em uma linha, para quem não abre os detalhes. */
+function resumoDetalhe(rs: NonNullable<GameState['resumoSemana']>): string {
+  const d = rs.moral.para - rs.moral.de;
+  return [`Moral ${rs.moral.para}${d ? ` (${d > 0 ? '+' : ''}${d})` : ''}`, rs.lesoes.length ? qtd(rs.lesoes.length, 'lesão', 'lesões') : 'sem lesões', ...(rs.treino.length ? [`${rs.treino.length} ${rs.treino.length > 1 ? 'evoluíram' : 'evoluiu'}`] : [])].join(' · ');
+}
+
 function DetalheSemana({ g, rs, antiga }: { g: GameState; rs: NonNullable<GameState['resumoSemana']>; antiga: boolean }) {
   const { dispatch } = useGame();
   const go = (screen: import('../game/types').Screen) => () => dispatch({ type: 'SCREEN', screen });
@@ -534,7 +541,7 @@ function DetalheSemana({ g, rs, antiga }: { g: GameState; rs: NonNullable<GameSt
     </div>
   );
   return (
-    <div className="grid gap-x-6 gap-y-3 px-5 py-3 sm:grid-cols-2 lg:grid-cols-4" data-resumo-semana>
+    <div className="grid gap-x-6 gap-y-3 pb-3 pt-1 sm:grid-cols-2 lg:grid-cols-4" data-resumo-semana>
       <Bloco titulo="Moral">
         <div>Média do elenco {rs.moral.para} <span className={cor(d)}>({d === 0 ? 'igual' : sinal(d)})</span></div>
         {rs.moral.subiu && rs.moral.subiu.d >= 5 && <div className="text-dim">{rs.moral.subiu.nome} <span className="text-grass">{sinal(rs.moral.subiu.d)}</span></div>}

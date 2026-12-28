@@ -19,8 +19,8 @@ export function WeeklyScreen() {
     <div className="space-y-5">
       <section className="panel px-6 py-5">
         <div className="text-[12.5px] text-faint">Temporada {d.temporada}, {d.titulo}</div>
-        <h1 className="font-hand mt-1 text-[24px] leading-tight text-ink sm:text-[30px]">{d.manchete}</h1>
-        {d.mvp && <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[13.5px]"><Crest id={d.mvp.teamId} size={24} /><span className="text-dim">MVP da rodada:</span><PosBadge pos={d.mvp.pos} /><PlayerLink p={{ id: d.mvp.playerId, nome: d.mvp.nome }} className="font-semibold" />{!d.manchete.includes(d.mvp.linha) && <span className="text-dim">{d.mvp.linha}</span>}</div>}
+        <h1 className="font-hand mt-1 text-[24px] leading-tight text-ink sm:text-[30px]">{d.mvp && d.manchete.startsWith(d.mvp.nome) ? <><PlayerLink p={{ id: d.mvp.playerId, nome: d.mvp.nome }} />{d.manchete.slice(d.mvp.nome.length)}</> : d.manchete}</h1>
+        {d.mvp && !d.manchete.startsWith(d.mvp.nome) && <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[13.5px]"><Crest id={d.mvp.teamId} size={24} /><span className="text-dim">MVP da rodada:</span><PosBadge pos={d.mvp.pos} /><PlayerLink p={{ id: d.mvp.playerId, nome: d.mvp.nome }} className="font-semibold" />{!d.manchete.includes(d.mvp.linha) && <span className="text-dim">{d.mvp.linha}</span>}</div>}
       </section>
 
       <div className="grid gap-5 lg:grid-cols-[1.2fr_1fr]">

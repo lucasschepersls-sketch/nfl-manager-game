@@ -78,7 +78,6 @@ const shortName = (nome: string) => {
   if (parts.length > 2 && /^(jr\.?|sr\.?|i{2,3}|iv|v)$/i.test(parts[parts.length - 1])) parts.pop();   // "Kenneth Walker III" é K. Walker
   return parts.length > 1 ? `${parts[0][0]}. ${parts[parts.length - 1]}` : nome;
 };
-/** Peso de cada alvo do passe, do titular ao reserva. */
 /** Quanto a casa vale: calibrado para o mandante vencer perto de 55% dos jogos, como na NFL. */
 const MANDO = 0.25;
 /** Quem costuma aparecer em cada jogada de defesa. `mike`: o melhor LB interno, que fica em campo em todos os snaps e lidera os tackles. */
@@ -87,7 +86,8 @@ const SACK = { dl: 1, lb: 0.28, ed: 1.05, cb: 0.05, s: 0.08 }, TACKLE_CORRIDA = 
 const INTERCEPTA = { dl: 0, lb: 0.1, ed: 0.02, cb: 0.19, s: 0.15 }, DESVIA = { dl: 0.03, lb: 0.09, ed: 0.05, cb: 0.2, s: 0.13 };
 /** quanto cada reserva aparece em relação a um titular (na NFL a linha roda mais) */
 const ROTACAO = { dl: 0.5, lb: 0.5, cb: 0.42, s: 0.44 };
-const FATIA = { WR: [25, 18, 10, 4, 2], TE: [18, 6], RB: [15, 9] };
+/** Peso de cada alvo do passe, do titular ao reserva. */
+const FATIA = { WR: [26, 19, 10, 4, 2], TE: [18, 6], RB: [15, 9] };
 /** Jardas por recepção: o WR corre rotas mais fundas (12,6 na NFL), o TE fica no meio (10,3) e o RB pega passes curtos (7,4). */
 const FUNDO: Partial<Record<Pos, number>> = { WR: 1.15, TE: 0.96, RB: 0.7 };
 const ORD = ['1ª', '2ª', '3ª', '4ª'];

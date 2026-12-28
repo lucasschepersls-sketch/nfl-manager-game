@@ -198,6 +198,9 @@ export function newGame(userTeamId: string, seed: number): GameState {
     reputacao: clamp(48 + d.forca * 4 + rng.int(-5, 6), 30, 88),
     ownerStyle: rng.pick(['win_now', 'patient', 'development', 'balanced'] as const),
   }));
+  // cada time tem a sua tendência, mas a média da liga é fixa: senão uma carreira inteira nasce corredora ou passadora
+  const ia = teams.filter(t => t.id !== userTeamId), desvio = ia.reduce((a, t) => a + t.tactics.corrida, 0) / ia.length - 43;
+  for (const t of ia) t.tactics.corrida = Math.round((t.tactics.corrida - desvio) * 10) / 10;
 
   const players: Player[] = [];
   const staff: Staff[] = [];
