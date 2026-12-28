@@ -6,10 +6,10 @@ import type { GameState, Pos } from './types';
 type Medida = { media: number; lugar: number };
 interface Alguem { id: string; nome: string; pos: Pos; ovr: number }
 export interface FotoElenco { ano: number; teamId: string; forca: number; lugar: number; pos: Partial<Record<Pos, Medida>>; elenco: Alguem[] }
-export const POSICOES: Pos[] = ['QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'CB', 'S', 'K', 'P'];
+const POSICOES: Pos[] = ['QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'CB', 'S', 'K', 'P'];
 
 /** Média dos titulares de cada posição e o lugar na liga. */
-export function medirPosicoes(s: GameState): Partial<Record<Pos, Medida>> {
+function medirPosicoes(s: GameState): Partial<Record<Pos, Medida>> {
   const por = new Map<string, number[]>();
   for (const p of s.players) if (p.teamId && p.status !== 'PS') { const k = p.teamId + p.pos, l = por.get(k); if (l) l.push(p.ovr); else por.set(k, [p.ovr]); }
   const media = (id: string, pos: Pos) => { const n = Math.max(1, startersFor(teamById(s, id).tactics)[pos] ?? 1), l = (por.get(id + pos) ?? []).sort((a, b) => b - a).slice(0, n); return (l.reduce((a, v) => a + v, 0) + 50 * (n - l.length)) / n; };

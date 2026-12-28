@@ -9,7 +9,7 @@ import { lendasDoTime } from './legado';
 
 const esc = (x: unknown) => String(x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
-export function almanaqueHtml(g: GameState): string {
+function almanaqueHtml(g: GameState): string {
   const t = teamById(g, g.userTeam);
   const h = g.historico?.[g.userTeam];
   const seasons = [...(h?.seasons ?? [])].sort((a, b) => b.temporada - a.temporada);

@@ -34,17 +34,13 @@ import { SEDES } from '../game/sedes';
 import { despedidasDoJogo } from '../game/despedida';
 import { jogoNoturno, mesDaRodada } from '../game/weather';
 import { unitChemistry } from '../game/unitchem';
-import {
-  teamById, playersOf, capUsed, teamStrength, standings, validateRoster, fmtM,
-  conferenceSeeds, playoffZone, fmtRecord,
-} from '../game/season';
+import { teamById, playersOf, capUsed, teamStrength, standings, validateRoster, fmtM, conferenceSeeds, fmtRecord } from '../game/season';
 import { teamStage, STAGE_ZONES, stageLabel } from '../game/franchise';
-import { activeOwnerGoal, OWNER_STYLE_LABEL } from '../game/ownership';
+import { activeOwnerGoal } from '../game/ownership';
 import { donoDe, PERSONA, personaDe } from '../game/donos';
 import { humorDe, nomeHumor } from '../game/dono';
-import { TeamCrest, Bar, Panel, SeqBadge } from '../components/ui';
+import { TeamCrest, Bar, Panel } from '../components/ui';
 import { DeadlineChip } from '../components/DeadlineChip';
-import { isInformativa } from '../game/messaging';
 import { prazosPerto } from '../game/resumoSemana';
 import { jogoGrande } from '../game/jogoGrande';
 import { FOCOS, MAX_FOCOS, focosAtivos, focosDoRival, focoSugerido, type FocoPlano } from '../game/gameplan';
@@ -59,7 +55,7 @@ export function ClubHomeScreen() {
   const t = teamById(g, g.userTeam);
   const promessa = promessaAtiva(g), resumoOff = useMemo(() => resumoDaOffseason(g), [g]);
   const ownerGoal = activeOwnerGoal(g, g.userTeam);
-  const { fase, semana, temporada } = g.settings;
+  const { fase, semana } = g.settings;
 
   const roster = playersOf(g, g.userTeam);
   const ativos = roster.filter(p => (p.status !== 'PS' && p.status !== 'IR'));
@@ -84,8 +80,6 @@ export function ClubHomeScreen() {
   // o 1º da conferência não tem jogo no Wild Card, mas segue vivo
   const folga = fase === 'PO' && semana === 1 && !temJogoFuturo && conferenceSeeds(g, t.conf).find(x => x.teamId === t.id)?.seed === 1;
   const eliminado = fase === 'PO' && !temJogoFuturo && !folga;
-  const mensagensPendentes = g.messages.filter(m => !m.isRead && !m.isArchived && !isInformativa(m));
-  const urgentes = mensagensPendentes.filter(m => m.priority === 'urgent').length;
 
   const goalTone = ownerGoal?.status === 'achieved' ? 'var(--color-grass)' : ownerGoal?.status === 'missed' ? 'var(--color-blood)' : 'var(--color-gold)';
   const news = g.news.filter(n => !newsOnlyMine || n.teamIds?.includes(g.userTeam)).slice(0, 3);
@@ -592,49 +586,6 @@ function PrecisaDeVoce({ g }: { g: GameState }) {
   );
 }
 
-export function MiniStandings({ g }: { g: GameState }) {
-  const t = teamById(g, g.userTeam);
-  const seeds = conferenceSeeds(g, t.conf);
-  const seedOf = new Map(seeds.map(s => [s.teamId, s.seed]));
-  const inZone = playoffZone(g, t.conf).has(g.userTeam);
-  // ordem = playoff picture: seeds 1→7 primeiro, depois os demais por campanha
-  const rows = standings(g)
-    .filter(r => teamById(g, r.teamId).conf === t.conf)
-    .sort((a, b) => {
-      const sa = seedOf.get(a.teamId);
-      const sb = seedOf.get(b.teamId);
-      if (sa != null && sb != null) return sa - sb;   // ambos com seed: pela posição
-      if (sa != null) return -1;                      // com seed vem antes
-      if (sb != null) return 1;
-      return (b.v + b.e * 0.5) - (a.v + a.e * 0.5) || b.net - a.net;  // sem seed: campanha
-    })
-    .slice(0, 9);
-
-  return (
-    <Panel title={`Classificação ${t.conf}`} pad={false}
-      right={<span className={`tag ${inZone ? 'border-grass/50 text-grass' : 'border-line text-faint'}`}>{inZone ? 'Na zona' : 'Fora da zona'}</span>}>
-      <table className="tbl">
-        <thead><tr><th /> <th>Clube</th><th className="num">W-L-T</th><th className="num">+/−</th><th className="hidden xl:table-cell">Últ.3</th></tr></thead>
-        <tbody>
-          {rows.map(r => {
-            const rt = teamById(g, r.teamId);
-            const sd = seedOf.get(r.teamId);
-            const me = r.teamId === g.userTeam;
-            return (
-              <tr key={r.teamId} style={me ? { background: 'rgba(36,87,214,0.07)' } : undefined}>
-                <td className="w-8 font-mono text-[11px] text-gold">{sd ? `#${sd}` : ''}</td>
-                <td title={`${rt.cidade} ${rt.nome}`}><span className="inline-flex items-center gap-1.5"><TeamCrest {...rt} size={18} /><b>{rt.nome}</b></span></td>
-                <td className="num font-disp font-bold ">{fmtRecord(r.v, r.d, r.e)}</td>
-                <td className="num">{r.net > 0 ? `+${r.net}` : r.net}</td>
-                <td className="hidden xl:table-cell"><SeqBadge seq={r.seq.slice(-3)} /></td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </Panel>
-  );
-}
 
 /** Time fora dos playoffs: a chave já está no topo, aqui só o que dá para adiantar. */
 function TemporadaAcabou({ jogou, className }: { jogou: boolean; className?: string }) {

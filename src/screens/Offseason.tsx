@@ -14,7 +14,7 @@ import {
 import { calcExpectations } from '../game/contracts';
 import { AvancarOffseason } from '../components/Controls';
 import { LinkSiglas, Termo } from '../components/Ajuda';
-import { Panel, Bar, PosBadge, Ovr, TeamCrest, TimeSigla } from '../components/ui';
+import { Panel, PosBadge, Ovr, TeamCrest, TimeSigla } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import type { GameState, Player, Screen, Staff } from '../game/types';
 
@@ -103,7 +103,7 @@ export function OffseasonScreen() {
       {ph === 1 && <FaseRenov g={g} pendentes={pendentes} irPara={irPara} />}
       {ph === 2 && <FaseFA g={g} meusRfa={meusRfa} espaco={espaco} irPara={irPara} />}
       {ph === 3 && <FaseDraft g={g} irPara={irPara} />}
-      {ph === 4 && <FaseValida g={g} rules={rules} allOk={allOk} nErr={nErr} ativos={ativos} folha={folha} espaco={espaco} irPara={irPara} />}
+      {ph === 4 && <FaseValida g={g} rules={rules} allOk={allOk} nErr={nErr} irPara={irPara} />}
 
       <CortesDaLiga g={g} ph={ph} irPara={irPara} />
 
@@ -309,7 +309,6 @@ function FaseFA({ g, meusRfa, espaco, irPara }: { g: GameState; meusRfa: Player[
 }
 
 function FaseDraft({ g, irPara }: { g: GameState; irPara: (s: Screen) => void }) {
-  const { dispatch } = useGame();
   const draft = g.draftState;
   const done = draft?.done ?? false;
   const minhas = g.pickOwners.map((round, r) => ({ r: r + 1, n: round.filter(c => c.owner === g.userTeam && !c.consumed).length })).filter(x => x.n > 0);
@@ -343,11 +342,10 @@ function FaseDraft({ g, irPara }: { g: GameState; irPara: (s: Screen) => void })
   );
 }
 
-function FaseValida({ g, rules, allOk, nErr, ativos, folha, espaco, irPara }: {
+function FaseValida({ g, rules, allOk, nErr, irPara }: {
   g: GameState; rules: ReturnType<typeof validateRosterDetailed>; allOk: boolean; nErr: number;
-  ativos: number; folha: number; espaco: number; irPara: (s: Screen) => void;
+  irPara: (s: Screen) => void;
 }) {
-  const { dispatch } = useGame();
   return (
     <>
     <Panel title="Sua offseason até aqui" pad={false}><ResumoOff /></Panel>
@@ -532,7 +530,7 @@ function CortesJunho({ g }: { g: GameState }) {
                 <td className="num text-dim">{fmtM(total)}</td>
                 <td className="num text-dim" title="este ano + próximo">{fmtM(agora)} + {fmtM(prox)}</td>
                 <td className="text-right"><button className="btn btn-sm btn-ghost" disabled={restam <= 0}
-                  onClick={() => { const ci = cutImpact(g, p, true); if (window.confirm(`${ci.estrela ? '⚠ ESTRELA DO ELENCO\n\n' : ''}Dispensar com corte pós-1º de junho?\n\n${ci.texto}`)) dispatch({ type: 'RELEASE_JUNE', playerId: p.id }); }}>Cortar</button></td>
+                  onClick={() => { const ci = cutImpact(p, true); if (window.confirm(`${ci.estrela ? '⚠ ESTRELA DO ELENCO\n\n' : ''}Dispensar com corte pós-1º de junho?\n\n${ci.texto}`)) dispatch({ type: 'RELEASE_JUNE', playerId: p.id }); }}>Cortar</button></td>
               </tr>
             ))}
           </tbody>

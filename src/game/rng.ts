@@ -16,10 +16,6 @@ export class Rng {
   f(a: number, b: number): number { return a + this.next() * (b - a); }
   chance(p: number): boolean { return this.next() < p; }
   pick<T>(arr: T[]): T { return arr[Math.floor(this.next() * arr.length)]; }
-  gauss(mean: number, sd: number): number {
-    const u = this.next() + this.next() + this.next() + this.next();
-    return mean + (u - 2) * sd * 1.22;
-  }
   shuffle<T>(arr: T[]): T[] {
     const a = [...arr];
     for (let i = a.length - 1; i > 0; i--) {

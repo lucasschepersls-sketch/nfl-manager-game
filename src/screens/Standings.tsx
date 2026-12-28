@@ -8,7 +8,7 @@
 import { useMemo, useState } from 'react';
 import { useGame } from '../state/store';
 import { teamById, divisionTable, conferenceTable, fmtRecord } from '../game/season';
-import { fmtWinPct, fmtGB } from '../game/tiebreakers';
+import { fmtPct, fmtGB } from '../game/tiebreakers';
 import type { Conf } from '../game/types';
 import { Dobra } from '../components/Dobra';
 import { TeamCrest } from '../components/ui';
@@ -116,7 +116,7 @@ function SeedStrip({ conf, delay }: { conf: Conf; delay: number }) {
                 'flex items-center gap-1.5 border px-2 py-1',
                 isMe ? 'border-gold bg-gold/10' : isChamp ? 'border-gold/40 bg-gold/[0.05]' : 'border-line bg-panel',
               ].join(' ')}
-              title={`${t.cidade} ${t.nome} — seed ${r.seed} · ${fmtWinPct(r.winPct ?? 0)}`}
+              title={`${t.cidade} ${t.nome} — seed ${r.seed} · ${fmtPct(r.winPct ?? 0)}`}
             >
               <span className={`font-disp text-[12px] font-extrabold ${r.seed === 1 ? 'text-goldhi' : 'text-faint'}`}>{r.seed}</span>
               <TeamCrest cor={t.cor} cor2={t.cor2} sigla={t.sigla} conf={t.conf} size={18} />
@@ -191,5 +191,3 @@ export function StandingsScreen() {
     </div>
   );
 }
-
-export default StandingsScreen;

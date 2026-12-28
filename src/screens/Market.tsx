@@ -23,11 +23,11 @@ import { playerExpectations, playerHappiness } from '../game/negotiations';
 import { bonusPadrao, makeContract } from '../game/contracts';
 import { AvisoRepetida, ConversasCom } from '../components/Negociacoes';
 import { jaRecusou, msgRepetida } from '../game/aceite';
-import { Panel, PosBadge, Ovr, Bar, TimeSigla } from '../components/ui';
+import { Panel, PosBadge, Ovr, TimeSigla } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import { ATTR_KEYS, OVR_WEIGHTS } from '../game/data';
 import { Legend, LineChart, Radar, SERIES } from '../components/charts';
-import type { ContractOffer, ContractStructure, Player } from '../game/types';
+import type { ContractOffer, Player } from '../game/types';
 import type { Pos } from '../game/types';
 
 const keyAttrs = (pos: Player['pos']) => {
@@ -298,7 +298,7 @@ function Comparador({ ids, limpar, remover, ofertar, space, emTemporada }: { ids
     ['Potencial', p => p.pot, p => String(p.pot), true],
     ['Idade', p => -p.idade, p => String(p.idade), true],
     ['Pede/ano', p => -playerExpectations(p, g.settings.inflacao, emTemporada).aav, p => fmtM(playerExpectations(p, g.settings.inflacao, emTemporada).aav), true],
-    ['Anos', p => 0, p => String(playerExpectations(p, g.settings.inflacao, emTemporada).anos), false],
+    ['Anos', () => 0, p => String(playerExpectations(p, g.settings.inflacao, emTemporada).anos), false],
     ['Cap depois', p => space - playerExpectations(p, g.settings.inflacao, emTemporada).aav, p => fmtM(space - playerExpectations(p, g.settings.inflacao, emTemporada).aav), true],
     ['Vs. seu titular', p => p.ovr - Math.max(0, ...elenco.filter(x => x.pos === p.pos).map(x => x.ovr)), p => { const d = p.ovr - Math.max(0, ...elenco.filter(x => x.pos === p.pos).map(x => x.ovr)); return d > 0 ? `+${d}` : String(d); }, true],
     ...keys.map(k => [k[0].toUpperCase() + k.slice(1), (p: Player) => p.attrs[k], (p: Player) => String(p.attrs[k]), true] as [string, (p: Player) => number, (p: Player) => string, boolean]),

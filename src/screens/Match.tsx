@@ -29,7 +29,6 @@ const LINE_STYLE: Record<LineTipo, string> = {
   inj: 'text-blood bg-[rgba(210,31,60,0.09)] border-l-2 border-blood pl-2',
 };
 const NERVES_STYLE = 'text-goldhi bg-[rgba(36,87,214,0.1)] border-l-2 border-gold pl-2 font-semibold';
-const ORD = ['1ª', '2ª', '3ª', '4ª'];
 /** Velocidade = tempo por lance narrado (cada linha da narração). */
 const SPEEDS = [
   { label: 'Lento', ms: 2200 },
@@ -86,7 +85,7 @@ type Side2 = { casa: number; fora: number };
  * Ritmo de cada modo, sobre a velocidade escolhida. Assistir respira nos lances grandes, como numa transmissão;
  * Críticos corre até o que importa e desacelera em jogo apertado; Completo mostra logo o resultado da sua chamada.
  */
-export function ritmoDoLance(modo: ModoPartida, prox: LiveEvent | undefined, atual: LiveEvent | undefined, saldo: number): number {
+function ritmoDoLance(modo: ModoPartida, prox: LiveEvent | undefined, atual: LiveEvent | undefined, saldo: number): number {
   const grande = atual?.kind === 'turnover' || atual?.tipo === 'score' || atual?.tipo === 'big' || atual?.tipo === 'inj';
   const clock = (prox ?? atual)?.clock ?? 0, apertado = clock >= 3300 && Math.abs(saldo) <= 8;
   if (prox && clock === 0 && prox.kind !== 'play' && !prox.lances) return 0.35;   // apresentação dos times
@@ -102,7 +101,7 @@ function momentoDe(m: Trecho, live: LiveEvent[], ticks: Tick[]): Momento[] {
   return l.length ? [{ ini: Math.max(l[0], l[l.length - 1] - (m.gol ? 2 : 0)), fim: l[l.length - 1], texto: m.texto, clock: m.clock, delta: m.delta, quarto: m.quarto }] : [];
 }
 /** Os lances que mais mexeram na chance de vitória, na ordem do jogo. */
-export function melhoresMomentos(live: LiveEvent[], ticks: Tick[]): Momento[] {
+function melhoresMomentos(live: LiveEvent[], ticks: Tick[]): Momento[] {
   return trechosDaPartida(live).sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta)).filter(m => Math.abs(m.delta) >= 2).flatMap(m => momentoDe(m, live, ticks)).slice(0, 8).sort((a, b) => a.ini - b.ini);
 }
 

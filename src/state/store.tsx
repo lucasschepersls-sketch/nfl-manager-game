@@ -27,12 +27,7 @@ import { marcarExcesso, travada } from '../game/excesso';
 import { newGame, buildWorldFor, buildRivalries } from '../game/generate';
 import type { PlayCall } from '../game/engine';
 import { cancelPlayThrough, jaFalou, lockerTalk, usarAcao, playThroughPain, type LockerTalk } from '../game/locker';
-import {
-  advance, advanceOffPhase, applyTag, tagPendingFA, autoDraftAll, autoDraftUntilUser, autoFixRoster,
-  enforceAllCompliance, generateNFLSchedule, hireScoutStaff, negotiateContract, newSeason, recordFranchiseHistories,
-  releasePlayer, renewPlayer, renewStaff, setStatus, setTactics, signFA, signFAWithOffer,
-  upgrade, userDraftPick, userMatchThisWeek, validateRoster, standings, draftStep, aiPickFor, type LivePlan, type RankMap,
-} from '../game/season';
+import { advance, advanceOffPhase, applyTag, tagPendingFA, autoDraftAll, autoDraftUntilUser, enforceAllCompliance, generateNFLSchedule, hireScoutStaff, negotiateContract, newSeason, recordFranchiseHistories, releasePlayer, setStatus, setTactics, signFAWithOffer, upgrade, userDraftPick, userMatchThisWeek, validateRoster, standings, draftStep, aiPickFor, type LivePlan, type RankMap } from '../game/season';
 import { newSeed, Rng } from '../game/rng';
 import { restructureContract } from '../game/contracts';
 import { buildRealFreeAgents, hasRealRosters, setPlayerOvr } from '../game/realRosters';
@@ -65,7 +60,7 @@ import { cotacaoDespejo, despejarContrato, responderOferta } from '../game/aitra
 import { ensureStaffMarket, hireStaff, releaseJune, renewAllPending, resolveOfferSheet, exerceOpcao5, runMinicamp, tenderRfa, type Intensidade } from '../game/offseason';
 import { checkAchievements } from '../game/achievements';
 import { simTargetReached, type SimTarget } from '../game/checks';
-import { responderContra, executeProposal } from '../game/trades';
+import { responderContra } from '../game/trades';
 import { castCoachVote, castFanVote, recalculateWeightedVotes } from '../game/probowl';
 import { prometer, type AlvoPromessa } from '../game/promessaDono';
 import { definirMaximo, disputa, resolverLeilao, retirarProposta } from '../game/fabid';
@@ -272,9 +267,7 @@ export type Action =
   | { type: 'COORD_STYLE'; role: 'Coordenador Ofensivo' | 'Coordenador Defensivo'; estilo: import('../game/coordinators').CoordStyle }
   | { type: 'DISMISS_RESULT' }
   | { type: 'SCREEN'; screen: Screen }
-  | { type: 'SIGN'; playerId: string }
   | { type: 'RELEASE'; playerId: string }
-  | { type: 'RENEW'; playerId: string }
   | { type: 'RESTRUCTURE'; playerId: string; voidYears?: number }
   | { type: 'TAG'; playerId: string; transicao?: boolean }
   | { type: 'TAG_PENDING'; playerId: string; transicao?: boolean }
@@ -340,7 +333,6 @@ export type Action =
   | { type: 'START_SEASON' }
   | { type: 'NEGOTIATE'; playerId: string; offer: ContractOffer }
   | { type: 'SIGN_OFFER'; playerId: string; offer: ContractOffer }
-  | { type: 'RENEW_STAFF'; staffId: string; offer: ContractOffer }
   | { type: 'TRADE_CONTRA'; aceitar: boolean }
   | { type: 'DISPUTA'; cobrir: boolean }
   /** sem rodada: sugere o plano inteiro */
@@ -551,23 +543,11 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       return { ...st, screen: 'home' };
     case 'SCREEN':
       return { ...st, screen: a.screen, foco: undefined };
-    case 'SIGN': {
-      if (!st.game) return st;
-      const g = structuredClone(st.game);
-      const r = signFA(g, a.playerId);
-      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
-    }
     case 'RELEASE': {
       if (!st.game) return st;
       const g = structuredClone(st.game);
       const r = releasePlayer(g, a.playerId);
       return { ...st, game: r.ok ? g : st.game, toast: r.msg };
-    }
-    case 'RENEW': {
-      if (!st.game) return st;
-      const g = structuredClone(st.game);
-      const r: { ok: boolean; msg: string; mudou?: boolean } = renewPlayer(g, a.playerId);
-      return { ...st, game: r.ok || r.mudou ? g : st.game, toast: r.msg };
     }
     case 'RESTRUCTURE': {
       if (!st.game) return st;
@@ -1008,12 +988,6 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       const r: { ok: boolean; msg: string; mudou?: boolean } = signFAWithOffer(g, fa, a.offer);
       return { ...st, game: r.ok || r.mudou ? g : st.game, toast: r.msg };
     }
-    case 'RENEW_STAFF': {
-      if (!st.game) return st;
-      const g = structuredClone(st.game);
-      const r = renewStaff(g, a.staffId, a.offer);
-      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
-    }
     case 'MSG_READ': {
       if (!st.game) return st;
       const g = structuredClone(st.game);
@@ -1125,8 +1099,8 @@ function reducerCore(st: StoreState, a: Action): StoreState {
 
 const UNDOABLE: Partial<Record<Action['type'], string>> = {
   IR: 'IR',
-  SIGN: 'contratação', SIGN_OFFER: 'contratação', RELEASE: 'corte', TRADE_PROPOSE: 'troca', TRADE_CONTRA: 'troca', TRADE_TRIPLA: 'troca', BLOCO_RESP: 'troca',
-  RESTRUCTURE: 'reestruturação', TAG: 'franchise tag', RENEW: 'renovação',
+  SIGN_OFFER: 'contratação', RELEASE: 'corte', TRADE_PROPOSE: 'troca', TRADE_CONTRA: 'troca', TRADE_TRIPLA: 'troca', BLOCO_RESP: 'troca',
+  RESTRUCTURE: 'reestruturação', TAG: 'franchise tag',
   TAG_PENDING: 'franchise tag', RENEW_ALL: 'renovação em lote', HIRE_STAFF: 'contratação de técnico',
   ADVANCE_OFFPHASE: 'avanço de fase', RESOLVER_FASE: 'decisões da comissão', DRAFT_ALL: 'draft automático',
   RELEASE_JUNE: 'corte pós-1º de junho', TENDER_RFA: 'tender', OFFER_SHEET: 'offer sheet', OPCAO5: 'opção de 5º ano', RESPOND_TRADE: 'troca', ASSUMIR_CONTRATO: 'troca', DRAFT_TRADE_UP: 'troca no Draft', DRAFT_TRADE_DOWN: 'troca no Draft',

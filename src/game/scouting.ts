@@ -18,7 +18,7 @@ const GRADE_TABLE: [GradeLetter, number][] = [
   ['B-', 65], ['C+', 60], ['C', 55], ['C-', 50], ['D', 45], ['F', 0],
 ];
 
-export function ratingToGrade(rating: number): GradeLetter {
+function ratingToGrade(rating: number): GradeLetter {
   for (const [g, min] of GRADE_TABLE) if (rating >= min) return g;
   return 'F';
 }
@@ -94,7 +94,7 @@ export function needGradeFor(pos: Pos, roster: Player[]): GradeLetter {
 }
 
 /* ---------- orçamento de scouting ---------- */
-export const SCOUT_BASE_BUDGET = 10;
+const SCOUT_BASE_BUDGET = 10;
 export function scoutBudgetMaxFor(staff: Staff[]): number {
   const extras = staff.filter(s => s.funcao === 'Olheiro Extra').length;
   const personnel = staff.some(s => s.funcao === 'Diretor de Personnel') ? 2 : 0;
@@ -112,17 +112,17 @@ export function resetScouting(s: GameState): void {
 }
 
 /* ---------- foco regional dos olheiros ---------- */
-export const REGIOES: Record<string, string[]> = {
+const REGIOES: Record<string, string[]> = {
   SEC: ['Alabama', 'Georgia', 'LSU', 'Tennessee', 'Ole Miss', 'Texas', 'Oklahoma'],
   'Big Ten': ['Ohio State', 'Michigan', 'Penn State', 'Wisconsin', 'Iowa'],
   Oeste: ['Oregon', 'Washington', 'USC', 'Utah', 'Stanford'],
   'ACC e independentes': ['Clemson', 'Florida State', 'Notre Dame'],
 };
-export function regiaoDe(college?: string): string | undefined {
+function regiaoDe(college?: string): string | undefined {
   return Object.keys(REGIOES).find(r => college && REGIOES[r].includes(college));
 }
 /** Prospectos da região de foco ganham o 1º relatório de graça (os olheiros já os acompanham). */
-export function aplicarRegiao(s: GameState): void {
+function aplicarRegiao(s: GameState): void {
   if (!s.scoutRegiao) return;
   for (const p of s.draftClass) {
     if (!p.scout || p.scout.regional) continue;
@@ -180,7 +180,6 @@ export function studyOpponent(s: GameState, teamId: string): { ok: boolean; msg:
   const team = s.teams.find(t => t.id === teamId);
   if (!team) return { ok: false, msg: 'Adversário não encontrado.' };
   const roster = s.players.filter(p => p.teamId === teamId && (p.status !== 'PS' && p.status !== 'IR'));
-  const qb = roster.filter(p => p.pos === 'QB').sort((a, b) => b.ovr - a.ovr)[0];
   const passRate = 100 - team.tactics.corrida;
   const report: OpponentScoutingReport = {
     teamId, season: s.settings.temporada, reports: (s.opponentScouting.find(r => r.teamId === teamId && r.season === s.settings.temporada)?.reports ?? 0) + 1,
@@ -262,6 +261,3 @@ export function balanceElite(rng: Rng, list: Player[]): void {
 }
 
 /* ---------- compatibilidade com saves antigos ---------- */
-export function backfillScoutInfo(p: Player, college: string): void {
-  if (!p.scout) p.scout = { college, reports: 0, maxReports: 3, onBoard: false };
-}

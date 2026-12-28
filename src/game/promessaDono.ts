@@ -13,7 +13,7 @@ export interface PromessaDono { teamId: string; dono: string; alvo: AlvoPromessa
 export const ALVO_TXT: Record<AlvoPromessa, string> = { make_playoffs: 'Chegar aos playoffs', win_division: 'Ganhar a divisão', reach_super_bowl: 'Chegar ao Super Bowl', win_super_bowl: 'Ganhar o Super Bowl' };
 export const ALVOS = Object.keys(ALVO_TXT) as AlvoPromessa[];
 /** Tolerância na nota de demissão: enquanto o prazo corre e no ano seguinte a uma promessa quebrada. */
-export const FOLGA_ATIVA = 2, FOLGA_QUEBRADA = -4;
+const FOLGA_ATIVA = 2, FOLGA_QUEBRADA = -4;
 const FATOR: Record<AlvoPromessa, number> = { make_playoffs: 1, win_division: 0.55, reach_super_bowl: 0.2, win_super_bowl: 0.1 };
 
 /** Quanto o dono acredita nisso: quanto menos provável, maior o prêmio. */

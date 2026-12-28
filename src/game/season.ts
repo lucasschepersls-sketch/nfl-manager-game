@@ -55,7 +55,7 @@ import { valorTransicao, aiFranchiseTags, aiResolverHoldouts, emImpasse, encerra
 import { semanaDoPS } from './practicesquad';
 import { abrirCamp, aoDispensar, resolverWaivers, semanaDeCamp } from './camp';
 import { FA_LEILAO_OVR, registrarProposta, resolverLeilao } from './fabid';
-import { computeCompPicks, draftValue, freezeProjection, logPick, overallPick, pickOwnerAt, POS_DRAFT_BONUS, roundSize } from './livedraft';
+import { computeCompPicks, freezeProjection, pickOwnerAt, POS_DRAFT_BONUS } from './livedraft';
 import { buildDigest } from './weekly';
 import { registrarMapa } from './mapaAno';
 import { curarTodos, tickInjuries } from './injuries';
@@ -63,18 +63,15 @@ import { focosAtivos } from './gameplan';
 import { ajudaEmCampo, boaVontade } from './dificuldade';
 import { resolverRotina } from './assistente';
 import { addEvento, assinouAgora, aiCortesJunho, aiCorteParaEspaco, aiExtensoes, aiOpcao5, avisoHoldout, autoResolveOfferSheets, ensureStaffMarket, logOff, registrarCarreiraCoordenadores, avaliacaoCoordenadores, offseasonGrades, rollOfferSheets, suggestBase } from './offseason';
-import type {
-  Conf, ContractOffer, ContractStructure, Focus, FranchiseHistory, GameResult, GameState, LiveEvent, Match, Player, Pos, PowerRankingEntry, Rivalry, Screen, SeasonRecord, Staff, Team, TeamBox, TeamSeasonStats,
-} from './types';
+import type { Conf, ContractOffer, ContractStructure, Focus, FranchiseHistory, GameResult, GameState, LiveEvent, Match, Player, Pos, Rivalry, Screen, SeasonRecord, Staff, Team, TeamBox } from './types';
 import { zeroStats, zeroTeamStats } from './types';
 import { Rng, clamp, newSeed } from './rng';
-import { computeOvr, genName, POS_ORDER, POS_STATS, PS_MAX, rookieSalary, rookieScale, salaryFor, startersFor } from './data';
+import { computeOvr, POS_STATS, PS_MAX, startersFor } from './data';
 import { bestFormations } from './formations';
-export { autoStarters, bestFormations, setFormation, fillStarterHoles } from './formations';
 import { autoStarters as autoStartersF } from './formations';
 import type { Side } from './engine';
 import { NFLMatchEngine, NeedDecision, type DecisionPoint, type ModoPartida, type PlayCall } from './engine';
-import { applyDraftSurprise, entrevistasDoCombine, focarRegiao, resetScouting, scoutBudgetMaxFor } from './scouting';
+import { entrevistasDoCombine, focarRegiao, resetScouting } from './scouting';
 import { registrarAposentado, registrarLideres } from './lideresFranquia';
 import { alertaEnvelhecimento } from './valor';
 import { anotarMoral, fecharPromessas, novaTemporadaMoral, pedidosDeConversa, registrarMoralSemana } from './termometro';
@@ -91,27 +88,18 @@ import { esfriarReporteres } from './press';
 import { aplicarDiaDaLenda, bonusMentor, homenagensIA, inducaoHof, registrarLenda } from './legado';
 import { anunciarPremios, bonusPremio, checarMarcos, registrarGaleria, registrarPremios } from './premios';
 import { emptyProBowl, runWeeklyProBowlVoting, selectProBowlRoster, type WeekBox } from './probowl';
-import {
-  recordCoachEvaluation, sendBoardUpdate, agruparColetivas, registrarBalancoTreino, assediarCoordenador, resolverAssedio,
-  checkUserFiring, checkEndSeasonFiring, generateAiCoachFirings, sendProBowlResults, sendSuperBowlMessage,
-  sendInjuryMessage, sendDraftMessage, sendFreeAgentMessage, sendContractMessage, sendPostgameInterview, notify, resolveCoachVacancies, blackMonday, publishNews, interessa, autoArchiveInfo, ownerFiresCoordinator,
-} from './messaging';
+import { recordCoachEvaluation, sendBoardUpdate, agruparColetivas, registrarBalancoTreino, assediarCoordenador, resolverAssedio, checkUserFiring, checkEndSeasonFiring, generateAiCoachFirings, sendProBowlResults, sendSuperBowlMessage, sendInjuryMessage, sendContractMessage, sendPostgameInterview, notify, resolveCoachVacancies, blackMonday, publishNews, interessa, autoArchiveInfo, ownerFiresCoordinator } from './messaging';
 import { addChurn, adjustReputation, recalcChemistry } from './franchise';
-import { junhoSplit,
-  calcExpectations, franchiseTagValue, happinessVerdict,
-  makeContract, noTopo, makeTagContract, negotiationHappiness, comporExtensao, extensaoAdiada, novatoHoje, shouldHoldout, shouldHoldin, deadCapIfCut, migrateLegacyContract,
-  STRUCT_LABEL, salaryCurve, restructureContract, restructureSaving,
-  mercadoDe,
-} from './contracts';
-import { playerExpectations, playerHappiness, staffExpectations, staffHappiness } from './negotiations';
+import { junhoSplit, calcExpectations, makeContract, noTopo, makeTagContract, negotiationHappiness, comporExtensao, extensaoAdiada, novatoHoje, shouldHoldout, shouldHoldin, deadCapIfCut, migrateLegacyContract, STRUCT_LABEL, salaryCurve, restructureContract, restructureSaving, mercadoDe } from './contracts';
+import { playerExpectations, playerHappiness } from './negotiations';
 import { activeOwnerGoal, finalizeOwnerGoals, rollOwnerGoalsForNextSeason, updateOwnerGoalProgress } from './ownership';
 import { novaTemporadaDeTreino, semanaDeTreino, type ResultadoTreino } from './training';
-import { computeStandings, tabelaComSeeds, rankDivision, conferenceOrder, generatePlayoffBracket, type TeamStanding } from './tiebreakers';
+import { tabelaComSeeds } from './tiebreakers';
 
 /* ================= helpers ================= */
 export const teamById = (s: GameState, id: string): Team => s.teams.find(t => t.id === id)!;
 export const playersOf = (s: GameState, teamId: string): Player[] => s.players.filter(p => p.teamId === teamId);
-export const staffOf = (s: GameState, teamId: string): Staff[] => s.staff.filter(st => st.teamId === teamId);
+const staffOf = (s: GameState, teamId: string): Staff[] => s.staff.filter(st => st.teamId === teamId);
 export const fmtM = (v: number) => `${v <= -0.05 ? '−' : ''}$${Math.abs(v).toFixed(1).replace('.', ',')}M`;
 
 /**
@@ -130,7 +118,7 @@ export const capUsed = (s: GameState, teamId: string) => {
   return Math.round((playersOf(s, teamId).reduce((sum, p) => sum + capHitOf(p), 0) + (t.deadCap ?? 0) - (t.rollover ?? 0)) * 10) / 10;
 };
 /** Até 12% do teto que sobrou na temporada vira crédito na seguinte. */
-export const ROLLOVER_MAX = 0.12;
+const ROLLOVER_MAX = 0.12;
 
 export const crowdPressure = (t: Team) => {
   const h = t.histCampanha ?? [0.5];
@@ -315,14 +303,14 @@ function publishResultCoverage(s: GameState, results: Match[], userResult: GameR
 }
 
 export * from './schedule';
-import { generateNFLSchedule, initialRanks, type RankMap } from './schedule';
+import { type RankMap } from './schedule';
 
 /**
  * 🧹 Reset de Pré-temporada: ao virar para a temporada regular, zera tudo que os
  * dois amistosos acumularam — estatísticas de jogadores, acumuladores de franquia,
  * power rankings, narrativas e storylines. Estatísticas de carreira são preservadas.
  */
-export function resetPreseasonStats(s: GameState): void {
+function resetPreseasonStats(s: GameState): void {
   // estatísticas da temporada (mantém carreira e jogos de carreira)
   for (const p of [...s.players, ...s.faPool]) {
     p.stats = zeroStats();
@@ -337,7 +325,7 @@ export function resetPreseasonStats(s: GameState): void {
 }
 
 export * from './standings';
-import { conferenceSeeds, generatePowerRankings, recordPowerRankings, standings, updateSeasonStorylines, teamStatsTable, getTeamStats, divisionTable, conferenceTable, playoffZone, type TableRow } from './standings';
+import { conferenceSeeds, recordPowerRankings, standings, updateSeasonStorylines, getTeamStats, divisionTable } from './standings';
 
 /* ================= avanço de semana ================= */
 export interface AdvanceOutcome { match?: GameResult; eliminado?: boolean; }
@@ -425,7 +413,7 @@ function mergeStats(s: GameState, r: GameResult, importantGame: boolean, rivalry
   }
 }
 
-function gameRevenue(s: GameState, m: Match, attendance: number): { total: number; tickets: number; tv: number } {
+function gameRevenue(s: GameState, attendance: number): { total: number; tickets: number; tv: number } {
   const ticketPrice = 0.00008; // $80 por ingresso, valores do jogo em milhões
   const tickets = Math.round(attendance * ticketPrice * 100) / 100;
   const tv = Math.round(s.settings.tvDeal * 0.02 * 100) / 100;
@@ -500,7 +488,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
     const r = engine.simulate(m.id, faseLabel);
     m.placarCasa = r.placarCasa; m.placarFora = r.placarFora; m.jogada = true;
     m.publico = r.publico;
-    const revenue = gameRevenue(s, m, r.publico);
+    const revenue = gameRevenue(s, r.publico);
     m.receitaBilheteria = revenue.tickets; m.receitaTV = revenue.tv; m.receitaCasa = revenue.total;
     const homeTeam = teamById(s, m.casa);
     homeTeam.dinheiro = Math.round((homeTeam.dinheiro + revenue.total) * 100) / 100;
@@ -914,7 +902,7 @@ function seasonLeader(
 }
 
 /** Despesas anuais pagas do caixa: comissão técnica, manutenção do estádio e do CT, operação. */
-export const UPKEEP = { estadio: 3, centroTreino: 2.5, operacao: 3 };
+const UPKEEP = { estadio: 3, centroTreino: 2.5, operacao: 3 };
 export function seasonExpenses(s: GameState, t: Team): { staff: number; estadio: number; centroTreino: number; operacao: number; total: number } {
   const staff = Math.round(staffOf(s, t.id).reduce((sum, m) => sum + m.salario, 0) * 10) / 10;
   const estadio = t.estadio * UPKEEP.estadio;
@@ -1222,7 +1210,7 @@ export const OFF_PHASES: { n: 1 | 2 | 3 | 4; titulo: string; desc: string; desti
   { n: 4, titulo: 'Elenco final', desc: 'Feche com 53 jogadores e dentro do cap.', destino: 'offseason' },
 ];
 
-export function setupDraftOrder(s: GameState) {
+function setupDraftOrder(s: GameState) {
   const st = standings(s);
   const champId = s.campeoes[s.campeoes.length - 1]?.teamId;
   const elimRound = new Map<string, number>();
@@ -1243,7 +1231,7 @@ export function setupDraftOrder(s: GameState) {
   pushNews(s, 'DRAFT', `Ordem do Draft ${s.settings.temporada + 1}: ${teamById(s, order[0]).cidade} ${teamById(s, order[0]).nome} escolhe primeiro. Sua posição: ${order.indexOf(s.userTeam) + 1}.`);
 }
 
-export function aiFreeAgency(s: GameState, rng: Rng) {
+function aiFreeAgency(s: GameState, rng: Rng) {
   const matches = rfaMatchPass(s, rng);
   const disputas = biddingPass(s, rng);
   aiResolverHoldouts(s, rng);
@@ -1432,7 +1420,7 @@ function biddingPass(s: GameState, rng: Rng): string[] {
 }
 
 /** RFAs do usuário que não tiveram match exercido são levados pela melhor oferta da IA. */
-export function stealUnmatchedRfas(s: GameState, rng: Rng): number {
+function stealUnmatchedRfas(s: GameState, rng: Rng): number {
   let perdidos = 0;
   for (const f of [...s.faPool]) {
     if (!f.rfa || f.origem !== s.userTeam) continue;
@@ -1450,7 +1438,7 @@ export function stealUnmatchedRfas(s: GameState, rng: Rng): number {
 }
 
 /** IA faz scouting durante a offseason: cada GM "investiga" 2 prospectos do seu board. */
-export function aiScoutingWave(s: GameState, rng: Rng) {
+function aiScoutingWave(s: GameState, rng: Rng) {
   if (!s.draftClass.length) return;
   for (const t of s.teams) {
     if (t.id === s.userTeam) continue;
@@ -1722,7 +1710,7 @@ export function aiInSeasonSignings(s: GameState, rng: Rng): string[] {
   return feitas;
 }
 
-export const lateSigningSalary = (f: Player) => Math.max(0.9, Math.round(f.salario * 0.5 * 10) / 10);
+const lateSigningSalary = (f: Player) => Math.max(0.9, Math.round(f.salario * 0.5 * 10) / 10);
 
 function signLate(s: GameState, f: Player, teamId: string) {
   s.faPool = s.faPool.filter(x => x.id !== f.id);
@@ -1828,7 +1816,7 @@ export function fillRoster(s: GameState, teamId: string, rng: Rng, opts: { setSt
  * os melhores por posição, com reserva de especialistas. Sem isso o save
  * crescia ~300 KB por temporada e estourava o limite do navegador.
  */
-export function pruneFaPool(s: GameState, max = 220): void {
+function pruneFaPool(s: GameState, max = 220): void {
   const vivos = s.faPool.filter(f => f.idade <= 35);
   const keep = new Set<string>();
   const porPos: Partial<Record<Pos, number>> = { QB: 10, K: 8, P: 8 };
@@ -1993,7 +1981,7 @@ export function newSeason(prev: GameState, buildWorld: (s: GameState, rng: Rng, 
 
   pushNews(s, 'ECONOMIA', `Acordo de TV rende $${s.settings.tvDeal.toFixed(1).replace('.', ',')}B/ano: salary cap sobe ${crescimento.toFixed(1).replace('.', ',')}% e vai a ${fmtM(s.settings.cap)}. Pedidos dos agentes livres já refletem a inflação. Projeção p/ ${s.settings.temporada + 1}: +${novaProjecao.toFixed(1).replace('.', ',')}%.`);
   pushNews(s, 'TEMPORADA', `Temporada ${s.settings.temporada} começa! Calendário oficial: 17 jogos em 18 semanas (semana 18 é 100% divisão).`);
-  rollOwnerGoalsForNextSeason(s, rng);
+  rollOwnerGoalsForNextSeason(s);
   const userGoal = activeOwnerGoal(s, s.userTeam);
   if (userGoal) {
     const team = teamById(s, s.userTeam);
@@ -2021,13 +2009,6 @@ export function marketValue(p: Player, inflacao = 1): number {
   return Math.max(0.6, Math.round(salaryCurve(p.ovr, mercadoDe(p), p.idade) * inflacao * (bonusPremio(p)?.mult ?? 1) * 10) / 10);
 }
 
-/** Focos de treinamento disponíveis no Centro de Treinamento. */
-export const FOCUS_INFO: Record<Focus, { label: string; desc: string }> = {
-  CORRIDA: { label: 'Jogo terrestre', desc: '+Corrida e +Bloqueio dos jovens' },
-  PASSE: { label: 'Jogo aéreo', desc: '+Passe e +Recepção dos jovens' },
-  DEFESA: { label: 'Defesa', desc: '+Tackle e +Velocidade dos jovens' },
-  FISICO: { label: 'Condicionamento', desc: '+Resistência e +Velocidade para todos' },
-};
 
 export function canSign(s: GameState, p: Player): { ok: boolean; motivo: string } {
   if (p.waiver) return { ok: false, motivo: 'Em waivers nesta semana: faça um pedido e torça pela prioridade.' };
@@ -2110,26 +2091,6 @@ export const faOpen = (s: GameState) => s.settings.fase !== 'OFF' || s.offPhase 
 export const faInSeason = (s: GameState) => s.settings.fase !== 'OFF';
 export const FA_MAX_ANOS_TEMPORADA = 2;
 
-export function signFA(s: GameState, playerId: string): { ok: boolean; msg: string } {
-  if (!faOpen(s)) return { ok: false, msg: 'A Free Agency abre após a fase de renovações.' };
-  const p = s.faPool.find(x => x.id === playerId);
-  if (!p) return { ok: false, msg: 'Jogador indisponível.' };
-  const chk = canSign(s, p);
-  if (!chk.ok) return { ok: false, msg: chk.motivo };
-  const capBefore = s.settings.cap - capUsed(s, s.userTeam);
-  s.faPool = s.faPool.filter(x => x.id !== playerId);
-  p.teamId = s.userTeam; p.status = 'RES'; p.contrato = Math.max(1, p.contrato); p.origem = undefined;
-  p.anosNoTime = 0;              // acabou de chegar — sem entrosamento ainda
-  p.moral = clamp(p.moral + 12, 25, 95);
-  s.players.push(p);
-  addChurn(s, s.userTeam, 8);    // contratação mexe com a química do vestiário
-  const reputation = adjustReputation(s, s.userTeam, p.ovr >= 85 ? 2 : p.ovr >= 75 ? 1 : 0);
-  const capAfter = s.settings.cap - capUsed(s, s.userTeam);
-  const t = teamById(s, s.userTeam);
-  pushNews(s, 'CONTRATAÇÃO', `${t.cidade} ${t.nome} contrata ${p.nome} (${p.pos}, OVR ${p.ovr}) por ${fmtM(p.salario)}/ano. Cap livre: ${fmtM(capBefore)} → ${fmtM(capAfter)}; reputação: ${reputation.before} → ${reputation.after}.`);
-  sendFreeAgentMessage(s, p.nome, p.pos, p.ovr, p.salario);
-  return { ok: true, msg: `${p.nome} contratado!` };
-}
 
 export function releasePlayer(s: GameState, playerId: string): { ok: boolean; msg: string } {
   const p = s.players.find(x => x.id === playerId);
@@ -2236,23 +2197,6 @@ export function efetivarFA(s: GameState, p: Player, offer: ContractOffer, hapVal
   return { ok: true, msg: `✍️ ${p.nome} contratado! (${hap.value}%)` };
 }
 
-/** Renovação de contrato da comissão técnica. */
-export function renewStaff(s: GameState, staffId: string, offer: ContractOffer): { ok: boolean; msg: string } {
-  if (s.settings.fase === 'OFF' && (s.offPhase ?? 1) !== 1)
-    return { ok: false, msg: 'A fase de renovações já foi encerrada.' };
-  const st = s.staff.find(x => x.id === staffId && x.teamId === s.userTeam);
-  if (!st) return { ok: false, msg: 'Profissional inválido.' };
-  if (st.contrato > 2) return { ok: false, msg: 'Renovação antecipada vale para contratos com ≤2 anos restantes.' };
-  const t = teamById(s, s.userTeam);
-  if (t.dinheiro < offer.bonus) return { ok: false, msg: `Caixa insuficiente para o bônus (tem ${fmtM(t.dinheiro)}).` };
-  const hap = staffHappiness(st, offer);
-  if (!aceitaFirme(s, st.id, hap.value))
-    return { ok: false, msg: `Recusada! ${st.nome} pede ~${fmtM(staffExpectations(st).aav)}/ano. Felicidade: ${hap.value}%. Só uma oferta melhor muda a resposta.` };
-  t.dinheiro = Math.round((t.dinheiro - offer.bonus) * 10) / 10;
-  st.salario = offer.base; st.bonus = offer.bonus; st.contrato = offer.years;
-  pushNews(s, 'COMISSÃO', `${st.nome} (${st.funcao}) renova: ${offer.years} ano(s), ${fmtM(offer.base)}/ano.`);
-  return { ok: true, msg: `✍️ ${st.nome} renovou!` };
-}
 
 /* ================= 💼 negociações (sistema de contratos) ================= */
 
@@ -2291,7 +2235,6 @@ export function negotiateContract(
   if (!forcar && p.semExtensao === s.settings.temporada) return { ok: false, msg: `${p.nome} encerrou as conversas até o fim da temporada.` };
   if (!forcar && jaRecusou(s, p, o, x => nota(x).total)) return { ok: false, msg: msgRepetida(p.nome) };
   const aceita = forcar || aceitaFirme(s, p.id, hap.total);
-  const veredicto = happinessVerdict(hap.total);
 
   if (!aceita) {
     anotarRecusa(s, p, o);
@@ -2335,20 +2278,6 @@ export function negotiateContract(
   return { ok: true, msg: `${p.nome} assinou! ${o.years} ano(s) por ${fmtM(o.base)}/ano (${hap.total}%).`, aceita, hap: hap.total };
 }
 
-/** Atalho: renova na hora pela expectativa do agente (usa o sistema de happiness). */
-export function renewPlayer(s: GameState, playerId: string): { ok: boolean; msg: string } {
-  const p = s.players.find(x => x.id === playerId);
-  if (!p || p.teamId !== s.userTeam) return { ok: false, msg: 'Jogador inválido.' };
-  if (p.contrato > 2) return { ok: false, msg: 'Renovação antecipada só com ≤2 anos restantes.' };
-  if (p.tag) return { ok: false, msg: 'Jogador com franchise tag.' };
-  const exp = calcExpectations(p, s.settings.inflacao);
-  return negotiateContract(s, playerId, {
-    years: exp.anos,
-    base: exp.aav,
-    bonus: Math.round(exp.aav * exp.anos * 0.1 * 10) / 10,
-    structure: exp.structure,
-  });
-}
 
 /** Franchise Tag: 1 ano, salário médio dos top 5 da posição na liga. */
 export function applyTag(s: GameState, playerId: string, transicao = false): boolean {

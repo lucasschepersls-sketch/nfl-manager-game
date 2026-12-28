@@ -4,7 +4,6 @@ import type { GameState, Player } from './types';
 export const IR_MIN_SEMANAS = 4;
 export const IR_RETORNOS = 8;
 export const RECAIDA_SEMANAS = 3;
-export const RECAIDA_MULT = 1.6;
 
 /** "por ~5 semanas", ou "pelo resto da temporada" quando não dá tempo de voltar. */
 export const tempoFora = (semanas: number): string => semanas >= 20 ? 'pelo resto da temporada' : semanas === 1 ? 'por 1 semana' : `por ~${semanas} semanas`;

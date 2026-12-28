@@ -6,7 +6,7 @@ import { adjustReputation } from './franchise';
 import { notify, publishNews } from './messaging';
 import { personalidade } from './personalidade';
 
-export const MAX_TREINADORES = 2;
+const MAX_TREINADORES = 2;
 export const CUSTO_TREINADOR = 1;
 export interface TreinadorPosicao { playerId: string; nome: string; pos: Player['pos']; teamId: string; desde: number; bonus: number }
 
@@ -79,7 +79,7 @@ export interface RamoArvore { id: string; nome: string; cargo: string; teamId: s
 const OFENSIVAS = ['QB', 'RB', 'WR', 'TE', 'OL'], DEFENSIVAS = ['DL', 'LB', 'CB', 'S'];
 export const cargoDe = (t: Pick<TreinadorPosicao, 'pos'>): StaffRole | null => OFENSIVAS.includes(t.pos) ? 'Coordenador Ofensivo' : DEFENSIVAS.includes(t.pos) ? 'Coordenador Defensivo' : null;
 /** Temporadas completas na comissão. */
-export const temporadasDe = (s: GameState, t: TreinadorPosicao) => Math.max(0, s.settings.temporada - t.desde + (s.settings.fase === 'OFF' ? 1 : 0));
+const temporadasDe = (s: GameState, t: TreinadorPosicao) => Math.max(0, s.settings.temporada - t.desde + (s.settings.fase === 'OFF' ? 1 : 0));
 export const nivelComoCoord = (t: TreinadorPosicao) => 2 + (t.bonus >= 0.3 ? 1 : 0) + (t.bonus >= 0.4 ? 1 : 0);
 export const podePromover = (s: GameState, t: TreinadorPosicao) => !!cargoDe(t) && s.settings.fase === 'OFF' && temporadasDe(s, t) >= 2;
 export const registrarRamo = (s: GameState, r: RamoArvore) => { s.arvore = [...(s.arvore ?? []).filter(x => x.id !== r.id), r].slice(-20); };
@@ -147,7 +147,7 @@ export function evoluirTreinadores(s: GameState, rng: Rng) {
   }
 }
 /** Pré-temporada: convite sem resposta vira saída. */
-export function vencerConvite(s: GameState) {
+function vencerConvite(s: GameState) {
   const c = s.conviteTreinador;
   if (c && !liberarTreinador(s, c.playerId).ok) encerrarConvite(s, c.playerId, 'O convite se encerrou.');
 }

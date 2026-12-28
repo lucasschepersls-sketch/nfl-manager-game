@@ -1,5 +1,5 @@
 /* Calendário oficial da NFL (17 jogos), extraído de season.ts. */
-import type { Conf, GameState, Match, Team } from './types';
+import type { Conf, Match } from './types';
 import { Rng } from './rng';
 import { marcarNobre } from './nobre';
 import { planejarEspeciais, semanaAcaoDeGracas, SEDES, type Fixo } from './sedes';

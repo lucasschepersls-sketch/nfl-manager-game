@@ -32,7 +32,7 @@ export function emJogo(s: GameState): Map<string, number> {
   }));
 }
 
-export interface Torcida { matchId: string; torcer: string; contra: string; /** pontos percentuais entre o melhor e o pior resultado */ peso: number }
+interface Torcida { matchId: string; torcer: string; contra: string; /** pontos percentuais entre o melhor e o pior resultado */ peso: number }
 export interface Corrida { situacao: SituacaoVaga; chance: number; seVencer: number | null; sePerder: number | null; restam: number; caminhos: string[]; torcida: Torcida[] }
 
 export function corridaPlayoffs(s: GameState, voltas = 5000): Corrida {
@@ -83,9 +83,9 @@ export function corridaPlayoffs(s: GameState, voltas = 5000): Corrida {
 }
 
 const amostras = new WeakMap<object, Record<string, unknown[]>>();
-export type Meta = 'vaga' | 'divisao' | 'folga';
+type Meta = 'vaga' | 'divisao' | 'folga';
 /** Um caminho: o seu resultado e os outros jogos que precisam sair assim (vencedor, perdedor). */
-export interface Caminho { venco: boolean; jogos: [string, string][] }
+interface Caminho { venco: boolean; jogos: [string, string][] }
 export interface Cenario { meta: Meta; estado: 'garantido' | 'aberto' | 'fora'; caminhos: Caminho[]; /** nenhuma rodada sorteada chega lá: só com empate ou combinação muito rara */ raro?: boolean }
 /**
  * Última semana: o que garante vaga, divisão e folga, já com os critérios de desempate.

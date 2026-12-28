@@ -15,7 +15,7 @@ export const pickLivre = (c: PickOwner) => !c.consumed && !c.prometida;
 
 const restantes = (s: GameState, teamId: string) => s.settings.fase === 'PRE' ? 17 : s.matches.filter(m => m.fase === 'REG' && !m.jogada && (m.casa === teamId || m.fora === teamId)).length;
 /** Partidas que o jogador precisa fazer pelo novo time: 70% das que faltam. */
-export const metaDeJogos = (s: GameState, pagador: string) => Math.max(1, Math.ceil(restantes(s, pagador) * 0.7));
+const metaDeJogos = (s: GameState, pagador: string) => Math.max(1, Math.ceil(restantes(s, pagador) * 0.7));
 export function textoMeta(s: GameState, c: Pick<ConditionalPick, 'condition' | 'conditionPlayerId' | 'meta'>, pagador: string): string {
   const nome = [...s.players, ...s.faPool].find(p => p.id === c.conditionPlayerId)?.nome ?? 'o jogador';
   return c.condition === 'team_makes_playoffs' ? `o ${teamById(s, pagador).sigla} for aos playoffs` : c.condition === 'player_makes_pro_bowl' ? `${nome} for ao Pro Bowl` : `${nome} jogar ${c.meta ?? metaDeJogos(s, pagador)} partidas`;

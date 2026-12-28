@@ -3,7 +3,7 @@ import { letraAno, prioridades } from '../game/fimDeAno';
 import { teamById } from '../game/season';
 import { Panel } from './ui';
 
-export const COR_NOTA: Record<string, string> = { A: 'text-grass border-grass/60', B: 'text-grass border-grass/60', C: 'text-gold border-gold/60', D: 'text-blood border-blood/60', F: 'text-blood border-blood/60' };
+const COR_NOTA: Record<string, string> = { A: 'text-grass border-grass/60', B: 'text-grass border-grass/60', C: 'text-gold border-gold/60', D: 'text-blood border-blood/60', F: 'text-blood border-blood/60' };
 export const Nota = ({ n, grande }: { n: string; grande?: boolean }) => <span className={`grid shrink-0 place-items-center border-2 font-disp font-extrabold ${grande ? 'h-16 w-16 text-[34px]' : 'h-7 w-7 text-[14px]'} ${COR_NOTA[n]}`}>{n}</span>;
 
 const FRASE: Record<string, string> = { A: 'Um ano para lembrar.', B: 'Um bom ano.', C: 'Um ano mediano.', D: 'Um ano abaixo do esperado.', F: 'Um ano para esquecer.' };

@@ -12,7 +12,7 @@ const CHANCE = 0.35, OVR_MIN = 80;
 const chave = (a: TradeAsset) => `${a.futuro ? 'f' : ''}${a.round}.${a.slot}`;
 
 /** Procura quem entraria na disputa e quanto custa cobrir; null se ninguém entra. */
-export function montarDisputa(s: GameState, p: TradeProposal, rng: Rng): Disputa | null {
+function montarDisputa(s: GameState, p: TradeProposal, rng: Rng): Disputa | null {
   if (p.from !== s.userTeam || escolhasFechadas(s) || p.give.some(a => a.conditional)) return null;
   const alvo = p.get.map(a => s.players.find(x => x.id === a.playerId)).filter(x => x && x.ovr >= OVR_MIN).sort((a, b) => b!.ovr - a!.ovr)[0];
   if (!alvo || s.disputasFeitas?.includes(`${s.settings.temporada}:${alvo.id}`)) return null;

@@ -24,7 +24,7 @@ export const jaFalou = (s: GameState) => s.teams.find(x => x.id === s.userTeam)!
 export const usarAcao = (s: GameState) => { s.teams.find(x => x.id === s.userTeam)!.vestiario = weekKey(s); };
 
 /** Mexe no clima do grupo inteiro. */
-export function mexerVestiario(s: GameState, d: number) {
+function mexerVestiario(s: GameState, d: number) {
   const t = s.teams.find(x => x.id === s.userTeam)!;
   t.moral = clamp(t.moral + d, 25, 95);
   for (const p of s.players) if (p.teamId === t.id && p.status !== 'PS') p.moral = clamp(p.moral + d, 25, 95);

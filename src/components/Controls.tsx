@@ -97,7 +97,7 @@ export function PlayControl() {
   );
 }
 
-export const MODOS: { k: ModoPartida; label: string; desc: string }[] = [
+const MODOS: { k: ModoPartida; label: string; desc: string }[] = [
   { k: 'assistir', label: 'Assistir', desc: 'A partida corre sem parar; o coordenador decide tudo.' },
   { k: 'criticos', label: 'Críticos', desc: 'O jogo corre e só para no que mais pesa: 4ªs descidas decisivas, intervalo, prorrogação e o chute final.' },
   { k: 'completo', label: 'Completo', desc: 'Você chama cada jogada pelo playbook e toma todas as decisões.' },
@@ -151,7 +151,7 @@ export function UndoBar() {
   );
 }
 
-export const SHORTCUTS: [string, string][] = [
+const SHORTCUTS: [string, string][] = [
   ['Espaço', 'Jogar a semana'],
   ['/  ou  Ctrl+K', 'Buscar jogador ou tela'],
   ['Espaço na offseason', 'Abrir o painel / avançar de fase'],

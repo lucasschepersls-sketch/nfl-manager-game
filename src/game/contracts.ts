@@ -11,7 +11,7 @@ import { ehPressao } from './papel';
 import { valorPercebido } from './incentivos';
 import { ajusteSalario, lealdadeDe } from './personalidade';
 import type { ContractOffer, ContractStructure, GameState, Player, PlayerContract, Pos } from './types';
-import { Rng, clamp } from './rng';
+import { clamp } from './rng';
 
 /* ---------- estruturas de pagamento ---------- */
 export const STRUCT_LABEL: Record<ContractStructure, string> = {
@@ -35,14 +35,14 @@ const FRONT_W: number[][] = [
 ];
 const BACK_W: number[][] = FRONT_W.map(ws => [...ws].reverse());
 
-export function weightsFor(structure: ContractStructure, years: number): number[] {
+function weightsFor(structure: ContractStructure, years: number): number[] {
   const n = clamp(years, 1, 5);
   if (structure === 'FRONT') return FRONT_W[n - 1];
   if (structure === 'BACK') return BACK_W[n - 1];
   return Array(n).fill(Math.round((100 / n) * 10) / 10);
 }
 
-export const preferredStructure = (idade: number): ContractStructure =>
+const preferredStructure = (idade: number): ContractStructure =>
   idade >= 30 ? 'FRONT' : idade <= 26 ? 'BACK' : 'BALANCED';
 
 /* ---------- valor de mercado (curva compartilhada) ---------- */
@@ -54,7 +54,6 @@ const POS_MULT: Partial<Record<Mercado, number>> = {
   // especialistas ganham uma fração: o melhor K da NFL recebe ~$6M
   K: 0.16, P: 0.13,
 };
-export const POS_SALARY_MULT = POS_MULT;
 /** Teto de salário por posição (antes da inflação, cap base $220M), pelo topo dos contratos reais:
  *  QB ~24% do cap, DL ~17%, WR ~14%, OL e CB ~11%, LB interno e S ~9%, RB e TE ~7%, K/P ~3%. */
 const TETO_POS: Record<Mercado, number> = { QB: 60, DL: 40, WR: 32, OL: 24, CB: 21, LB: 19, ED: 40, S: 20, RB: 17, TE: 16, K: 6, P: 5 };
@@ -62,7 +61,7 @@ const TETO_POS: Record<Mercado, number> = { QB: 60, DL: 40, WR: 32, OL: 24, CB: 
 const AUGE_PEDIDO: Record<Mercado, number> = { QB: 32, RB: 26, WR: 28, TE: 29, OL: 30, DL: 28, ED: 28, LB: 28, CB: 28, S: 28, K: 35, P: 35 };
 const CURVA_IDADE = [[-4, 1.1], [-2, 1.05], [0, 0.98], [2, 0.89], [4, 0.78], [6, 0.66]];
 /** Com o mesmo OVR, o mais novo pede mais: o pedido cai um pouco a cada ano, e mais rápido depois do auge da posição. */
-export function fatorIdade(pos: Mercado | undefined, idade: number): number {
+function fatorIdade(pos: Mercado | undefined, idade: number): number {
   const d = idade - (pos ? AUGE_PEDIDO[pos] : 28), c = CURVA_IDADE, i = c.findIndex(([x]) => d <= x);
   const f = i === 0 ? c[0][1] : i < 0 ? c[c.length - 1][1] : c[i - 1][1] + (c[i][1] - c[i - 1][1]) * (d - c[i - 1][0]) / (c[i][0] - c[i - 1][0]);
   // no topo do mercado o QB novo já ganha o máximo: a idade tira, mas quase não soma
@@ -283,7 +282,7 @@ export function happinessVerdict(total: number): { label: string; tone: 'good' |
 /* ---------- regras especiais ---------- */
 /** Holdout: último ano de contrato + happiness-baseline < 40% → recusa jogar. */
 /** Contrato de novato: só pode ser estendido depois de 3 temporadas completas, então não faz holdout antes. Devolve a temporada que falta terminar para a extensão abrir, ou null se já pode. */
-export const novatoAte = (p: Player, temporada?: number): number | null => temporada && p.draft && !p.opcao5 && temporada - p.draft.ano < 3 ? p.draft.ano + 2 : null;
+const novatoAte = (p: Player, temporada?: number): number | null => temporada && p.draft && !p.opcao5 && temporada - p.draft.ano < 3 ? p.draft.ano + 2 : null;
 /** O mesmo, hoje: na offseason a temporada que acabou já conta, como na NFL. */
 export const novatoHoje = (s: Pick<GameState, 'settings'>, p: Player) => novatoAte(p, s.settings.temporada + (s.settings.fase === 'OFF' ? 1 : 0));
 const novato = (p: Player, temporada?: number) => novatoAte(p, temporada) !== null;

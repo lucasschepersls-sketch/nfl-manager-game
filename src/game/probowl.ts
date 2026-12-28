@@ -42,7 +42,7 @@ const zl = (): WeekLine => ({
   rec: 0, recYds: 0, recTD: 0, tackles: 0, sacks: 0, intDef: 0, ff: 0, fgM: 0, fgT: 0,
 });
 
-export function weeklyPerformance(pos: Pos, w: WeekLine, ovr: number, teamYds: number): number {
+function weeklyPerformance(pos: Pos, w: WeekLine, ovr: number, teamYds: number): number {
   switch (pos) {
     case 'QB': {
       const rating = passerRating(w.cmp, w.att, w.py, w.ptd, w.int);
@@ -194,7 +194,7 @@ export function runWeeklyProBowlVoting(s: GameState, week: number, boxes: WeekBo
 }
 
 /* ---------- ranking por posição ---------- */
-export function updateRankings(s: GameState): void {
+function updateRankings(s: GameState): void {
   recalculateWeightedVotes(s);
   for (const pos of PROBOWL_POSITIONS) {
     const ids = new Set(

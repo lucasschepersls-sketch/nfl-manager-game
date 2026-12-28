@@ -2,7 +2,7 @@ import { arrumar } from './texto';
 import { soNoAnoQueVem, tempoFora } from './injuries';
 import { vestiario } from './holdout';
 import { registrarRamo } from './treinadores';
-import { FOCUS_LABEL, INTENSIDADE_INFO, recomendacoesTreino, resumoTreino, textoAttrs, type ResultadoTreino } from './training';
+import { recomendacoesTreino, resumoTreino, textoAttrs } from './training';
 /* ============================================================
  * 📧 Sistema de Mensagens / Inbox centralizado.
  * Substitui os toasts por mensagens persistentes + avaliação da
@@ -137,7 +137,7 @@ export function notify(s: GameState, o: NotifyOpts): Message {
 }
 
 /* ---------- boas-vindas (chamado no newGame) ---------- */
-export function createWelcomeMessage(userTeamId: string, team: Team): Message {
+export function createWelcomeMessage(team: Team): Message {
   return {
     id: 1, season: 2026, week: 0,
     category: 'front_office', priority: 'normal',
@@ -847,10 +847,10 @@ export function answerJobInterview(s: GameState, jobId: number, response: JobInt
 }
 
 /* ================= Pro Bowl (por conferência) ================= */
-export interface ProBowlPick { playerId: string; nome: string; pos: string; sigla: string; starter: boolean; }
+interface ProBowlPick { playerId: string; nome: string; pos: string; sigla: string; starter: boolean; }
 
 /** Monta os elencos do Pro Bowl separados por conferência (AFC / NFC). */
-export function proBowlRosterByConference(s: GameState): { afc: ProBowlPick[]; nfc: ProBowlPick[] } {
+function proBowlRosterByConference(s: GameState): { afc: ProBowlPick[]; nfc: ProBowlPick[] } {
   const afc: ProBowlPick[] = []; const nfc: ProBowlPick[] = [];
   for (const v of s.probowl.votes) {
     if (s.settings.temporada !== v.season) continue;
@@ -1261,18 +1261,6 @@ export function sendTradeMessage(s: GameState, partnerSigla: string, gave: strin
 }
 
 /* --- Contratação na free agency --- */
-export function sendFreeAgentMessage(s: GameState, playerName: string, pos: string, ovr: number, salary: number): void {
-  notify(s, {
-    category: 'agent',
-    sender: 'Agente do Jogador', senderIcon: '🤝',
-    subject: `Reforço contratado: ${playerName}`,
-    body: `${playerName} (${pos}, OVR ${ovr}) aceitou sua proposta de $${salary.toFixed(1)}M/ano ` +
-      `e já está integrado ao elenco. Avalie o encaixe tático na próxima partida.`,
-    priority: 'normal',
-    dataPayload: { playerName, pos, ovr, salary },
-    availableActions: [{ id: 'goto_elenco', label: 'Ver elenco', kind: 'goto', screen: 'elenco' }],
-  });
-}
 
 /* --- Escolha no draft --- */
 export function sendDraftMessage(s: GameState, round: number, playerName: string, pos: string, college: string): void {
@@ -1290,14 +1278,3 @@ export function sendDraftMessage(s: GameState, round: number, playerName: string
 }
 
 /* --- Marco / recorde de um jogador --- */
-export function sendMilestoneMessage(s: GameState, playerName: string, feito: string): void {
-  notify(s, {
-    category: 'media',
-    sender: 'Mídia NFL', senderIcon: '📰',
-    subject: `${playerName} atinge novo marco`,
-    body: `${playerName} ${feito}. A imprensa destaca o momento do atleta e a torcida celebra. ` +
-      `A valorização do jogador no mercado tende a subir.`,
-    priority: 'low',
-    dataPayload: { playerName, feito },
-  });
-}

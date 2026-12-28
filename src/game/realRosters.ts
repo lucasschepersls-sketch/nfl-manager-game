@@ -27,7 +27,6 @@ function carreiraReal(v: number[] | null | undefined): PlayerStats {
   return c;
 }
 
-export const REAL_ROSTER_SEASON = DATA.season;
 export const hasRealRosters = () => Object.keys(DATA.teams).length === 32;
 
 const ATTRS: (keyof Attrs)[] = ['passe', 'corrida', 'recepcao', 'bloqueio', 'tackle', 'chute', 'velocidade', 'resistencia'];
@@ -51,7 +50,7 @@ export function attrsForOvr(pos: Pos, ovr: number, rng: Rng): Attrs {
  * do OverTheCap virando dead cap (40% como bônus de assinatura, 60% como salário garantido
  * nos primeiros anos que faltam), como costuma ser na NFL.
  */
-export function realContract(salario: number, anos: number, garantidoPorAno: number): PlayerContract {
+function realContract(salario: number, anos: number, garantidoPorAno: number): PlayerContract {
   const years = Math.max(1, anos);
   const ratio = clamp(garantidoPorAno, 0, 1);
   const garantido = Math.round(salario * years * ratio * 10) / 10;

@@ -16,7 +16,7 @@ import { DC_STYLES, OC_STYLES, encaixeEstilo, rotuloEncaixe, styleOf, type Coord
 import { usePersistentState } from '../state/persist';
 import { IR_MIN_SEMANAS, IR_RETORNOS, RECAIDA_SEMANAS, podeIr, podeVoltarIr, prazoLesao, soNoAnoQueVem } from '../game/injuries';
 import { useGame } from '../state/store';
-import { teamById, playersOf, staffOf, capUsed, capHitOf, seasonExpenses, standings, fmtM } from '../game/season';
+import { teamById, playersOf, capUsed, capHitOf, seasonExpenses, standings, fmtM } from '../game/season';
 import { cotacaoDespejo } from '../game/aitrades';
 import { capitaes, capitaesPorUnidade, MAX_CAPITAES, MORAL_CAPITAO_AJUDA, MORAL_CAPITAO_ATRAPALHA, podeSerCapitao, sugestaoCapitaes } from '../game/capitaes';
 import { cabeNaUnidade, forcaCapitao, UNIDADE_INFO, UNIDADES } from '../game/unidades';

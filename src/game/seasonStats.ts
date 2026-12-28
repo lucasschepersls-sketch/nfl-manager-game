@@ -30,7 +30,7 @@ export const perGame = (v: number, jogos: number) => (jogos > 0 ? Math.round((v 
 /* ---------- linhas de ranking ---------- */
 export interface RankingRow { p: Player; t: Team; }
 
-export function seasonRows(s: GameState): RankingRow[] {
+function seasonRows(s: GameState): RankingRow[] {
   const tm = new Map(s.teams.map(t => [t.id, t]));
   return s.players
     .filter(p => p.teamId && p.stats.jogos > 0 && tm.has(p.teamId))

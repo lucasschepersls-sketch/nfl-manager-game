@@ -1233,7 +1233,6 @@ export class NFLMatchEngine {
 
   private playRun(off: Unit, def: Unit, dn: string, spot: string, res: ScrimRes, nerv: number) {
     res.tipo = 'run';
-    const t = off.team;
     const fresh = off.rbs.filter(p => p.lesao === 0);
     const sneak = this.chamada?.off === 'qb_sneak' && !!off.qb;
     // perto do gol o ataque divide a bola: o QB guarda parte das corridas (mais se for rápido) e o segundo RB entra mais

@@ -58,7 +58,7 @@ export interface OffLog {
 }
 const item = (p: Player, round?: number): OffLogItem => ({ nome: p.nome, pos: p.pos, ovr: p.ovr, pot: p.pot, round });
 
-export function offLog(s: GameState): OffLog {
+function offLog(s: GameState): OffLog {
   if (!s.offLog || s.offLog.temporada !== s.settings.temporada)
     s.offLog = { temporada: s.settings.temporada, renovados: [], saidas: [], contratados: [], draftados: [] };
   return s.offLog;
@@ -328,14 +328,14 @@ export function releaseJune(s: GameState, playerId: string): { ok: boolean; msg:
   return { ok: true, msg };
 }
 
-export function registrarCorteIA(s: GameState, id: string, de: string, motivo: 'rebuild' | 'espaço') {
+function registrarCorteIA(s: GameState, id: string, de: string, motivo: 'rebuild' | 'espaço') {
   if (!s.cortesJunhoIA || s.cortesJunhoIA.temporada !== s.settings.temporada) s.cortesJunhoIA = { temporada: s.settings.temporada, lista: [] };
   s.cortesJunhoIA.lista.push({ id, de, motivo });
 }
 
 /** Contratado, renovado ou estendido nesta temporada: o time não corta logo em seguida. */
 /** Cláusula de corte já valendo: cortar não deixa dead cap. */
-export const saidaLivre = (p: Player) => p.contract?.saidaApos === 0;
+const saidaLivre = (p: Player) => p.contract?.saidaApos === 0;
 
 export const assinouAgora = (s: GameState, p: Player) => (p.eventos ?? []).some(e => e.ano === s.settings.temporada && /^(Assina|Renova|Estende)/.test(e.txt));
 
@@ -459,7 +459,7 @@ export function avisoHoldout(s: GameState) {
 }
 
 /** Resumo do impacto de cortar um jogador: dead cap, cap liberado e efeito em vestiário/reputação. */
-export function cutImpact(s: GameState, p: Player, junho = false): { estrela: boolean; texto: string } {
+export function cutImpact(p: Player, junho = false): { estrela: boolean; texto: string } {
   const hit = p.contract?.capHits[0] ?? p.salario;
   const dead = junho ? junhoSplit(p).agora : deadCapIfCut(p);
   const libera = Math.round((hit - dead) * 10) / 10;
@@ -471,7 +471,7 @@ export function cutImpact(s: GameState, p: Player, junho = false): { estrela: bo
 
 
 /* ---------- tenders de RFA e offer sheets ---------- */
-export const TENDER_BASE: Record<0 | 1 | 2, number> = { 1: 7.5, 2: 5.3, 0: 3.3 };
+const TENDER_BASE: Record<0 | 1 | 2, number> = { 1: 7.5, 2: 5.3, 0: 3.3 };
 export const TENDER_NOME: Record<0 | 1 | 2, string> = { 1: '1ª rodada', 2: '2ª rodada', 0: 'básico' };
 export const tenderValor = (s: GameState, nivel: 0 | 1 | 2) => Math.round(TENDER_BASE[nivel] * s.settings.inflacao * 10) / 10;
 

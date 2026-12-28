@@ -20,7 +20,7 @@ const PEDE: Record<string, AttrKey[]> = {
   agressivo: ['passe', 'recepcao', 'velocidade'], conservador: ['corrida', 'bloqueio'],
   blitz: ['tackle', 'resistencia'], cobertura: ['recepcao', 'velocidade'],
 };
-export function encaixeNoTime(s: GameState, p: Player): Encaixe {
+function encaixeNoTime(s: GameState, p: Player): Encaixe {
   const of = ['QB', 'RB', 'WR', 'TE', 'OL'].includes(p.pos), staff = s.staff.filter(x => x.teamId === s.userTeam);
   const estilo = p.pos === 'K' || p.pos === 'P' ? 'equilibrado' : styleOf(staff, of ? 'Coordenador Ofensivo' : 'Coordenador Defensivo');
   const ks = (PEDE[estilo] ?? []).filter(k => OVR_WEIGHTS[p.pos].some(([x]) => x === k));

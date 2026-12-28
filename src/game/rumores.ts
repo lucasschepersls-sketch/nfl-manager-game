@@ -7,7 +7,7 @@ import { computeStandings } from './tiebreakers';
 
 /** O parecer dos olheiros vem junto com o rumor. */
 export interface Rumor { teamId: string; pid: string; nome: string; pos: Player['pos']; verdade: boolean; parecer?: { real: boolean; confianca: number } }
-export const MAX_RUMORES = 5;
+const MAX_RUMORES = 5;
 /** Quanto o interesse real pesa na escolha do time. */
 export const PESO_RUMOR = 14;
 

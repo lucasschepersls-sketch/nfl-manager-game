@@ -51,7 +51,7 @@ const tx = <T,>(d: IDBDatabase, mode: IDBTransactionMode, run: (s: IDBObjectStor
 /** Carreiras que o navegador não quis guardar: valem enquanto a página estiver aberta e ainda podem ir para a conta. */
 const memoria = new Map<string, Slot>();
 
-export const metaOf = (id: string, g: GameState): SaveMeta => ({
+const metaOf = (id: string, g: GameState): SaveMeta => ({
   id, teamId: g.userTeam, temporada: g.settings.temporada, fase: g.settings.fase,
   semana: g.settings.semana, updatedAt: Date.now(),
 });
@@ -68,7 +68,7 @@ const slim = (st: Stats | undefined) => {
 };
 const slimPlayers = <T extends { stats?: unknown; careerStats?: unknown }>(ps: T[]): T[] =>
   ps.map(p => ({ ...p, stats: slim(p.stats as Stats), careerStats: slim(p.careerStats as Stats) }));
-export function compactSave(g: GameState): GameState {
+function compactSave(g: GameState): GameState {
   return {
     ...g,
     players: slimPlayers(g.players),

@@ -9,7 +9,7 @@ import { tabelaComSeeds } from './tiebreakers';
 import type { GameState, Pos, Screen } from './types';
 
 export type NotaAno = 'A' | 'B' | 'C' | 'D' | 'F';
-export interface AreaAno { area: string; pts: number; txt: string }
+interface AreaAno { area: string; pts: number; txt: string }
 export interface BalancoAno { ano: number; teamId: string; nota: NotaAno; pts: number; areas: AreaAno[] }
 export interface Prioridade { titulo: string; porque: string; tela: Screen; botao: string }
 

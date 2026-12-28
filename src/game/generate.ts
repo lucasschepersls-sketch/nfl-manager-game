@@ -104,7 +104,7 @@ function buildStaff(team: Team, rng: Rng): Staff[] {
   }));
 }
 
-export const COLLEGES = [
+const COLLEGES = [
   'Alabama', 'Ohio State', 'Georgia', 'Michigan', 'Clemson', 'LSU', 'Oklahoma',
   'Notre Dame', 'Florida State', 'Oregon', 'Penn State', 'Washington', 'Texas',
   'USC', 'Tennessee', 'Ole Miss', 'Utah', 'Wisconsin', 'Iowa', 'Stanford',
@@ -155,7 +155,7 @@ function buildFaPool(rng: Rng): Player[] {
   }));
 }
 
-export function buildPreseason(rng: Rng): Match[] {
+function buildPreseason(rng: Rng): Match[] {
   const ms: Match[] = [];
   for (const rodada of [1, 2]) {
     // ninguém enfrenta o mesmo adversário nas duas semanas
@@ -273,7 +273,7 @@ export function newGame(userTeamId: string, seed: number): GameState {
     campeoes: [],
     focus: 'FISICO',
     trainingState: { focus: 'FISICO', intensity: 'NORMAL', playersTraining: [] },
-    messages: [createWelcomeMessage(userTeamId, teams.find(t => t.id === userTeamId)!)],
+    messages: [createWelcomeMessage(teams.find(t => t.id === userTeamId)!)],
     coachHistory: [],
     jobOpenings: [],
     ownerGoals: [],
@@ -288,7 +288,7 @@ export function newGame(userTeamId: string, seed: number): GameState {
     powerRankings: [],
     probowl: emptyProBowl(2026),
   };
-  initializeOwnerGoals(game, rng);
+  initializeOwnerGoals(game);
   for (const t of game.teams) { t.tactics = { ...t.tactics, ...bestFormations(game, t.id) }; autoStarters(game, t.id); }
   focarRegiao(game);
   return game;

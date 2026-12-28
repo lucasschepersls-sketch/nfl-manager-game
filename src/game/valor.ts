@@ -16,17 +16,17 @@ export function ajuste(xs: number[], ys: number[]) {
 }
 
 const DEF_POS: Pos[] = ['DL', 'LB', 'CB', 'S'];
-export const prodDe = (p: Player) => DEF_POS.includes(p.pos) ? pontosDefesa(p.stats) : pontosAtaque(p.stats);
+const prodDe = (p: Player) => DEF_POS.includes(p.pos) ? pontosDefesa(p.stats) : pontosAtaque(p.stats);
 
 /** Idade do jogador na temporada `ano` (o histórico é gravado antes do aniversário da offseason). */
-export const idadeEm = (s: GameState, p: Player, ano: number) => p.idade - (s.settings.fase === 'OFF' ? 1 : 0) - (s.settings.temporada - ano);
+const idadeEm = (s: GameState, p: Player, ano: number) => p.idade - (s.settings.fase === 'OFF' ? 1 : 0) - (s.settings.temporada - ano);
 
 /**
  * Curva de envelhecimento pelo método do delta: variação média do OVR do mesmo jogador de um ano
  * para o outro, por idade. Sem amostra suficiente na posição, usa a liga toda.
  */
 const cacheCurva = new WeakMap<GameState, { k: string; acc: Map<string, { s: number; n: number }> }>();
-export function deltasPorIdade(s: GameState) {
+function deltasPorIdade(s: GameState) {
   const chave = `${s.settings.temporada}|${s.settings.fase}|${s.players.length}`;
   const hit = cacheCurva.get(s); if (hit && hit.k === chave) return hit.acc;
   const acc = new Map<string, { s: number; n: number }>();
@@ -44,7 +44,7 @@ export function deltasPorIdade(s: GameState) {
   cacheCurva.set(s, { k: chave, acc });
   return acc;
 }
-export function deltaIdade(s: GameState, pos: Pos | '*', idade: number): number {
+function deltaIdade(s: GameState, pos: Pos | '*', idade: number): number {
   const acc = deltasPorIdade(s);
   const e = acc.get(`${pos}|${idade}`); if (e && e.n >= 4) return e.s / e.n;
   const l = acc.get(`*|${idade}`); if (l && l.n >= 4) return l.s / l.n;
@@ -66,7 +66,7 @@ export function projecaoOvr(s: GameState, p: Player, anos = 3): number[] {
 }
 
 /** Cap hit esperado pela nota, ajustado na liga para a posição. */
-export function capEsperado(s: GameState, p: Player): number {
+function capEsperado(s: GameState, p: Player): number {
   const liga = s.players.filter(x => x.teamId && x.pos === p.pos && x.ovr >= 55);
   const fo = ajuste(liga.map(x => x.ovr), liga.map(capHitOf));
   return fo ? Math.max(0.8, fo.a + fo.b * p.ovr) : capHitOf(p);
@@ -93,7 +93,7 @@ export function contratosRuins(s: GameState, teamId: string): ContratoRuim[] {
 }
 
 /** Idade em que a posição começa a cair (3+ pontos abaixo do pico na curva da liga). */
-export function idadeQueda(s: GameState, pos: Pos): number {
+function idadeQueda(s: GameState, pos: Pos): number {
   let c = 0, pico = 0, idadePico = 22;
   const curva: [number, number][] = [];
   for (let i = 22; i <= 38; i++) { c += deltaIdade(s, pos, i); curva.push([i, c]); if (c > pico) { pico = c; idadePico = i; } }

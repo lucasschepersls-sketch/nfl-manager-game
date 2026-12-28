@@ -75,7 +75,7 @@ ICONE.marco_int = louros(ICONE.lider_intDef);
 
 const SIGLA_CURTA: Partial<Record<PatchId, string>> = { allpro1: 'ALL-PRO', allpro2: 'ALL-PRO 2', probowl: 'PRO BOWL', campeao: 'CAMPEÃO', gracas: 'GRAÇAS' };
 
-export function tituloPatch(id: PatchId, anos: number[]): string {
+function tituloPatch(id: PatchId, anos: number[]): string {
   const info = patchInfo(id);
   return `${info.titulo}${anos.length > 1 ? ` · ${anos.length} vezes` : ''}${anos.length ? ` · ${anos.join(', ')}` : ' · a caminho'}`;
 }

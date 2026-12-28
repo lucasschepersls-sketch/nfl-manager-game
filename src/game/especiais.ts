@@ -17,7 +17,7 @@ export const FERIADO: Record<Feriado, { nome: string; quando: string }> = {
   sexta: { nome: 'Black Friday', quando: 'sexta à tarde' },
 };
 /** Só os três jogos de quinta entregam o troféu. */
-export const daQuinta = (m: Match) => m.feriado === 'detroit' || m.feriado === 'dallas' || m.feriado === 'noite';
+const daQuinta = (m: Match) => m.feriado === 'detroit' || m.feriado === 'dallas' || m.feriado === 'noite';
 
 /** Etiqueta curta e explicação do jogo especial. */
 export function seloDoJogo(m: Match): { txt: string; dica: string } | null {
@@ -51,7 +51,7 @@ export function motivoDesgaste(s: GameState, m: Match, teamId: string): string |
 
 const milhoes = (n: number) => `${n.toFixed(1).replace('.', ',')} milhões`;
 /** Audiência estimada na TV americana (em 2025, a quinta teve média de 44,7 milhões). */
-export function audiencia(m: Match, margem: number): number {
+function audiencia(m: Match, margem: number): number {
   const base = m.feriado === 'dallas' ? 48 : m.feriado === 'detroit' ? 42 : m.feriado === 'noite' ? 28 : m.feriado === 'vespera' ? 20 : 16;
   return Math.round((base * (1 + (margem <= 8 ? 0.12 : margem >= 21 ? -0.12 : 0)) * (0.94 + sorteio(m.id) * 0.12)) * 10) / 10;
 }

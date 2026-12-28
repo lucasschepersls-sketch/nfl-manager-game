@@ -62,7 +62,7 @@ function AcoesElenco({ g, p }: { g: GameState; p: Player }) {
   const espera = esperaConversa(g, p.id);
   const capitao = ehCapitao(g, p), un = unidadeDoCapitao(g, p), por = capitaesPorUnidade(g);
   const vagas = capitao || !podeSerCapitao(g, p) ? [] : UNIDADES.filter(u => cabeNaUnidade(p, u));
-  const vivo = !!st.live, impacto = corte ? cutImpact(g, p) : null;
+  const vivo = !!st.live, impacto = corte ? cutImpact(p) : null;
   return (<>
     <PedidosTroca g={g} so={p.id} />
     <div className="flex flex-wrap items-center gap-2 border-b border-line2 px-5 py-2 text-[13px]" data-situacao>

@@ -14,7 +14,7 @@ import { notify } from './messaging';
 import { convidarConjunto } from './conjunto';
 import { escolherHardKnocks } from './hardknocks';
 
-export interface Disputa { pos: Pos; titularId: string; desafianteId: string; placar: number; favorito?: 'titular' | 'desafiante' }
+interface Disputa { pos: Pos; titularId: string; desafianteId: string; placar: number; favorito?: 'titular' | 'desafiante' }
 export interface Camp { temporada: number; disputas: Disputa[]; encerrado?: boolean }
 
 const ativo = (p: Player) => p.status !== 'PS' && p.status !== 'IR';
@@ -85,7 +85,6 @@ export function aoDispensar(s: GameState, p: Player, de: string): void {
   p.waiver = { de, semanas: 1 };
 }
 
-export function emWaivers(p: Player): boolean { return !!p.waiver; }
 
 export function pedirWaiver(s: GameState, playerId: string): { ok: boolean; msg: string } {
   const p = s.faPool.find(x => x.id === playerId);
@@ -98,7 +97,7 @@ export function pedirWaiver(s: GameState, playerId: string): { ok: boolean; msg:
 }
 
 /** Prioridade: pior aproveitamento primeiro (na pré-temporada, pela campanha do ano anterior ≈ ordem do draft). */
-export function ordemWaiver(s: GameState): string[] {
+function ordemWaiver(s: GameState): string[] {
   if (s.settings.fase === 'PRE' && s.draftState?.order?.length) return [...s.draftState.order];
   const st = computeStandings(s);
   return [...s.teams].sort((a, b) => (st.get(a.id)?.winPct ?? 0.5) - (st.get(b.id)?.winPct ?? 0.5)).map(t => t.id);

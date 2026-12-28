@@ -6,7 +6,7 @@ import { quadroPosicoes } from '../game/offseason';
 import { prazoLesao } from '../game/injuries';
 import { fmtM, playersOf } from '../game/season';
 import { PlayerLink } from './PlayerCard';
-import { Ovr, PosBadge } from './ui';
+import { Ovr } from './ui';
 
 export function QuadroPosicoes({ g, sel, onSel }: { g: GameState; sel: Pos | 'ALL'; onSel: (p: Pos | 'ALL') => void }) {
   const q = useMemo(() => quadroPosicoes(g), [g]), faltam = q.filter(x => x.tem < x.alvo), total = q.reduce((a, x) => a + x.tem, 0);

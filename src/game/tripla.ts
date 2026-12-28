@@ -23,7 +23,7 @@ const jog = (id: string): TradeAsset[] => [{ kind: 'player', playerId: id }];
 const chave = (t: Tripla) => [t.meu, t.terceiro, t.dono, t.alvo, ...t.paga.map(a => a.playerId ?? `${a.futuro ? 'f' : ''}${a.round}.${a.slot}`)].join('|');
 
 /** Os dois precisam dizer sim: a chance é o produto das duas. */
-export function chanceTripla(s: GameState, t: Tripla): number {
+function chanceTripla(s: GameState, t: Tripla): number {
   const a = chanceFirme(s, { from: s.userTeam, to: t.terceiro, give: jog(t.meu), get: t.paga }), b = chanceFirme(s, { from: s.userTeam, to: t.dono, give: t.paga, get: jog(t.alvo) });
   return Math.round(a * b / 100);
 }

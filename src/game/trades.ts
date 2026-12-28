@@ -32,8 +32,8 @@ export const ROSTER_MIN_ACTIVE = 44;
 const hit = (s: GameState, id?: string) => { const p = s.players.find(x => x.id === id); return p ? capHitOf(p) : 0; };
 /** O prazo acabou: passou da semana 9 ou você encerrou o dia do prazo. */
 export const prazoPassou = (s: GameState) => s.settings.fase === 'REG' && (s.settings.semana > TRADE_DEADLINE_WEEK || (s.settings.semana === TRADE_DEADLINE_WEEK && !!s.diaPrazo?.fim && s.diaPrazo.ano === s.settings.temporada));
-export const ROUNDS = 7;
-export const SLOTS_PER_ROUND = 32;
+const ROUNDS = 7;
+const SLOTS_PER_ROUND = 32;
 
 /* ---------- valor de picks (tabela decrescente, em pontos) ---------- */
 const PICK_VALUE: number[] = [100, 56, 34, 20, 12, 7, 4];
@@ -60,7 +60,7 @@ export function playerValue(p: Player): number {
 }
 
 /** Necessidade posicional de um time (0 = suprido, >0 = carente). */
-export function positionalNeed(s: GameState, teamId: string, pos: Pos): number {
+function positionalNeed(s: GameState, teamId: string, pos: Pos): number {
   const count = playersOf(s, teamId).filter(p => p.pos === pos && (p.status !== 'PS' && p.status !== 'IR')).length;
   if (pos === 'QB') return count >= 2 ? 0 : count === 1 ? 1 : 2;
   if (pos === 'K' || pos === 'P') return count >= 1 ? 0 : 1;

@@ -152,21 +152,6 @@ export function AttrCell({ v }: { v: number }) {
   return <span className="font-mono tabular-nums" style={{ color }}>{v}</span>;
 }
 
-export function SeqBadge({ seq }: { seq: string }) {
-  if (!seq) return <span className="text-faint">—</span>;
-  return (
-    <span className="inline-flex gap-[3px]">
-      {seq.split(' ').map((c, i) => (
-        <span key={i} className="inline-block w-[16px] text-center text-[11px] font-bold"
-          style={{
-            color: c === 'V' || c === 'D' ? '#ffffff' : 'var(--color-dim)',
-            background: c === 'V' ? 'var(--color-grass)' : c === 'D' ? 'var(--color-blood)' : 'transparent',
-            border: c === 'E' ? '1px solid var(--color-line)' : 'none',
-          }}>{c}</span>
-      ))}
-    </span>
-  );
-}
 
 const ic = (d: string) => (
   <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>

@@ -6,7 +6,7 @@ import { usePersistentState } from '../state/persist';
 import { CHAVES_LIDER, lideresDaFranquia } from '../game/lideresFranquia';
 import { herdeiro, lendasDoTime, MAX_MENTORES, MIN_CAMISA, MIN_RING } from '../game/legado';
 import { baixarAlmanaque } from '../game/almanaque';
-import { teamById, playersOf } from '../game/season';
+import { teamById } from '../game/season';
 import { Panel, TeamCrest } from '../components/ui';
 import type { FranchiseHistory, GameState, SeasonRecord } from '../game/types';
 import { galeriaDoTime, ordemPatch, type ItemGaleria, type PatchId } from '../game/premios';

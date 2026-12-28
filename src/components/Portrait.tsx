@@ -33,14 +33,14 @@ export function Portrait({ p, size = 40, className = '' }: { p: Pick<Player, 'id
 }
 
 /** Rosto ilustrado em SVG (96x96), mesmo enquadramento das fotos reais. */
-export const Face = memo(function Face({ seed, camisa, gola, size, look }: { seed: string; camisa: string; gola: string; size: number; look?: Partial<PortraitLook> }) {
+const Face = memo(function Face({ seed, camisa, gola, size, look }: { seed: string; camisa: string; gola: string; size: number; look?: Partial<PortraitLook> }) {
   const L = { ...lookFor(seed), ...look };
   return <svg width={size} height={size} viewBox="0 0 96 96" className="block">{faceParts(L, camisa, gola)}</svg>;
 });
 
 function faceParts(L: PortraitLook, camisa: string, gola: string) {
   const skin = L.pele, skinS = shade(skin, 0.16), skinD = shade(skin, 0.32), skinL = tint(skin, 0.14);
-  const hair = L.cabelo, hairS = shade(hair, 0.35), hairL = tint(hair, 0.22);
+  const hair = L.cabelo, hairS = shade(hair, 0.35);
   // brilho visível mesmo em cabelo quase preto
   const hairHi = mix(hair, '#9c8c82', 0.32);
   const nw = 0.9 + (L.nariz ?? 0.5) * 0.35;   // largura do nariz

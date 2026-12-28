@@ -12,14 +12,14 @@ import { tempoFora } from './injuries';
 import { situacaoPlayoffs } from './corrida';
 import { personalidade } from './personalidade';
 import { sobrenome } from './nome';
-import type { GameResult, GameState, Message, MessageAction, Player, PressResponse, Team } from './types';
+import type { GameResult, GameState, MessageAction, Player, PressResponse, Team } from './types';
 import { clamp, type Rng } from './rng';
 import { tabelaComSeeds, type TeamStanding } from './tiebreakers';
 import { corrida } from './premios';
 import { anotarMoral } from './termometro';
 import { reencontros } from './magoas';
 
-export interface PressAnswer { tone: PressResponse; label: string }
+interface PressAnswer { tone: PressResponse; label: string }
 export interface PressQuestion { q: string; answers: PressAnswer[]; playerId?: string; rivalId?: string; tema?: string; reporter?: string; semAbertura?: string }
 
 export const TONE_LABEL: Record<PressResponse, string> = {
@@ -676,4 +676,3 @@ export function resolvePressPromise(s: GameState, r: GameResult): string | null 
   return `Promessa quebrada: você garantiu a vitória sobre ${sigla} e perdeu. Reputação −3, moral −3.`;
 }
 
-export type { Message };

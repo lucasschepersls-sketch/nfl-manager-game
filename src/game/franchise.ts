@@ -11,7 +11,7 @@ const ativosDe = (s: GameState, teamId: string) =>
   s.players.filter(p => p.teamId === teamId && (p.status !== 'PS' && p.status !== 'IR'));
 
 /* ================= ESTÁGIO: REBUILD ↔ CONTENDER (0–100) ================= */
-export interface StageFactors {
+interface StageFactors {
   campanha: number;  // campanhas recentes (0..1)
   talento: number;   // OVR médio do top-22 (0..1)
   janela: number;    // faixa etária do núcleo (0..1)
@@ -64,14 +64,12 @@ export const STAGE_ZONES = [
 ];
 
 /* ================= QUÍMICA / ENTROSAMENTO (0–100) ================= */
-export interface ChemInfo {
+interface ChemInfo {
   score: number;
   media: number;    // média de anos de casa do top-22
-  qbLink: number;   // anos juntos do QB com seu WR1
-  churn: number;    // rotatividade recente (penaliza)
 }
 
-export function teamChemistry(s: GameState, teamId: string): ChemInfo {
+function teamChemistry(s: GameState, teamId: string): ChemInfo {
   const t = s.teams.find(x => x.id === teamId)!;
   const ativos = s.players.filter(p => p.teamId === teamId && (p.status !== 'PS' && p.status !== 'IR') && p.lesao === 0);
   const top = [...ativos].sort((a, b) => b.ovr - a.ovr).slice(0, 22);
@@ -82,7 +80,7 @@ export function teamChemistry(s: GameState, teamId: string): ChemInfo {
   const qbLink = qb && wr ? Math.min(qb.anosNoTime, wr.anosNoTime) : 0;
 
   const score = Math.round(clamp(35 + media * 6 + qbLink * 1.5 - t.teamChurn * 1.2, 20, 99));
-  return { score, media: Math.round(media * 10) / 10, qbLink, churn: t.teamChurn };
+  return { score, media: Math.round(media * 10) / 10 };
 }
 
 /* ---------- mutações ---------- */

@@ -46,7 +46,7 @@ export function valorPercebido(p: Player, inc?: { tipo: IncentivoTipo; valor: nu
   return inc && inc.valor > 0 ? inc.valor * chancePercebida(p, inc.tipo) : 0;
 }
 
-export function bateu(s: GameState, p: Player, tipo: IncentivoTipo): boolean {
+function bateu(s: GameState, p: Player, tipo: IncentivoTipo): boolean {
   if (tipo === 'jogos' || (tipo === 'meta' && !metaDe(p))) return p.stats.jogos >= 15;
   if (tipo === 'probowl') return s.probowl.votes.some(v => v.playerId === p.id && (v.isStarter || v.isReserve));
   const m = metaDe(p)!;

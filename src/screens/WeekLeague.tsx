@@ -5,7 +5,7 @@ import { SEDES } from '../game/sedes';
 import { useMemo, useState } from 'react';
 import { useGame } from '../state/store';
 import { teamById, conferenceSeeds } from '../game/season';
-import { Panel, TeamCrest, SeqBadge } from '../components/ui';
+import { Panel, TeamCrest } from '../components/ui';
 import type { Conf, GameState, Phase, Match } from '../game/types';
 
 /** Semana selecionável: pré-temporada (2) + temporada regular (18) + playoffs (4). */
