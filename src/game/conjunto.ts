@@ -13,7 +13,7 @@ const LESAO = 0.15, BRIGA = 0.22, MULTA = 0.2, MAX_EVOLUI = 3;
 
 const jogoPre = (s: GameState, semana: number) => s.matches.find(m => m.fase === 'PRE' && m.rodada === semana && !m.jogada && (m.casa === s.userTeam || m.fora === s.userTeam));
 /** Chance de cada jovem subir um ponto: treinar com um time melhor rende mais. */
-export const chanceDeEvoluir = (s: GameState, meu: string, dele: string) => clamp(0.12 + (teamStrength(s, dele) - teamStrength(s, meu)) * 0.01, 0.07, 0.2);
+const chanceDeEvoluir = (s: GameState, meu: string, dele: string) => clamp(0.12 + (teamStrength(s, dele) - teamStrength(s, meu)) * 0.01, 0.07, 0.2);
 const jovens = (s: GameState, id: string) => playersOf(s, id).filter(p => p.idade <= 25 && p.pot > p.ovr && !p.lesao && p.status !== 'IR' && !p.holdout);
 
 function evoluir(s: GameState, meu: string, dele: string, rng: Rng, max: number): Player[] {

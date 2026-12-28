@@ -114,7 +114,7 @@ export function modoDoTime(s: GameState, teamId: string, tab = computeStandings(
  * Peso de cada posição no mercado do deadline (trocas de 2019 a 2024): EDGE/DL, CB e WR são os mais negociados;
  * QB e especialistas quase nunca mudam de time no meio da temporada.
  */
-export const PESO_DEADLINE: Record<Pos, number> = { DL: 1.25, CB: 1.2, WR: 1.15, OL: 1.0, S: 1.0, LB: 0.95, RB: 0.85, TE: 0.85, QB: 0.5, K: 0.1, P: 0.1 };
+const PESO_DEADLINE: Record<Pos, number> = { DL: 1.25, CB: 1.2, WR: 1.15, OL: 1.0, S: 1.0, LB: 0.95, RB: 0.85, TE: 0.85, QB: 0.5, K: 0.1, P: 0.1 };
 
 /** Veteranos que um time em rebuild coloca no mercado. */
 export function vendaveis(s: GameState, teamId: string): Player[] {

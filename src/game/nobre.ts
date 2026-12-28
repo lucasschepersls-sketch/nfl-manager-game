@@ -53,7 +53,7 @@ export function marcarNobre(ms: Match[], rank: (id: string) => number, de = 1) {
 }
 
 /** Interesse de um jogo agora: campanha dos dois, força e equilíbrio. */
-export function interesse(s: GameState, m: Match, tab = computeStandings(s)): number {
+function interesse(s: GameState, m: Match, tab = computeStandings(s)): number {
   const wp = (id: string) => tab.get(id)?.winPct ?? 0.5, a = wp(m.casa), b = wp(m.fora);
   return (a + b) * 10 - Math.abs(a - b) * 4 + (teamStrength(s, m.casa) + teamStrength(s, m.fora)) * 0.04;
 }

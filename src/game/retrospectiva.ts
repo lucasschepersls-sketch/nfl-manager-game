@@ -6,7 +6,7 @@ import type { ResumoSemana } from './resumoSemana';
 import { avaliarTrocas, type BalancoTrocas } from './balanco';
 
 export type SemanaRetro = Pick<ResumoSemana, 'fase' | 'semana' | 'jogo'> & { moral: number; nota?: number };
-export interface Momento { quando: string; txt: string; tom: 'bom' | 'ruim' | 'neutro' }
+interface Momento { quando: string; txt: string; tom: 'bom' | 'ruim' | 'neutro' }
 export interface Retrospectiva {
   ano: number; teamId: string; v: number; d: number; e: number; fim?: string;
   semanas: SemanaRetro[]; momentos: Momento[];
@@ -51,7 +51,7 @@ function momentosDe(s: GameState, l: ResumoSemana[]): Momento[] {
 }
 
 /** Monta a retrospectiva da temporada atual (parcial, se ela ainda não acabou). */
-export function montarRetrospectiva(s: GameState): Retrospectiva | null {
+function montarRetrospectiva(s: GameState): Retrospectiva | null {
   const ano = s.settings.temporada, l = (s.resumos ?? []).filter(r => r.ano === ano);
   if (!l.length) return null;
   let v = 0, d = 0, e = 0;

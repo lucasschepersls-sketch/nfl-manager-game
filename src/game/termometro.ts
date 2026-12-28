@@ -2,16 +2,16 @@
  * Termômetro do vestiário: histórico semanal de moral dos seus jogadores e o que mexeu nela
  * (coletivas, redes, contrato, tempo de jogo).
  */
+import { equilibrioMoral, contextoMoral } from './equilibrio';
 import { novatoHoje } from './contracts';
 import type { GameState, Player } from './types';
 import type { Rng } from './rng';
 import { notify } from './messaging';
 import { personalidade } from './personalidade';
-import { equilibrioMoral, contextoMoral } from './equilibrio';
 import { bonusPalavra, registrarPalavra } from './palavra';
 
 export interface EventoMoral { pid: string; ano: number; semana: number; txt: string; d: number }
-export type TipoPromessa = 'snaps' | 'contrato';
+type TipoPromessa = 'snaps' | 'contrato';
 export interface Promessa { pid: string; tipo: TipoPromessa; ano: number; prazo: number; contrato: number }
 export type OpcaoConversa = 'ouvir' | TipoPromessa;
 
@@ -157,7 +157,7 @@ function quebrar(s: GameState, p: Player, pr: Promessa) {
 }
 
 /** Toda semana: promessas cumpridas rendem moral; vencidas cobram. */
-export function verificarPromessas(s: GameState) {
+function verificarPromessas(s: GameState) {
   const resta: Promessa[] = [];
   for (const pr of s.promessas ?? []) {
     const p = s.players.find(x => x.id === pr.pid && x.teamId === s.userTeam);
@@ -194,7 +194,7 @@ export function anotarMoral(s: GameState, p: Player | undefined, d: number, txt:
 }
 
 /** Fatores do momento que pesam na moral (derivados do estado, sem histórico). */
-export function fatoresMoral(s: GameState, p: Player): string[] {
+function fatoresMoral(p: Player): string[] {
   const out: string[] = [];
   if (p.holdout) out.push('em holdout');
   if (p.contrato <= 1 && p.ovr >= 75) out.push('último ano de contrato');
@@ -217,6 +217,6 @@ export function termometro(s: GameState): LinhaTermometro[] {
     const post = redes.find(n => n.texto.startsWith(p.nome + ' ('))?.texto.replace(/^.*nas redes: /, '');
     const recentes = ev.filter(e => e.pid === p.id && e.ano >= s.settings.temporada - 1).reverse();
     const eventos = recentes.filter((e, i) => recentes.findIndex(x => x.txt === e.txt) === i).slice(0, 3);
-    return { p, hist: [...hist, p.moral].slice(-8), tendencia, eventos, post, fatores: fatoresMoral(s, p), promessa: s.promessas?.find(x => x.pid === p.id), tende: equilibrioMoral(s, p, ctx) };
+    return { p, hist: [...hist, p.moral].slice(-8), tendencia, eventos, post, fatores: fatoresMoral(p), promessa: s.promessas?.find(x => x.pid === p.id), tende: equilibrioMoral(s, p, ctx) };
   }).sort((a, b) => (a.p.moral + Math.min(0, a.tendencia) * 2) - (b.p.moral + Math.min(0, b.tendencia) * 2));
 }

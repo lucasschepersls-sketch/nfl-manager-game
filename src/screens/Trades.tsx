@@ -24,7 +24,7 @@ import { textoMemoria } from '../game/gms';
 import { emDraft, sobraria } from '../game/excesso';
 import { cobraDoGM, gmDe, PERFIL_GM, procuraDoGM } from '../game/donos';
 import { Rng, newSeed } from '../game/rng';
-import { Panel, PosBadge, Ovr, Bar, TeamCrest, TimeSigla } from '../components/ui';
+import { Panel, PosBadge, Ovr, Bar, TeamCrest } from '../components/ui';
 import type { ConditionalPickCondition, Player, TradeAsset, PickOwner } from '../game/types';
 
 /* ---------- chips selecionáveis ---------- */

@@ -14,9 +14,9 @@ const doTime = (s: GameState, id: string) => s.players.find(p => p.id === id && 
 /** Líder ou capitão ensina mais. */
 const forca = (s: GameState, m: Player) => (personalidade(m) === 'lider' || ehCapitao(s, m) ? 0.4 : 0.2);
 
-export const podeSerPupilo = (p: Player) => p.idade <= 24 && p.pot > p.ovr && p.status !== 'PS';
+const podeSerPupilo = (p: Player) => p.idade <= 24 && p.pot > p.ovr && p.status !== 'PS';
 /** 28+ anos, nota 72+ e acima do pupilo; explosivos e mercenários não topam. */
-export function podeSerMentor(m: Player, pupilo: Player): boolean {
+function podeSerMentor(m: Player, pupilo: Player): boolean {
   const t = personalidade(m);
   return m.id !== pupilo.id && m.teamId === pupilo.teamId && m.pos === pupilo.pos && m.idade >= 28 && m.ovr >= 72 && m.ovr >= pupilo.ovr
     && m.status !== 'PS' && !m.holdout && !m.holdin && t !== 'explosivo' && t !== 'mercenario';
@@ -66,7 +66,7 @@ export function revisarMentorias(s: GameState) {
 }
 
 /** Quantos pontos de nota o jovem precisa ganhar para o mentor deixar uma marca no potencial dele. */
-export const GANHO_LEGADO = 3;
+const GANHO_LEGADO = 3;
 /** Fim da temporada: conta o que cada mentoria rendeu. Devolve o empurrão de cada pupilo na evolução da offseason. */
 export function fecharMentorias(s: GameState): Map<string, number> {
   const out = new Map<string, number>(), linhas: string[] = [];

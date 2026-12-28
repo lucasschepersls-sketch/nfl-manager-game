@@ -8,7 +8,7 @@ import { addEvento } from './eventos';
 import { Rng, clamp } from './rng';
 
 export interface HomemDoAno { ano: number; /** time: jogador indicado */ indicados: Record<string, string> }
-export const SEMANA_INDICACAO = 13;
+const SEMANA_INDICACAO = 13;
 /** Só se ganha uma vez: vencedores reais que ainda podem estar na liga. */
 const JA_VENCERAM = new Set(['Dak Prescott', 'Cameron Heyward', 'Arik Armstead', 'Bobby Wagner']);
 
@@ -16,7 +16,7 @@ const jaVenceu = (p: Player) => JA_VENCERAM.has(p.nome) || !!p.patches?.some(x =
 const anosDeLiga = (p: Player) => Math.max(1, p.idade - 21);
 const capitao = (s: GameState, p: Player) => (p.teamId === s.userTeam ? s.capitaes?.teamId === s.userTeam && s.capitaes.ids.includes(p.id) : !!s.capitaesLiga?.[p.teamId!]?.includes(p.id));
 /** Trabalho na comunidade: líderes, veteranos, capitães e quem está há mais tempo no clube. */
-export function notaSocial(s: GameState, p: Player): number {
+function notaSocial(s: GameState, p: Player): number {
   const t = personalidade(p);
   return (t === 'lider' ? 30 : t === 'reservado' ? 12 : t === 'explosivo' ? -8 : t === 'mercenario' ? -4 : 8) + Math.min(14, anosDeLiga(p)) * 2 + Math.min(8, p.anosNoTime) * 2 + (capitao(s, p) ? 14 : 0) + (p.moral - 60) * 0.2 + (p.ovr - 70) * 0.4 - (p.ficha === 'fora' ? 25 : 0);
 }

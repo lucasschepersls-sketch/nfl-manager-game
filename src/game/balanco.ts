@@ -8,7 +8,7 @@ import type { GameState, Player, TradeAsset, TradeLogItem } from './types';
 /** O que mudou de mãos, guardado no dia da troca. */
 export interface ItemTroca { nome: string; playerId?: string; ovr?: number; /** partidas que já tinha no ano */ jogos?: number; /** valor fixo das escolhas */ v?: number; /** ano-rodada-slot */ pick?: string; /** anos de casa e braçadeira no dia da troca */ anos?: number; capitao?: boolean }
 export interface DestinoEscolha { playerId: string; nome: string; pos: string; geral: number; teamId: string }
-export type NotaTroca = 'A' | 'B' | 'C' | 'D' | 'F';
+type NotaTroca = 'A' | 'B' | 'C' | 'D' | 'F';
 export interface TrocaAvaliada { semana: number; fase: string; parceiros: string[]; deu: string[]; recebeu: string[]; nota: NotaTroca; /** valor recebido menos o entregue, em pontos */ saldo: number; motivo: string; /** escolhas da troca, para mostrar em quem viraram */ picks?: { id: string; nome: string; meu: boolean }[] }
 export interface BalancoTrocas { nota: NotaTroca | null; lista: TrocaAvaliada[] }
 
@@ -93,7 +93,7 @@ function somarProducao(s: GameState) {
 }
 const fecharPlacares = (s: GameState) => { for (const t of s.tradeLog) if (t.itens && !t.fim && (t.prod?.anos ?? 0) >= ANOS_PLACAR) t.fim = placarDaTroca(s, t); };
 
-export type Vencedor = 'voce' | 'eles' | 'empate';
+type Vencedor = 'voce' | 'eles' | 'empate';
 export interface TrocaCarreira { t: TradeLogItem; vd: number; vr: number; saldo: number; venceu: Vencedor; final: boolean }
 /** Todas as suas trocas fechadas, da maior para a menor. */
 export function trocasDaCarreira(s: GameState): TrocaCarreira[] {

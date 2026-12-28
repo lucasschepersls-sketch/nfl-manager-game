@@ -12,7 +12,7 @@ import { Rng, clamp } from './rng';
 
 export interface Despedida { ano: number; estado: 'anunciada' | 'feita' }
 /** semana em que as decisões são anunciadas (depois do prazo de trocas) */
-export const SEMANA_ANUNCIO = 10;
+const SEMANA_ANUNCIO = 10;
 /** parte da chance de aposentadoria que é avisada antes; o resto continua sendo surpresa de fim de ano */
 const AVISA = 0.6;
 
@@ -42,7 +42,7 @@ export const despedidasDoJogo = (s: GameState, m: Match): Player[] =>
   m.fase !== 'REG' || ultimoEmCasa(s, m.casa)?.id !== m.id ? [] : s.players.filter(p => p.teamId === m.casa && vaiParar(s, p) && p.despedida!.estado === 'anunciada').sort((a, b) => b.ovr - a.ovr);
 
 /** Chance (em %) de o veterano aceitar jogar mais um ano: pesa o moral dele e a campanha. */
-export function chanceDeFicar(s: GameState, p: Player): number {
+function chanceDeFicar(s: GameState, p: Player): number {
   const r = computeStandings(s).get(p.teamId!);
   return Math.round(clamp(20 + (p.moral - 60) * 0.6 + ((r?.winPct ?? 0.5) - 0.5) * 40 + (p.careerChampionships ? 0 : 8), 5, 60));
 }

@@ -9,7 +9,7 @@ import { fmtM, negotiateContract, pendenteDoUsuario, signFAWithOffer } from './s
 export const MAX_TENTATIVAS = 3;
 export interface Contraproposta { playerId: string; nome: string; offer: ContractOffer; tentativas: number; chave: string; renovacao: boolean }
 
-export const chaveMomento = (s: GameState) => `${s.settings.temporada}-${s.settings.fase}-${s.settings.fase === 'OFF' ? s.offPhase ?? 1 : s.settings.semana}`;
+const chaveMomento = (s: GameState) => `${s.settings.temporada}-${s.settings.fase}-${s.settings.fase === 'OFF' ? s.offPhase ?? 1 : s.settings.semana}`;
 
 export function contrapropostasAtivas(s: GameState): Contraproposta[] {
   const k = chaveMomento(s);

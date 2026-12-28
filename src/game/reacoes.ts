@@ -1,6 +1,5 @@
 /** Troca grande sua repercute: a torcida, o vestiário e quem manda no clube respondem, e isso mexe no time. */
 import type { ItemTroca } from './balanco';
-import { ehCapitao } from './capitaes';
 import { donoDe, personaDe } from './donos';
 import { mexerHumor } from './dono';
 import { notify, publishNews } from './messaging';

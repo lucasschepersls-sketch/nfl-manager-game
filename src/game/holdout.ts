@@ -17,11 +17,11 @@ import { notify } from './messaging';
 export const HOLDOUT_LIMITE = 8;
 
 /** Semanas de holdout já cumpridas nesta temporada. */
-export const semanasHoldout = (p: Player) => p.holdoutSemanas ?? 0;
+const semanasHoldout = (p: Player) => p.holdoutSemanas ?? 0;
 
 /** Jogador em impasse contratual: holdout (falta a tudo) ou hold-in (vai, mas não treina). */
 export const emImpasse = (p: Player) => !!(p.holdout || p.holdin);
-export const tipoImpasse = (p: Player): 'holdout' | 'holdin' | null => p.holdout ? 'holdout' : p.holdin ? 'holdin' : null;
+const tipoImpasse = (p: Player): 'holdout' | 'holdin' | null => p.holdout ? 'holdout' : p.holdin ? 'holdin' : null;
 
 /** Começa um impasse: estrelas de ponta (OVR 86+) costumam fazer holdout; o resto, hold-in (mais comum na NFL atual). */
 export function iniciarImpasse(s: GameState, p: Player, forcarHoldout = false, soHoldin = false) {
@@ -72,7 +72,7 @@ export function aiResolverHoldouts(s: GameState, rng: Rng) {
 /** Multa semanal do holdout (só no seu time): no camp, multa fixa; na temporada, o jogador perde o cheque do jogo (1/17 do salário).
  *  Multar devolve dinheiro ao caixa, mas azeda a relação com o agente (atrito pesa na próxima negociação). Perdoar só cria metade do atrito.
  *  Hold-in não é multado (ele está presente), mas o atrito cresce devagar. */
-export function multarHoldout(s: GameState, p: Player) {
+function multarHoldout(s: GameState, p: Player) {
   if (p.holdin) { p.atrito = clamp((p.atrito ?? 0) + 1, 0, 40); return; }
   const valor = s.settings.fase === 'REG' ? Math.round(p.salario / 17 * 100) / 100 : 0.5;
   if (p.multaPerdoada) { p.atrito = clamp((p.atrito ?? 0) + 2, 0, 40); return; }
@@ -103,8 +103,6 @@ export const VESTIARIO_TXT: Record<NivelVestiario, { label: string; cor: string;
   dividido: { label: 'Dividido', cor: 'var(--color-blood)', desc: 'Tratamento especial pesa em dobro, e cada semana de holdout tira moral de outros titulares (2 líderes ou mais seguram esse contágio).' },
 };
 
-/** Pontos de felicidade que o atrito com o agente tira da negociação. */
-export const penalidadeAtrito = (p: Player) => Math.round((p.atrito ?? 0) / 4);
 
 /** Efeito semanal (camp e temporada regular): moral cai, IA tenta resolver, quem passa do limite volta.
  *  Holdout: −3 de moral, não treina nem joga. Hold-in: −1 de moral, joga mas não treina. */

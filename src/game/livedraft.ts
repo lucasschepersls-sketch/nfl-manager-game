@@ -8,7 +8,7 @@ import { pickValue } from './trades';
 import { pesoFicha } from './ficha';
 import type { GameState, Player } from './types';
 
-export type Reacao = 'roubo' | 'justo' | 'reach';
+type Reacao = 'roubo' | 'justo' | 'reach';
 export interface DraftLogEntry { round: number; pick: number; teamId: string; playerId: string; nome: string; pos: Player['pos']; college?: string; reacao: Reacao; via?: string }
 export interface TradeDownOffer { teamId: string; round: number; idx: number; extraRound: number; futuro?: boolean; melhorada?: boolean; /** quem ele quer pegar */ alvo?: { id: string; pos: Player['pos'] } }
 
@@ -105,7 +105,7 @@ export function logPick(s: GameState, teamId: string, p: Player) {
   if (d.pick < 32) anotarDestino(s, { round: d.round, slot: s.teams.findIndex(t => t.id === orig) }, teamId, p, n);
 }
 
-export const REACAO_TXT: Record<Reacao, string[]> = {
+const REACAO_TXT: Record<Reacao, string[]> = {
   roubo: ['Torcida vibra: que roubo!', 'Achado da noite!', 'Os analistas aplaudem.'],
   justo: ['Escolha dentro do esperado.', 'Torcida aprova.', 'Faz sentido para o elenco.'],
   reach: ['Torcida vaia: cedo demais!', 'Analistas torcem o nariz.', 'Aposta arriscada.'],

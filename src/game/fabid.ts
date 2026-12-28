@@ -15,7 +15,7 @@ import { assina, capUsed, efetivarFA, fmtM, marketValue, playersOf, pushNews, te
 export const FA_LEILAO_OVR = 74;
 export const FA_DIAS = 3;
 
-export interface PropostaRival { teamId: string; base: number; years: number; inc?: { tipo: IncentivoTipo; valor: number } }
+interface PropostaRival { teamId: string; base: number; years: number; inc?: { tipo: IncentivoTipo; valor: number } }
 export interface PropostaLeilao { playerId: string; offer: ContractOffer; hap: number; rivais: PropostaRival[]; decideDia: number; /** até quanto por ano a comissão cobre sozinha */ max?: number; hist?: { dia: number; teamId: string; base: number; anos: number }[] }
 export interface LeilaoFA { temporada: number; dia: number; propostas: PropostaLeilao[] }
 
@@ -27,7 +27,7 @@ function ruido(id: string, teamId: string): number {
 }
 
 /** Quanto o jogador gosta de uma proposta: dinheiro pesa 60%, anos 20%, time competitivo e reputação 20%. */
-export function notaProposta(s: GameState, f: Player, teamId: string, aav: number, years: number): number {
+function notaProposta(s: GameState, f: Player, teamId: string, aav: number, years: number): number {
   const mv = Math.max(0.1, marketValue(f, s.settings.inflacao));
   const expAnos = Math.max(1, calcExpectations(f, s.settings.inflacao).anos);
   const sal = clamp(aav / mv, 0.4, 1.4);

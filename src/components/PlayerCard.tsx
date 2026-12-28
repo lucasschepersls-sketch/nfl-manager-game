@@ -24,7 +24,7 @@ import { RetiredCard } from './RetiredCard';
 import { projecaoOvr } from '../game/valor';
 import type { AttrKey, GameState, Player, PlayerStats } from '../game/types';
 
-export function findPlayer(g: GameState, id: string): Player | undefined {
+function findPlayer(g: GameState, id: string): Player | undefined {
   return g.players.find(p => p.id === id) ?? g.faPool.find(p => p.id === id) ?? g.draftClass.find(p => p.id === id);
 }
 

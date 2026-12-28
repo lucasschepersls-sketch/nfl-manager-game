@@ -10,7 +10,7 @@ import { TRADE_DEADLINE_WEEK } from './trades';
 import type { GameState } from './types';
 
 export const HORA_ABRE = 10, HORA_FECHA = 16;
-export interface EventoPrazo { hora: number; tipo: 'troca' | 'rumor' | 'oferta' | 'aviso'; txt: string; times: string[] }
+interface EventoPrazo { hora: number; tipo: 'troca' | 'rumor' | 'oferta' | 'aviso'; txt: string; times: string[] }
 export interface DiaPrazo { ano: number; hora: number; fim?: boolean; eventos: EventoPrazo[] }
 
 const noDia = (s: GameState) => s.settings.fase === 'REG' && s.settings.semana === TRADE_DEADLINE_WEEK && !s.coachFired;

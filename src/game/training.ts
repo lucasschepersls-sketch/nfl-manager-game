@@ -21,7 +21,7 @@ import { clamp, type Rng } from './rng';
 
 export type Intensidade = 'LEVE' | 'NORMAL' | 'INTENSO';
 
-export interface TreinoLog {
+interface TreinoLog {
   semana: number; fase: string; playerId: string; nome: string; pos: Player['pos'];
   attrs: Partial<Record<AttrKey, number>>; ovrDe: number; ovrPara: number; individual?: boolean;
 }
@@ -48,7 +48,7 @@ export const attrsDaPosicao = (pos: Player['pos']): AttrKey[] => [...OVR_WEIGHTS
 export const MAX_INDIVIDUAL = 3;
 
 /** Atributos que cada foco trabalha. */
-export const FOCUS_ATTRS: Record<Focus, AttrKey[]> = {
+const FOCUS_ATTRS: Record<Focus, AttrKey[]> = {
   CORRIDA: ['corrida', 'bloqueio'],
   PASSE: ['passe', 'recepcao'],
   DEFESA: ['tackle', 'velocidade'],

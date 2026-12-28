@@ -11,7 +11,7 @@ import type { Rng } from './rng';
 
 export interface Suspensao { jogos: number; motivo: MotivoSusp; /** recorreu: joga até a decisão */ recurso?: boolean }
 export type MotivoSusp = 'violento' | 'doping' | 'conduta';
-export const MOTIVO: Record<MotivoSusp, string> = { violento: 'lance violento', doping: 'violar a política antidoping', conduta: 'violar a política de conduta' };
+const MOTIVO: Record<MotivoSusp, string> = { violento: 'lance violento', doping: 'violar a política antidoping', conduta: 'violar a política de conduta' };
 const CHANCE = { violento: 0.55, fora: 0.12 }, CHANCE_RECURSO = 0.35;
 const PESO: Partial<Record<Pos, number>> = { S: 5, LB: 5, CB: 4, DL: 4, OL: 1.5, WR: 1, TE: 1, RB: 1 };
 const n = (k: number) => `${k} ${k === 1 ? 'jogo' : 'jogos'}`;

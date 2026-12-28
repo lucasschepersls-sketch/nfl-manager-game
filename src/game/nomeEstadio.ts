@@ -14,7 +14,7 @@ const h = (x: string) => { let v = 7; for (const c of x) v = (v * 31 + c.charCod
 const primeiro = (t: Team) => 2027 + h(t.id) % 3;
 
 export interface OfertaNome { id: string; empresa?: string; valor: number; torcida: number }
-export function ofertasNome(s: GameState): OfertaNome[] {
+function ofertasNome(s: GameState): OfertaNome[] {
   const t = teamById(s, s.userTeam), k = h(t.id) + s.settings.temporada, mult = s.settings.inflacao * (0.8 + t.reputacao / 250);
   const v = (x: number) => Math.round(x * mult * 2) / 2;
   const usa = new Set(s.teams.map(x => x.naming?.empresa)), acha = (l: string[]) => { for (let i = 0; i < l.length; i++) { const e = l[(k + i) % l.length]; if (!usa.has(e)) return e; } return l[k % l.length]; };

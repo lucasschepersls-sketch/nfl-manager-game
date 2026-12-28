@@ -9,7 +9,7 @@ import { newSeed } from './rng';
 /** Ninguém recusa daqui para cima: é o que o agente pede para fechar. */
 export const FECHA_COM = 88;
 
-export const momentoContrato = (s: GameState) => `${s.settings.temporada}-${s.settings.fase === 'OFF' ? 'OFF' : 'REG'}`;
+const momentoContrato = (s: GameState) => `${s.settings.temporada}-${s.settings.fase === 'OFF' ? 'OFF' : 'REG'}`;
 
 /** De 1 a 100, sempre igual para a mesma pessoa no mesmo momento desta carreira. */
 export function sorteFirme(s: GameState, id: string): number {

@@ -32,7 +32,6 @@ export interface TeamStanding {
   playoffSeed: number | null;
   isDivisionChampion: boolean;
   isPlayoffTeam: boolean;
-  tiebreakKey: string;      // chave curta do critério ('' = sem desempate)
   tiebreakNote: string | null;  // rótulo legível do critério
   /** o critério que o deixou atrás do time de cima, com os números dos dois (só em campanhas iguais) */
   desempate?: { acima: string; key: string; nota: string; meu: string; dele: string; /** empate de três ou mais: quem mais estava nele (os números são contra o grupo todo) */ outros?: string[] };
@@ -42,13 +41,6 @@ export interface TeamStanding {
 interface GameRow { casa: string; fora: string; pc: number; pf: number; }
 interface OppRec { w: number; l: number; t: number; }
 
-/** Códigos curtos para os chips da interface. */
-export const CRITERIA_SHORT: Record<string, string> = {
-  h2h: 'H2H', div: 'DIV', common: 'COM', conf: 'CONF', sov: 'SOV', sos: 'SOS',
-  confPtsRank: 'PTS±C', confPtsFor: 'PTSC+', confPtsAgainst: 'PTSC−',
-  leaguePtsRank: 'PTS±', ptsFor: 'PTS+', ptsAgainst: 'PTS−', net: 'NET',
-  oppNet: 'NET·ADV', coin: 'SORTE',
-};
 
 const pctOf = (w: number, l: number, t: number) => {
   const g = w + l + t;
@@ -58,9 +50,6 @@ const pctOf = (w: number, l: number, t: number) => {
 export const fmtPct = (p: number) => (p >= 1 ? '1.000' : p.toFixed(3).replace(/^0/, ''));
 /** Games behind no formato NFL: "—" para o líder, senão "2.0" / "0.5". */
 export const fmtGB = (gb: number) => (gb <= 0 ? '—' : (Math.round(gb * 10) / 10).toFixed(1));
-/** Win % no formato NFL: ".647" (sem o zero à esquerda). Alias p/ compat. */
-export const fmtWinPct = fmtPct;
-
 const hashIds = (s: string) => { let h = 7; for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; };
 
 function regGames(s: GameState): GameRow[] {
@@ -84,13 +73,13 @@ export function computeStandings(s: GameState): Map<string, TeamStanding> {
       confWins: 0, confLosses: 0, confTies: 0, confPct: 0,
       sov: 0, sos: 0, pf: 0, pa: 0, net: 0, confPf: 0, confPa: 0, confNet: 0, oppNet: 0,
       divRank: 0, confRank: 0, playoffSeed: null,
-      isDivisionChampion: false, isPlayoffTeam: false, tiebreakKey: '', tiebreakNote: null, tiedAbove: false,
+      isDivisionChampion: false, isPlayoffTeam: false, tiebreakNote: null, tiedAbove: false,
     });
   }
 
   // recorde por adversário (para SoV / SoS / saldo dos adversários)
   const perOpp = new Map<string, Map<string, OppRec>>();
-  const track = (team: string, opp: string, w: boolean, l: boolean, tie: boolean) => {
+  const track = (team: string, opp: string, w: boolean, l: boolean) => {
     let m = perOpp.get(team);
     if (!m) { m = new Map(); perOpp.set(team, m); }
     const r = m.get(opp) ?? { w: 0, l: 0, t: 0 };
@@ -100,7 +89,7 @@ export function computeStandings(s: GameState): Map<string, TeamStanding> {
 
   for (const g of games) {
     const A = st.get(g.casa)!; const B = st.get(g.fora)!;
-    const aWin = g.pc > g.pf; const bWin = g.pf > g.pc; const tie = !aWin && !bWin;
+    const aWin = g.pc > g.pf; const bWin = g.pf > g.pc;
     if (aWin) { A.wins++; B.losses++; } else if (bWin) { B.wins++; A.losses++; } else { A.ties++; B.ties++; }
     A.pf += g.pc; A.pa += g.pf; B.pf += g.pf; B.pa += g.pc;
     const sameConf = confOf.get(g.casa) === confOf.get(g.fora);
@@ -111,8 +100,8 @@ export function computeStandings(s: GameState): Map<string, TeamStanding> {
     if (sameConf && divOf.get(g.casa) === divOf.get(g.fora)) {
       if (aWin) { A.divWins++; B.divLosses++; } else if (bWin) { B.divWins++; A.divLosses++; } else { A.divTies++; B.divTies++; }
     }
-    track(g.casa, g.fora, aWin, bWin, tie);
-    track(g.fora, g.casa, bWin, aWin, tie);
+    track(g.casa, g.fora, aWin, bWin);
+    track(g.fora, g.casa, bWin, aWin);
   }
 
   for (const A of st.values()) {
@@ -151,7 +140,7 @@ type Crit =
   | { kind: 'num'; key: string; label: string; get: (t: TeamStanding) => number; lower?: boolean };
 
 /** 15 tiebreakers oficiais de DIVISÃO. */
-export const DIVISION_CRITERIA: Crit[] = [
+const DIVISION_CRITERIA: Crit[] = [
   { kind: 'h2h' },
   { kind: 'num', key: 'div', label: '% de vitórias na divisão', get: t => t.divPct },
   { kind: 'common' },
@@ -170,7 +159,7 @@ export const DIVISION_CRITERIA: Crit[] = [
 ];
 
 /** 10 tiebreakers oficiais de CONFERÊNCIA (wild cards). */
-export const CONFERENCE_CRITERIA: Crit[] = [
+const CONFERENCE_CRITERIA: Crit[] = [
   { kind: 'h2h', varre: true },
   { kind: 'num', key: 'conf', label: '% de vitórias na conferência', get: t => t.confPct },
   { kind: 'common' },
@@ -309,12 +298,12 @@ function elege(group: TeamStanding[], crits: Crit[], ctx: Ctx, cortes: Corte[]):
 type Desempate = NonNullable<TeamStanding['desempate']>;
 function rankGroup(group: TeamStanding[], crits: Crit[], ctx: Ctx, candidatos?: (l: TeamStanding[]) => TeamStanding[], naDivisao?: Map<string, Desempate>): TeamStanding[] {
   if (group.length <= 1) {
-    if (group.length === 1) { group[0].tiedAbove = false; group[0].tiebreakKey = ''; group[0].tiebreakNote = ''; group[0].desempate = undefined; }
+    if (group.length === 1) { group[0].tiedAbove = false; group[0].tiebreakNote = ''; group[0].desempate = undefined; }
     return [...group];
   }
 
   // zera as anotações de desempate antes de recalcular
-  for (const t of group) { t.tiedAbove = false; t.tiebreakKey = ''; t.tiebreakNote = ''; t.desempate = undefined; }
+  for (const t of group) { t.tiedAbove = false; t.tiebreakNote = ''; t.desempate = undefined; }
 
   // CAMADA 1 — agrupa por winPct idêntico (tolerância de ponto flutuante)
   const EPS = 1e-9;
@@ -342,13 +331,13 @@ function rankGroup(group: TeamStanding[], crits: Crit[], ctx: Ctx, candidatos?: 
   for (let i = 1; i < result.length; i++) {
     result[i].tiedAbove = Math.abs(result[i].winPct - result[i - 1].winPct) <= EPS;
     const t = result[i], acima = result[i - 1];
-    if (!t.tiedAbove) { t.tiebreakKey = ''; t.tiebreakNote = ''; continue; }
+    if (!t.tiedAbove) { t.tiebreakNote = ''; continue; }
     // mesma divisão na fila dos wild cards: vale o que decidiu dentro da divisão
     const dentro = naDivisao?.get(t.teamId);
-    if (dentro?.acima === acima.teamId) { t.tiebreakKey = dentro.key; t.tiebreakNote = dentro.nota; t.desempate = dentro; continue; }
+    if (dentro?.acima === acima.teamId) { t.tiebreakNote = dentro.nota; t.desempate = dentro; continue; }
     // o critério que separou os dois é o que deixou o de cima na disputa e tirou o de baixo
     const k = cortes.get(acima.teamId)!.find(x => x.ficam.has(acima.teamId) && x.vals.has(t.teamId) && !x.ficam.has(t.teamId)), c: Crit = k?.c ?? { kind: 'coin' };
-    t.tiebreakKey = critKey(c); t.tiebreakNote = critLabel(c);
+    t.tiebreakNote = critLabel(c);
     t.desempate = { acima: acima.teamId, key: critKey(c), nota: critLabel(c), meu: k ? textoValor(c, t, k, ctx) : '', dele: k ? textoValor(c, acima, k, ctx) : '',
       ...(k && k.grupo.length > 2 && (c.kind === 'h2h' || c.kind === 'common') ? { outros: k.grupo.map(x => x.teamId).filter(x => x !== t.teamId && x !== acima.teamId) } : {}) };
   }
@@ -476,16 +465,16 @@ function perOppOf(s: GameState, id: string): Map<string, OppRec> | undefined {
   if (!cache) {
     cache = new Map();
     for (const g of regGames(s)) {
-      const put = (team: string, opp: string, w: boolean, l: boolean, tie: boolean) => {
+      const put = (team: string, opp: string, w: boolean, l: boolean) => {
         let m = cache!.get(team);
         if (!m) { m = new Map(); cache!.set(team, m); }
         const r = m.get(opp) ?? { w: 0, l: 0, t: 0 };
         if (w) r.w++; else if (l) r.l++; else r.t++;
         m.set(opp, r);
       };
-      const aWin = g.pc > g.pf; const bWin = g.pf > g.pc; const tie = !aWin && !bWin;
-      put(g.casa, g.fora, aWin, bWin, tie);
-      put(g.fora, g.casa, bWin, aWin, tie);
+      const aWin = g.pc > g.pf; const bWin = g.pf > g.pc;
+      put(g.casa, g.fora, aWin, bWin);
+      put(g.fora, g.casa, bWin, aWin);
     }
     perOppCache.set(s, cache);
   }

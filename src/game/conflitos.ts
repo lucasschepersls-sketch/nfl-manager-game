@@ -21,12 +21,12 @@ const mexer = (s: GameState, p: Player, d: number, txt: string) => {
 const sinal = (v: number) => (v < 0 ? `−${-v}` : `+${v}`);
 
 /** Chance de a mediação dar certo: clima e capitães de moral boa ajudam. */
-export function chanceMediar(s: GameState, c: Conflito): number {
+function chanceMediar(s: GameState, c: Conflito): number {
   const caps = capitaes(s).filter(p => p.moral >= 60 && p.id !== c.a && p.id !== c.b);
   return Math.round(clamp(45 + (vestiario(s, s.userTeam) - 60) * 0.6 + caps.reduce((t, p) => t + (personalidade(p) === 'lider' ? 12 : 7), 0), 25, 85));
 }
 
-export function opcoesConflito(s: GameState, c: Conflito): { id: LadoConflito; label: string; desc: string }[] {
+function opcoesConflito(s: GameState, c: Conflito): { id: LadoConflito; label: string; desc: string }[] {
   const a = achar(s, c.a), b = achar(s, c.b);
   if (!a || !b) return [];
   const perde = (p: Player) => sinal(reacao(p, -6));

@@ -48,7 +48,7 @@ export const zeroStats = (): PlayerStats => ({
 
 export type GradeLetter = 'A+' | 'A' | 'A-' | 'B+' | 'B' | 'B-' | 'C+' | 'C' | 'C-' | 'D' | 'F';
 
-export interface ProspectInfo {
+interface ProspectInfo {
   college: string;
   reports: number;
   maxReports: number;
@@ -224,7 +224,7 @@ export interface Player {
 export type PlaybookStyle = 'pass_heavy' | 'run_heavy' | 'balanced' | 'west_coast';
 export type OffForm = '11' | '12' | '21';
 export type DefForm = '43' | '34' | 'nickel';
-export interface Tactics { corrida: number; agressividade: number; playbook: PlaybookStyle; ataque?: OffForm; defesa?: DefForm; }
+interface Tactics { corrida: number; agressividade: number; playbook: PlaybookStyle; ataque?: OffForm; defesa?: DefForm; }
 
 export interface Team {
   /** Plano de jogo da semana (focos). */
@@ -332,7 +332,7 @@ export interface LiveEvent {
   };
 }
 
-export interface BoxScore {
+interface BoxScore {
   quartos: { casa: number[]; fora: number[] };
   yds: { casa: number; fora: number };
   rush: { casa: number; fora: number };
@@ -368,7 +368,7 @@ export interface PlayerLine {
   snaps?: number;
 }
 
-export interface GameStory {
+interface GameStory {
   mvp: { nome: string; pos: Pos; teamId: string; linha: string } | null;
   jogada: { texto: string; teamId: string } | null;
 }
@@ -433,7 +433,7 @@ export interface PowerRankingEntry {
   rank: number;
   score: number;
 }
-export interface PowerRankingSnapshot {
+interface PowerRankingSnapshot {
   season: number;
   week: number;
   entries: PowerRankingEntry[];
@@ -490,7 +490,7 @@ export interface Match {
 }
 
 /* ---------- liga ---------- */
-export interface LeagueSettings {
+interface LeagueSettings {
   temporada: number;
   cap: number;
   fase: Phase;
@@ -620,7 +620,7 @@ export interface Entrevista {
   resultado?: 'oferta' | 'recusado';
   chanceFinal?: number;
 }
-export interface ContratoTecnico { anos: number; ate: number; paciencia: number; rotulo: string; }
+interface ContratoTecnico { anos: number; ate: number; paciencia: number; rotulo: string; }
 
 export interface HallOfFameEntry {
   playerId: string;
@@ -682,8 +682,8 @@ export interface FranchiseHistory {
   seasons: SeasonRecord[];
 }
 
-export type SeasonStorylineType = 'strong_division' | 'rookie_record' | 'historic_defense' | 'seed_race';
-export interface SeasonStoryline {
+type SeasonStorylineType = 'strong_division' | 'rookie_record' | 'historic_defense' | 'seed_race';
+interface SeasonStoryline {
   type: SeasonStorylineType;
   description: string;
   affectedTeams: string[];
@@ -711,8 +711,8 @@ export interface Rivalry {
   draws: number;
 }
 
-export type MediaNarrativeType = 'contract_year' | 'sophomore_slump' | 'championship_or_bust' | 'rookie_qb';
-export interface MediaNarrative {
+type MediaNarrativeType = 'contract_year' | 'sophomore_slump' | 'championship_or_bust' | 'rookie_qb';
+interface MediaNarrative {
   type: MediaNarrativeType;
   affectedPlayerId?: string;
   teamId: string;
@@ -721,10 +721,10 @@ export interface MediaNarrative {
   headline: string;
 }
 
-export interface BracketJogo { casa: string; fora: string; pc: number | null; pf: number | null; jogada: boolean; }
-export interface BracketRound { nome: string; jogos: BracketJogo[]; }
+interface BracketJogo { casa: string; fora: string; pc: number | null; pf: number | null; jogada: boolean; }
+interface BracketRound { nome: string; jogos: BracketJogo[]; }
 
-export interface DraftState {
+interface DraftState {
   round: number;
   pick: number;
   order: string[];
@@ -755,7 +755,7 @@ export interface PickOwner {
   conditional?: ConditionalPick;
 }
 
-export type TradeAssetKind = 'player' | 'pick';
+type TradeAssetKind = 'player' | 'pick';
 export type ConditionalPickCondition = 'player_plays_games' | 'player_makes_pro_bowl' | 'team_makes_playoffs';
 export interface ConditionalPick {
   baseRound: number;
@@ -801,7 +801,7 @@ export interface TradeLogItem {
   fim?: { vd: number; vr: number };
 }
 
-export type OffPhase = 1 | 2 | 3 | 4;
+type OffPhase = 1 | 2 | 3 | 4;
 
 export interface GameState {
   /** uma troca deixou o elenco ativo acima do limite: é preciso tirar gente antes de seguir */
@@ -863,7 +863,6 @@ export interface GameState {
   decisoesAnos?: import('./decisoes').DecisoesAno[];
   /** interesses que os rivais deixaram vazar neste ciclo */
   rumores?: import('./rumores').Rumor[];
-  credibilidade?: number;
   conviteTreinador?: { playerId: string; teamId: string };
   arvore?: import('./treinadores').RamoArvore[];
   propostasTreinador?: import('./treinadores').TreinadorPosicao[];

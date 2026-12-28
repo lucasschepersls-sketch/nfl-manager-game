@@ -47,7 +47,7 @@ export function registrarMapa(s: GameState, rs: GameResult[]) {
   }
 }
 
-export interface LinhaRival { k: string; label: string; atq: number; def: number; /** 1 = ataque que mais ganha */ posAtq: number; /** 1 = defesa que menos cede */ posDef: number; fmt: (v: number) => string }
+interface LinhaRival { k: string; label: string; atq: number; def: number; /** 1 = ataque que mais ganha */ posAtq: number; /** 1 = defesa que menos cede */ posDef: number; fmt: (v: number) => string }
 export interface RelatorioRival { jogos: number; linhas: LinhaRival[]; ganha: LinhaRival[]; cede: LinhaRival[]; focos: [FocoPlano, FocoPlano] }
 const v1 = (v: number) => v.toFixed(1).replace('.', ','), pc = (v: number) => `${Math.round(v * 100)}%`;
 const METRICAS: [string, string, (x: Somas, j: number) => number, (v: number) => string][] = [

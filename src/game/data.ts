@@ -1,7 +1,6 @@
 import type { AttrKey, Attrs, Conf, DefForm, OffForm, PlayerStats, Pos, Unit } from './types';
 import { Rng, clamp } from './rng';
 
-export const POS_ORDER: Pos[] = ['QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'CB', 'S', 'K', 'P'];
 export const UNIT_OF: Record<Pos, Unit> = {
   QB: 'OF', RB: 'OF', WR: 'OF', TE: 'OF', OL: 'OF',
   DL: 'DF', LB: 'DF', CB: 'DF', S: 'DF', K: 'ST', P: 'ST',
@@ -56,7 +55,7 @@ export const INJ_TYPES: { tipo: string; min: number; max: number; peso: number }
 /** A partir daqui a lesão é longa. */
 export const LESAO_LONGA = 8;
 
-export const FIRST_NAMES = [
+const FIRST_NAMES = [
   'Marcus', 'Derrick', 'Tyrell', 'Jalen', 'DeAndre', 'Cameron', 'Malik', 'Travis',
   'Brandon', 'Justin', 'Devonte', 'Kendall', 'Lamar', 'Chris', 'Jordan', 'Andre',
   'Rashad', 'Trevor', 'Darius', 'Kirk', 'Miles', 'Curtis', 'Reggie', 'Omar',
@@ -64,7 +63,7 @@ export const FIRST_NAMES = [
   'Jake', 'Luke', 'Nate', 'Owen', 'Ethan', 'Ryan', 'Tyler', 'Scott',
   'DeShawn', 'Kareem', 'Jamal', 'Terrence', 'Willie', 'Cedric', 'Damon', 'Ellis',
 ];
-export const LAST_NAMES = [
+const LAST_NAMES = [
   'Johnson', 'Williams', 'Brown', 'Jackson', 'Davis', 'Wilson', 'Anderson', 'Thomas',
   'Harris', 'Martin', 'Thompson', 'Garcia', 'Martinez', 'Robinson', 'Clark', 'Lewis',
   'Walker', 'Hall', 'Allen', 'Young', 'King', 'Wright', 'Scott', 'Green',

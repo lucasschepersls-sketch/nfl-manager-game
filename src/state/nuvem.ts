@@ -15,7 +15,7 @@ interface Claude { use(n: 'db'): Promise<{ collection(p: string): Col } | null>;
 const claude = () => (window as unknown as { claude?: Claude }).claude;
 
 interface Resumo { meta: SaveMeta; v: number; lado: 0 | 1; n: number; /** excluída por quem joga: os outros aparelhos também apagam a cópia igual */ apagada?: boolean }
-export interface EstadoNuvem { /** null enquanto pergunta */ ligada: boolean | null; enviando: boolean; erro: 'cheia' | 'fora' | null; versoes: Record<string, number> }
+interface EstadoNuvem { /** null enquanto pergunta */ ligada: boolean | null; enviando: boolean; erro: 'cheia' | 'fora' | null; versoes: Record<string, number> }
 const PARTE = 240_000, ESPERA = 45_000, CHAVE = 'tagm-nuvem';
 
 /** Versão de cada carreira que este aparelho enviou ou baixou por último. */

@@ -63,7 +63,7 @@ export const gmDe = (s: Pick<GameState, 'gms'>, teamId: string): GM => s.gms?.[t
 /** "Howie Roseman, GM do PHI" */
 export const assinaturaGM = (s: Pick<GameState, 'gms'>, t: Pick<Team, 'id' | 'sigla'>) => `${gmDe(s, t.id).nome}, GM do ${t.sigla}`;
 /** O que ele guarda das trocas com você: acima de 1 cobra mais pelo que entrega. */
-export const COBRA_RIVALIDADE = 0.03;
+const COBRA_RIVALIDADE = 0.03;
 export const cobraDoGM = (s: Pick<GameState, 'memoriaGM' | 'rivaisGM'>, teamId: string) => Math.round(((s.memoriaGM?.[teamId]?.v ?? 0) + (s.rivaisGM?.[teamId]?.v ?? 0) * COBRA_RIVALIDADE) * 100) / 100;
 export const fatorMemoria = (s: Pick<GameState, 'memoriaGM' | 'rivaisGM'>, teamId: string) => 1 + cobraDoGM(s, teamId);
 

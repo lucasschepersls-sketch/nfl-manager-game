@@ -1,10 +1,9 @@
-import type { Conf, GameState, Match, Team } from './types';
+import type { Conf, GameState, Team } from './types';
 import { teamStrength } from './season';
 import { computeStandings } from './tiebreakers';
 
-export interface TeamForecast {
+interface TeamForecast {
   teamId: string;
-  division: number;
   divisionTitle: number;
   conferenceTitle: number;
   playoffs: number;
@@ -17,7 +16,6 @@ export interface TeamForecast {
 export interface ForecastReport {
   season: number;
   iterations: number;
-  gamesPlayed: number;
   gamesRemaining: number;
   byTeam: Map<string, TeamForecast>;
 }
@@ -72,7 +70,6 @@ export function calculateForecasts(g: GameState, iterations = 1200): ForecastRep
   const current = computeStandings(g);
   const powers = teamPowers(g);
   const remaining = g.matches.filter(m => m.fase === 'REG' && !m.jogada && m.placarCasa == null);
-  const played = g.matches.filter(m => m.fase === 'REG' && m.jogada).length;
   const seasonSignature = g.matches.filter(m => m.fase === 'REG' && m.jogada)
     .reduce((sum, m) => sum + (m.placarCasa ?? 0) * 3 + (m.placarFora ?? 0) * 7 + m.rodada, g.settings.temporada * 97 + g.settings.semana * 13);
   const random = makeRandom(seasonSignature);
@@ -197,7 +194,7 @@ export function calculateForecasts(g: GameState, iterations = 1200): ForecastRep
   for (const team of allTeams) {
     const picks = draftPicks.get(team.id)!;
     byTeam.set(team.id, {
-      teamId: team.id, division: team.div,
+      teamId: team.id,
       divisionTitle: pct(divWins.get(team.id)!, iterations),
       conferenceTitle: pct(confWins.get(team.id)!, iterations),
       playoffs: pct(playoffWins.get(team.id)!, iterations),
@@ -207,5 +204,5 @@ export function calculateForecasts(g: GameState, iterations = 1200): ForecastRep
       projectedWins: Math.round(winSums.get(team.id)! / iterations * 10) / 10,
     });
   }
-  return { season: g.settings.temporada, iterations, gamesPlayed: played, gamesRemaining: remaining.length, byTeam };
+  return { season: g.settings.temporada, iterations, gamesRemaining: remaining.length, byTeam };
 }

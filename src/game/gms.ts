@@ -40,7 +40,7 @@ export function textoMemoria(s: GameState, teamId: string, curto = false): strin
 }
 
 /** Primeira entrevista: o que ele procura e quem ele aceita vender. Vale até o fim da temporada seguinte. */
-export function entrevistaDoGM(s: GameState, teamId: string, perfil: PerfilGM): { procura: Pos[]; vende?: string } {
+function entrevistaDoGM(s: GameState, teamId: string, perfil: PerfilGM): { procura: Pos[]; vende?: string } {
   const l = playersOf(s, teamId).filter(p => p.status !== 'PS' && p.status !== 'IR' && !p.tag && p.pos !== 'K' && p.pos !== 'P');
   const alvo = perfil === 'jovens' || perfil === 'escolhas' ? l.filter(p => p.idade >= 28) : perfil === 'veteranos' || perfil === 'agressivo' ? l.filter(p => p.idade <= 25) : l.filter(p => p.contrato <= 1);
   return { procura: carenciasElenco(s, teamId).slice(0, 2).map(c => c.pos), vende: alvo.filter(p => p.ovr >= 74 && p.ovr <= 88).sort((a, b) => b.ovr - a.ovr)[0]?.id };

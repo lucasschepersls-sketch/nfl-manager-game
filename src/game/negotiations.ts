@@ -7,12 +7,12 @@
 
 import { ajusteSalario } from './personalidade';
 import { valorPercebido } from './incentivos';
-import type { ContractOffer, Player, Pos, Staff } from './types';
+import type { ContractOffer, Player } from './types';
 import { custoSaida, limiteSalario, mercadoDe, salaryCurve, type Mercado } from './contracts';
-import { Rng, clamp } from './rng';
+import { clamp } from './rng';
 
 /* ---------- valor de mercado ---------- */
-export function marketValue(ovr: number, idade: number, inflacao = 1, pos?: Mercado): number {
+function marketValue(ovr: number, idade: number, inflacao = 1, pos?: Mercado): number {
   return Math.max(0.6, Math.round(salaryCurve(ovr, pos, idade) * inflacao * 10) / 10);
 }
 
@@ -31,11 +31,6 @@ export function playerExpectations(p: Player, inflacao = 1, emTemporada = false)
   if (emTemporada) return { anos: p.idade <= 27 && p.ovr >= 75 ? 2 : 1, aav: Math.max(0.9, Math.round(valor * 0.6 * 10) / 10) };
   const anos = p.idade < 25 ? 4 : p.idade <= 30 ? 3 : p.idade <= 33 ? 2 : 1;
   return { anos, aav: Math.round(valor * 10) / 10 };
-}
-
-export function staffExpectations(st: Staff): Expectations {
-  const anos = st.nivel >= 4 ? 3 : 2;
-  return { anos, aav: staffMarketValue(st.nivel, st.experiencia) };
 }
 
 /* ---------- felicidade (0..100) ---------- */
@@ -71,21 +66,5 @@ export function playerHappiness(p: Player, o: ContractOffer, inflacao = 1, franc
   const value = Math.round(clamp(salario * 0.40 + duracao * 0.20 + situacao * 0.25 + moral * 0.15 + reputacao + ajusteSalario(p, salario) - atrito, 0, limiteSalario(oferecido / Math.max(0.1, exp.aav))));
   return { value, partes: { salario: Math.round(salario), duracao: Math.round(duracao), situacao: Math.round(situacao), moral: Math.round(moral), reputacao } };
 }
-
-/** Negociação com TÉCNICO. */
-export function staffHappiness(st: Staff, o: ContractOffer): Happiness {
-  const exp = staffExpectations(st);
-  const salario = salaryScore(o.base, exp.aav);
-  const duracao = yearsScore(o.years, exp.anos);
-  const situacao = st.contrato <= 1 ? 90 : st.nivel >= 4 ? 60 : 75;
-  const moral = clamp(st.moral + (o.bonus > 0 ? 8 : 0), 0, 100);
-  const value = Math.round(clamp(salario * 0.40 + duracao * 0.20 + situacao * 0.25 + moral * 0.15, 0, limiteSalario(o.base / Math.max(0.1, exp.aav))));
-  return { value, partes: { salario: Math.round(salario), duracao: Math.round(duracao), situacao: Math.round(situacao), moral: Math.round(moral) } };
-}
-
-export const happinessVerdict = (v: number) =>
-  v >= 75 ? 'Muito inclinado a aceitar' :
-    v >= 55 ? 'Proposta competitiva' :
-      v >= 40 ? 'Hesitante — quer mais' : 'Provável recusa';
 
 export const fmtM = (v: number) => `${v <= -0.05 ? '−' : ''}$${Math.abs(v).toFixed(1).replace('.', ',')}M`;

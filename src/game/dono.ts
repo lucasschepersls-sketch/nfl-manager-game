@@ -7,7 +7,7 @@ import { rivalDeDivisao } from './trades';
 import type { GameState } from './types';
 
 export type RespostaDono = 'culpa' | 'tempo' | 'promessa';
-export interface FalaDono { semana: number; txt: string; d: number }
+interface FalaDono { semana: number; txt: string; d: number }
 export interface HumorDono {
   teamId: string; ano: number; /** −10 a 10 */ v: number; derrotas: number; falas: FalaDono[];
   /** semana da última ligação */ ligou?: number; /** cobrança esperando resposta */ aberta?: number; /** prometeu vencer o próximo jogo */ promessa?: boolean;

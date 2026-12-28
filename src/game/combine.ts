@@ -4,7 +4,7 @@ import type { GameState, Player } from './types';
 import { clamp, Rng } from './rng';
 
 /** Marcas medidas a partir do físico real, com o ruído de um dia de testes. */
-export function combineOf(p: Player, rng: Rng): NonNullable<NonNullable<Player['scout']>['combine']> {
+function combineOf(p: Player, rng: Rng): NonNullable<NonNullable<Player['scout']>['combine']> {
   const v = p.attrs.velocidade, f = p.attrs.bloqueio * 0.6 + p.attrs.tackle * 0.4, r = p.attrs.resistencia;
   const peso = p.pos === 'OL' || p.pos === 'DL' ? 0.32 : p.pos === 'TE' || p.pos === 'LB' ? 0.14 : 0; // linha é mais lenta
   return {

@@ -38,12 +38,12 @@ import { usePersistentState } from './state/persist';
 import { currentTheme, followSystemTheme, setTeamPalette, teamDarkPalette } from './theme';
 
 /* As demais telas carregam sob demanda: a abertura do jogo baixa só o necessário. */
-type Mod = Record<string, unknown>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const L = (load: () => Promise<Mod>, name = 'default') => lazy(() => load().then(m => ({ default: m[name] as ComponentType<any> })));
-const MatchScreen = L(() => import('./screens/Match'));
-const StatsScreen = L(() => import('./screens/Stats'));
-const ChartsScreen = L(() => import('./screens/Charts'));
+/** O nome é conferido pelo TypeScript: apagar ou renomear uma tela em uso quebra o typecheck. */
+const L = <M, K extends keyof M>(load: () => Promise<M>, name: K) => lazy(() => load().then(m => ({ default: m[name] as ComponentType<any> })));
+const MatchScreen = L(() => import('./screens/Match'), 'default');
+const StatsScreen = L(() => import('./screens/Stats'), 'default');
+const ChartsScreen = L(() => import('./screens/Charts'), 'default');
 const RosterScreen = L(() => import('./screens/Team'), 'RosterScreen');
 const TacticsScreen = L(() => import('./screens/Team'), 'TacticsScreen');
 const MedicalScreen = L(() => import('./screens/Team'), 'MedicalScreen');
@@ -79,8 +79,8 @@ const DraftsCarreiraScreen = L(() => import('./screens/DraftsCarreira'), 'Drafts
 const TrocasCarreiraScreen = L(() => import('./screens/TrocasCarreira'), 'TrocasCarreiraScreen');
 const StaffScreen = L(() => import('./screens/Staff'), 'StaffScreen');
 const WeeklyScreen = L(() => import('./screens/Weekly'), 'WeeklyScreen');
-const HistoryScreen = L(() => import('./screens/History'));
-const ForecastsScreen = L(() => import('./screens/Forecasts'));
+const HistoryScreen = L(() => import('./screens/History'), 'default');
+const ForecastsScreen = L(() => import('./screens/Forecasts'), 'default');
 
 /* ---------- navegação ---------- */
 const NAV: { s: Screen; label: string; glyph: ReactNode; grupo: string }[] = [
@@ -343,7 +343,6 @@ function NavigationGroups({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 function Sidebar() {
-  const { st } = useGame();
   return (
     <aside className="sticky top-[61px] hidden h-[calc(100vh-61px)] w-[218px] shrink-0 overflow-y-auto border-r border-line bg-pitcho/80 py-3 md:block">
       <NavigationGroups />

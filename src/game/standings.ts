@@ -12,7 +12,6 @@ export interface TableRow {
   winPct?: number; divPct?: number; confPct?: number;
   sov?: number; sos?: number;
   tiebreakNote?: string | null;
-  tiebreakKey?: string;   // chave curta do critério de desempate (H2H, DIV, SOV…)
   gamesBehind?: number;   // jogos atrás do líder
   tiedAbove?: boolean;    // mesma campanha do time de cima
   divRec?: string;        // recorde dentro da divisão "4-2"
@@ -49,7 +48,7 @@ export function divisionTable(s: GameState, conf: Conf, div: number): TableRow[]
       ...b,
       winPct: t.winPct, divPct: t.divPct, confPct: t.confPct,
       sov: t.sov, sos: t.sos,
-      tiebreakNote: t.tiebreakNote ?? undefined, tiebreakKey: t.tiebreakKey, desempate: t.desempate,
+      tiebreakNote: t.tiebreakNote ?? undefined, desempate: t.desempate,
       gamesBehind: t.gamesBehind, tiedAbove: t.tiedAbove,
       divRec: `${t.divWins}-${t.divLosses}${t.divTies ? `-${t.divTies}` : ''}`,
       isChamp: t.isDivisionChampion,
@@ -88,7 +87,7 @@ export function conferenceTable(s: GameState, conf: Conf): TableRow[] {
       ...b,
       winPct: t.winPct, divPct: t.divPct, confPct: t.confPct,
       sov: t.sov, sos: t.sos,
-      tiebreakNote: t.tiebreakNote ?? undefined, tiebreakKey: t.tiebreakKey, desempate: t.desempate,
+      tiebreakNote: t.tiebreakNote ?? undefined, desempate: t.desempate,
       gamesBehind: t.gamesBehind, tiedAbove: t.tiedAbove,
       divRec: `${t.divWins}-${t.divLosses}${t.divTies ? `-${t.divTies}` : ''}`,
       isChamp: t.isDivisionChampion, seed: t.playoffSeed,
@@ -119,11 +118,8 @@ export function conferenceSeeds(s: GameState, conf: Conf): { teamId: string; see
     .sort((a, b) => a.playoffSeed! - b.playoffSeed!)
     .map(t => ({ teamId: t.teamId, seed: t.playoffSeed! }));
 }
-export function playoffZone(s: GameState, conf: Conf): Set<string> {
-  return new Set(conferenceSeeds(s, conf).map(x => x.teamId));
-}
 
-export function generatePowerRankings(s: GameState): PowerRankingEntry[] {
+function generatePowerRankings(s: GameState): PowerRankingEntry[] {
   const table = standings(s);
   const scoreFor = (teamId: string) => {
     const row = table.find(x => x.teamId === teamId)!;
@@ -180,12 +176,5 @@ export function getTeamStats(s: GameState, teamId: string): TeamSeasonStats {
   let st = s.teamSeasonStats.find(x => x.teamId === teamId);
   if (!st) { st = zeroTeamStats(teamId, s.settings.temporada); s.teamSeasonStats.push(st); }
   return st;
-}
-/** Todas as franquias com seus acumuladores (times sem jogo ainda aparecem zerados). */
-export function teamStatsTable(s: GameState): TeamSeasonStats[] {
-  return s.teams.map(t => {
-    const found = s.teamSeasonStats.find(x => x.teamId === t.id);
-    return found ?? zeroTeamStats(t.id, s.settings.temporada);
-  });
 }
 

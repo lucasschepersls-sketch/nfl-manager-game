@@ -2,8 +2,8 @@
 import { notify } from './messaging';
 import type { GameState, Player } from './types';
 
-export type NotaClasse = 'A' | 'B' | 'C' | 'D' | 'F';
-export interface EscolhaClasse { id: string; nome: string; pos: string; round: number; pick: number; ovr: number; pot: number; /** revisão: nota final do jogador e o saldo contra o esperado da escolha */ fim?: { ovr: number | null; onde: string | null; saldo: number } }
+type NotaClasse = 'A' | 'B' | 'C' | 'D' | 'F';
+interface EscolhaClasse { id: string; nome: string; pos: string; round: number; pick: number; ovr: number; pot: number; /** revisão: nota final do jogador e o saldo contra o esperado da escolha */ fim?: { ovr: number | null; onde: string | null; saldo: number } }
 export interface ClasseDraft { ano: number; teamId: string; escolhas: EscolhaClasse[]; notaDia: NotaClasse; notaFinal?: NotaClasse; perdeu?: { nome: string; pos: string; pick: number; ovr: number; no: string } }
 
 /** A classe do draft de 2027 joga 2028, 2029 e 2030; a revisão sai no fim da terceira. */

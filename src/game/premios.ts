@@ -37,8 +37,8 @@ export interface PremioTemporada {
   tecnico?: { nome: string; teamId: string; linha: string; usuario: boolean };
   finalistas: Finalista[];
 }
-export interface LiderTemporada { id: LiderId; playerId: string; nome: string; pos: Pos; teamId: string; valor: number }
-export interface AllProVaga { pos: Pos; time: 1 | 2; playerId: string; nome: string; teamId: string }
+interface LiderTemporada { id: LiderId; playerId: string; nome: string; pos: Pos; teamId: string; valor: number }
+interface AllProVaga { pos: Pos; time: 1 | 2; playerId: string; nome: string; teamId: string }
 export interface PremiosTemporada {
   temporada: number;
   anunciado: boolean;
@@ -70,7 +70,7 @@ export const LIDER_INFO: Record<LiderId, { nome: string; curto: string; un: stri
   intDef: { nome: 'Interceptações', curto: 'INT', un: 'INT' },
   tackles: { nome: 'Tackles', curto: 'Tackles', un: 'tkl' },
 };
-export const LIDERES: LiderId[] = ['py', 'ptd', 'ry', 'rtd', 'rec', 'recYds', 'recTD', 'sacks', 'intDef', 'tackles'];
+const LIDERES: LiderId[] = ['py', 'ptd', 'ry', 'rtd', 'rec', 'recYds', 'recTD', 'sacks', 'intDef', 'tackles'];
 
 /** Vagas do All-Pro (1º e 2º times), como a AP: 3 WR, 5 OL, 4 DL, 3 LB, 2 CB, 2 S. */
 const VAGAS: Record<Pos, number> = { QB: 1, RB: 1, WR: 3, TE: 1, OL: 5, DL: 4, LB: 3, CB: 2, S: 2, K: 1, P: 1 };
@@ -144,7 +144,6 @@ export function corrida(s: GameState, id: CorridaId, minJogos: number): Finalist
     .filter(p => p.teamId && p.stats.jogos >= minJogos && (ataque ? ATAQUE : DEFESA).includes(p.pos) && (id === 'oroy' || id === 'droy' ? p.rookie : true))
     .map(p => ({ p, v: nota(p) })).filter(x => x.v > 0).sort((a, b) => b.v - a.v).map(x => fin(x.p, x.v));
 }
-export const corridaMvp = (s: GameState, minJogos: number) => corrida(s, 'mvp', minJogos);
 
 export function calcularPremios(s: GameState, minJogos = 10): PremiosTemporada {
   const tab = computeStandings(s);
@@ -242,7 +241,7 @@ export function ordemPatch(id: PatchId): number {
 }
 
 /** Todas as conquistas do jogador: prêmios guardados + Pro Bowls e títulos lidos da trajetória. */
-export function patchesDe(p: Pick<Player, 'patches' | 'eventos'>): { ano: number; id: PatchId }[] {
+function patchesDe(p: Pick<Player, 'patches' | 'eventos'>): { ano: number; id: PatchId }[] {
   const out = [...(p.patches ?? [])];
   for (const e of p.eventos ?? []) {
     if (e.txt === 'Selecionado ao Pro Bowl') out.push({ ano: e.ano, id: 'probowl' });
