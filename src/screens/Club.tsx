@@ -1,3 +1,4 @@
+import { qtd } from '../game/texto';
 import { prazoLesao } from '../game/injuries';
 import { ofertasAtivas } from '../game/aitrades';
 import { ofertasBlocoAtivas } from '../game/bloco';
@@ -267,10 +268,10 @@ export function FranchiseMomentPanel({ g, teamId }: { g: GameState; teamId: stri
         <div className="mb-1 text-[12px] text-dim">Entrosamento por setor</div>
         <div className="mt-3 grid gap-3 sm:grid-cols-3">
           {unitChemistry(g.players.filter(p => p.teamId === teamId)).map(u => (
-            <div key={u.k} title={`Titulares juntos há ${u.anos} ano(s) em média. Efeito em campo: ${u.bonus >= 0 ? '+' : ''}${u.bonus.toFixed(1)} de rating.`}>
+            <div key={u.k} title={`Titulares juntos há ${qtd(u.anos, 'ano')} em média. Efeito em campo: ${u.bonus >= 0 ? '+' : ''}${u.bonus.toFixed(1)} de rating.`}>
               <div className="mb-1 flex justify-between text-[12px] text-dim"><span>{u.label}</span><b className="text-ink">{u.score}</b></div>
               <Bar pct={u.score} color={u.bonus >= 0.5 ? 'var(--color-grass)' : u.bonus >= 0 ? 'var(--color-ice)' : 'var(--color-blood)'} />
-              <div className="mt-0.5 text-[11px] text-faint">{u.anos} ano(s) juntos · {u.bonus >= 0 ? '+' : ''}{u.bonus.toFixed(1)} em campo</div>
+              <div className="mt-0.5 text-[11px] text-faint">{qtd(u.anos, 'ano')} juntos · {u.bonus >= 0 ? '+' : ''}{u.bonus.toFixed(1)} em campo</div>
             </div>
           ))}
         </div>
@@ -447,7 +448,7 @@ function ResumoSemana({ g, erros, podeDesfazer }: { g: GameState; erros: string[
   const lesNovos = playersOf(g, g.userTeam).filter(p => p.lesao > 0 && p.status !== 'IR').sort((a, b) => b.ovr - a.ovr);
   const rs = g.resumoSemana?.ano === g.settings.temporada ? g.resumoSemana : undefined;
   if (!rs) {
-    if (lesNovos.length) linhas.push({ k: 'l', txt: `${lesNovos.length} lesionado(s): ${lesNovos.slice(0, 2).map(p => `${p.nome} (${prazoLesao(g, p)})`).join(', ')}${lesNovos.length > 2 ? '…' : ''}` });
+    if (lesNovos.length) linhas.push({ k: 'l', txt: `${qtd(lesNovos.length, 'lesionado')}: ${lesNovos.slice(0, 2).map(p => `${p.nome} (${prazoLesao(g, p)})`).join(', ')}${lesNovos.length > 2 ? '…' : ''}` });
     else if (r) linhas.push({ k: 'l', txt: 'Ninguém se machucou.' });
   }
   const susp = playersOf(g, g.userTeam).filter(p => p.suspenso && !p.suspenso.recurso);
@@ -455,7 +456,7 @@ function ResumoSemana({ g, erros, podeDesfazer }: { g: GameState; erros: string[
   const ofertas = ofertasAtivas(g).length + ofertasBlocoAtivas(g).length;
   // na offseason o elenco está em aberto: vaga de titular não é pendência
   const cobrar = erros.length > 0 && g.settings.fase !== 'OFF';
-  if (cobrar || ofertas) linhas.push({ k: 'p', txt: cobrar ? `Pendência: ${erros[0]}` : `${ofertas} oferta(s) de troca esperando resposta.`, cor: cobrar ? 'var(--color-blood)' : undefined });
+  if (cobrar || ofertas) linhas.push({ k: 'p', txt: cobrar ? `Pendência: ${erros[0]}` : `${qtd(ofertas, 'oferta')} de troca esperando resposta.`, cor: cobrar ? 'var(--color-blood)' : undefined });
   const digest = g.digest && g.digest.temporada === g.settings.temporada ? g.digest : null;
   if (!r && !digest) return null;
   return (

@@ -1,3 +1,4 @@
+import { qtd } from '../game/texto';
 import { prazoLesao } from '../game/injuries';
 import { Dobra } from '../components/Dobra';
 import { TeamCrest } from '../components/ui';
@@ -530,7 +531,7 @@ function TagsDaIA() {
   const lista = g.tagsIA?.temporada === g.settings.temporada ? g.tagsIA.lista : [];
   if (!lista.length) return null;
   return (
-    <Panel title="Fora do mercado pela franchise tag" right={<span className="text-[12px] text-faint">{lista.length} estrela(s) · 1 ano garantido</span>}>
+    <Panel title="Fora do mercado pela franchise tag" right={<span className="text-[12px] text-faint">{qtd(lista.length, 'estrela')} · 1 ano garantido</span>}>
       <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-[12.5px]">
         {lista.map(e => { const p = g.players.find(x => x.id === e.id); return p ? (
           <li key={e.id} className="flex items-center gap-2"><PosBadge pos={p.pos} /><PlayerLink p={p} /><span className="text-faint">OVR {p.ovr} · <TimeSigla t={teamById(g, e.teamId)} size={16} /> · {fmtM(e.valor)}{p.tagRisco && p.tagRisco !== 'baixo' ? ` · risco de holdout ${p.tagRisco === 'alto' ? 'alto' : 'médio'}` : ''}</span></li>

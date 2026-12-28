@@ -1,3 +1,4 @@
+import { qtd } from '../game/texto';
 import { TagPersonalidade } from '../components/Tracos';
 import { bonusPalavra } from '../game/palavra';
 import { boaVontade, DIFICULDADES, dificuldadeDe } from '../game/dificuldade';
@@ -131,7 +132,7 @@ export function NegotiationsScreen() {
         const holdouts = impasses.filter(p => p.holdout).length;
         return (
           <Panel title="Pendências" pad={false}
-            right={<span className="flex items-center gap-2 text-[12px] text-faint"><VestiarioChip />{[holdouts && `${holdouts} holdout`, impasses.length - holdouts && `${impasses.length - holdouts} hold-in`, nContra && `${nContra} contraproposta(s)`].filter(Boolean).join(' · ')}</span>}>
+            right={<span className="flex items-center gap-2 text-[12px] text-faint"><VestiarioChip />{[holdouts && `${holdouts} holdout`, impasses.length - holdouts && `${impasses.length - holdouts} hold-in`, nContra && qtd(nContra, 'contraproposta')].filter(Boolean).join(' · ')}</span>}>
             {impasses.map(p => (
               <div key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line2 px-4 py-2 text-[13px]">
                 <span className={`tag whitespace-nowrap ${p.holdout ? 'border-blood/70 text-blood' : 'border-gold/70 text-gold'}`}>{p.holdout ? 'HOLDOUT' : 'HOLD-IN'}</span>

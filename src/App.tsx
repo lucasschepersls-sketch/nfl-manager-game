@@ -1,3 +1,4 @@
+import { qtd } from './game/texto';
 import { Component, Suspense, lazy, useEffect, useState, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
 import { GameProvider, useGame } from './state/store';
 import { teamById } from './game/season';
@@ -326,8 +327,8 @@ function NavigationGroups({ onNavigate }: { onNavigate?: () => void }) {
                       urgentUnread > 0 ? 'animate-pulse bg-blood text-white' : 'bg-gold text-pitcho',
                     ].join(' ')}
                     title={urgentUnread > 0
-                      ? `${urgentUnread} URGENTE(S) · ${unread} não lida(s)`
-                      : `${unread} mensagem(ns) não lida(s)`}
+                      ? `${qtd(urgentUnread, 'URGENTE', 'URGENTES')} · ${qtd(unread, 'não lida', 'não lidas')}`
+                      : qtd(unread, 'mensagem não lida', 'mensagens não lidas')}
                   >
                     {unread > 99 ? '99+' : unread}
                   </span>

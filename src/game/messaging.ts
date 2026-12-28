@@ -1,3 +1,4 @@
+import { arrumar } from './texto';
 import { soNoAnoQueVem, tempoFora } from './injuries';
 import { vestiario } from './holdout';
 import { registrarRamo } from './treinadores';
@@ -65,6 +66,7 @@ export function interessa(s: GameState, ids: (string | null | undefined)[]): boo
 
 /** Publica uma manchete com contexto de temporada e impede duplicatas na mesma semana. */
 export function publishNews(s: GameState, rotulo: string, texto: string, context: NewsContext = {}): void {
+  texto = arrumar(texto);
   const same = s.news.find(n => n.rotulo === rotulo && n.texto === texto &&
     (n.season ?? s.settings.temporada) === s.settings.temporada &&
     (n.week ?? s.settings.semana) === s.settings.semana);
@@ -123,10 +125,10 @@ export function notify(s: GameState, o: NotifyOpts): Message {
     isStarred: false,
     sender: o.sender,
     senderIcon: o.senderIcon ?? CATEGORY_META[o.category].icon,
-    subject: o.subject,
-    body: o.body,
+    subject: arrumar(o.subject),
+    body: arrumar(o.body),
     dataPayload: o.dataPayload,
-    availableActions: o.availableActions,
+    availableActions: o.availableActions?.map(a => ({ ...a, label: arrumar(a.label) })),
     createdAt: Date.now() + seq,
   };
   s.messages.unshift(msg);
@@ -1098,7 +1100,7 @@ export function sendPostgameInterview(s: GameState, result: GameResult, rivalry:
   notify(s, {
     category: 'media', sender: 'Sala de imprensa', senderIcon: '🎙️',
     subject: `Coletiva ${empate ? `após o empate com ${opp.sigla}` : won ? `após a vitória sobre ${opp.sigla}` : `após a derrota para ${opp.sigla}`} · ${my}–${against}`,
-    body: `${motivo[0].toUpperCase()}${motivo.slice(1)}. Jogo contra ${opp.cidade} ${opp.nome}. ${questions.length} repórteres levantaram a mão e há tempo para ${responder} resposta(s). Escolha a quem responder: o resto sai nas manchetes como pergunta que você evitou.`,
+    body: `${motivo[0].toUpperCase()}${motivo.slice(1)}. Jogo contra ${opp.cidade} ${opp.nome}. ${questions.length === 1 ? '1 repórter levantou' : `${questions.length} repórteres levantaram`} a mão e há tempo para ${responder} resposta(s). Escolha a quem responder: o resto sai nas manchetes como pergunta que você evitou.`,
     priority: (!won && !empate && Math.abs(my - against) >= 20) || rivalry ? 'normal' : 'low',
     dataPayload: { pressConference: true, matchId: result.matchId, teamId: s.userTeam, outcome: won ? 'win' : empate ? 'tie' : 'loss', questions, fase: 'escolha', feitas: [], responder },
     availableActions: pressPicks(questions, []),

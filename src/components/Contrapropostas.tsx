@@ -1,3 +1,4 @@
+import { qtd } from '../game/texto';
 import { useGame } from '../state/store';
 import { contrapropostasAtivas, MAX_TENTATIVAS } from '../game/agente';
 import { fmtM } from '../game/season';
@@ -15,7 +16,7 @@ export function Contrapropostas({ onAjustar, embutido }: { onAjustar?: (playerId
           <span className="tag whitespace-nowrap border-gold/60 text-gold">CONTRAPROPOSTA</span>
           <b className="min-w-[140px] flex-1 text-ink">{c.nome}</b>
           <span className="text-dim">{fmtM(c.offer.base)}/ano × {c.offer.years} · {STRUCT_LABEL[c.offer.structure].toLowerCase()}</span>
-          <span className={c.tentativas >= MAX_TENTATIVAS - 1 ? 'text-blood' : 'text-faint'}>{MAX_TENTATIVAS - c.tentativas} tentativa(s) antes de ele desistir</span>
+          <span className={c.tentativas >= MAX_TENTATIVAS - 1 ? 'text-blood' : 'text-faint'}>{qtd(MAX_TENTATIVAS - c.tentativas, 'tentativa')} antes de ele desistir</span>
           <span className="flex gap-1">
             <button className="btn btn-sm btn-gold" onClick={() => dispatch({ type: 'CONTRA', playerId: c.playerId, aceitar: true })}>Aceitar</button>
             {onAjustar && <button className="btn btn-sm btn-ghost" title="Leva os números do agente para a mesa de negociação abaixo" onClick={() => onAjustar(c.playerId, c.offer)}>Ajustar</button>}

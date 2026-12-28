@@ -1,3 +1,4 @@
+import { qtd } from '../game/texto';
 import { linhaStats } from '../game/premios';
 import { jaFalou } from '../game/locker';
 import { Dobra } from '../components/Dobra';
@@ -288,7 +289,7 @@ function Palavra() {
   const v = bonusPalavra(g), ok = l.filter(x => x.ok).length;
   return (
     <details className="border-t border-line2 px-4 py-2.5 text-[12.5px]" data-palavra>
-      <summary className="cursor-pointer text-dim">Sua palavra: <b className={v >= 4 ? 'text-grass' : v <= -5 ? 'text-blood' : 'text-ink'}>{reputacaoPalavra(v)}</b>. {ok} cumprida(s), {l.length - ok} quebrada(s), {v >= 0 ? '+' : ''}{v} na chance de renovar</summary>
+      <summary className="cursor-pointer text-dim">Sua palavra: <b className={v >= 4 ? 'text-grass' : v <= -5 ? 'text-blood' : 'text-ink'}>{reputacaoPalavra(v)}</b>. {qtd(ok, 'cumprida')}, {qtd(l.length - ok, 'quebrada')}, {v >= 0 ? '+' : ''}{v} na chance de renovar</summary>
       <ul className="mt-2 space-y-1">
         {[...l].reverse().slice(0, 10).map((x, i) => <li key={i}><span className={x.ok ? 'text-grass' : 'text-blood'}>{x.ok ? 'Cumprida' : 'Quebrada'}</span> <span className="text-dim">{x.ano}: {x.tipo === 'snaps' ? 'titularidade' : 'renovação'} para {x.nome}</span></li>)}
       </ul>
@@ -399,7 +400,7 @@ function ValorDaFolha({ right }: { right?: React.ReactNode }) {
                 <li key={p.id} className="flex flex-wrap items-baseline gap-x-2 py-1.5 text-[12.5px]">
                   <PosBadge pos={p.pos} /><PlayerLink p={p} />
                   <span className="tabular-nums text-blood">{fmtM(cap)}</span>
-                  <span className="text-faint">{motivo} · {p.contrato} ano(s), corte custa {fmtM(deadCapIfCut(p))}</span>
+                  <span className="text-faint">{motivo} · {qtd(p.contrato, 'ano')}, corte custa {fmtM(deadCapIfCut(p))}</span>
                   {(() => {
                     const c = cotacaoDespejo(g, p.id);
                     if (!c.ok) return <span className="ml-auto text-[11.5px] text-faint" title={c.motivo}>sem saída por troca</span>;
@@ -449,7 +450,7 @@ function EnvelhecimentoElenco({ right }: { right?: React.ReactNode }) {
           <div className="text-[12px] text-dim">Idade média dos titulares</div>
           <div className="font-disp text-[30px] font-extrabold tabular-nums">{minha.toFixed(1)}</div>
           <div className="text-[12.5px] text-dim">Liga: <b className="text-ink">{media.toFixed(1)}</b> · {rank}º mais velho de {liga.length}</div>
-          <p className="mt-2 text-[12.5px]">{passou ? <span className="text-blood">{passou} titular(es) já passaram da idade de queda da posição.</span> : <span className="text-dim">Nenhum titular passou da idade de queda.</span>}{lista.length - passou > 0 && <span className="text-dim"> {lista.length - passou} chegam lá no próximo ano.</span>}</p>
+          <p className="mt-2 text-[12.5px]">{passou ? <span className="text-blood">{qtd(passou, 'titular já passou', 'titulares já passaram')} da idade de queda da posição.</span> : <span className="text-dim">Nenhum titular passou da idade de queda.</span>}{lista.length - passou > 0 && <span className="text-dim"> {lista.length - passou} chegam lá no próximo ano.</span>}</p>
           <p className="mt-2 text-[11.5px] text-faint">Idade de queda: quando a curva da posição na liga fica 3 pontos abaixo do pico (veja Gráficos › Idade × produção).</p>
         </div>
         <div className="overflow-x-auto">
@@ -459,7 +460,7 @@ function EnvelhecimentoElenco({ right }: { right?: React.ReactNode }) {
                 <tr key={p.id}><td><PosBadge pos={p.pos} /></td><td><PlayerLink p={p} /></td>
                   <td className={`num ${p.idade >= queda ? 'text-blood' : ''}`}>{p.idade}</td><td className="num text-dim">{queda}</td>
                   <td className="num"><Ovr v={p.ovr} /></td><td className={`num ${prox < p.ovr ? 'text-blood' : 'text-dim'}`}>{prox}</td>
-                  <td className="num">{p.contrato} ano(s)</td><td className="text-[12px] text-dim">{conselho}</td></tr>
+                  <td className="num">{qtd(p.contrato, 'ano')}</td><td className="text-[12px] text-dim">{conselho}</td></tr>
               ))}
             </tbody></table>)}
         </div>
@@ -738,7 +739,7 @@ export function MedicalScreen() {
   const dm = playersOf(g, t.id).filter(p => p.lesao > 0 || p.sacrificio || p.status === 'IR').sort((a, b) => b.lesao - a.lesao);
   const voltando = playersOf(g, t.id).filter(p => p.lesao === 0 && p.recaida && p.status !== 'IR');
   const noIr = dm.filter(p => p.status === 'IR').length;
-  const header = `${dm.length ? `${dm.length} paciente(s)` : 'DM vazio'} · IR ${noIr} · retornos ${g.irRetornos ?? 0}/${IR_RETORNOS}`;
+  const header = `${dm.length ? qtd(dm.length, 'paciente') : 'DM vazio'} · IR ${noIr} · retornos ${g.irRetornos ?? 0}/${IR_RETORNOS}`;
 
   return (
     <div className="space-y-4">

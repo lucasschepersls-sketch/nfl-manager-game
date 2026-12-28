@@ -375,7 +375,7 @@ export function aiCortesJunho(s: GameState): number {
  *  quando um free agent bom, numa posição carente, não cabe no cap. */
 export function aiCorteParaEspaco(s: GameState): number {
   const minSal = 8 * s.settings.inflacao;
-  const alvos = s.faPool.filter(f => f.ovr >= 80 && !f.waiver).sort((a, b) => b.ovr - a.ovr).slice(0, 12);
+  const alvos = s.faPool.filter(f => f.ovr >= 80 && !f.waiver && f.pos !== 'K' && f.pos !== 'P').sort((a, b) => b.ovr - a.ovr).slice(0, 12);
   const usados = new Set<string>();
   const nomes: string[] = [];
   for (const f of alvos) {
@@ -429,14 +429,14 @@ export function aiExtensoes(s: GameState, rng: Rng): number {
     const bonus = Math.round(base * anos * 0.12 * 10) / 10;
     const antes = capHitOf(p);
     // time apertado estende com cláusula de corte (saída livre nos últimos anos)
-    const oferta = ofertaIA(s, { years: anos, base, bonus, structure: p.idade >= 29 ? 'FRONT' : 'BACK' }, s.settings.cap - capUsed(s, t.id) + antes);
+    const oferta = ofertaIA(s, p, { years: anos, base, bonus, structure: p.idade >= 29 ? 'FRONT' : 'BACK' }, s.settings.cap - capUsed(s, t.id) + antes);
     const novo = makeContract(oferta);
     if (capUsed(s, t.id) - antes + novo.capHits[0] > s.settings.cap || !cabeNoFuturo(s, t.id, novo.capHits, p)) continue;
     p.contract = novo; p.contrato = anos; p.salario = novo.capHits[0]; p.incentivo = undefined;
     encerrarImpasse(s, p, `extensão com ${t.sigla}`);
-    addEvento(p, s.settings.temporada, `Estende com ${t.sigla} · ${fmtM(base)}/ano por ${anos} anos`);
+    addEvento(p, s.settings.temporada, `Estende com ${t.sigla} · ${fmtM(oferta.base)}/ano por ${anos} anos`);
     porTime.set(t.id, (porTime.get(t.id) ?? 0) + 1);
-    feitos.push(`${p.nome} (${p.pos}, ${t.sigla}) · ${anos}a por ${fmtM(base)}/ano`);
+    feitos.push(`${p.nome} (${p.pos}, ${t.sigla}) · ${fmtM(oferta.base)}/ano por ${anos} anos`);
     if (!s.extensoesIA || s.extensoesIA.temporada !== s.settings.temporada) s.extensoesIA = { temporada: s.settings.temporada, lista: [] };
     s.extensoesIA.lista.push({ id: p.id, teamId: t.id, base: oferta.base, anos, semana: s.settings.semana });
   }

@@ -1,4 +1,5 @@
 /** O que dá para fazer com o jogador sem sair do cartão. */
+import { qtd } from '../game/texto';
 import { novatoHoje } from '../game/contracts';
 import { useState } from 'react';
 import { useGame } from '../state/store';
@@ -31,7 +32,7 @@ function AcoesFora({ g, p }: { g: GameState; p: Player }) {
   return (
     <div className="flex flex-wrap items-center gap-2 border-b border-line2 px-5 py-2 text-[13px]" data-acoes>
       <button className="btn btn-sm btn-ghost" aria-pressed={c.onBoard} onClick={() => dispatch({ type: 'TOGGLE_BOARD', playerId: p.id })}>{c.onBoard ? 'Tirar do board' : 'Pôr no board'}</button>
-      <button className="btn btn-sm btn-ghost" disabled={maxed || g.scoutBudget < 1} title={`${g.scoutBudget} ponto(s) de scouting`} onClick={() => dispatch({ type: 'INVESTIGATE', playerId: p.id })}>{maxed ? 'Relatórios completos' : `Investigar (${c.reports} de ${c.maxReports})`}</button>
+      <button className="btn btn-sm btn-ghost" disabled={maxed || g.scoutBudget < 1} title={`${qtd(g.scoutBudget, 'ponto')} de scouting`} onClick={() => dispatch({ type: 'INVESTIGATE', playerId: p.id })}>{maxed ? 'Relatórios completos' : `Investigar (${c.reports} de ${c.maxReports})`}</button>
       {c.combine && !c.visita && <button className="btn btn-sm btn-ghost" disabled={!visitas} title={`Restam ${visitas} visitas`} onClick={() => dispatch({ type: 'VISITA', playerId: p.id })}>Receber no CT</button>}
       {rumor && <div className="flex w-full flex-wrap items-center gap-2 text-[12px]" data-rumor><span className="text-dim">Rumor: o {g.teams.find(t => t.id === rumor.teamId)?.sigla} quer escolher este prospecto.</span>
         {rumor.parecer ? <span className={rumor.parecer.real ? 'text-blood' : 'text-grass'}>{rumor.parecer.real ? 'Parece verdade' : 'Parece blefe'} ({rumor.parecer.confianca}% de confiança)</span> : null}</div>}

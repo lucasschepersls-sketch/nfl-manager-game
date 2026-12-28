@@ -88,4 +88,4 @@ export const happinessVerdict = (v: number) =>
     v >= 55 ? 'Proposta competitiva' :
       v >= 40 ? 'Hesitante — quer mais' : 'Provável recusa';
 
-export const fmtM = (v: number) => `$${v.toFixed(1).replace('.', ',')}M`;
+export const fmtM = (v: number) => `${v <= -0.05 ? '−' : ''}$${Math.abs(v).toFixed(1).replace('.', ',')}M`;

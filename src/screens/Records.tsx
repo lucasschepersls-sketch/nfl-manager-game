@@ -1,3 +1,4 @@
+import { qtd } from '../game/texto';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { LineChart, SERIES } from '../components/charts';
 import { usePersistentState } from '../state/persist';
@@ -82,8 +83,8 @@ function CartaoTecnico({ l, onClose }: { l: LinhaTecnico; onClose: () => void })
           {[
             ['Total', rec(l.total), `${(l.total.pct * 100).toFixed(1)}%`],
             ['Real (até 2025)', l.real?.t ? rec(l.real) : '–', l.real?.t ? `${l.real.t} temporadas` : 'sem passagem na NFL real'],
-            ['No jogo', l.jogo.t ? rec(l.jogo) : '–', `${l.jogo.t} temporada(s), ${l.jogo.playoffs} nos playoffs`],
-            ['Playoffs', `${l.total.pv} V`, l.jogo.titulos ? `${l.jogo.titulos} título(s) aqui` : 'nenhum título aqui'],
+            ['No jogo', l.jogo.t ? rec(l.jogo) : '–', `${qtd(l.jogo.t, 'temporada')}, ${l.jogo.playoffs} nos playoffs`],
+            ['Playoffs', `${l.total.pv} V`, l.jogo.titulos ? `${qtd(l.jogo.titulos, 'título')} aqui` : 'nenhum título aqui'],
           ].map(([k, v, s]) => (
             <div key={k} className="bg-panel px-4 py-3">
               <div className="text-[11.5px] text-faint">{k}</div>

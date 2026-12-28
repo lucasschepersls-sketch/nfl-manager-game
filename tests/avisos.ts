@@ -18,6 +18,7 @@ import { calcExpectations, riscoHoldout } from '../src/game/contracts';
 import { reducer } from '../src/state/store';
 import type { GameState, Message, MessageAction, Player } from '../src/game/types';
 import { arg, semear, suite } from './base';
+import { conferirTextos } from './textos';
 
 type Acao = Parameters<typeof reducer>[1];
 const seed = +arg('seed', '1'), ANOS = +arg('anos', '3'), t = suite('avisos'), vistos: Record<string, number> = {};
@@ -90,7 +91,10 @@ function mensagem(g: GameState, m: Message, onde: string, testa: (regra: string,
 
 semear(seed);
 let g = newGame(arg('team', ['ten', 'kc', 'car', 'det'][seed % 4]), seed); S.enforceAllCompliance(g);
-const passo = () => { const onde = `${g.settings.temporada} ${g.settings.fase}${g.offPhase ?? ''} semana ${g.settings.semana}`; confere(g, onde); if (g.settings.semana % 3 === 0) semDono(g, onde); };
+// com o mesmo OVR, o mais novo pede mais, em toda posição
+for (const p of ['QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'CB', 'S'].map(k => S.playersOf(g, g.userTeam).filter(x => x.pos === k).sort((a, b) => b.ovr - a.ovr)[0]))
+  for (const [novo, velho] of [[25, 31], [28, 33], [31, 35]]) { const pede = (idade: number) => calcExpectations({ ...p, idade, ovr: 88 }, 1).aav; t.ok(pede(novo) > pede(velho), 'mais novo pede mais com o mesmo OVR', () => `${p.pos} ${novo} anos ${pede(novo)} × ${velho} anos ${pede(velho)}`); }
+const passo = () => { const onde = `${g.settings.temporada} ${g.settings.fase}${g.offPhase ?? ''} semana ${g.settings.semana}`; confere(g, onde); conferirTextos(g, t, onde); if (g.settings.semana % 3 === 0) semDono(g, onde); };
 for (let ano = 0; ano < ANOS; ano++) {
   passo();
   while (g.settings.fase !== 'OFF') { g = S.advance(g).state; g.coachFired = undefined; passo(); }

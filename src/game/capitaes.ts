@@ -104,7 +104,7 @@ export function semanaCapitaesLiga(s: GameState) {
       t.moral = clamp(t.moral - 2 * saiu, 25, 95);
       const nomes = ids.map(id => [...s.players, ...s.faPool].find(p => p.id === id)).filter(p => p && p.teamId !== t.id).map(p => p!.nome);
       s.capitaesLiga![t.id] = ficou.map(p => p.id);
-      if (nomes.length) publishNews(s, 'IMPRENSA', `O vestiário do ${t.sigla} sentiu a saída de ${nomes.join(' e ')}, capitão do time.`, { teamIds: [t.id] });
+      if (nomes.length) publishNews(s, 'IMPRENSA', `O vestiário do ${t.sigla} sentiu a saída de ${nomes.join(' e ')}, ${nomes.length === 1 ? 'capitão' : 'capitães'} do time.`, { teamIds: [t.id] });
       continue;
     }
     if (!s.matches.some(m => m.jogada && m.fase === 'REG' && m.rodada === s.settings.semana && (m.casa === t.id || m.fora === t.id)) || derrotasSeguidas(s, t.id) < 2) continue;
@@ -122,7 +122,7 @@ export function efeitoCapitaes(s: GameState, jogou: boolean): string | null {
   if (saiu.length) {
     for (const p of grupo) p.moral = clamp(p.moral - 2 * saiu.length, 25, 95);
     s.capitaes.ids = capitaes(s).map(p => p.id);
-    const txt = `A saída de ${saiu.map(p => p.nome).join(' e ')}, capitão do time, pesou no vestiário: moral −${2 * saiu.length} no grupo.`;
+    const txt = `A saída de ${saiu.map(p => p.nome).join(' e ')}, ${saiu.length === 1 ? 'capitão' : 'capitães'} do time, pesou no vestiário: moral −${2 * saiu.length} no grupo.`;
     publishNews(s, 'IMPRENSA', txt, { teamIds: [s.userTeam] });
     return txt;
   }

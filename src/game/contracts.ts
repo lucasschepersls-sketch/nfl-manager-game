@@ -58,15 +58,31 @@ export const POS_SALARY_MULT = POS_MULT;
 /** Teto de salário por posição (antes da inflação, cap base $220M), pelo topo dos contratos reais:
  *  QB ~24% do cap, DL ~17%, WR ~14%, OL e CB ~11%, LB interno e S ~9%, RB e TE ~7%, K/P ~3%. */
 const TETO_POS: Record<Mercado, number> = { QB: 60, DL: 40, WR: 32, OL: 24, CB: 21, LB: 19, ED: 40, S: 20, RB: 17, TE: 16, K: 6, P: 5 };
+/** Idade em que cada posição ainda pede perto do valor cheio: o RB desvaloriza primeiro, o QB e os chutadores por último. */
+const AUGE_PEDIDO: Record<Mercado, number> = { QB: 32, RB: 26, WR: 28, TE: 29, OL: 30, DL: 28, ED: 28, LB: 28, CB: 28, S: 28, K: 35, P: 35 };
+const CURVA_IDADE = [[-4, 1.1], [-2, 1.05], [0, 0.98], [2, 0.89], [4, 0.78], [6, 0.66]];
+/** Com o mesmo OVR, o mais novo pede mais: o pedido cai um pouco a cada ano, e mais rápido depois do auge da posição. */
+export function fatorIdade(pos: Mercado | undefined, idade: number): number {
+  const d = idade - (pos ? AUGE_PEDIDO[pos] : 28), c = CURVA_IDADE, i = c.findIndex(([x]) => d <= x);
+  const f = i === 0 ? c[0][1] : i < 0 ? c[c.length - 1][1] : c[i - 1][1] + (c[i][1] - c[i - 1][1]) * (d - c[i - 1][0]) / (c[i][0] - c[i - 1][0]);
+  // no topo do mercado o QB novo já ganha o máximo: a idade tira, mas quase não soma
+  return pos === 'QB' && f > 1 ? 1 + (f - 1) * 0.4 : f;
+}
+/** Maior contrato por ano (com luvas) que um time aceita pagar, em fração do teto: o topo real de cada posição. */
+const TOPO_CONTRATO: Record<Mercado, number> = { QB: 0.245, WR: 0.147, DL: 0.17, ED: 0.17, OL: 0.115, CB: 0.114, S: 0.092, LB: 0.09, RB: 0.08, TE: 0.07, K: 0.03, P: 0.025 };
+/** Segura a oferta da IA no topo da posição. */
+export function noTopo(o: ContractOffer, p: Player, cap: number): ContractOffer {
+  const max = TOPO_CONTRATO[mercadoDe(p)] * cap, v = o.base + o.bonus / Math.max(1, o.years); if (v <= max) return o;
+  const f = max / v; return { ...o, base: Math.round(o.base * f * 10) / 10, bonus: Math.round(o.bonus * f * 10) / 10 };
+}
 /** Curva de salário compartilhada: cresce rápido acima de 75 e satura perto do teto da posição. */
 export function salaryCurve(ovr: number, pos: Mercado | undefined, idade: number): number {
   const bruto = (0.62 + Math.pow(Math.max(0, ovr - 50) / 40, 4.4) * 38) * (pos ? POS_MULT[pos] ?? 1 : 1);
   const teto = pos ? TETO_POS[pos] : 34;
   const suave = teto * (1 - Math.exp(-bruto / teto));   // ~igual ao bruto lá embaixo, encosta no teto lá em cima
   // QB titular: na NFL os dez primeiros ganham quase o mesmo (21% a 24% do teto) e, abaixo deles, o salário despenca; a idade pesa só no fim
-  if (pos === 'QB') return Math.max(Math.min(suave * 0.55, 45), 45 / (1 + Math.exp((84 - ovr) / 0.9))) * (idade >= 36 ? 0.88 : 1);
-  const ageMult = idade <= 25 ? 1.1 : idade >= 31 ? 0.88 : 1;
-  return suave * ageMult;
+  if (pos === 'QB') return Math.max(Math.min(suave * 0.55, 45), 45 / (1 + Math.exp((84 - ovr) / 0.9))) * fatorIdade(pos, idade);
+  return suave * fatorIdade(pos, idade);
 }
 export function baseMarketValue(ovr: number, pos: Mercado, idade: number, inflacao = 1): number {
   return Math.max(0.6, Math.round(salaryCurve(ovr, pos, idade) * inflacao * 10) / 10);
