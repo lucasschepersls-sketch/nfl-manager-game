@@ -2,6 +2,7 @@
  * Rodada ao vivo e mapa do ano: o que a tela mostra durante a sua partida é o que fica registrado,
  * e as jogadas guardadas fecham com as estatísticas da temporada. Uso: npm run test:rodada -- --seed 1
  */
+import { montarChave } from '../src/game/chave';
 import { sobraDaTroca } from '../src/game/excesso';
 import { folgaDoDono, humorDe, REACAO_RESPOSTA, responderDono, semanaDoDono } from '../src/game/dono';
 import { atenderGM, atualizarMemoria, dancaDosGMs, entrevistasAtivas, textoMemoria, trocarGM } from '../src/game/gms';
@@ -88,6 +89,20 @@ function rodada(g: GameState, n: number): GameState {
   return d;
 }
 const certezas: [string, string, string][] = []; let caminhos = 0;
+// ---- chave dos playoffs da Visão Geral: cada par de jogos alimenta o seguinte, em todas as rodadas
+{ let x!: GameState; for (const [f, y] of mundos(seed)) if (f === 'playoffs') { x = y; break; }
+  for (let r = 1; x && r <= 5; r++) {
+    const c = montarChave(x), nome = (v: { teamId?: string }) => v.teamId, po = x.matches.filter(m => m.fase === 'PO').length;
+    const cartoes = [...c.lados.flatMap(l => [...l.wc.filter(j => !j.folga), ...l.div, ...l.final]), c.sb], v = (j: (typeof cartoes)[number]) => j.times.find(z => z.venceu)?.teamId;
+    t.ok(c.lados.every(l => l.wc.length === 4 && l.wc[0].folga && l.wc[0].times[0].seed === 1 && l.div.length === 2 && l.final.length === 1) && cartoes.filter(j => !/-(wc|div|fim)|^sb$/.test(j.id)).length === po, 'a chave mostra todos os jogos', () => `rodada ${r}`);
+    for (const l of c.lados) {
+      if (r > 1) t.ok(l.div[0].times.some(z => z.teamId === l.wc[0].times[0].teamId) && l.div[0].times.some(z => z.teamId === v(l.wc[1])) && [2, 3].every(i => l.div[1].times.some(z => z.teamId === v(l.wc[i]))), 'o vencedor do Wild Card segue a linha até a Divisional', () => `${l.conf} rodada ${r}`);
+      if (r > 2) t.ok(l.div.every(j => l.final[0].times.some(z => z.teamId === v(j))), 'o vencedor da Divisional segue a linha até a final', () => `${l.conf} rodada ${r}`);
+      if (r > 3) t.ok(v(l.final[0]) === nome(c.sb.times[l.conf === 'AFC' ? 0 : 1]), 'o campeão da conferência chega ao Super Bowl do lado dela', () => l.conf);
+    }
+    t.ok(c.rodada === r && (r < 5 ? !c.campeao : c.campeao === v(c.sb) && !!c.campeao && x.campeoes[x.campeoes.length - 1].teamId === c.campeao), 'rodada atual e campeão da chave', () => `${r} ${c.rodada} ${c.campeao}`);
+    if (r < 5) x = S.advance(x).state;
+  } }
 let g!: GameState; for (const [f, x] of mundos(seed)) if (f === 'pre') { g = x; break; }
 for (let n = 0; g.settings.fase !== 'OFF' && n < 40; n++) {
   const era = g.settings.fase; g = rodada(g, n);

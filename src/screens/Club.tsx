@@ -11,6 +11,7 @@ import { ALVO_TXT, promessaAtiva } from '../game/promessaDono';
 import { Desfile } from '../components/Desfile';
 import { FimDeAno } from '../components/FimDeAno';
 import { AssistentePainel, ComissaoFez } from '../components/Assistente';
+import { ChavePlayoffs } from '../components/ChavePlayoffs';
 import { Dobra } from '../components/Dobra';
 import { RelatorioDoRival } from '../components/RelatorioRival';
 import { chanceReuniao, reuniaoFeita } from '../game/reuniaoElenco';
@@ -126,8 +127,8 @@ export function ClubHomeScreen() {
       </div>
 
       {fase === 'OFF' && <><Desfile g={g} /><FimDeAno /></>}
-      {fase === 'PO' && <HomePlayoffBracket g={g} />}
-      {fase === 'OFF' && <Dobra id="chave-final" titulo="Chaveamento dos playoffs" resumo="Todos os resultados da chave"><HomePlayoffBracket g={g} /></Dobra>}
+      {fase === 'PO' && <ChavePlayoffs g={g} />}
+      {fase === 'OFF' && <Dobra id="chave-final" titulo="Chaveamento dos playoffs" resumo="Todos os resultados da chave"><ChavePlayoffs g={g} /></Dobra>}
 
       {g.assistente === undefined && <AssistentePainel />}
       <ResumoSemana g={g} erros={chk.erros} podeDesfazer={!!st.semanaAnterior} />
@@ -232,38 +233,6 @@ export function ClubHomeScreen() {
 function Noticia({ texto }: { texto: string }) {
   const f = texto.split(/(?<=[.!?]) (?=[A-ZÀ-Ú])/).filter(x => !x.startsWith('Destaque da partida')), so = f.length > 1 && !/[A-Z]{2,3}\b/.test(f[0]) ? f.slice(1) : f;
   return <p className="min-w-0 flex-1 text-[13px] leading-relaxed text-ink">{so.join(' ') || texto}</p>;
-}
-
-function HomePlayoffBracket({ g }: { g: GameState }) {
-  const rounds = [
-    { week: 1, label: 'Wild Card' }, { week: 2, label: 'Divisional' },
-    { week: 3, label: 'Finais de conferência' }, { week: 4, label: 'Super Bowl' },
-  ];
-  return (
-    <Panel title="Chaveamento dos playoffs" pad={false} right={<span className="font-mono text-[11.5px] text-faint">Resultados e próximos confrontos</span>}>
-      <div className="grid gap-3 p-3 sm:grid-cols-2 xl:grid-cols-4">
-        {rounds.map(round => {
-          const games = g.matches.filter(m => m.fase === 'PO' && m.rodada === round.week);
-          const done = games.filter(m => m.jogada).length;
-          return <section key={round.week} className="min-h-24 border border-line2 bg-panel2 p-2.5">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <h3 className="font-disp text-[13px] font-bold text-ink">{round.label}</h3>
-              <span className="font-mono text-[11.5px] text-faint">{games.length ? `${done}/${games.length}` : 'a definir'}</span>
-            </div>
-            {games.length === 0 ? <p className="font-mono text-[11.5px] text-faint">Confrontos ainda não definidos</p> : games.map((m, index) => {
-              const home = teamById(g, m.casa); const away = teamById(g, m.fora);
-              const hw = m.jogada && (m.placarCasa ?? 0) > (m.placarFora ?? 0);
-              const aw = m.jogada && (m.placarFora ?? 0) > (m.placarCasa ?? 0);
-              return <div key={m.id ?? `${round.week}-${index}`} className="border-t border-line/70 py-1 text-[13px]">
-                <div className={`flex items-center justify-between gap-2 px-1 py-1 ${home.id === g.userTeam ? 'bg-gold/10' : ''} ${hw ? 'font-bold text-grass' : m.jogada ? 'text-faint' : 'text-ink'}`}><span className="flex min-w-0 items-center gap-2"><TeamCrest {...home} size={22} /><span className="truncate">{home.nome}</span></span><span>{m.jogada ? m.placarCasa : '—'}</span></div>
-                <div className={`flex items-center justify-between gap-2 px-1 py-1 ${away.id === g.userTeam ? 'bg-gold/10' : ''} ${aw ? 'font-bold text-grass' : m.jogada ? 'text-faint' : 'text-ink'}`}><span className="flex min-w-0 items-center gap-2"><TeamCrest {...away} size={22} /><span className="truncate">{away.nome}</span></span><span>{m.jogada ? m.placarFora : '—'}</span></div>
-              </div>;
-            })}
-          </section>;
-        })}
-      </div>
-    </Panel>
-  );
 }
 
 /* ============ Momento da franquia: REBUILD ↔ CONTENDER + entrosamento ============ */
