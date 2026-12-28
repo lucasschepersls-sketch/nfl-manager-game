@@ -53,7 +53,7 @@ function scoutError(codigo: string, salt: number): number {
 export interface Estimate {
   lo: number; hi: number; exact: boolean;
   center: number; grade: GradeLetter;
-  label: string; // "60-90" ou "75"
+  label: string; // "75 ±15" ou "75"
 }
 
 /** Estimativa de um aspecto (OVR/POT) com a precisão atual do scout. */
@@ -71,9 +71,14 @@ export function estimateAspect(p: Player, aspect: 'ovr' | 'pot'): Estimate {
   if (aspect === 'pot') {
     // os dois erros são sorteados à parte, mas ninguém tem potencial abaixo do que já joga: a faixa do OVR é o piso
     const o = estimateAspect(p, 'ovr'), c = Math.max(center, o.center), l = Math.max(lo, o.lo), h = Math.max(hi, o.hi);
-    return { lo: l, hi: h, exact: false, center: c, grade: ratingToGrade(c), label: `${l}-${h}` };
+    return { lo: l, hi: h, exact: false, center: c, grade: ratingToGrade(c), label: `${c} ±${range}` };
   }
-  return { lo, hi, exact: false, center, grade: ratingToGrade(center), label: `${lo}-${hi}` };
+  return { lo, hi, exact: false, center, grade: ratingToGrade(center), label: `${center} ±${range}` };
+}
+/** Ordem das listas de prospectos: sempre pelo número que aparece na tela, nunca pela nota real que você ainda não descobriu. */
+export function ordenarProspectos(l: Player[], ord: 'proj' | 'pot' | 'ovr', proj: Map<string, number>): Player[] {
+  const x = new Map(l.map(p => [p.id, { ovr: estimateAspect(p, 'ovr').center, pot: estimateAspect(p, 'pot').center, proj: proj.get(p.id) ?? 999 }])), outro = ord === 'pot' ? 'ovr' : 'pot';
+  return [...l].sort((p, q) => { const a = x.get(p.id)!, b = x.get(q.id)!; return (ord === 'proj' ? 0 : b[ord] - a[ord] || b[outro] - a[outro]) || a.proj - b.proj; });
 }
 
 /* ---------- necessidade do time por posição ---------- */
@@ -198,7 +203,7 @@ function teamStrengthLabel(roster: Player[]): string {
 export function boardOrdenado(s: GameState): Player[] {
   const ordem = s.boardOrdem ?? [];
   const pos = (id: string) => { const i = ordem.indexOf(id); return i < 0 ? 9999 : i; };
-  return s.draftClass.filter(p => p.scout?.onBoard).sort((a, b) => pos(a.id) - pos(b.id) || b.pot - a.pot);
+  return s.draftClass.filter(p => p.scout?.onBoard).sort((a, b) => pos(a.id) - pos(b.id) || estimateAspect(b, 'pot').center - estimateAspect(a, 'pot').center);
 }
 
 /** Sobe ou desce um prospecto no board. */

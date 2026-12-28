@@ -46,7 +46,7 @@ import { semanaAcaoDeGracas } from '../src/game/sedes';
 import { anunciarDespedidas, chanceDeParar, chanceNoFim, despedidasDoJogo, homenagear, responderDespedida, ultimoEmCasa, vaiParar } from '../src/game/despedida';
 import { curarLesoesVelhas, prazoLesao, soNoAnoQueVem, tickInjuries } from '../src/game/injuries';
 import { raizId, separarIds } from '../src/game/ids';
-import { estimateAspect } from '../src/game/scouting';
+import { estimateAspect, ordenarProspectos } from '../src/game/scouting';
 import { abrirVaga } from '../src/game/aitrades';
 import { revisarNobre } from '../src/game/nobre';
 import { abrirCamp } from '../src/game/camp';
@@ -383,6 +383,9 @@ t.ok(new Set(GLOSSARIO.map(x => x.k)).size === GLOSSARIO.length && GLOSSARIO.eve
   // a estimativa do potencial nunca fica abaixo da do OVR, e o valor real continua dentro da faixa
   for (const p of novo('kc').draftClass) for (const r of [0, 1, 2, 3]) { p.scout!.reports = r; const o = estimateAspect(p, 'ovr'), q = estimateAspect(p, 'pot');
     t.ok(q.lo >= o.lo && q.hi >= o.hi && q.center >= o.center && p.pot >= q.lo && p.pot <= q.hi, 'potencial estimado nunca é pior que o OVR', () => `${p.nome} ${o.label} ${q.label} (${p.ovr}/${p.pot})`); }
+  // ordenar por potencial ou OVR segue o número da tela, e não entrega a nota real
+  { const c = novo('kc').draftClass.map((p, i) => ({ ...p, scout: { ...p.scout!, reports: i % 4 } })), proj = new Map(c.map((p, i) => [p.id, i]));
+    for (const k of ['pot', 'ovr'] as const) { const l = ordenarProspectos(c, k, proj).map(p => parseInt(estimateAspect(p, k).label)); t.ok(l.length === c.length && l.every((v, i) => !i || v <= l[i - 1]), 'a lista do draft segue o número que aparece', () => `${k}: ${l.slice(0, 12)}`); } }
   // lesão longa: sem clube também se recupera, ninguém leva para o ano seguinte, e a IA não assina machucado
   { const h = novo('kc'); h.settings.fase = 'REG'; h.settings.semana = 6; const a = S.playersOf(h, 'kc').filter(p => p.pos === 'WR'), f = h.faPool[0];
     for (const p of [...a, f]) { p.lesao = p.lesaoTotal = 24; p.lesaoTipo = 'joelho'; p.stats.jogos = 3; } a[0].status = 'IR'; a[0].irAte = 10;
