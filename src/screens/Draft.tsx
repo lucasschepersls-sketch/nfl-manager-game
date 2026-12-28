@@ -263,7 +263,7 @@ export function DraftScreen() {
           }>
           <div className="max-h-[560px] overflow-y-auto">
             <table className="tbl">
-              <thead><tr><th className={`num ${ord !== 'proj' ? 'max-sm:!hidden' : ''}`} title="Escolha geral projetada pelo consenso, com peso de posição tirado dos drafts reais">Proj.</th><th>POS</th><th>Prospecto</th><th className="num">Overall</th><th className="num">Potencial</th><th>College</th><th className="num">Idade</th><th className="num">Rel.</th><th /></tr></thead>
+              <thead><tr><th className={`num ${ord !== 'proj' ? 'max-sm:!hidden' : ''}`} title="Escolha geral projetada pelo consenso, com peso de posição tirado dos drafts reais">Proj.</th><th>POS</th><th>Prospecto</th><th className={`num ${ord === 'ovr' ? '!text-gold' : ''}`} aria-sort={ord === 'ovr' ? 'descending' : undefined}>Overall{ord === 'ovr' && ' ▼'}</th><th className={`num ${ord === 'pot' ? '!text-gold' : ''}`} aria-sort={ord === 'pot' ? 'descending' : undefined}>Potencial{ord === 'pot' && ' ▼'}</th><th>College</th><th className="num">Idade</th><th className="num">Rel.</th><th /></tr></thead>
               <tbody>
                 <Linhas g={g} l={prospects} max={linhas} proj={proj} carencias={carencias} isUser={isUser} aoVivo={aoVivo} cmp={cmp} setCmp={setCmp} porNota={ord !== 'proj'} />
               </tbody>

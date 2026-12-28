@@ -1,7 +1,7 @@
 /* ============================================================
  * 🔍 SISTEMA DE SCOUTING DO DRAFT
  * - Notas A+..F para Overall / Potential / Need
- * - Ranges de precisão por nível de investigação (±15/±10/±5/exato)
+ * - Ranges de precisão por nível de investigação (±8/±5/±2/exato)
  * - Budget de scouting (10 + olheiros), reset na offseason
  * - Surpresas no draft (3 relatórios → 10% de chance, ±5 rating)
  * - Apenas 3-5 craques (85+) por classe; A+ de verdade é raro
@@ -31,12 +31,12 @@ export const GRADE_MEANING: Record<GradeLetter, string> = {
 };
 
 /* ---------- precisão por nível de investigação ----------
- * 0 relatórios → ±15 · 1 → ±10 · 2 → ±5 · 3 → exato */
+ * 0 relatórios → ±8 · 1 → ±5 · 2 → ±2 · 3 → exato. Com mais que isso, o topo da lista vira quem teve o maior erro, não quem é melhor. */
 export function accuracyRange(reports: number): number {
   if (reports >= 3) return 0;
-  if (reports === 2) return 5;
-  if (reports === 1) return 10;
-  return 15;
+  if (reports === 2) return 2;
+  if (reports === 1) return 5;
+  return 8;
 }
 
 /** Erro determinístico do scout por prospecto (não muda entre renders). */
@@ -53,7 +53,7 @@ function scoutError(codigo: string, salt: number): number {
 export interface Estimate {
   lo: number; hi: number; exact: boolean;
   center: number; grade: GradeLetter;
-  label: string; // "75 ±15" ou "75"
+  label: string; // "75 ±8" ou "75"
 }
 
 /** Estimativa de um aspecto (OVR/POT) com a precisão atual do scout. */
@@ -64,7 +64,8 @@ export function estimateAspect(p: Player, aspect: 'ovr' | 'pot'): Estimate {
   if (range === 0) {
     return { lo: real, hi: real, exact: true, center: real, grade: ratingToGrade(real), label: `${real}` };
   }
-  const err = Math.round((scoutError(p.id, aspect === 'ovr' ? 7 : 131) / 15) * range);
+  // o olheiro que superestima o jogador superestima os dois números: o erro do potencial acompanha o do OVR
+  const e = scoutError(p.id, 7), err = Math.round((aspect === 'ovr' ? e : e * 0.6 + scoutError(p.id, 131) * 0.4) / 15 * range);
   const center = clamp(real + err, 20, 99);
   const lo = clamp(center - range, 20, 99);
   const hi = clamp(center + range, 20, 99);
@@ -75,10 +76,10 @@ export function estimateAspect(p: Player, aspect: 'ovr' | 'pot'): Estimate {
   }
   return { lo, hi, exact: false, center, grade: ratingToGrade(center), label: `${center} ±${range}` };
 }
-/** Ordem das listas de prospectos: sempre pelo número que aparece na tela, nunca pela nota real que você ainda não descobriu. */
+/** Ordem das listas de prospectos: sempre pelo número que aparece na tela, nunca pela nota real que você ainda não descobriu. K e P vão para o fim: a nota deles não se compara com a dos outros. */
 export function ordenarProspectos(l: Player[], ord: 'proj' | 'pot' | 'ovr', proj: Map<string, number>): Player[] {
-  const x = new Map(l.map(p => [p.id, { ovr: estimateAspect(p, 'ovr').center, pot: estimateAspect(p, 'pot').center, proj: proj.get(p.id) ?? 999 }])), outro = ord === 'pot' ? 'ovr' : 'pot';
-  return [...l].sort((p, q) => { const a = x.get(p.id)!, b = x.get(q.id)!; return (ord === 'proj' ? 0 : b[ord] - a[ord] || b[outro] - a[outro]) || a.proj - b.proj; });
+  const x = new Map(l.map(p => [p.id, { ovr: estimateAspect(p, 'ovr').center, pot: estimateAspect(p, 'pot').center, proj: proj.get(p.id) ?? 999 }])), outro = ord === 'pot' ? 'ovr' : 'pot', chuta = (p: Player) => +(p.pos === 'K' || p.pos === 'P');
+  return [...l].sort((p, q) => { const a = x.get(p.id)!, b = x.get(q.id)!; return (ord === 'proj' ? 0 : chuta(p) - chuta(q) || b[ord] - a[ord] || b[outro] - a[outro]) || a.proj - b.proj; });
 }
 
 /* ---------- necessidade do time por posição ---------- */

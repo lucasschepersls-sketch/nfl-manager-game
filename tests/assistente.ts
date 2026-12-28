@@ -383,9 +383,11 @@ t.ok(new Set(GLOSSARIO.map(x => x.k)).size === GLOSSARIO.length && GLOSSARIO.eve
   // a estimativa do potencial nunca fica abaixo da do OVR, e o valor real continua dentro da faixa
   for (const p of novo('kc').draftClass) for (const r of [0, 1, 2, 3]) { p.scout!.reports = r; const o = estimateAspect(p, 'ovr'), q = estimateAspect(p, 'pot');
     t.ok(q.lo >= o.lo && q.hi >= o.hi && q.center >= o.center && p.pot >= q.lo && p.pot <= q.hi, 'potencial estimado nunca é pior que o OVR', () => `${p.nome} ${o.label} ${q.label} (${p.ovr}/${p.pot})`); }
+  // sem investigar ninguém, o topo da lista ainda é de quem é bom: metade dos 20 primeiros está entre os 40 melhores de verdade
+  { const c = novo('kc').draftClass; for (const p of c) p.scout!.reports = 0; for (const k of ['pot', 'ovr'] as const) { const bons = new Set(c.filter(p => p.pos !== 'K' && p.pos !== 'P').sort((a, b) => b[k] - a[k]).slice(0, 40).map(p => p.id)), n = ordenarProspectos(c, k, new Map()).slice(0, 20).filter(p => bons.has(p.id)).length; t.ok(n >= 10, 'o topo da lista do draft faz sentido', () => `${k}: ${n} de 20`); } }
   // ordenar por potencial ou OVR segue o número da tela, e não entrega a nota real
   { const c = novo('kc').draftClass.map((p, i) => ({ ...p, scout: { ...p.scout!, reports: i % 4 } })), proj = new Map(c.map((p, i) => [p.id, i]));
-    for (const k of ['pot', 'ovr'] as const) { const l = ordenarProspectos(c, k, proj).map(p => parseInt(estimateAspect(p, k).label)); t.ok(l.length === c.length && l.every((v, i) => !i || v <= l[i - 1]), 'a lista do draft segue o número que aparece', () => `${k}: ${l.slice(0, 12)}`); } }
+    for (const k of ['pot', 'ovr'] as const) { const l = ordenarProspectos(c, k, proj).filter(p => p.pos !== 'K' && p.pos !== 'P').map(p => parseInt(estimateAspect(p, k).label)); t.ok(l.length > 200 && l.every((v, i) => !i || v <= l[i - 1]), 'a lista do draft segue o número que aparece', () => `${k}: ${l.slice(0, 12)}`); } }
   // lesão longa: sem clube também se recupera, ninguém leva para o ano seguinte, e a IA não assina machucado
   { const h = novo('kc'); h.settings.fase = 'REG'; h.settings.semana = 6; const a = S.playersOf(h, 'kc').filter(p => p.pos === 'WR'), f = h.faPool[0];
     for (const p of [...a, f]) { p.lesao = p.lesaoTotal = 24; p.lesaoTipo = 'joelho'; p.stats.jogos = 3; } a[0].status = 'IR'; a[0].irAte = 10;

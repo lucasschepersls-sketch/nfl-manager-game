@@ -118,7 +118,7 @@ export function ScoutingScreen() {
               <thead>
                 <tr>
                   <th className={`num ${porNota ? 'max-sm:!hidden' : ''}`} title="Escolha geral projetada pelo consenso, com peso de posição tirado dos drafts reais">Proj.</th><th className={`num ${porNota ? 'max-sm:!hidden' : ''}`} title="Posição no SEU board, pelas suas estimativas de scouting">Seu</th><th>POS</th><th>Jogador</th>
-                  <th className="num">Nota</th><th className="num">Potencial</th><th>Faculdade</th>
+                  <th className={`num ${ord === 'ovr' ? '!text-gold' : ''}`} aria-sort={ord === 'ovr' ? 'descending' : undefined}>Nota{ord === 'ovr' && ' ▼'}</th><th className={`num ${ord === 'pot' ? '!text-gold' : ''}`} aria-sort={ord === 'pot' ? 'descending' : undefined}>Potencial{ord === 'pot' && ' ▼'}</th><th>Faculdade</th>
                   <th className="num" title="Quanto a posição faz falta ao seu time">Falta</th><th className="num" title="Velocidade e, embaixo, o tempo nas 40 jardas no combine">Veloc.</th>
                   <th className="num">Relatórios</th>
                 </tr>
@@ -194,7 +194,7 @@ export function ScoutingScreen() {
           <Dobra id="scout-ajuda" titulo="Como ler o scouting">
             <ul className="space-y-2 px-4 py-3 text-[12.5px] leading-relaxed text-dim">
               {g.scoutRegiao && <li><b className="text-ink">Seus olheiros cuidam do resto</b>: neste ciclo cobrem {g.scoutRegiao === 'Oeste' ? 'o Oeste' : `a região ${g.scoutRegiao}`} (relatório grátis, marcado com <span className="text-grass">●</span>), vão ao Senior Bowl, entrevistam no combine e checam os rumores.</li>}
-              <li><b className="text-ink">Investigar</b> custa 1 ponto (renovam na offseason) e estreita a nota: ±15, ±10, ±5 e então exata. Depois do combine, também revela personalidade e histórico.</li>
+              <li><b className="text-ink">Investigar</b> custa 1 ponto (renovam na offseason) e estreita a nota: ±8, ±5, ±2 e então exata. Depois do combine, também revela personalidade e histórico.</li>
               <li><b className="text-ink">Receber no CT</b> (no cartão do prospecto, até {MAX_VISITAS} por ciclo, depois do combine) mede o encaixe no esquema e no vestiário. Bom encaixe chega com mais moral e evolui até 15% mais rápido.</li>
               <li><b className="text-ink">Board</b> é a sua lista, montada pelo cartão de cada prospecto. Se o relógio zerar na sua escolha, o scout segue essa ordem.</li>
             </ul>
