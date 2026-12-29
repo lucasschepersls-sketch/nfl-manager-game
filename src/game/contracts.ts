@@ -69,6 +69,9 @@ function fatorIdade(pos: Mercado | undefined, idade: number): number {
 }
 /** Maior contrato por ano (com luvas) que um time aceita pagar, em fração do teto: o topo real de cada posição. */
 const TOPO_CONTRATO: Record<Mercado, number> = { QB: 0.245, WR: 0.147, DL: 0.17, ED: 0.17, OL: 0.115, CB: 0.114, S: 0.092, LB: 0.09, RB: 0.08, TE: 0.07, K: 0.03, P: 0.025 };
+/** Contrato entre os maiores da posição (80% do topo ou mais). */
+export const pertoDoTopo = (o: ContractOffer, p: Player, cap: number): boolean =>
+  o.base + o.bonus / Math.max(1, o.years) >= TOPO_CONTRATO[mercadoDe(p)] * cap * 0.8;
 /** Segura a oferta da IA no topo da posição. */
 export function noTopo(o: ContractOffer, p: Player, cap: number): ContractOffer {
   const max = TOPO_CONTRATO[mercadoDe(p)] * cap, v = o.base + o.bonus / Math.max(1, o.years); if (v <= max) return o;
