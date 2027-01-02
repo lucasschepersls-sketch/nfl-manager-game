@@ -1,4 +1,5 @@
 /** O campo da partida: gramado, formações e a bola animada conforme o tipo de lance. */
+import { sobrenome } from '../game/texto';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { LanceCampo, Player, Pos, Team } from '../game/types';
 import { numeroCamisa } from '../game/legado';
@@ -162,7 +163,6 @@ function escalacao(players: Player[], teamId: string) {
   for (const p of todos) { let n = numeroCamisa(p); while (usados.has(n)) n = n >= 99 ? 50 : n + 1; usados.add(n); nums.set(p.id, n); }
   return { ...e, nums };
 }
-const sobrenome = (nome: string) => { const p = nome.split(' '); return p.length > 2 && /^(jr\.?|sr\.?|i{2,3}|iv|v)$/i.test(p[p.length - 1]) ? p[p.length - 2] : p[p.length - 1]; };
 
 const parado = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 function useEstreito() {

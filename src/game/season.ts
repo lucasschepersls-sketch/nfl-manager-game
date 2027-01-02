@@ -16,7 +16,7 @@ import { climaDaPartida, mesDaRodada } from './weather';
 import { avisarEspeciais, climaDoJogo, desgaste, fecharEspeciais } from './especiais';
 import { SEDES } from './sedes';
 import { revisarNobre } from './nobre';
-import { escalaveis, rivaisPoupam } from './poupar';
+import { avisarPoupar, derrotaSemPeso, escalaveis, fecharDescanso, rivaisPoupam, rivalPoupa } from './poupar';
 import { cumprirSuspensoes, semanaDeSuspensoes } from './suspensao';
 import { anoDoNome, fecharNome } from './nomeEstadio';
 import { desfile, visitaCasaBranca } from './desfile';
@@ -375,19 +375,21 @@ function mergeStats(s: GameState, r: GameResult, importantGame: boolean, rivalry
     const t = teamById(s, id);
     const venceu = id === winner;
     const perdeu = winner !== null && !venceu;
-    const delta = venceu ? (importantGame ? 5 : 3) : perdeu ? -3 : 0;
+    // poupou com tudo decidido: a derrota não abala ninguém
+    const leve = perdeu && (derrotaSemPeso(s, id) || rivalPoupa(s, id));
+    const delta = venceu ? (importantGame ? 5 : 3) : perdeu && !leve ? -3 : 0;
     t.moral = clamp(t.moral + delta, 25, 95);
     const ultimos = s.matches.filter(m => m.jogada && (m.casa === id || m.fora === id)).slice(-3);
     const derrotasSeguidas = ultimos.length === 3 && ultimos.every(m => {
       const emCasa = m.casa === id;
       return emCasa ? m.placarCasa! < m.placarFora! : m.placarFora! < m.placarCasa!;
     });
-    const criticaMidia = derrotasSeguidas ? -2 : 0;
+    const criticaMidia = derrotasSeguidas && !leve ? -2 : 0;
     const ctxMoral = contextoMoral(s, id);
     for (const p of playersOf(s, id)) {
-      let playerDelta = delta + criticaMidia + (rivalry ? (venceu ? 3 : perdeu ? -2 : 0) : 0);
+      let playerDelta = delta + criticaMidia + (rivalry ? (venceu ? 3 : perdeu && !leve ? -2 : 0) : 0);
       const line = r.rich.lines.find(l => l.id === p.id);
-      if (p.pos === 'QB' && p.status === 'RES' && (line?.snaps ?? 0) > 0) playerDelta -= 10;
+      if (p.pos === 'QB' && p.status === 'RES' && !derrotaSemPeso(s, id) && !rivalPoupa(s, id) && (line?.snaps ?? 0) > 0) playerDelta -= 10;
       p.moral = moralDepoisDoJogo(s, p, playerDelta, ctxMoral);
     }
   }
@@ -602,9 +604,10 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
       startPlayoffs(s);
     }
     else s.settings.semana++;
+    fecharDescanso(s, semana);
     if (userRes) { const c = userRes.casaId === s.userTeam; semanaDoDono(s, c ? userRes.foraId : userRes.casaId, (userRes.placarCasa - userRes.placarFora) * (c ? 1 : -1), semana); }
     atualizarMemoria(s); vencerDisputa(s); if (semana === 12) porAVenda(s, rng);
-    anunciarDespedidas(s, rng); revisarNobre(s); rivaisPoupam(s); abrirIndicacao(s); semanaDeSuspensoes(s, rng); semanaDeRetorno(s, rng); resolverRotina(s, rng);
+    anunciarDespedidas(s, rng); revisarNobre(s); rivaisPoupam(s); avisarPoupar(s); abrirIndicacao(s); semanaDeSuspensoes(s, rng); semanaDeRetorno(s, rng); resolverRotina(s, rng);
     semanaDeRumores(s, rng); semanaDePedidosTroca(s, rng); semanaDoBloco(s, rng);
   } else if (fase === 'PO') {
     if (semana >= 3) anunciarPremios(s);   // NFL Honors: semana do Super Bowl
@@ -942,7 +945,7 @@ function endSeason(s: GameState, rng: Rng) {
   fecharBalanco(s);
   anunciarPremios(s);
   s.settings.fase = 'OFF'; s.settings.semana = 0;
-  s.poupar = s.poupadosIA = undefined;
+  s.poupar = s.poupadosIA = s.vagaTravada = undefined;
   payExpenses(s); obrasDosRivais(s, rng);
   // Dead cap da temporada encerrada já foi contabilizado; novos cortes agora contam para o próximo ano.
   // rollover: o espaço que sobrou nesta temporada passa para a próxima

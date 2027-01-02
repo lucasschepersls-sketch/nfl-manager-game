@@ -1,6 +1,7 @@
 /** O dono acompanha a temporada: o humor sobe e desce do jeito dele, e quando passa do ponto ele liga para você. */
 import { donoDe, PERSONA, personaDe, type PersonaDono } from './donos';
 import { notify } from './messaging';
+import { derrotaSemPeso } from './poupar';
 import { clamp } from './rng';
 import { capUsed, playersOf, teamById } from './season';
 import { rivalDeDivisao } from './trades';
@@ -44,7 +45,7 @@ const fecharCobranca = (s: GameState, nota?: string) => {
 
 /** Depois de cada jogo da temporada regular. */
 export function semanaDoDono(s: GameState, rival: string, dif: number, semana: number) {
-  if (s.coachFired) return;
+  if (s.coachFired || (dif < 0 && derrotaSemPeso(s, s.userTeam, semana))) return;
   const h = (s.dono = humorDe(s)), quem = personaDe(s, s.userTeam), t = teamById(s, s.userTeam), dono = donoDe(s, t), adv = teamById(s, rival).sigla, venceu = dif > 0;
   h.derrotas = dif < 0 ? h.derrotas + 1 : 0; h.vitorias = venceu ? (h.vitorias ?? 0) + 1 : 0;
   if (h.promessa) { h.promessa = undefined; const p = REACAO_RESPOSTA[quem].promessa; if (dif) mexerHumor(s, venceu ? p : -p, venceu ? 'promessa de vitória cumprida' : 'promessa de vitória quebrada'); }

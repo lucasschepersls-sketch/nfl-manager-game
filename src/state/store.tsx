@@ -12,7 +12,7 @@ import { responderConjunto } from '../game/conjunto';
 import { responderHardKnocks } from '../game/hardknocks';
 import { responderSuspensao } from '../game/suspensao';
 import { escolherNome } from '../game/nomeEstadio';
-import { alternarPoupar } from '../game/poupar';
+import { poupar, pouparUm, type ModoPoupar } from '../game/poupar';
 import { acompanharSenior, type GrupoSenior } from '../game/seniorBowl';
 import { responderIndicacao } from '../game/homemDoAno';
 import { aposentarCamisa, chamarMentor, entrarRing, marcarDiaDaLenda, nomearEmbaixador } from '../game/legado';
@@ -347,7 +347,7 @@ export type Action =
   | { type: 'DESPEDIDA'; playerId: string; pedir: boolean }
   | { type: 'RETORNO'; playerId?: string }
   | { type: 'CAMP_RESP'; id: string }
-  | { type: 'POUPAR' }
+  | { type: 'POUPAR'; modo?: ModoPoupar; playerId?: string }
   | { type: 'DIA_PRAZO'; acao: 'abrir' | 'hora' | 'fechar' }
   | { type: 'BLOCO_RESP'; id: string; aceitar: boolean }
   | { type: 'TRADE_PROPOSE'; to: string; give: TradeAsset[]; get: TradeAsset[] }
@@ -858,12 +858,12 @@ function reducerCore(st: StoreState, a: Action): StoreState {
     }
     case 'POUPAR': {
       if (!st.game) return st;
-      const g = structuredClone(st.game), r = alternarPoupar(g);
+      const g = structuredClone(st.game), r = a.playerId ? pouparUm(g, a.playerId) : poupar(g, a.modo ?? 'nenhum');
       return { ...st, game: r.ok ? g : st.game, toast: r.msg };
     }
     case 'CAMP_RESP': {
       if (!st.game) return st;
-      const g = structuredClone(st.game), r = a.id.startsWith('hk_') ? responderHardKnocks(g, a.id) : a.id.startsWith('su_') ? responderSuspensao(g, a.id) : a.id.startsWith('ne_') ? escolherNome(g, a.id) : a.id.startsWith('sb_') ? acompanharSenior(g, a.id.slice(3) as GrupoSenior) : a.id.startsWith('hd_') ? responderIndicacao(g, a.id.slice(3)) : responderConjunto(g, a.id);
+      const g = structuredClone(st.game), r = a.id.startsWith('po_') ? poupar(g, a.id.slice(3) as ModoPoupar) : a.id.startsWith('hk_') ? responderHardKnocks(g, a.id) : a.id.startsWith('su_') ? responderSuspensao(g, a.id) : a.id.startsWith('ne_') ? escolherNome(g, a.id) : a.id.startsWith('sb_') ? acompanharSenior(g, a.id.slice(3) as GrupoSenior) : a.id.startsWith('hd_') ? responderIndicacao(g, a.id.slice(3)) : responderConjunto(g, a.id);
       return { ...st, game: r.ok ? g : st.game, toast: r.msg };
     }
     case 'BLOCO': {
