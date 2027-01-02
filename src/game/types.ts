@@ -852,6 +852,8 @@ export interface GameState {
   hardKnocksAnos?: [number, string][];
   /** titulares que descansam na semana: os seus e os dos rivais */
   poupar?: import('./poupar').Poupados;
+  /** posição final já definida, conferida no começo da semana */
+  vagaTravada?: { ano: number; semana: number; teamId: string; seed: number };
   poupadosIA?: import('./poupar').Poupados;
   seniorBowl?: { ano: number; mvp: string; grupo?: import('./seniorBowl').GrupoSenior };
   homemDoAno?: import('./homemDoAno').HomemDoAno;

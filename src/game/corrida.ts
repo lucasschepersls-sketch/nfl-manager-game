@@ -32,6 +32,24 @@ export function emJogo(s: GameState): Map<string, number> {
   }));
 }
 
+/**
+ * A posição em que o time termina a conferência, se nada mais pode mudá-la (null quando ainda pode).
+ * Testa primeiro as rodadas mais extremas para o time e depois muitas sorteadas, com os critérios de desempate. Não considera empates.
+ */
+export function posicaoTravada(s: GameState, id = s.userTeam, voltas = 160): number | null {
+  if (s.settings.fase !== 'REG' || situacaoPlayoffs(s, id) !== 'garantido') return null;
+  const conf = s.teams.find(t => t.id === id)!.conf, rivais = s.teams.filter(t => t.conf === conf && t.id !== id).map(t => t.id), faltam = s.matches.filter(m => m.fase === 'REG' && !m.jogada);
+  const rnd = makeRandom(s.settings.temporada * 53 + s.settings.semana), dif = [3, 7, 10, 3, 14, 6, 21, 4];
+  // quem está mais alto na ordem de força vence; no empate de força, sorteio
+  const posicao = (forca: (t: string) => number) => { const o = conferenceOrder(comPlacares(s, faltam.map(m => { const f = forca(m.casa) - forca(m.fora), casa = f ? f > 0 : rnd() < 0.5, d = dif[Math.floor(rnd() * dif.length)], b = Math.floor(rnd() * 20);
+    return { matchId: m.id, pc: casa ? b + d : b, pf: casa ? b : b + d }; })), conf); return o.find(x => x.teamId === id)?.playoffSeed ?? null; };
+  const eu = (v: number, r: (t: string) => number) => (t: string) => t === id ? v : rivais.includes(t) ? r(t) : 0;
+  const provas = [eu(-9, () => 1), eu(9, () => -1), ...rivais.flatMap(x => [eu(-9, t => t === x ? 1 : -1), eu(9, t => t === x ? -1 : 1)]), ...Array.from({ length: voltas }, () => () => 0)];
+  let seed: number | null = null;
+  for (const f of provas) { const p = posicao(f); if (p == null || (seed != null && p !== seed)) return null; seed = p; }
+  return seed;
+}
+
 interface Torcida { matchId: string; torcer: string; contra: string; /** pontos percentuais entre o melhor e o pior resultado */ peso: number }
 export interface Corrida { situacao: SituacaoVaga; chance: number; seVencer: number | null; sePerder: number | null; restam: number; caminhos: string[]; torcida: Torcida[] }
 

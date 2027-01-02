@@ -398,6 +398,10 @@ function contextQuestions(ctx: Ctx): PressQuestion[] {
       A('credit_team', 'Esse grupo joga por orgulho. Ninguém vai entregar os pontos.'),
       A('challenge', 'Agora é avaliação. Quem quiser estar aqui ano que vem mostra nas próximas semanas.'),
       A('accountability', 'A temporada não foi o que prometi. Vou responder por ela.')] });
+    else if (sit.tipo === 'classificado' && s.poupar?.ids.length && s.poupar.ano === s.settings.temporada && s.poupar.semana === s.settings.semana) add({ tema: 'tabela:poupou', q: `Você deixou ${s.poupar.ids.length} titulares no banco hoje. O torcedor que pagou ingresso merecia ver o time completo?`, answers: [
+      A('confident', 'O torcedor quer janeiro. Foi para isso que descansamos.'),
+      A('praise_player', 'Os reservas mereciam essa chance e mostraram serviço.'),
+      A('humble', 'Entendo a frustração. A saúde do elenco pesou mais.')] });
     else if (sit.tipo === 'classificado') add({ tema: 'tabela:class', q: 'Vaga nos playoffs garantida. Vai poupar titulares nas últimas rodadas?', answers: [
       A('confident', 'Não. Queremos a melhor posição possível e jogar em casa.'),
       A('humble', 'Vamos avaliar semana a semana. A saúde do elenco vem primeiro.'),

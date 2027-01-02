@@ -17,3 +17,5 @@ export function arrumar(t: string): string {
 export const qtd = (n: number, um: string, varios = um + 's') => `${n} ${n === 1 ? um : varios}`;
 /** Só a primeira letra: preserva nomes próprios como Super Bowl. */
 export const minuscula = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
+/** "Patrick Mahomes II" vira "Mahomes". */
+export const sobrenome = (nome: string) => { const p = nome.split(' '); return p.length > 2 && /^(jr\.?|sr\.?|i{2,3}|iv|v)$/i.test(p[p.length - 1]) ? p[p.length - 2] : p[p.length - 1]; };

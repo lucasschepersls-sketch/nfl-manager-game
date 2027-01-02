@@ -1,8 +1,8 @@
-import { qtd } from '../game/texto';
+import { qtd, sobrenome } from '../game/texto';
 import { prazoLesao } from '../game/injuries';
 import { ofertasAtivas } from '../game/aitrades';
 import { ofertasBlocoAtivas } from '../game/bloco';
-import { aindaDisputa, candidatos, estaPoupando, podePoupar, rivalPoupa } from '../game/poupar';
+import { aindaDisputa, estaPoupando, podePoupar, rivalPoupa, titularesAptos, travada } from '../game/poupar';
 import { pendencias } from '../game/pendencias';
 import { LinhaPendencia, useAgir } from '../components/Pendencias';
 import { PromessaDonoPainel } from '../components/PromessaDono';
@@ -385,19 +385,29 @@ function ReuniaoDono({ g }: { g: GameState }) {
   );
 }
 
-/** Vaga garantida nas últimas semanas: descansar os principais ou ir com tudo. */
+/** Vaga garantida nas últimas semanas: descansar todos, só os principais ou escolher um a um. */
 function Poupar({ g, rival }: { g: GameState; rival: Team }) {
-  const { dispatch } = useGame(), pode = useMemo(() => podePoupar(g), [g]), on = estaPoupando(g), deles = rivalPoupa(g, rival.id);
+  const { dispatch } = useGame(), pode = useMemo(() => podePoupar(g), [g]), on = estaPoupando(g), deles = rivalPoupa(g, rival.id), [um, setUm] = useState(false);
   if (!pode && !on && !deles) return null;
-  const l = on ? g.players.filter(p => g.poupar!.ids.includes(p.id)) : pode ? candidatos(g, g.userTeam) : [];
+  const seed = travada(g), ids = new Set(on ? g.poupar!.ids : []), conf = g.teams.find(x => x.id === g.userTeam)!.conf;
   return (
     <div className="mt-3 border-t border-line2 pt-2.5 text-[13px]" data-poupar={on ? 'sim' : 'nao'}>
-      {(pode || on) && <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-[200px] flex-1 text-dim">{on ? <><b className="text-ink">{l.length} titulares descansam:</b> {l.map(p => p.nome).join(', ')}.</>
-          : <><b className="text-ink">Vaga garantida.</b> {aindaDisputa(g) ? 'A divisão ou a folga ainda pode mudar.' : 'Este jogo não muda nada para você.'} Poupar {l.length} titulares evita lesões, mas a chance de vencer cai bastante.</>}</div>
-        <button className={`btn btn-sm ${on ? 'btn-ghost' : 'btn-gold'}`} onClick={() => dispatch({ type: 'POUPAR' })}>{on ? 'Jogar com força máxima' : 'Poupar titulares'}</button>
-      </div>}
-      {deles && <div className="text-dim">O {rival.sigla} não tem mais nada a decidir e vai poupar titulares.</div>}
+      {(pode || on) && <>
+        <div className="text-dim">{seed ? <><b className="text-ink">Posição travada: {seed}º na {conf}.</b> Este jogo não muda nada, e perder com reservas não pesa no vestiário nem no dono.</>
+          : <><b className="text-ink">Vaga garantida.</b> {aindaDisputa(g) ? 'A divisão ou a folga ainda pode mudar.' : 'A posição final ainda pode mudar.'} Poupar evita lesões, mas a chance de vencer cai bastante.</>}
+          {on && <> <b className="text-ink">{ids.size} {ids.size === 1 ? 'titular descansa' : 'titulares descansam'}.</b></>}</div>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <button className="btn btn-gold btn-sm" onClick={() => dispatch({ type: 'POUPAR', modo: 'todos' })}>Descansar todos</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => dispatch({ type: 'POUPAR', modo: 'principais' })}>Só os principais</button>
+          {on && <button className="btn btn-ghost btn-sm" onClick={() => dispatch({ type: 'POUPAR', modo: 'nenhum' })}>Força máxima</button>}
+          <button className="btn btn-ghost btn-sm" aria-expanded={um} onClick={() => setUm(!um)}>{um ? 'Fechar a lista' : 'Escolher um a um'}</button>
+        </div>
+        {um && [true, false].map(fora => { const l = titularesAptos(g).filter(p => ids.has(p.id) === fora); return l.length > 0 && <div key={String(fora)} className="mt-2.5">
+          <div className="mb-1 font-semibold text-ink">{fora ? 'Descansam' : 'Jogam'} ({l.length})</div>
+          <div className="flex flex-wrap gap-1.5">{l.map(p => <button key={p.id} className={`btn btn-sm ${fora ? 'btn-gold' : 'btn-ghost'}`} title={`${p.nome}: toque para ${fora ? 'jogar' : 'descansar'}`} onClick={() => dispatch({ type: 'POUPAR', playerId: p.id })}>{sobrenome(p.nome)} {p.pos}</button>)}</div>
+        </div>; })}
+      </>}
+      {deles && <div className="mt-1 text-dim">O {rival.sigla} não tem mais nada a decidir e vai poupar titulares.</div>}
     </div>
   );
 }

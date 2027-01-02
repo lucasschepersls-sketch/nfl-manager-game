@@ -4,7 +4,7 @@ import { dispensaveis } from './excesso';
 import { notify } from './messaging';
 import { escalaveis } from './poupar';
 import { replacementPlayer } from './replacement';
-import { capHitOf, releasePlayer, teamById } from './season';
+import { capHitOf, enforceCapCompliance, releasePlayer, teamById } from './season';
 import { deadCapIfCut } from './contracts';
 import { addEvento } from './eventos';
 import { newSeed, Rng } from './rng';
@@ -69,7 +69,11 @@ export function cobrirAntesDoJogo(s: GameState): boolean {
 
 /** Toda semana: os times da IA cobrem as mesmas vagas e o mercado mantém opções nas posições que não têm substituto. */
 export function semanaDeUrgencia(s: GameState, rng: Rng) {
-  for (const t of s.teams) if (t.id !== s.userTeam) for (const pos of faltando(s, t.id)) contratarUrgencia(s, t.id, pos, rng);
+  for (const t of s.teams) if (t.id !== s.userTeam) for (let volta = 0; volta < 3; volta++) {
+    const l = faltando(s, t.id); if (!l.length) break;
+    for (const pos of l) contratarUrgencia(s, t.id, pos, rng);
+    enforceCapCompliance(s, t.id);   // o reforço também cabe no teto; se o corte abrir outra vaga, cobre de novo
+  }
   for (const [pos, n] of Object.entries(MERCADO) as [Pos, number][])
     for (let i = s.faPool.filter(p => p.pos === pos && !p.lesao && !p.waiver).length; i < n; i++) { const p = replacementPlayer(pos, rng); p.contrato = 0; s.faPool.push(p); }
 }

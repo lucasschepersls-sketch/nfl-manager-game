@@ -46,6 +46,8 @@ import { semanaAcaoDeGracas } from '../src/game/sedes';
 import { anunciarDespedidas, chanceDeParar, chanceNoFim, despedidasDoJogo, homenagear, responderDespedida, ultimoEmCasa, vaiParar } from '../src/game/despedida';
 import { generateAiCoachFirings } from '../src/game/messaging';
 import { colocarNoIr, podeVoltarIr, curarLesoesVelhas, prazoLesao, soNoAnoQueVem, tickInjuries } from '../src/game/injuries';
+import { humorDe, semanaDoDono } from '../src/game/dono';
+import { MINIMO } from '../src/game/urgencia';
 import { raizId, separarIds } from '../src/game/ids';
 import { estimateAspect, ordenarProspectos } from '../src/game/scouting';
 import { abrirVaga } from '../src/game/aitrades';
@@ -55,8 +57,8 @@ import { responderConjunto, semanaDeConjunto } from '../src/game/conjunto';
 import { cumprirSuspensoes, responderSuspensao, semanaDeSuspensoes, suspender, suspenso } from '../src/game/suspensao';
 import { anoDoNome, escolherNome, fecharNome } from '../src/game/nomeEstadio';
 import { campeao, desfile, publicoDesfile, visitaCasaBranca } from '../src/game/desfile';
-import { alternarPoupar, candidatos, escalaveis, podePoupar, rivaisPoupam, rivalPoupa } from '../src/game/poupar';
-import { emJogo, situacaoPlayoffs } from '../src/game/corrida';
+import { atrasDeBonus, avisarPoupar, derrotaSemPeso, fecharDescanso, poupar, pouparUm, titularesAptos, travada, candidatos, escalaveis, podePoupar, rivaisPoupam, rivalPoupa } from '../src/game/poupar';
+import { emJogo, posicaoTravada, situacaoPlayoffs } from '../src/game/corrida';
 import { abrirIndicacao, candidatosSociais, responderIndicacao } from '../src/game/homemDoAno';
 import { registrarPremios, anunciarPremios, calcularPremios } from '../src/game/premios';
 import { abrirSeniorBowl, acompanharSenior, fecharSenior, GRUPOS } from '../src/game/seniorBowl';
@@ -251,9 +253,9 @@ t.ok(new Set(GLOSSARIO.map(x => x.k)).size === GLOSSARIO.length && GLOSSARIO.eve
   const g = novo('buf'), r = new Rng(seed * 13 + 1); g.settings.fase = 'REG'; g.settings.semana = 18;
   for (const m of g.matches) if (m.fase === 'REG' && m.rodada < 18) { const a = r.int(3, 40); Object.assign(m, { jogada: true, placarCasa: a, placarFora: a + (r.chance(0.5) ? r.int(1, 9) : -r.int(1, Math.min(a, 9))) }); }
   const sit = (id: string) => situacaoPlayoffs(g, id), eu = g.teams.find(x => sit(x.id) === 'garantido')!, sem = g.teams.find(x => sit(x.id) !== 'garantido')!;
-  const y = copia(g); y.userTeam = sem.id; t.ok(!podePoupar(y) && !alternarPoupar(y).ok, 'sem vaga garantida não dá para poupar');
+  const y = copia(g); y.userTeam = sem.id; t.ok(!podePoupar(y) && !poupar(y, 'todos').ok, 'sem vaga garantida não dá para poupar');
   g.userTeam = eu.id; const w = copia(g); w.settings.semana = 16; t.ok(!podePoupar(w), 'antes da semana 17 não dá para poupar');
-  t.ok(podePoupar(g) && alternarPoupar(g).ok, 'com a vaga garantida dá para poupar');
+  t.ok(podePoupar(g) && poupar(g, 'principais').ok, 'com a vaga garantida dá para poupar');
   const ids = g.poupar!.ids, qb = S.playersOf(g, eu.id).find(p => p.pos === 'QB' && p.status === 'TIT'), antes = new Map(ids.map(id => { const p = g.players.find(x => x.id === id)!; return [id, [p.stats.jogos, p.status, p.lesao].join()]; }));
   t.ok(ids.length >= 5 && ids.length <= 8 && (!qb || ids.includes(qb.id) || !candidatos(g, eu.id).some(p => p.pos === 'QB')), 'o quarterback descansa junto com os principais', () => `${ids.length}`);
   t.ok(escalaveis(g, eu.id).filter(p => ids.includes(p.id)).every(p => p.status === 'PS') && escalaveis(g, eu.id).length === S.playersOf(g, eu.id).length, 'os poupados saem da súmula');
@@ -261,7 +263,31 @@ t.ok(new Set(GLOSSARIO.map(x => x.k)).size === GLOSSARIO.length && GLOSSARIO.eve
   const z = S.advance(g).state; for (const id of ids) { const p = z.players.find(x => x.id === id); t.ok(!!p && [p.stats.jogos, p.status, p.lesao].join() === antes.get(id), 'poupado não joga, não se machuca e volta ao mesmo lugar', () => `${p?.nome} de ${antes.get(id)} para ${p && [p.stats.jogos, p.status, p.lesao].join()} ${p?.lesaoTipo ?? ''} ${p?.teamId}`); }
   t.ok(z.settings.fase === 'PO' && !escalaveis(z, eu.id).some(p => ids.includes(p.id) && p.status === 'PS'), 'nos playoffs todos voltam');
   const pr = z.premios!.find(p => p.temporada === z.settings.temporada)!.premios.find(p => p.id === 'moy')!; t.ok(!!pr.vencedor && pr.finalistas.length === 5 && Object.keys(z.homemDoAno!.indicados).length === 32, 'os 32 times indicam mesmo sem resposta');
-  t.ok(alternarPoupar(g).ok && !g.poupar, 'dá para desistir');
+  t.ok(poupar(g, 'nenhum').ok && !g.poupar, 'dá para desistir');
+}
+{
+  // posição travada: a conta nunca erra, a comissão pergunta e a derrota não pesa
+  let achou = 0, mal = '', livres = 0;
+  for (let k = 0; k < 3; k++) {
+    const g = novo('buf'), r = new Rng(seed * 31 + k), f = new Map(g.teams.map(x => [x.id, r.int(-12, 12)])), de = k ? 18 : 17; g.settings.fase = 'REG'; g.settings.semana = de;
+    const joga = (w: GameState, m: GameState['matches'][number], q: Rng) => { const d = f.get(m.casa)! - f.get(m.fora)! + q.int(-9, 9) || 3, b = q.int(3, 24); Object.assign(m, { jogada: true, placarCasa: d > 0 ? b + d : b, placarFora: d > 0 ? b : b - d }); };
+    for (const m of g.matches) if (m.fase === 'REG' && m.rodada < de) joga(g, m, r);
+    const trav = g.teams.flatMap(x => { const p = posicaoTravada(g, x.id); return p ? [[x, p] as const] : []; }); achou += trav.length; livres += 32 - trav.length;
+    for (let v = 0; v < 12; v++) { const w = copia(g), q = new Rng(seed * 7 + v); for (const m of w.matches) if (m.fase === 'REG' && !m.jogada) { if (v % 2) joga(w, m, q); else { const c = q.chance(0.5), b = q.int(0, 20), d = q.int(1, 17); Object.assign(m, { jogada: true, placarCasa: c ? b + d : b, placarFora: c ? b : b + d }); } }
+      for (const [x, p] of trav) { const fim = S.conferenceOrder(w, x.conf).find(y => y.teamId === x.id)!.playoffSeed; if (fim !== p) mal = `${x.id} ${p} virou ${fim}`; } }
+    const um = trav.find(([x]) => candidatos(g, x.id, 99).length > 10); if (!um) continue;
+    g.userTeam = um[0].id; g.assistente = assistenteCompleto(); g.coachFired = false; const joguei = S.playersOf(g, g.userTeam).filter(p => p.status === 'TIT' && !p.lesao && p.pos === 'RB')[0]; joguei.incentivo = { tipo: 'jogos', valor: 1, anos: 1 }; joguei.stats.jogos = 14;
+    avisarPoupar(g); const msg = g.messages.find(m => m.dataPayload?.poupar)!; t.ok(travada(g) === um[1] && msg.availableActions?.length === 3 && msg.body.includes(joguei.nome) && !/undefined|NaN|null/.test(msg.body), 'com a posição travada a comissão pergunta', () => msg?.body);
+    if (process.env.VER) console.log(msg.subject + '\n' + msg.body + '\n' + msg.availableActions!.map(x => x.label).join(' | '));
+    t.ok(atrasDeBonus(g).some(x => x.p === joguei) && poupar(g, 'todos').ok && !g.poupar!.ids.includes(joguei.id) && g.poupar!.ids.length > 8 && !msg.availableActions, 'descansar todos deixa em campo quem está atrás de bônus', () => `${g.poupar?.ids.length}`);
+    const n = g.poupar!.ids.length, x0 = g.poupar!.ids[0]; t.ok(pouparUm(g, x0).ok && g.poupar!.ids.length === n - 1 && pouparUm(g, x0).ok && g.poupar!.ids.length === n, 'dá para escolher um a um');
+    const lotado = titularesAptos(g).find(p => !g.poupar!.ids.includes(p.id) && p !== joguei); if (lotado) t.ok(!pouparUm(g, lotado.id).ok, 'sem reserva saudável ninguém sai', () => lotado.nome);
+    for (const [pos, min] of Object.entries(MINIMO)) t.ok(escalaveis(g, g.userTeam).filter(p => p.pos === pos && p.status !== 'PS' && p.status !== 'IR' && !p.lesao).length >= Math.min(min, S.playersOf(g, g.userTeam).filter(p => p.pos === pos && p.status === 'TIT' && !p.lesao).length), 'com todos descansando a escalação fecha', () => pos);
+    const q = g.players.find(p => p.id === x0)!; q.recaida = 3; const z = copia(g); fecharDescanso(z, de); t.ok(!z.players.find(p => p.id === x0)!.recaida, 'quem descansa chega inteiro');
+    const h = humorDe(z).v; semanaDoDono(z, z.teams.find(x => x.id !== z.userTeam)!.id, -30, de); t.ok(humorDe(z).v === h && derrotaSemPeso(z, z.userTeam, de), 'perder poupando não irrita o dono');
+    const fim = S.advance(g).state; t.ok(!fim.messages.some(m => m.dataPayload?.poupar && m.week === de && m.availableActions?.length), 'a pergunta fecha com o jogo');
+  }
+  t.ok(!mal && achou > 0 && livres > 40, 'posição travada não muda mais', () => `${mal} ${achou} travados`);
 }
 {
   // suspensões: fica fora da súmula, cumpre só quando o time joga, e o recurso adia a pena
