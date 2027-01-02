@@ -31,10 +31,13 @@ export function guardarAposentado(s: GameState, p: Player) {
 /** A nota de hoje: perde ritmo a cada ano parado. */
 const notaDeVolta = (s: GameState, r: RecemAposentado) => r.p.ovr - Math.max(0, s.settings.temporada - r.ano - 1) * 3;
 /** Quem ainda atende o telefone, do melhor para o pior. */
+/** Acima disso ninguém volta a jogar. */
+const IDADE_MAX = 42;
 export function disponiveis(s: GameState): RecemAposentado[] {
   if (!s.recemAposentados) s.recemAposentados = s.settings.temporada === 2026 && s.faReal2 ? buildRetiredQBs().map(p => ({ p, ano: 2025 })) : [];
   const ocupado = (id: string) => (s.treinadores ?? []).some(t => t.playerId === id) || (s.lendas ?? []).some(l => l.playerId === id && (l.ring || l.camisa || l.mentor || l.embaixador)) || s.hallOfFame.some(h => h.playerId === id && h.inducted);
-  return s.recemAposentados.filter(r => s.settings.temporada - r.ano <= PRAZO && r.ligou !== s.settings.temporada && !ocupado(r.p.id)).sort((a, b) => notaDeVolta(s, b) - notaDeVolta(s, a));
+  const idade = (r: RecemAposentado) => r.p.idade + Math.max(0, s.settings.temporada - r.ano - 1);
+  return s.recemAposentados.filter(r => idade(r) <= IDADE_MAX && s.settings.temporada - r.ano <= PRAZO && r.ligou !== s.settings.temporada && !ocupado(r.p.id)).sort((a, b) => notaDeVolta(s, b) - notaDeVolta(s, a));
 }
 const salarioDeVolta = (s: GameState, r: RecemAposentado) => Math.round(Math.max(1.3, (1.3 + (notaDeVolta(s, r) - 62) * 0.3) * s.settings.inflacao) * 10) / 10;
 

@@ -22,7 +22,7 @@ import { canSign, capUsed, playersOf, faInSeason, faOpen, pendenteDoUsuario, FA_
 import { playerExpectations, playerHappiness } from '../game/negotiations';
 import { bonusPadrao, makeContract } from '../game/contracts';
 import { AvisoRepetida, ConversasCom } from '../components/Negociacoes';
-import { jaRecusou, msgRepetida } from '../game/aceite';
+import { jaRecusou, msgRepetida, pressaDeAssinar } from '../game/aceite';
 import { Panel, PosBadge, Ovr, TimeSigla } from '../components/ui';
 import { PlayerLink } from '../components/PlayerCard';
 import { ATTR_KEYS, OVR_WEIGHTS } from '../game/data';
@@ -107,7 +107,7 @@ export function MarketScreen() {
     if (st.foco) proporA(st.foco.playerId);
   }, [st.foco?.n]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const vontade = boaVontade(g), pedido = sel ? playerExpectations(sel, g.settings.inflacao, emTemporada) : null;
+  const vontade = boaVontade(g) + (sel ? pressaDeAssinar(g, sel) : 0), pedido = sel ? playerExpectations(sel, g.settings.inflacao, emTemporada) : null;
   const hap = sel && offer ? playerHappiness(sel, offer, g.settings.inflacao, teamById(g, g.userTeam).reputacao, emTemporada) : null;
   const chance = (o: ContractOffer) => Math.max(0, Math.min(100, playerHappiness(sel!, o, g.settings.inflacao, teamById(g, g.userTeam).reputacao, emTemporada).value + vontade));
   if (hap) hap.value = Math.max(0, Math.min(100, hap.value + vontade));

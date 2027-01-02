@@ -44,7 +44,8 @@ import { personalidade } from '../src/game/personalidade';
 import { pendencias } from '../src/game/pendencias';
 import { semanaAcaoDeGracas } from '../src/game/sedes';
 import { anunciarDespedidas, chanceDeParar, chanceNoFim, despedidasDoJogo, homenagear, responderDespedida, ultimoEmCasa, vaiParar } from '../src/game/despedida';
-import { curarLesoesVelhas, prazoLesao, soNoAnoQueVem, tickInjuries } from '../src/game/injuries';
+import { generateAiCoachFirings } from '../src/game/messaging';
+import { colocarNoIr, podeVoltarIr, curarLesoesVelhas, prazoLesao, soNoAnoQueVem, tickInjuries } from '../src/game/injuries';
 import { raizId, separarIds } from '../src/game/ids';
 import { estimateAspect, ordenarProspectos } from '../src/game/scouting';
 import { abrirVaga } from '../src/game/aitrades';
@@ -297,7 +298,7 @@ t.ok(new Set(GLOSSARIO.map(x => x.k)).size === GLOSSARIO.length && GLOSSARIO.eve
   // dez anos de técnicos trocados: quem repõe o coordenador promovido não derruba o nível da liga
   const g = novo('kc'), rng = new Rng(seed), co = () => g.staff.filter(x => x.teamId && x.funcao.startsWith('Coordenador')), media = () => co().reduce((a, x) => a + x.nivel, 0) / co().length, antes = media();
   for (let ano = 0; ano < 10; ano++) { for (let i = 0; i < 8; i++) { const x = g.teams[(ano * 8 + i * 3) % 32]; if (x.id !== 'kc') g.jobOpenings.push({ ...({} as (typeof g.jobOpenings)[number]), id: 9e5 + ano * 10 + i, teamId: x.id, reason: 'fired_coach', isFilled: false }); } resolveCoachVacancies(g, rng, true); }
-  t.ok(co().length === 64 && Math.abs(media() - antes) < 0.6, 'os coordenadores da liga mantêm o nível', () => `${antes} -> ${media()} (${co().length})`);
+  t.ok(co().length === 64 && Math.abs(media() - antes) < 0.5, 'os coordenadores da liga mantêm o nível', () => `${antes} -> ${media()} (${co().length})`);
 }
 {
   // Técnico do Ano: o maior salto só vale com campanha positiva
@@ -539,5 +540,32 @@ for (const id of ['kc', 'car']) {
   if (process.env.VER) console.log(id, 'força', ro.antes, ro.agora, ro.chegaram.length, ro.sairam.length, JSON.stringify(nc));
   const v = S.validateRoster(g); t.ok(v.ok, 'o elenco fica pronto para a temporada', () => `${id}: ${v.erros.join('; ')}`);
   if (v.ok) { const n = S.newSeason(g, buildWorldFor); t.ok(n.settings.fase === 'PRE', 'a temporada seguinte começa'); const donoNovo = n.donos?.[id]?.desde === n.settings.temporada; t.ok(!!resumoDaOffseason(n), 'o resumo segue na pré-temporada'); t.ok(podePrometer(n) === donoNovo, 'no segundo ano só dá para prometer a dono novo', () => `${id} dono novo ${donoNovo}`); if (process.env.VER && donoNovo) console.log(id, 'DONO NOVO'); t.ok(numerosPorClube(n)[0].anos.length === 1, 'a temporada que ainda não começou não conta'); }
+}
+// lesão conta jogos perdidos, holdout não joga e a mesma franquia não demite dois técnicos no mesmo ano
+{
+  semear(seed + 77); let x: GameState = newGame('kc', seed + 77); S.enforceAllCompliance(x);
+  while (x.settings.fase === 'PRE') x = S.advance(x).state;
+  for (const time of x.teams) { const l = S.playersOf(x, time.id).filter(p => p.status === 'TIT' && !p.lesao && p.pos === 'OL'); l[0].lesao = l[0].lesaoTotal = 1; l[0].lesaoTipo = 'tornozelo'; l[1].holdout = true; l[1].holdoutSemanas = 1; }
+  const uma = x.players.filter(p => p.lesao === 1).map(p => p.id), hold = x.players.filter(p => p.holdout).map(p => p.id);
+  const y = S.advance(x).state, jogos = (id: string) => y.players.find(p => p.id === id)?.stats.jogos ?? 0;
+  t.ok(uma.every(id => jogos(id) === 0) && uma.every(id => !y.players.find(p => p.id === id)?.lesao), 'lesão de 1 semana tira exatamente 1 jogo', () => `${uma.filter(id => jogos(id)).length} jogaram`);
+  t.ok(hold.every(id => jogos(id) === 0), 'quem está em holdout não joga, em nenhum time', () => `${hold.filter(id => jogos(id)).length} jogaram`);
+  const ferido = y.players.find(p => p.lesao > 0 && !uma.includes(p.id) && p.lesao === p.lesaoTotal && p.stats.jogos > 0); t.ok(!!ferido, 'quem se machuca no jogo começa com a contagem inteira');
+  // ninguém entra em campo com a linha incompleta
+  const cinco: GameState = structuredClone(y), jogoOl = cinco.matches.find(m => m.fase === 'REG' && m.rodada === cinco.settings.semana && m.casa !== 'kc' && m.fora !== 'kc')!;
+  for (const p of S.playersOf(cinco, jogoOl.casa).filter(q => q.pos === 'OL').slice(2)) { p.lesao = p.lesaoTotal = 6; p.lesaoTipo = 'joelho'; }
+  const antesOl = new Map(cinco.players.map(p => [p.id, p.stats.jogos])), depoisOl = S.advance(cinco).state.players.filter(p => p.teamId === jogoOl.casa && p.pos === 'OL' && p.stats.jogos > (antesOl.get(p.id) ?? 0)).length;
+  t.ok(depoisOl >= 5, 'time com a linha machucada completa a escalação', () => `${jogoOl.casa}: ${depoisOl} OL`);
+  // técnicos: dez semanas com todo mundo perdendo não repete demissão
+  const z: GameState = structuredClone(y); z.jobOpenings = []; for (const m of z.matches) if (m.fase === 'REG' && m.casa !== 'kc' && m.fora !== 'kc') { m.jogada = true; m.placarCasa = 0; m.placarFora = 30; }
+  const vezes = new Map<string, number>();
+  for (let w = 5; w < 18; w++) { z.settings.semana = w; generateAiCoachFirings(z, new Rng(seed + w)); for (const j of z.jobOpenings) if (!j.isFilled) { vezes.set(j.teamId, (vezes.get(j.teamId) ?? 0) + 1); j.isFilled = true; } }
+  t.ok([...vezes.values()].every(v => v === 1), 'um técnico demitido por time na temporada', () => JSON.stringify([...vezes]));
+  const d: GameState = structuredClone(y); d.jobOpenings = []; generateAiCoachFirings(d, new Rng(seed), 3); const st = S.computeStandings(d);
+  t.ok(d.jobOpenings.length >= 3 && d.jobOpenings.every(j => (st.get(j.teamId)?.winPct ?? 1) < 0.5), 'vagas para quem foi demitido saem das piores campanhas', () => d.jobOpenings.map(j => j.teamId).join());
+  // IR: a contagem continua nos playoffs, e a comissão traz de volta
+  const ir: GameState = structuredClone(y), p = S.playersOf(ir, 'kc').find(q => q.status === 'TIT' && q.pos === 'QB')!; ir.settings.semana = 16; p.lesao = p.lesaoTotal = 4; p.lesaoTipo = 'joelho'; colocarNoIr(ir, p.id); p.lesao = 0;
+  ir.settings.fase = 'PO'; ir.settings.semana = 1; t.ok(!podeVoltarIr(ir, p), 'IR segura 4 semanas'); ir.settings.semana = 2; t.ok(podeVoltarIr(ir, p), 'IR permite voltar nos playoffs');
+  ir.assistente = assistenteCompleto(); prepararSemana(ir); t.ok(p.status === 'TIT', 'a comissão traz o titular de volta do IR', () => p.status);
 }
 t.fim(`npm run test:assistente -- --seed ${seed}`);

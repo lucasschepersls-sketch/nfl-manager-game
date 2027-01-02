@@ -1,5 +1,6 @@
 import { qtd } from '../game/texto';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { mudosDe, useGame } from '../state/store';
 import { preWeekIssues, SIM_TARGETS, simTargetAvailable } from '../game/checks';
 import { validateRoster } from '../game/season';
@@ -73,16 +74,17 @@ export function PlayControl() {
           <p className="px-3 pb-1.5 pt-1 text-[11.5px] text-faint">As partidas são simuladas sem narração. Avisos do elenco não interrompem.</p>
         </div>
       )}
-      {issuesOpen && (
+      {issuesOpen && issues.length > 0 && createPortal(
         <div className="card-backdrop fixed inset-0 z-[65] flex items-start justify-center p-3 pt-[14vh]" onClick={() => setIssuesOpen(false)}>
           <div role="dialog" aria-modal="true" aria-labelledby="iss-t" className="w-full max-w-[480px] rounded-xl border border-line bg-panel p-5 shadow-2xl" onClick={e => e.stopPropagation()}>
             <h2 id="iss-t" className="font-hand text-[24px] text-ink">Antes da partida</h2>
             <ul className="mt-3 space-y-2">
               {issues.map((i, n) => (
-                <li key={n} className="flex items-start gap-2 text-[13.5px]">
+                <li key={n} className="flex flex-wrap items-start justify-end gap-2 text-[13.5px]">
                   <span className="text-blood">⚠</span>
-                  <span className="flex-1">{i.texto}</span>
-                  <button className="btn btn-ghost btn-sm" onClick={() => { setIssuesOpen(false); dispatch({ type: 'SCREEN', screen: i.tela as Screen }); }}>Corrigir</button>
+                  <span className="min-w-[200px] flex-1">{i.texto}</span>
+                  {i.urgencia && <button className="btn btn-gold btn-sm" onClick={() => dispatch({ type: 'URGENCIA', pos: i.urgencia! })}>Trazer reserva</button>}
+                  <button className="btn btn-ghost btn-sm" onClick={() => { setIssuesOpen(false); dispatch({ type: 'SCREEN', screen: i.tela as Screen }); }}>{i.urgencia ? 'Mercado' : 'Corrigir'}</button>
                 </li>
               ))}
             </ul>
@@ -91,8 +93,8 @@ export function PlayControl() {
               <button className="btn btn-gold" onClick={() => { setIssuesOpen(false); dispatch({ type: 'CONTINUE' }); }}>Jogar assim mesmo</button>
             </div>
           </div>
-        </div>
-      )}
+        </div>,
+        document.body)}
     </div>
   );
 }

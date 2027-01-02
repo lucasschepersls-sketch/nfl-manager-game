@@ -39,6 +39,10 @@ import * as S from '../src/game/season';
 import { jogadasDoAno, relatorioRival } from '../src/game/mapaAno';
 import { alvosFA, quadroPosicoes } from '../src/game/offseason';
 import type { ContractOffer, GameState } from '../src/game/types';
+import { cobrirAntesDoJogo, contratarUrgencia, prontos, semanaDeUrgencia } from '../src/game/urgencia';
+import { preWeekIssues } from '../src/game/checks';
+import { anotarRecusa, pressaDeAssinar } from '../src/game/aceite';
+import { prepararSemana } from '../src/game/assistente';
 import { arg, mundos, suite } from './base';
 
 const seed = +arg('seed', '1'), t = suite('rodada'); let presos = 0;
@@ -294,7 +298,10 @@ for (const [f, x] of mundos(seed)) {
       let sem = 1; for (; sem < 17 && !cobra(); sem++) { y.settings.semana = sem; semanaDoDono(y, outro, -17, sem); } t.ok(!!cobra() && humorDe(y).v < 0 && folgaDoDono(y) < f0, 'derrotas seguidas fazem o dono ligar e cobrar mais', () => persona);
       for (const r of ['culpa', 'tempo', 'promessa'] as const) { const z: GameState = structuredClone(y), v = humorDe(z).v, esp = REACAO_RESPOSTA[persona][r]; t.ok(responderDono(z, r).ok && !responderDono(z, r).ok && !z.messages.some(m => m.dataPayload?.dono && m.availableActions?.length), 'responde ao dono uma vez', () => persona);
         if (r !== 'promessa') t.ok(humorDe(z).v === Math.max(-10, Math.min(10, v + esp)), 'a resposta mexe no humor', () => `${persona} ${r}`); else { const w: GameState = structuredClone(z); semanaDoDono(z, outro, 3, sem); semanaDoDono(w, outro, -3, sem); t.ok(humorDe(z).v > v && humorDe(w).v <= Math.max(-10, v - 3), 'promessa ao dono vale nos dois sentidos', () => `${persona} ${v}: ${humorDe(z).v} e ${humorDe(w).v}`); } }
-      const z: GameState = structuredClone(y); semanaDoDono(z, outro, 3, sem); semanaDoDono(z, outro, 3, sem + 1); t.ok(humorDe(z).aberta == null && humorDe(z).falas.some(q => /sem resposta/.test(q.txt)), 'ligação sem resposta vence', () => persona);
+      // fase ruim seguida de vitórias: ele não liga para reclamar de quem está ganhando
+      for (const perdeu of [3, 5, 8]) { const v: GameState = structuredClone(x); v.userTeam = id; v.coachFired = false; v.dono = undefined; v.messages = []; for (let k = 1; k <= perdeu; k++) { v.settings.semana = k; semanaDoDono(v, outro, -17, k); } const n = v.messages.filter(m => m.dataPayload?.dono === 'cobra').length; for (let k = perdeu + 1; k <= perdeu + 7; k++) { v.settings.semana = k; semanaDoDono(v, outro, 3, k); }
+        t.ok(v.messages.filter(m => m.dataPayload?.dono === 'cobra').length === n && humorDe(v).v >= 0 && humorDe(v).aberta == null, 'dono não reclama durante sequência de vitórias', () => `${persona} após ${perdeu} derrotas: humor ${humorDe(v).v}`); }
+      const z: GameState = structuredClone(y); semanaDoDono(z, outro, 3, sem); semanaDoDono(z, outro, -3, sem + 1); t.ok(humorDe(z).aberta == null && humorDe(z).falas.some(q => /sem resposta/.test(q.txt)), 'ligação sem resposta vence', () => persona);
       const b: GameState = structuredClone(x); b.userTeam = id; b.coachFired = false; b.dono = undefined; b.messages = []; for (let k = 1; k <= 14; k++) semanaDoDono(b, outro, 17, k); t.ok(b.messages.some(m => m.dataPayload?.dono === 'elogia') && humorDe(b).v <= 10, 'vitórias rendem elogio', () => `${persona} ${humorDe(b).v}`); }
     // memória: quem perdeu cobra mais só do que entrega, quem ganhou desconta, e o GM novo esquece
     { const y: GameState = structuredClone(x), alvo = S.playersOf(y, y.userTeam).find(p => interessados(y, p.id).lista.some(i => i.receber.some(a => a.kind === 'player')))!;
@@ -376,6 +383,7 @@ for (const [f, x] of mundos(seed)) {
     const a = alvosDraft(x)!; t.ok(a && a.grupos.length > 0 && a.grupos.every(y => y.alvos.length && y.alvos.every(z => z.p.pos === y.pos && x.draftClass.includes(z.p))), 'há alvos no draft por carência', () => f);
   }
 }
+const userJoga = (s: GameState) => s.matches.some(m => m.fase === s.settings.fase && m.rodada === s.settings.semana && (m.casa === s.userTeam || m.fora === s.userTeam));
 const q = quadroPosicoes(g);
 t.ok(q.length === 11 && q.every(x => x.tem === S.playersOf(g, g.userTeam).filter(p => p.pos === x.pos && p.status !== 'PS' && p.status !== 'IR').length && x.alvo > 0), 'quadro de posições conta o elenco');
 t.ok(triplas > 3, 'há trocas de três times', () => String(triplas));
@@ -386,6 +394,31 @@ for (const [f, x] of mundos(seed)) if (f === 'playoffs') {
     let y: GameState = JSON.parse(JSON.stringify(x)); y.userTeam = time; let caiu = 0;
     for (let i = 0; i < 6 && y.settings.fase === 'PO'; i++) { const r = S.advance(y); y = r.state; if (r.out.eliminado) caiu++; }
     t.ok(caiu <= max, 'a eliminação só é anunciada para quem jogou, uma vez', () => `${time}: ${caiu}`);
+  }
+}
+// sem QB saudável e com o mercado vazio, o time ainda joga a semana com um QB de verdade
+for (const [f, x] of mundos(seed)) {
+  if (f !== 'pre' && f !== 'regular' && f !== 'playoffs') { if (f === 'off1') break; continue; }
+  let y: GameState = JSON.parse(JSON.stringify(x)); const eu = y.userTeam, rival = y.teams.find(z => z.id !== eu)!.id;
+  y.faPool = y.faPool.filter(p => p.pos !== 'QB');
+  for (const p of y.players) if (p.pos === 'QB' && (p.teamId === eu || p.teamId === rival)) { p.lesao = 9; p.lesaoTotal = 9; p.lesaoTipo = 'Joelho'; }
+  const ativos = () => S.playersOf(y, eu).filter(p => p.status !== 'PS' && p.status !== 'IR').length;
+  t.ok(preWeekIssues(y).some(i => i.urgencia === 'QB'), 'sem QB: o aviso oferece um reserva', () => f);
+  const z: GameState = JSON.parse(JSON.stringify(y)), r = contratarUrgencia(z, eu, 'QB');
+  t.ok(r.ok && prontos(z, eu, 'QB').length === 1, 'sem QB: o botão traz alguém', () => `${f}: ${r.msg}`);
+  if (r.ok && !S.playersOf(x, eu).some(p => p.status === 'IR')) t.ok(!S.validateRosterDetailed(z).some(k => k.id === 'ps' && !k.ok), 'IR não conta no practice squad', () => f);
+  t.ok(cobrirAntesDoJogo(y) && prontos(y, eu, 'QB').length === 1 && ativos() <= 53, 'sem QB: a comissão cobre antes do jogo sem passar de 53', () => `${f}: ${prontos(y, eu, 'QB').length} QB, ${ativos()} ativos`);
+  prepararSemana(y); const novo = prontos(y, eu, 'QB')[0];
+  t.ok(novo?.status === 'TIT', 'sem QB: quem chega é o titular', () => `${f}: ${novo?.status}`);
+  t.ok(!cobrirAntesDoJogo(y), 'sem QB: só contrata uma vez', () => f);
+  semanaDeUrgencia(y, new Rng(seed));
+  t.ok(prontos(y, rival, 'QB').length === 1 && y.faPool.filter(p => p.pos === 'QB' && !p.lesao).length >= 3, 'sem QB: rival coberto e mercado com opções', () => f);
+  if (f === 'regular') {
+    const jogou = novo.stats.att ?? 0, fa = y.faPool.find(p => p.pos === 'QB')!, id = fa.id;
+    anotarRecusa(y, fa, { years: 1, base: 0.9, bonus: 0, structure: 'BALANCED' }); const antes = pressaDeAssinar(y, fa);
+    y = S.advance(y).state; const q = y.players.find(p => p.id === novo.id), depois = y.faPool.find(p => p.id === id);
+    t.ok(!userJoga(x) || (q?.stats.att ?? 0) > jogou, 'sem QB: o contratado lança passes', () => `${q?.stats.att}`);
+    t.ok(antes === 0 && (!depois || pressaDeAssinar(y, depois) === 5), 'quem recusou cede com as semanas', () => `${antes} e ${depois && pressaDeAssinar(y, depois)}`);
   }
 }
 t.ok(presos > 0, "houve novato preso ao contrato para conferir");

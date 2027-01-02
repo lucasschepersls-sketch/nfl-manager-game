@@ -27,6 +27,7 @@ import { arrumar, minuscula } from './texto';
 import { encerrarAvisos } from './encerrar';
 import { episodioHardKnocks, pressaoHardKnocks } from './hardknocks';
 import { guardarAposentado, semanaDeRetorno } from './retorno';
+import { semanaDeUrgencia } from './urgencia';
 import { anunciarDespedidas, chanceDeParar, chanceNoFim, despedidasDoJogo, homenagear, vaiParar } from './despedida';
 import { TRADE_DEADLINE_WEEK, prazoPassou } from './trades';
 import { resolverCondicionais } from './condicional';
@@ -48,7 +49,7 @@ import { virarAnoRivais } from './rivalidade';
 import { fotografarElenco } from './resumoOff';
 import { semanaDeRumores } from './mercadoRumores';
 import { semanaDePedidosTroca } from './pedidoTroca';
-import { aceitaFirme, anotarRecusa, FECHA_COM, jaRecusou, msgRepetida } from './aceite';
+import { aceitaFirme, anotarRecusa, FECHA_COM, jaRecusou, msgRepetida, pressaDeAssinar } from './aceite';
 import { resolverIncentivos } from './incentivos';
 import { aiAjustarEstilos, evoluirComissao } from './coordinators';
 import { valorTransicao, aiFranchiseTags, aiResolverHoldouts, emImpasse, encerrarImpasse, iniciarImpasse, holdoutsDeTag, registrarTag, semanaDeHoldout, tagSeguida, valorTag } from './holdout';
@@ -58,7 +59,7 @@ import { FA_LEILAO_OVR, registrarProposta, resolverLeilao } from './fabid';
 import { computeCompPicks, freezeProjection, pickOwnerAt, POS_DRAFT_BONUS } from './livedraft';
 import { buildDigest } from './weekly';
 import { registrarMapa } from './mapaAno';
-import { curarTodos, tickInjuries } from './injuries';
+import { curarTodos, machucadosHoje, tickInjuries } from './injuries';
 import { focosAtivos } from './gameplan';
 import { ajudaEmCampo, boaVontade } from './dificuldade';
 import { resolverRotina } from './assistente';
@@ -428,10 +429,9 @@ const sementeLiga = (plan: LivePlan) => (plan.seed ^ 0x5bd1e995) >>> 0;
 /** Cada jogo tem o próprio sorteio: o resultado não depende da ordem nem das suas decisões. */
 const sementeDoJogo = (liga: number, id: string) => { let h = liga >>> 0; for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619) >>> 0; return h; };
 
-/** O que acontece antes dos jogos da semana e pode mexer nos elencos: volta de lesão e trocas da IA. */
+/** O que acontece antes dos jogos da semana e pode mexer nos elencos: trocas da IA e vagas sem ninguém saudável. */
 function prepararRodada(s: GameState, rng: Rng) {
   const { fase, semana } = s.settings;
-  tickInjuries(s);
   autoArchiveInfo(s);
   if (fase === 'REG' && rng.chance(0.3)) aiAiTrade(s, rng);
   if (fase === 'REG') { aiDeadlineDeals(s, rng); aiDespejoContratos(s, rng); ofertasParaUsuario(s, rng); }
@@ -439,6 +439,7 @@ function prepararRodada(s: GameState, rng: Rng) {
     const faltam = TRADE_DEADLINE_WEEK - semana;
     pushNews(s, 'TRADE DEADLINE', faltam === 0 ? 'Hoje é o trade deadline: depois desta semana, só trocas de jogador por jogador.' : `Faltam ${faltam} semana${faltam > 1 ? 's' : ''} para o trade deadline (semana ${TRADE_DEADLINE_WEEK}).`);
   }
+  semanaDeUrgencia(s, rng);
 }
 
 const rivalidadeDe = (s: GameState, m: Match) => s.rivalries.find(r =>
@@ -471,6 +472,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
 
   const foto = fotoSemana(s), liga = plan ? sementeLiga(plan) : newSeed(), rng = new Rng(liga);
   prepararRodada(s, rng);
+  const machucados = machucadosHoje(s);
   const results: Match[] = [];
   const weekGames: GameResult[] = [];
   const weekBoxes: WeekBox[] = [];
@@ -534,6 +536,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
   updateSeasonStorylines(s);
   s.weekResults = results.filter(m => !isUser(m));
   s.lastResult = userRes;
+  tickInjuries(s, machucados);
   const sacrificios = resolvePlayThrough(s, rng);
   if (fase === 'REG') aiInSeasonSignings(s, rng);
   const agravou = sacrificios.filter(n => n.includes('agravou'));
@@ -1328,7 +1331,7 @@ export function assina(s: GameState, f: Player, teamId: string, base: number, ye
   s.faPool = s.faPool.filter(x => x.id !== f.id);
   registrarAssinatura(s, f, teamId, base, years);
   if (f.origem && f.origem !== teamId && f.ovr >= 65 && !f.rfa) (s.faMov ??= []).push({ de: f.origem, para: teamId, ovr: f.ovr, nome: f.nome });
-  f.teamId = teamId; f.status = 'RES'; f.origem = undefined; f.rfa = false; f.incentivo = undefined;
+  f.teamId = teamId; f.status = 'RES'; f.origem = undefined; f.rfa = false; f.waiver = undefined; f.emergencia = undefined; f.incentivo = undefined;
   // times da IA apertados no cap pedem cláusula de corte nos contratos longos (e pagam um pouco mais por ela)
   const o = teamId === s.userTeam ? { years, base, bonus: Math.round(base * years * 0.08 * 10) / 10, structure: structPorIdade(f.idade) }
     : ofertaIA(s, f, { years, base, bonus: Math.round(base * years * 0.08 * 10) / 10, structure: structPorIdade(f.idade) }, s.settings.cap - capUsed(s, teamId));
@@ -1544,7 +1547,7 @@ export function validateRosterDetailed(s: GameState): RosterRule[] {
   const roster = playersOf(s, s.userTeam);
   const ativosArr = roster.filter(p => (p.status !== 'PS' && p.status !== 'IR'));
   const ativos = ativosArr.length;
-  const ps = roster.length - ativos;
+  const ps = roster.filter(p => p.status === 'PS').length;
   const cap = capUsed(s, s.userTeam);
   const espaco = Math.max(0, Math.round((s.settings.cap - cap) * 10) / 10);
   const nQB = ativosArr.filter(p => p.pos === 'QB').length;
@@ -1716,7 +1719,7 @@ const lateSigningSalary = (f: Player) => Math.max(0.9, Math.round(f.salario * 0.
 
 function signLate(s: GameState, f: Player, teamId: string) {
   s.faPool = s.faPool.filter(x => x.id !== f.id);
-  f.teamId = teamId; f.status = 'RES'; f.contrato = 1; f.origem = undefined; f.rfa = false;
+  f.teamId = teamId; f.status = 'RES'; f.contrato = 1; f.origem = undefined; f.rfa = false; f.waiver = undefined; f.emergencia = undefined;
   f.salario = lateSigningSalary(f); f.contract = undefined;
   addEvento(f, s.settings.temporada, `Assina com ${teamById(s, teamId).sigla} · ${fmtM(f.salario)} por 1 ano`);
   s.players.push(f);
@@ -2038,7 +2041,7 @@ export function tagPendingFA(s: GameState, playerId: string, transicao = false):
   const usado = capUsed(s, s.userTeam);
   if (usado + value > s.settings.cap) return { ok: false, msg: `Sem espaço no cap para a tag (${fmtM(value)}). Restam ${fmtM(Math.max(0, Math.round((s.settings.cap - usado) * 10) / 10))}.` };
   s.faPool = s.faPool.filter(x => x.id !== p.id);
-  p.teamId = s.userTeam; p.status = 'RES'; p.origem = undefined; p.rfa = false;
+  p.teamId = s.userTeam; p.status = 'RES'; p.origem = undefined; p.rfa = false; p.waiver = undefined; p.emergencia = undefined;
   p.contrato = 1; p.salario = value; p.contract = makeTagContract(value); p.tag = false; p.holdout = false;
   s.players.push(p);
   s.tagTemporada = s.settings.temporada;
@@ -2134,7 +2137,7 @@ export function signFAWithOffer(s: GameState, p: Player, offer: ContractOffer, f
   }
 
   const team = teamById(s, s.userTeam);
-  const extraRenov = lealdadeDe(p) + bonusPalavra(s, p.id), vontade = boaVontade(s);   // lealdade ao clube e o peso da sua palavra
+  const extraRenov = lealdadeDe(p) + bonusPalavra(s, p.id), vontade = boaVontade(s) + pressaDeAssinar(s, p);   // lealdade ao clube e o peso da sua palavra
   const nota = (o: ContractOffer) => clamp(playerHappiness(p, o, s.settings.inflacao, team.reputacao, emTemporada).value + (renovacao ? extraRenov : 0) + vontade, 0, 100);
   const hap = { value: nota(offer) };
   if (!forcar && jaRecusou(s, p, offer, nota)) return { ok: false, msg: msgRepetida(p.nome) };
@@ -2178,7 +2181,7 @@ export function efetivarFA(s: GameState, p: Player, offer: ContractOffer, hapVal
   p.contrato = offer.years;
   p.salario = offer.base;
   encerrarImpasse(s, p, renovacao ? 'renovou' : `assinou com ${teamById(s, s.userTeam).sigla}`); p.holdout = false; p.atrito = undefined; p.multaPerdoada = undefined; p.recusou = undefined;
-  p.rfa = false;
+  p.rfa = false; p.waiver = undefined; p.emergencia = undefined;
   if (!renovacao) p.anosNoTime = 0;
   addEvento(p, s.settings.temporada, `${renovacao ? 'Renova com' : 'Assina com'} ${teamById(s, s.userTeam).sigla} · ${fmtM(offer.base)}/ano por ${offer.years} ano${offer.years > 1 ? 's' : ''}`);
   p.moral = clamp(p.moral + 12, 25, 95);

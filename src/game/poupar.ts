@@ -51,5 +51,5 @@ export const rivalPoupa = (s: GameState, teamId: string) => vale(s, s.poupadosIA
 export function escalaveis(s: GameState, teamId: string): Player[] {
   const x = teamId === s.userTeam ? s.poupar : s.poupadosIA, l = playersOf(s, teamId);
   const fora = new Set(vale(s, x) ? x!.ids : []), oficial = s.settings.fase !== 'PRE';
-  return l.map(p => fora.has(p.id) || (oficial && suspenso(p)) ? { ...p, status: 'PS' as const } : p);
+  return l.map(p => fora.has(p.id) || p.holdout || (oficial && suspenso(p)) ? { ...p, status: 'PS' as const } : p);
 }

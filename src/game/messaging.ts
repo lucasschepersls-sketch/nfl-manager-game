@@ -419,12 +419,13 @@ function createCoachVacancy(s: GameState, teamId: string, reason: string): JobOp
 }
 
 export function generateAiCoachFirings(s: GameState, rng: Rng, forceMin = 0): number {
-  if (s.settings.fase !== 'REG' || s.settings.semana < 4) return 0;
-  let created = 0;
+  if (!forceMin && (s.settings.fase !== 'REG' || s.settings.semana < 4)) return 0;
   const st = computeStandings(s);
-  for (const t of s.teams) {
+  // para dar opções a quem foi demitido, contam as vagas que já existem, e as novas saem das piores campanhas
+  let created = forceMin ? s.jobOpenings.filter(j => !j.isFilled && j.teamId !== s.userTeam).length : 0;
+  for (const t of forceMin ? [...s.teams].sort((a, b) => (st.get(a.id)?.winPct ?? 0.5) - (st.get(b.id)?.winPct ?? 0.5)) : s.teams) {
     if (t.id === s.userTeam) continue;
-    if (s.jobOpenings.some(j => j.teamId === t.id && !j.isFilled)) continue; // já tem vaga
+    if (s.jobOpenings.some(j => j.teamId === t.id && (!j.isFilled || (!forceMin && j.season === s.settings.temporada)))) continue; // já tem vaga, ou já trocou de técnico nesta temporada
     const me = st.get(t.id);
     const winPct = me ? me.winPct : 0;
     const chance = winPct < 0.15 ? 0.18 : winPct < 0.25 ? 0.07 : 0;
@@ -497,8 +498,8 @@ function promoteStaffToCoach(s: GameState, jobId: number, staffId: string, rng: 
 
   s.staff.push({
     id: `st${nextId(s)}`, teamId: sourceTeamId, nome: genNameUnico(rng, nomesStaff(s)), funcao: formerRole,
-    // seu time fica com um interino; os outros contratam no mercado, com o mesmo leque de níveis do início da liga
-    nivel: sourceTeamId === s.userTeam ? Math.max(1, candidate.nivel - 1) : rng.weighted([1, 2, 3, 4], [1, 4, 4, 1.5]), experiencia: rng.int(1, 8),
+    // seu time fica com um interino; os outros contratam no mercado, num nível que repõe o de quem costuma ser promovido
+    nivel: sourceTeamId === s.userTeam ? Math.max(1, candidate.nivel - 1) : rng.weighted([1, 2, 3, 4, 5], [0.3, 2.2, 4, 3, 0.6]), experiencia: rng.int(1, 8),
     salario: Math.round(Math.max(0.7, candidate.salario * 0.7) * 10) / 10,
     bonus: 0, contrato: 2, moral: 65,
   });
@@ -943,13 +944,15 @@ export function sendSuperBowlMessage(s: GameState, champTeamId: string, result?:
 export function sendInjuryMessage(s: GameState, p: GameState['players'][number], weeks: number, tipo: string): void {
   const playerName = p.nome, pos = p.pos, fim = soNoAnoQueVem(s, weeks), prazo = fim ? 'pelo resto da temporada' : tempoFora(weeks);
   const sub = s.players.filter(x => x.teamId === p.teamId && x.id !== p.id && x.pos === p.pos && !x.lesao && !x.holdout && (x.status === 'RES' || x.status === 'TIT')).sort((a, b) => (a.status === 'RES' ? 0 : 1) - (b.status === 'RES' ? 0 : 1) || b.ovr - a.ovr)[0];
+  // eliminado: não há mais jogo para cobrir
+  const acabou = s.settings.fase === 'PO' && s.matches.some(m => m.fase === 'PO' && m.jogada && ((m.casa === p.teamId && m.placarCasa! < m.placarFora!) || (m.fora === p.teamId && m.placarFora! < m.placarCasa!)));
   const coberta = s.depthAuto !== false && weeks < 8 && pos !== 'QB' && sub?.status === 'RES' && p.ovr - sub.ovr <= 15;
   notify(s, {
     category: 'injury',
     sender: 'Departamento Médico',
     subject: `Lesão: ${playerName} fora ${prazo}`,
     body: `${playerName} (${pos}) sofreu ${tipo.toLowerCase()} e fica fora ${prazo}. ${fim ? 'Ele se recupera na offseason e começa a próxima temporada à disposição. ' : ''}` +
-      (coberta ? `A comissão põe ${sub.nome} (${sub.ovr}) no lugar enquanto isso.` : `${sub?.status === 'RES' ? `O melhor reserva é ${sub.nome} (${sub.ovr}).` : 'Não há reserva saudável na posição.'} Vale olhar o mercado ou o practice squad.`),
+      (coberta ? `A comissão põe ${sub.nome} (${sub.ovr}) no lugar enquanto isso.` : `${sub?.status === 'RES' ? `O melhor reserva é ${sub.nome} (${sub.ovr}).` : 'Não há reserva saudável na posição.'}${acabou ? '' : ' Vale olhar o mercado ou o practice squad.'}`),
     priority: weeks >= 4 && !coberta ? 'urgent' : 'normal',
     dataPayload: { playerName, pos, weeks, tipo },
     availableActions: [{ id: 'goto_dm', label: 'Ver departamento médico', kind: 'goto', screen: 'dm' }],
@@ -1027,7 +1030,7 @@ export function sendBoardUpdate(s: GameState, perf: CoachPerformance): void {
   const seedTxt = me?.playoffSeed != null ? `zona de playoffs (seed #${me.playoffSeed})` : 'fora da zona de playoffs';
   const last = s.coachHistory[s.coachHistory.length - 2];
   const trend = last ? perf.overallRating - last.overallRating : 0;
-  const trendTxt = trend > 0 ? `em alta (+${trend})` : trend < 0 ? `em queda (${trend})` : 'estável';
+  const trendTxt = trend > 0 ? `em alta, +${trend}` : trend < 0 ? `em queda, −${-trend}` : 'estável';
 
   const verdict = perf.overallRating >= 75 ? 'excelente'
     : perf.overallRating >= 55 ? 'sólido'

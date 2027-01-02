@@ -123,16 +123,18 @@ export function pedidosDeConversa(s: GameState, rng: Rng) {
   const jaIgnorado = new Set((s.moralEventos ?? []).filter(e => e.ano === s.settings.temporada && e.txt === 'você ignorou o pedido de conversa').map(e => e.pid));
   const livres = s.players.filter(p => p.teamId === s.userTeam && p.status !== 'PS' && p.lesao === 0 && !p.holdout && p.ovr >= 70
     && !esperaConversa(s, p.id) && !jaIgnorado.has(p.id) && !(s.promessas ?? []).some(x => x.pid === p.id));
+  // acabou de sarar e ainda não retomou a vaga: não é reserva de verdade
+  const voltando = (p: Player) => !!p.recaida || s.players.some(x => x.cobre === p.id);
   // o reservado só procura você quando está muito mal
   const triste = livres.filter(p => p.moral < (personalidade(p) === 'reservado' ? 38 : 50)).sort((a, b) => a.moral - b.moral || b.ovr - a.ovr)[0];
   // mesmo com moral boa, há queixa concreta: reserva com nota de titular ou contrato acabando (uma vez por ano cada)
   const queixa = livres.filter(p => s.conversas?.[p.id]?.ano !== s.settings.temporada && personalidade(p) !== 'reservado'
-    && ((semana >= 3 && p.status === 'RES' && p.ovr >= 75) || (semana >= (personalidade(p) === 'mercenario' ? 3 : 6) && p.contrato <= 1 && p.ovr >= 78))).sort((a, b) => b.ovr - a.ovr)[0];
+    && ((semana >= 3 && p.status === 'RES' && p.ovr >= 75 && !voltando(p)) || (semana >= (personalidade(p) === 'mercenario' ? 3 : 6) && p.contrato <= 1 && p.ovr >= 78))).sort((a, b) => b.ovr - a.ovr)[0];
   const c = triste && rng.chance(0.25) ? triste : queixa && rng.chance(0.15) ? queixa : undefined;
   if (!c) return;
   const prazo = semana + 2;
   s.pedidoConversa = { pid: c.id, ano: s.settings.temporada, prazo };
-  const motivo = c.status === 'RES' ? 'Acho que estou jogando menos do que mereço e quero entender o plano para mim.'
+  const motivo = c.status === 'RES' && !voltando(c) ? 'Acho que estou jogando menos do que mereço e quero entender o plano para mim.'
     : c.contrato <= 1 ? (personalidade(c) === 'mercenario' ? 'Meu contrato está acabando e eu sei quanto o mercado paga. Quero ouvir um número.' : 'Meu contrato está acabando e ninguém falou comigo sobre o futuro.')
     : personalidade(c) === 'explosivo' ? 'Não aguento mais isso. Ou alguém me explica o plano, ou eu falo com a imprensa.'
     : personalidade(c) === 'lider' ? 'O grupo está sofrendo, e eu preciso levar uma resposta sua para o vestiário.'

@@ -3,6 +3,7 @@ import { arrumar } from './texto';
 import type { GameState, Screen } from './types';
 import { capUsed, fmtM, pendentesDoUsuario, playersOf, teamById, validateRoster } from './season';
 import { preWeekIssues } from './checks';
+import { IR_RETORNOS, podeVoltarIr } from './injuries';
 import { ofertasBlocoAtivas } from './bloco';
 import { ofertasAtivas } from './aitrades';
 import { nomeAsset } from './trades';
@@ -39,6 +40,7 @@ export function pendencias(g: GameState): Pendencia[] {
     const teto = capUsed(g, g.userTeam) > g.settings.cap && erros.some(e => /cap|teto/i.test(e));
     preWeekIssues(g).filter(i => !(teto && i.tela === 'financas')).slice(0, 4).forEach((i, n) => p({ k: `w${n}`, txt: i.texto, tom: 'agora', vai: { tela: i.tela }, botao: 'Resolver' }));
   }
+  for (const x of meus.filter(x => podeVoltarIr(g, x) && (g.irRetornos ?? 0) < IR_RETORNOS)) p({ k: `ir${x.id}`, txt: `${x.nome} (${x.pos}) se recuperou e pode voltar do IR`, tom: 'agora', vai: { tela: 'dm' }, botao: 'Ver' });
   if (podeAbrirDia(g)) p({ k: 'prazo', txt: 'Dia do prazo final: acompanhe o mercado hora a hora', tom: 'agora', vai: { tela: 'mercado-trocas' }, botao: 'Abrir' });
   const d = disputaAtual(g); if (d) p({ k: 'disputa', txt: `${sigla(d.rival)} entrou na disputa por ${nome(d.alvo)}`, tom: 'agora', vai: { tela: 'mercado-trocas' }, botao: 'Responder' });
   if (off && ph === 2 && g.faLeilao?.temporada === g.settings.temporada) for (const x of g.faLeilao.propostas) {
