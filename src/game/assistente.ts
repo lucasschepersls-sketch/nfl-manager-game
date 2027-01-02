@@ -2,6 +2,8 @@
  * Assistente: a comissão técnica cuida das tarefas da semana que você não quiser fazer.
  * Só preenche o que está em aberto; quando você mexe numa tarefa, ela volta a ser sua.
  */
+import { podeVoltarIr, voltarDoIr } from './injuries';
+import { releasePlayer } from './season';
 import type { GameState } from './types';
 import { segurarVestiario } from './dificuldade';
 import { fillStarterHoles, melhorarTitulares } from './formations';
@@ -61,6 +63,12 @@ export function prepararSemana(s: GameState): boolean {
   if (segurarVestiario(s)) mexeu = true;
   const itens: RelatorioComissao['itens'] = [], anota = (tarefa: RelatorioComissao['itens'][number]['tarefa'], txt: string, porque: string) => { itens.push({ tarefa, txt, porque }); };
   const tit = () => new Map(s.players.filter(p => p.teamId === s.userTeam && p.status === 'TIT').map(p => [p.id, p]));
+  // recuperado e liberado do IR: volta assim que houver vaga, no lugar de quem veio só para cobrir
+  if (assistenteFaz(s, 'titulares')) for (const p of s.players.filter(x => x.teamId === s.userTeam && podeVoltarIr(s, x)).sort((a, b) => b.ovr - a.ovr)) {
+    let r = voltarDoIr(s, p.id);
+    if (!r.ok) { const sai = s.players.find(x => x.teamId === s.userTeam && x.pos === p.pos && x.emergencia && x.status !== 'PS' && x.status !== 'IR' && x.ovr < p.ovr); if (sai && releasePlayer(s, sai.id).ok) r = voltarDoIr(s, p.id); }
+    if (r.ok) { mexeu = true; anota('titulares', `${p.nome} (${p.pos}) volta do IR`, 'está recuperado'); }
+  }
   let antes = tit();
   if (s.depthAuto !== false && fillStarterHoles(s, s.userTeam)) {
     mexeu = true; const agora = tit(), entram = [...agora.values()].filter(p => !antes.has(p.id)), saem = [...antes.values()].filter(p => !agora.has(p.id));

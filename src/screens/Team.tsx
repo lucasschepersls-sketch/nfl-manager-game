@@ -14,7 +14,7 @@ import { sobrenome } from '../game/nome';
 import { Fragment, useMemo, useState } from 'react';
 import { DC_STYLES, OC_STYLES, encaixeEstilo, rotuloEncaixe, styleOf, type CoordStyle } from '../game/coordinators';
 import { usePersistentState } from '../state/persist';
-import { IR_MIN_SEMANAS, IR_RETORNOS, RECAIDA_SEMANAS, podeIr, podeVoltarIr, prazoLesao, soNoAnoQueVem } from '../game/injuries';
+import { IR_MIN_SEMANAS, IR_RETORNOS, quandoVoltaIr, RECAIDA_SEMANAS, podeIr, podeVoltarIr, prazoLesao, soNoAnoQueVem } from '../game/injuries';
 import { useGame } from '../state/store';
 import { teamById, playersOf, capUsed, capHitOf, seasonExpenses, standings, fmtM } from '../game/season';
 import { cotacaoDespejo } from '../game/aitrades';
@@ -782,7 +782,7 @@ export function MedicalScreen() {
                     {p.status === 'IR'
                       ? (podeVoltarIr(g, p)
                         ? <button className="btn btn-gold btn-sm" onClick={() => dispatch({ type: 'IR', playerId: p.id, voltar: true })}>Voltar do IR</button>
-                        : <span className="text-[12px] text-faint">No IR até a semana {p.irAte}</span>)
+                        : <span className="text-[12px] text-faint">No IR até a {quandoVoltaIr(p)}</span>)
                       : podeIr(p) && !p.sacrificio
                         ? <button className="btn btn-ghost btn-sm" title={`Libera a vaga no elenco ativo; volta só depois de ${IR_MIN_SEMANAS} semanas`} onClick={() => dispatch({ type: 'IR', playerId: p.id })}>Colocar no IR</button>
                       : p.sacrificio

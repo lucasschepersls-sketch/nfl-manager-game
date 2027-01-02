@@ -483,7 +483,7 @@ export function tenderRfa(s: GameState, playerId: string, nivel: 0 | 1 | 2): { o
   const valor = tenderValor(s, nivel);
   if (s.settings.cap - capUsed(s, s.userTeam) < valor) return { ok: false, msg: `Sem espaço no cap para o tender de ${fmtM(valor)}.` };
   s.faPool = s.faPool.filter(x => x.id !== p.id);
-  p.teamId = s.userTeam; p.status = 'RES'; p.origem = undefined; p.rfa = false;
+  p.teamId = s.userTeam; p.status = 'RES'; p.origem = undefined; p.rfa = false; p.waiver = undefined; p.emergencia = undefined;
   p.contrato = 1; p.salario = valor;
   p.contract = makeContract({ years: 1, base: valor, bonus: 0, structure: 'BALANCED' });
   p.tender = nivel; p.tenderAno = s.settings.temporada;

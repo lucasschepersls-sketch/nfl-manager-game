@@ -111,6 +111,8 @@ export interface Player {
   id: string;
   /** LB que caça o QB; quem não tem o campo segue o papel de papel.ts */
   pressao?: boolean;
+  /** contratado às pressas para completar a escalação */
+  emergencia?: boolean;
   /** titular só enquanto este companheiro (id) está machucado */
   cobre?: string;
   teamId: string | null;

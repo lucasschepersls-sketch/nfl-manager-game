@@ -35,7 +35,7 @@ export function lockerTalk(s: GameState, talk: LockerTalk): { ok: boolean; msg: 
   if (jaFalou(s)) return { ok: false, msg: 'Você já usou a ação de vestiário desta semana.' };
   const last = lastUserGame(s), antes = vestiario(s, s.userTeam);
   const saldo = last ? (last.placarCasa! - last.placarFora!) * (last.casa === s.userTeam ? 1 : -1) : null;
-  mexerVestiario(s, talk === 'motivar' ? (antes < 55 ? 3 : antes < 70 ? 2 : 1) : saldo !== null && saldo < 0 ? 4 : saldo === 0 ? 1 : -3);
+  mexerVestiario(s, talk === 'motivar' ? (antes < 55 ? 3 : 2) : saldo !== null && saldo < 0 ? 4 : saldo === 0 ? 1 : -3);
   usarAcao(s);
   return { ok: true, msg: `${LOCKER_INFO[talk].label}: vestiário ${antes} → ${vestiario(s, s.userTeam)}.` };
 }
