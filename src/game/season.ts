@@ -27,6 +27,7 @@ import { arrumar, minuscula } from './texto';
 import { encerrarAvisos } from './encerrar';
 import { episodioHardKnocks, pressaoHardKnocks } from './hardknocks';
 import { guardarAposentado, semanaDeRetorno } from './retorno';
+import { semanaDeUrgencia } from './urgencia';
 import { anunciarDespedidas, chanceDeParar, chanceNoFim, despedidasDoJogo, homenagear, vaiParar } from './despedida';
 import { TRADE_DEADLINE_WEEK, prazoPassou } from './trades';
 import { resolverCondicionais } from './condicional';
@@ -48,7 +49,7 @@ import { virarAnoRivais } from './rivalidade';
 import { fotografarElenco } from './resumoOff';
 import { semanaDeRumores } from './mercadoRumores';
 import { semanaDePedidosTroca } from './pedidoTroca';
-import { aceitaFirme, anotarRecusa, FECHA_COM, jaRecusou, msgRepetida } from './aceite';
+import { aceitaFirme, anotarRecusa, FECHA_COM, jaRecusou, msgRepetida, pressaDeAssinar } from './aceite';
 import { resolverIncentivos } from './incentivos';
 import { aiAjustarEstilos, evoluirComissao } from './coordinators';
 import { valorTransicao, aiFranchiseTags, aiResolverHoldouts, emImpasse, encerrarImpasse, iniciarImpasse, holdoutsDeTag, registrarTag, semanaDeHoldout, tagSeguida, valorTag } from './holdout';
@@ -536,6 +537,7 @@ export function advance(s0: GameState, plan?: LivePlan): { state: GameState; out
   s.lastResult = userRes;
   const sacrificios = resolvePlayThrough(s, rng);
   if (fase === 'REG') aiInSeasonSignings(s, rng);
+  semanaDeUrgencia(s, rng);
   const agravou = sacrificios.filter(n => n.includes('agravou'));
   if (agravou.length) notify(s, {
     category: 'injury', sender: 'Departamento médico', senderIcon: '⚕',
@@ -1544,7 +1546,7 @@ export function validateRosterDetailed(s: GameState): RosterRule[] {
   const roster = playersOf(s, s.userTeam);
   const ativosArr = roster.filter(p => (p.status !== 'PS' && p.status !== 'IR'));
   const ativos = ativosArr.length;
-  const ps = roster.length - ativos;
+  const ps = roster.filter(p => p.status === 'PS').length;
   const cap = capUsed(s, s.userTeam);
   const espaco = Math.max(0, Math.round((s.settings.cap - cap) * 10) / 10);
   const nQB = ativosArr.filter(p => p.pos === 'QB').length;
@@ -2134,7 +2136,7 @@ export function signFAWithOffer(s: GameState, p: Player, offer: ContractOffer, f
   }
 
   const team = teamById(s, s.userTeam);
-  const extraRenov = lealdadeDe(p) + bonusPalavra(s, p.id), vontade = boaVontade(s);   // lealdade ao clube e o peso da sua palavra
+  const extraRenov = lealdadeDe(p) + bonusPalavra(s, p.id), vontade = boaVontade(s) + pressaDeAssinar(s, p);   // lealdade ao clube e o peso da sua palavra
   const nota = (o: ContractOffer) => clamp(playerHappiness(p, o, s.settings.inflacao, team.reputacao, emTemporada).value + (renovacao ? extraRenov : 0) + vontade, 0, 100);
   const hap = { value: nota(offer) };
   if (!forcar && jaRecusou(s, p, offer, nota)) return { ok: false, msg: msgRepetida(p.nome) };

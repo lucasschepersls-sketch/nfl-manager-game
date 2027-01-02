@@ -28,5 +28,12 @@ export function jaRecusou(s: GameState, p: Player, o: ContractOffer, nota: (o: C
   const v = nota(o);
   return v <= nota(r.oferta) && !aceitaFirme(s, p.id, v);
 }
-export const anotarRecusa = (s: GameState, p: Player, oferta: ContractOffer) => { p.recusou = { quando: momentoContrato(s), oferta: { ...oferta } }; };
-export const msgRepetida = (nome: string) => `${nome} já recusou uma proposta assim. Só uma oferta melhor reabre a conversa.`;
+export const anotarRecusa = (s: GameState, p: Player, oferta: ContractOffer) => {
+  const quando = momentoContrato(s), antes = p.recusou?.quando === quando ? p.recusou.desde : undefined;
+  p.recusou = { quando, oferta: { ...oferta }, desde: antes ?? semanaDoAno(s) };
+};
+const semanaDoAno = (s: GameState) => s.settings.semana + { PRE: 0, REG: 4, PO: 22, OFF: 0 }[s.settings.fase];
+/** Quem recusou e segue sem clube amolece a cada semana da temporada: +5 por semana, até 30. */
+export const pressaDeAssinar = (s: GameState, p: Player): number =>
+  p.teamId || s.settings.fase === 'OFF' || p.recusou?.quando !== momentoContrato(s) ? 0 : Math.min(30, Math.max(0, semanaDoAno(s) - (p.recusou.desde ?? semanaDoAno(s))) * 5);
+export const msgRepetida = (nome: string) => `${nome} já recusou uma proposta assim. Só uma oferta melhor reabre a conversa. Na temporada, quem segue sem clube também cede com as semanas.`;

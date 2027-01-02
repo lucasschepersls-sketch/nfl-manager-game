@@ -194,7 +194,7 @@ export interface Player {
   maisUmAno?: number;
   pedidoTroca?: import('./pedidoTroca').PedidoTroca;
   /** última proposta sua que a pessoa recusou neste ano e fase */
-  recusou?: { quando: string; oferta: ContractOffer };
+  recusou?: { quando: string; oferta: ContractOffer; /** semana da primeira recusa na temporada */ desde?: number };
   origem?: string;
   rfa?: boolean;   // Restricted FA: time de origem tem direito de match
   /** Tender de RFA aplicado nesta offseason: 1 = 1ª rodada, 2 = 2ª rodada, 0 = básico. */

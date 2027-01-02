@@ -59,6 +59,7 @@ import { abrirDia, avancarHora, fecharDia } from '../game/diaPrazo';
 import { cotacaoDespejo, despejarContrato, responderOferta } from '../game/aitrades';
 import { ensureStaffMarket, hireStaff, releaseJune, renewAllPending, resolveOfferSheet, exerceOpcao5, runMinicamp, tenderRfa, type Intensidade } from '../game/offseason';
 import { checkAchievements } from '../game/achievements';
+import { cobrirAntesDoJogo, contratarUrgencia } from '../game/urgencia';
 import { simTargetReached, type SimTarget } from '../game/checks';
 import { responderContra } from '../game/trades';
 import { castCoachVote, castFanVote, recalculateWeightedVotes } from '../game/probowl';
@@ -298,6 +299,7 @@ export type Action =
   | { type: 'ENSAIAR'; id: import('../game/playbook').OffPlayId }
   | { type: 'LEGADO'; playerId: string; acao: 'ring' | 'camisa' | 'mentor' | 'embaixador' | 'dia' }
   | { type: 'IR'; playerId: string; voltar?: boolean }
+  | { type: 'URGENCIA'; pos: Pos }
   | { type: 'RESPOND_TRADE'; id: string; aceitar: boolean }
   | { type: 'SWAP_STARTER'; outId: string | null; inId: string }
   | { type: 'UPGRADE'; kind: 'estadio' | 'centroTreino' }
@@ -413,7 +415,8 @@ export const mudosDe = (m: Mudos | undefined, modo: 'criticos' | 'completo'): Pe
 function prepDepth(g: GameState): GameState {
   if (g.settings.fase === 'OFF') return g;
   const c = structuredClone(g);
-  return prepararSemana(c) ? c : g;
+  const urgencia = cobrirAntesDoJogo(c);
+  return prepararSemana(c) || urgencia ? c : g;
 }
 
 function runAdvance(st: StoreState, plan?: LivePlan): StoreState {
@@ -609,6 +612,11 @@ function reducerCore(st: StoreState, a: Action): StoreState {
       if (!st.game) return st;
       const g = structuredClone(st.game);
       const r = responderOferta(g, a.id, a.aceitar);
+      return { ...st, game: r.ok ? g : st.game, toast: r.msg };
+    }
+    case 'URGENCIA': {
+      if (!st.game || st.live) return st;
+      const g = structuredClone(st.game), r = contratarUrgencia(g, g.userTeam, a.pos);
       return { ...st, game: r.ok ? g : st.game, toast: r.msg };
     }
     case 'IR': {
